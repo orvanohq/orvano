@@ -24,8 +24,8 @@ These steps run the `orvano` binary against a real Orvano. You may start the SDK
 
 ## Release mirror and CI
 
-- [x] `.github/scripts/release-templates.sh build 0.3.0-alpha.1 <out>` → `agent`, `dart`, `flutter`, `next`, `README.md`, `manifest.json` with 37 files and their hashes; an out dir inside the checkout is refused and left absent; `bash .github/scripts/release-test.sh` → 302 passed → AC-25
-- [x] `actionlint` on `release.yml` and `ci.yml` → clean; the push step runs only with `TEMPLATES_MIRROR == 'true'`, `cli_channels == 'true'` and a successful release, otherwise "Templates mirror: dry run" → AC-25, AC-26
+- [x] `.github/scripts/release-templates.sh build 0.3.0-alpha.1 <out>` → `agent`, `dart`, `flutter`, `next`, `README.md`, `LICENSE` (the CLI's MIT license, so the push keeps one) and `manifest.json` with 37 files and their hashes; an out dir inside the checkout is refused and left absent → AC-25
+- [x] `actionlint` on `release.yml` and `ci.yml` → clean; `Publish` has one App token for `homebrew-tap,scoop-bucket,templates`, checks the templates repo before publishing, and pushes only with `cli_channels == 'true'` and a successful release; `release-test.sh` drives the preflight, push and rerun against a fake `gh` (321 passed); the live repo answers read only as public, `main`, holding `README.md` and `LICENSE` → AC-25, AC-26
 - [x] `ci-changes.sh` maps `templates/next/*` to dotnet, sdk_integration and release, `templates/flutter/*` also to flutter, and `templates/AGENTS.md` to nothing → AC-26
 
 ## Docs

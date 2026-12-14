@@ -71,7 +71,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 
 *Release, CI and docs*
 
-- **AC-25** (mirror): each release run builds the mirror tree: the `templates/` folder (without `templates/AGENTS.md`, `templates/CLAUDE.md` and `templates/ci/`) plus `manifest.json` (`{"version", "templates": {<name>: {"files": [{"path", "sha256", "size"}]}}}`), and uploads it as `templates/` in the `release-<version>` artifact. After approval, `Publish` pushes that tree as one commit and the tag `v<version>` to `OrvanoHQ/templates` only when the repository variable `TEMPLATES_MIRROR` is `true` and `cli_channels` is true (the same channel rule as the tap, spec 0077 AC-8), with the release App's token limited to that repo; otherwise it logs "Templates mirror: dry run" and pushes nothing. `RELEASING.md` gains the numbered one time setup.
+- **AC-25** (mirror): each release run builds the mirror tree: the `templates/` folder (without `templates/AGENTS.md`, `templates/CLAUDE.md` and `templates/ci/`) plus `manifest.json` (`{"version", "templates": {<name>: {"files": [{"path", "sha256", "size"}]}}}`), a `README.md` and the MIT `LICENSE` (the CLI's), and uploads it as `templates/` in the `release-<version>` artifact. `Publish` checks before anything is published that the release App's token reads `orvanohq/templates`, and after the GitHub Release pushes that tree as one commit replacing `main`'s whole tree, then the tag `v<version>`, only when `cli_channels` is true (the same channel rule as the tap, spec 0077 AC-8). It uses the tap and bucket's App token, whose repositories gain `templates`; no other token. A rerun skips a tag that exists; a dry run and a release that does not move the channels push nothing. `RELEASING.md` step 9 describes the repo.
 - **AC-26** (CI): `InitIntegrationTests` (in the `SharedTestServer` collection) runs the built CLI against `tools/Orvano.SdkTestServer` with its own CLI login `cli_token_init`: `init --new-project`, `--template next`, `dart` and `flutter` into fresh folders, `--agent --editor` for all five editors, then checks the files, that `orvano plan` shows no change, the rerun of AC-24, a conflict without `--force`, and runs the `dart` template's first call (`sign-up`) and builds the `next` template (`next build`) against the local SDKs. The `flutter` job renders the `flutter` template with `templates/ci/render.sh` and runs `flutter analyze --fatal-infos` and `flutter test` on it. `ci-changes.sh` maps `templates/*` to the jobs that read it.
 - **AC-27** (docs): the docs site gains `/docs/cli/init/` (sidebar after "CLI quickstart"): what `init` does, the project choice, `orvano.json`, each template and its next steps, `--agent` with the file each editor gets (local and remote), the merge rules, `--force`, `--dry-run`, and that no token is ever written. `/docs/cli/reference/` lists `orvano init`, `cli.unsafe_path` and `cli.write_failed`; `/docs/start/local-mcp/` says `orvano init --agent` writes the settings for you; `/docs/cli/quickstart/` points to the page.
 
@@ -95,7 +95,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | Spec 0075, follow up "`orvano init` (feature 71) writes `orvano.json` with `version`, `$schema` and `database`" | A minimal document | Done another way: `init` writes what `pull` writes (AC-6), so `plan` is clean; tick it with that note |
 | Spec 0072, follow up "`orvano init --agent` … may write the editor's MCP settings for `orvano mcp`" | Open | Done (AC-14); tick it |
 | Spec 0031, handoff row 71 | "links through the same `.orvano/link.json` and writes `orvano.json` beside it" | Done (AC-5, AC-6) |
-| Spec 0077, `Publish` | Tap, bucket and winget | Adds the templates mirror push (AC-25) behind `TEMPLATES_MIRROR`; the App installation gains `OrvanoHQ/templates` |
+| Spec 0077, `Publish` | Tap, bucket and winget | Adds the templates preflight and mirror push (AC-25) with the same App token, whose repositories gain `templates` |
 | `cli/AGENTS.md`, `templates/AGENTS.md` (new), root `AGENTS.md` | | `Commands/Init/`, the templates folder and its rules. For `/sync` |
 
 ### Projects and files this feature creates or changes
@@ -265,7 +265,7 @@ No new endpoint. `init` calls `project.list` (AC-4), `project.create` (AC-4), `a
 
 ### Configuration required
 
-- Repository variable `TEMPLATES_MIRROR` (`true` to push the mirror; unset means dry run) and the release App installed on `OrvanoHQ/templates` with contents write (`RELEASING.md`). No new server or CLI setting.
+- The public repo `orvanohq/templates` with the release App installed on it (contents write), both in place; no new variable or secret (`RELEASING.md`, steps 9 and 10). No new server or CLI setting.
 
 ### Observability
 
@@ -284,7 +284,7 @@ No new endpoint. `init` calls `project.list` (AC-4), `project.create` (AC-4), `a
 - Agent token: links its own project; `--new-project` exit `4`; another `--project` `cli.project_mismatch`; verifies **AC-4**
 - Not signed in: exit `3`; no input and no project: `cli.input_required`; verifies **AC-3**, **AC-4**
 - Templates: layout and placeholder rules, embedded set equals the repo, no file holds a token prefix (`orl_`, `ora_`, `orf_`, `ork_`) or a `.env` file the template's `.gitignore` does not ignore; `dart` first call signs up against the SDK test server; `next build` passes on the local SDK; `flutter analyze` and `flutter test` pass; verifies **AC-8**, **AC-10**, **AC-11**, **AC-26**
-- Mirror: `release-templates.sh` builds the tree and manifest, refuses an out dir inside the checkout; the publish step without `TEMPLATES_MIRROR` pushes nothing; verifies **AC-25**
+- Mirror: `release-templates.sh` builds the tree, manifest and LICENSE, refuses an out dir inside the checkout; against a fake `gh` the preflight, the push (one tree with exactly the mirror, one commit, `main` moved without force, the tag) and the rerun that skips; one App token in the workflow; verifies **AC-25**
 
 ## Build plan
 

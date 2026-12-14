@@ -2,13 +2,17 @@
 # The public templates mirror (spec 0079, AC-25): the starter apps `orvano init --template` writes, as the CLI of the
 # same version embeds them.
 #
-#   release-templates.sh build <version> <out dir>   Writes the tree (templates/ without AGENTS.md, CLAUDE.md and ci/),
-#                                                    a README.md and manifest.json. Reads only this checkout.
-#   release-templates.sh push <version> <tree dir>   Publishes the tree as one commit on main of orvanohq/templates
-#                                                    and tags it v<version>. The release workflow's Publish job runs
-#                                                    it only when TEMPLATES_MIRROR is true and cli_channels is true.
+#   release-templates.sh build <version> <out dir>      Writes the tree (templates/ without AGENTS.md, CLAUDE.md and
+#                                                       ci/), a README.md, the MIT LICENSE and manifest.json. Reads
+#                                                       only this checkout.
+#   release-templates.sh preflight <version> <tree dir> Read only: the release App's token can read orvanohq/templates.
+#   release-templates.sh push <version> <tree dir>      Publishes the tree as one commit on main of orvanohq/templates
+#                                                       and tags it v<version>.
 #
-# push only runs `gh api` with full repos/<owner>/<repo> paths and reads its token from GH_TOKEN, never an argument.
+# The release workflow's Publish job runs preflight before anything is published and push after the GitHub Release,
+# both only when cli_channels is true, with the same App token as the tap and the bucket (spec 0077), which covers
+# orvanohq/templates too. Both only run `gh api` with full repos/<owner>/<repo> paths and read the token from GH_TOKEN,
+# never an argument.
 # Every request body is built with jq and sent on stdin. A rerun skips a tag that exists, and a commit whose tree is
 # already the head's.
 set -euo pipefail
@@ -21,7 +25,7 @@ summary() { # a line for the step summary, also printed
 
 readonly REPO="orvanohq/templates" SETUP="RELEASING.md, one time setup"
 
-[[ $# -eq 3 ]] || fail "usage: release-templates.sh build|push <version> <dir>"
+[[ $# -eq 3 ]] || fail "usage: release-templates.sh build|preflight|push <version> <dir>"
 mode="$1" version="$2" dir="$3"
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 root="$(cd "$scripts/../.." && pwd -P)"
@@ -56,6 +60,8 @@ build() {
       '.[$name].files += [{ path: $path, sha256: $sha, size: $size }]' <<<"$manifest")"
   done <<<"$files"
   jq --arg version "$version" '{ version: $version, templates: . }' <<<"$manifest" >"$out/manifest.json"
+  # The templates repo is MIT, like the CLI that embeds them; the push replaces the whole tree, so it carries its LICENSE.
+  cp "$root/cli/LICENSE" "$out/LICENSE"
 
   cat >"$out/README.md" <<EOF
 # Orvano templates
@@ -93,14 +99,21 @@ api() {
 }
 api_error() { tr '\n' ' ' <"$work/err" | cut -c1-300; }
 
+preflight() {
+  [[ -n "${GH_TOKEN:-}" ]] || fail "GH_TOKEN is not set. See $SETUP, step 10."
+  api "repos/$REPO" >/dev/null ||
+    fail "the release App cannot read $REPO: $(api_error). Create the repo and install the App on it. See $SETUP, steps 9 and 10."
+  summary "The templates repo $REPO is ready"
+}
+
 push() {
-  [[ -n "${GH_TOKEN:-}" ]] || fail "GH_TOKEN is not set. See $SETUP, step 12."
+  [[ -n "${GH_TOKEN:-}" ]] || fail "GH_TOKEN is not set. See $SETUP, step 10."
   [[ -f "$dir/manifest.json" ]] || fail "no $dir/manifest.json; run build first"
   local tree_dir status=0 head="" head_tree="" entries='[]' path blob tree commit
   tree_dir="$(cd "$dir" && pwd -P)"
   [[ "$(jq -r .version "$tree_dir/manifest.json")" == "$version" ]] || fail "$tree_dir/manifest.json is not version $version"
 
-  api "repos/$REPO" >/dev/null || fail "the release App cannot read $REPO: $(api_error). See $SETUP, step 12."
+  api "repos/$REPO" >/dev/null || fail "the release App cannot read $REPO: $(api_error). See $SETUP, steps 9 and 10."
   api "repos/$REPO/git/ref/tags/v$version" >/dev/null || status=$?
   if ((status == 0)); then
     summary "$REPO already has v$version, skipped"
@@ -152,6 +165,7 @@ push() {
 
 case "$mode" in
   build) build ;;
+  preflight) preflight ;;
   push) push ;;
-  *) fail "usage: release-templates.sh build|push <version> <dir>" ;;
+  *) fail "usage: release-templates.sh build|preflight|push <version> <dir>" ;;
 esac

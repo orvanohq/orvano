@@ -544,9 +544,9 @@ jobs:
       - name: Say which CLI channels stay
         if: ${{ needs.prepare.outputs.cli_channels != 'true' }}
         run: |
-          echo "- Homebrew, Scoop and winget stay where they are: $VERSION is not the highest stable release, or a stable release exists for a prerelease. The CLI's npm packages go under $CLI_NPM_DIST_TAG." |
+          echo "- Homebrew, Scoop, winget and the templates mirror stay where they are: $VERSION is not the highest stable release, or a stable release exists for a prerelease. The CLI's npm packages go under $CLI_NPM_DIST_TAG." |
             tee -a "$GITHUB_STEP_SUMMARY"
-      # A one hour token for the tap and bucket only, revoked when the job ends.
+      # A one hour token for the tap, the bucket and the templates mirror only, revoked when the job ends.
       - name: Get the release App token
         id: app
         if: ${{ needs.prepare.outputs.cli_channels == 'true' }}
@@ -555,7 +555,7 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: orvanohq
-          repositories: homebrew-tap,scoop-bucket
+          repositories: homebrew-tap,scoop-bucket,templates
           permission-contents: write
       - name: Check the tap, the bucket and the winget fork
         if: ${{ needs.prepare.outputs.cli_channels == 'true' }}
@@ -565,6 +565,11 @@ jobs:
           WINGET_FORK_OWNER: ${{ vars.WINGET_FORK_OWNER }}
           RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
         run: .github/scripts/release-cli-push.sh preflight "$VERSION" "$RUNNER_TEMP/release/channels"
+      - name: Check the templates repo
+        if: ${{ needs.prepare.outputs.cli_channels == 'true' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: .github/scripts/release-templates.sh preflight "$VERSION" "$RUNNER_TEMP/release/templates"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -702,28 +707,6 @@ jobs:
             gh release create "v$VERSION" "${flags[@]}" "${assets[@]}"
             echo "- GitHub Release v$VERSION" >>"$GITHUB_STEP_SUMMARY"
           fi
-      # The public templates mirror (spec 0079, AC-25): pushed only once a maintainer set TEMPLATES_MIRROR, with a token
-      # for that one repo, and on the same channel rule as the tap.
-      - name: Get the templates mirror token
-        id: templates_app
-        if: ${{ needs.prepare.outputs.cli_channels == 'true' && vars.TEMPLATES_MIRROR == 'true' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: orvanohq
-          repositories: templates
-          permission-contents: write
-      - name: Mirror the templates
-        if: ${{ !cancelled() && needs.prepare.outputs.cli_channels == 'true' && vars.TEMPLATES_MIRROR == 'true' && steps.release.outcome == 'success' }}
-        env:
-          GH_TOKEN: ${{ steps.templates_app.outputs.token }}
-        run: .github/scripts/release-templates.sh push "$VERSION" "$RUNNER_TEMP/release/templates"
-      - name: Say the templates mirror is a dry run
-        if: ${{ needs.prepare.outputs.cli_channels != 'true' || vars.TEMPLATES_MIRROR != 'true' }}
-        run: |
-          echo "- Templates mirror: dry run. The tree for $VERSION is in the release artifact; nothing was pushed (TEMPLATES_MIRROR is not true, or $VERSION does not move the CLI channels)." |
-            tee -a "$GITHUB_STEP_SUMMARY"
       # The tap, the bucket and winget point at the release's archives, so they run only after it exists. Each runs even
       # when another of the three failed; a rerun of the job finishes what is left (spec 0077, AC-10 to AC-12).
       - name: Update the Homebrew tap
@@ -742,6 +725,12 @@ jobs:
           GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
           WINGET_FORK_OWNER: ${{ vars.WINGET_FORK_OWNER }}
         run: .github/scripts/release-cli-push.sh winget "$VERSION" "$RUNNER_TEMP/release/channels"
+      # The public templates mirror (spec 0079, AC-25), on the tap's channel rule and with its token.
+      - name: Mirror the templates
+        if: ${{ !cancelled() && needs.prepare.outputs.cli_channels == 'true' && steps.release.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: .github/scripts/release-templates.sh push "$VERSION" "$RUNNER_TEMP/release/templates"
 
   # A runner with no registry login does what a self hoster does: download the bundle, pull, start.
   fresh-server:
