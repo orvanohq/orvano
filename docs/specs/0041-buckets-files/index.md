@@ -11,6 +11,8 @@
 
 > Amended 2026-12-13 by [spec 0070](../0070-full-cli-command-set/index.md): `orvano storage ls|cp|rm` are hand written over `bucket.list`, `bucket_file.*` and `bucket_upload.*`, and `orvano storage buckets ...` is generated. Buckets in `orvano.json` stay with feature 66.
 
+> Amended 2026-12-14 by [spec 0075](../0075-config-as-code/index.md): buckets are in `orvano.json` (`storage.buckets`, by name, with `rules` and `public`), planned and applied by `orvano plan` and `apply`; a bucket delete needs `--confirm bucket:<name>`, and an agent's becomes `bucket.request_delete`.
+
 ## Summary
 
 This spec adds storage: a project gets buckets (a name, a size limit, the file types it accepts, and a public or private flag), and files go into a bucket in one request, come back out as downloads, and can be listed, renamed, replaced and deleted. What Orvano knows about a file (who owns it, its size, its type, its SHA-256 fingerprint, your own JSON) lives in Postgres; the bytes live on the server's disk, under paths built only from Orvano's own IDs, so a file name can never reach the file system. Every download is sent as an attachment with `nosniff` and a sandboxing CSP (a browser rule that stops the file from running as a page), so an uploaded HTML or SVG file can never read your cookies. Who besides keys, members and `admin` agents may touch files comes next, in feature 43, which plugs bucket rules into the same seam.
@@ -316,5 +318,5 @@ Meter `Orvano.Storage`: `orvano.storage.uploads` (by outcome: `created`, `replac
 ## Follow-up
 
 - [ ] Total disk use per project is bounded only by the volume (quotas per plan are out of scope for v1, `docs/scope/index.md`); surface disk use in the storage console (48).
-- [ ] `orvano storage ls|cp|rm` and buckets in `orvano.json`, with features 66 (config as code) and 67 (full CLI command set).
+- [x] `orvano storage ls|cp|rm` and buckets in `orvano.json`, with features 66 (config as code) and 67 (full CLI command set).
 - [ ] Agent bucket delete through the approval queue (feature 75).

@@ -7,6 +7,8 @@
 
 > Amended 2026-12-13 by [spec 0070](../0070-full-cli-command-set/index.md): the handoff row 67 is done. `orvano email templates ...` and `orvano email sends list|get|cancel` are generated, and `email send` takes `--send-at`.
 
+> Amended 2026-12-14 by [spec 0075](../0075-config-as-code/index.md): handoff row 66 is done: app email templates are in `orvano.json` (`email.templates`, by key).
+
 ## Summary
 
 This spec finishes the app email of spec 0054. A project can keep reusable email templates, each with its own `{{variables}}`, preview them live in the console and send a test to yourself. A send can use a template (or inline content) with values for those variables, and can go out now or at a time up to 30 days ahead, until which it can be canceled. Because a scheduled send acts later for whoever made it, it goes out only if, at its time, the key that made it is not revoked and the member who made it may still send. The console gains Templates and Log tabs and a richer Send tab, and a backend can read how each recipient of a send fared. For building, this means one new table and six new `email.sends` columns, one new ID, a small read only seam to Projects, 14 new operations and changes to five, and the console pages.
