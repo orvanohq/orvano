@@ -111,7 +111,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `cli/Orvano.Cli/Commands/Init/ProjectTemplates.cs` | Reads the embedded templates and manifests, renders placeholders (AC-8, AC-11) |
 | `cli/Orvano.Cli/Commands/Init/FilePlan.cs` | The planned writes, conflict and path checks, atomic write (AC-9, AC-20) |
 | `cli/Orvano.Cli/Commands/Init/AgentFiles.cs` | MCP settings per editor, JSON and TOML merge, `AGENTS.md` block, `CLAUDE.md`, Gemini context (AC-13 to AC-17, AC-19) |
-| `cli/Orvano.Cli/Commands/Init/InitSkills.cs` | The one seam to feature 70's skills pack (AC-13, AC-18): detection by spec 0078's markers and the install call. Until spec 0078's `SkillInstaller` merges, it reports that skills are not installed yet (see *Follow-up*) |
+| `cli/Orvano.Cli/Commands/Init/InitSkills.cs` | The one seam to feature 70's skills pack (AC-13, AC-18): `SkillAgents.Detect` (the five editors, without `Agents`) and `SkillInstaller.Run` with the editors plus `Agents`; an installer write failure ends `init` after the report |
 | `cli/Orvano.Cli/Commands/Config/PullCommand.cs` | The read and write of AC-6 moved into a shared `ConfigPull` that `pull` and `init` both call |
 | `cli/Orvano.Cli/Core/CliContext.cs` | A way to set the root (`UseRoot`) before anything reads it (AC-2) |
 | `cli/Orvano.Cli/Core/CliErrors.cs` | `UnsafePath` (`cli.unsafe_path`, exit `6`), `WriteFailed` (`cli.write_failed`, exit `1`) |
@@ -316,4 +316,4 @@ No new endpoint. `init` calls `project.list` (AC-4), `project.create` (AC-4), `a
 - [ ] `--template <git URL or path>`: fetch a third party template from a pinned commit with a checksum, a safe unpack (`SourcePaths`, size caps) and a trust prompt; the mirror's `manifest.json` is the format to reuse.
 - [ ] User wide editor settings (Windsurf, Zed, Claude Desktop) behind an explicit `--global` flag.
 - [ ] A browser test that runs the `next` template's sign in against the SDK test server in CI (verify does it by hand).
-- [ ] Wire `InitSkills` to feature 70's installer once spec 0078 merges: `Detect` becomes `SkillAgents.Detect` (without `Agents`) and `Install` calls `SkillInstaller.Run` with the editors plus `Agents` (AC-13, AC-18). Until then `init --agent` writes `AGENTS.md` and the MCP settings and prints that skills are not installed yet.
+- [x] Wire `InitSkills` to feature 70's installer once spec 0078 merges (done with spec 0078's pull request): `Detect` becomes `SkillAgents.Detect` (without `Agents`) and `Install` calls `SkillInstaller.Run` with the editors plus `Agents` (AC-13, AC-18). Until then `init --agent` writes `AGENTS.md` and the MCP settings and prints that skills are not installed yet.

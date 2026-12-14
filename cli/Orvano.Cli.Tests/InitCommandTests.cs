@@ -100,9 +100,20 @@ public sealed class InitCommandTests : IDisposable
         Assert.Contains($"\nNEXT_PUBLIC_ORVANO_URL={TestCli.Url}\nNEXT_PUBLIC_ORVANO_PROJECT={TestCli.ProjectId}\n", Read(".env.local"), StringComparison.Ordinal);
         Assert.StartsWith("<!-- orvano:start -->\n## Orvano\n", Read("AGENTS.md"), StringComparison.Ordinal);
         Assert.Contains("### Stack", Read("AGENTS.md"), StringComparison.Ordinal);
-        Assert.EndsWith("<!-- orvano:end -->\n", Read("AGENTS.md"), StringComparison.Ordinal);
+        // Spec 0078's installer appends its own block after init's (spec 0079, AC-18); each keeps the other's bytes.
+        var agents = Read("AGENTS.md");
+        Assert.Contains("<!-- orvano:end -->\n", agents, StringComparison.Ordinal);
+        Assert.True(agents.IndexOf("<!-- orvano:end -->", StringComparison.Ordinal) < agents.IndexOf("<!-- orvano-skills:start", StringComparison.Ordinal), agents);
+        Assert.EndsWith("<!-- orvano-skills:end -->\n", agents, StringComparison.Ordinal);
         Assert.Equal("This project's context for AI tools lives in AGENTS.md.\n\n@AGENTS.md\n", Read("CLAUDE.md"));
         Assert.Equal("{\n  \"mcpServers\": {\n    \"orvano\": {\n      \"command\": \"orvano\",\n      \"args\": [\n        \"mcp\"\n      ]\n    }\n  }\n}\n", Read(".mcp.json"));
+
+        // The skills come from spec 0078's installer: Claude Code's folder plus the AGENTS.md target, under "skills".
+        var skills = result["skills"]!;
+        Assert.Equal(["claude", "agents"], skills["agents"]!.AsArray().Select(a => a!.GetValue<string>()));
+        Assert.True(File.Exists(Path.Combine(App, ".claude", "skills", "orvano-quickstart", "SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(App, ".agents", "skills", "orvano-quickstart", "SKILL.md")));
+        Assert.All(skills["files"]!.AsArray(), f => Assert.Equal("installed", f!["action"]!.GetValue<string>()));
 
         // No token reaches any file init wrote.
         foreach (var file in Directory.EnumerateFiles(App, "*", SearchOption.AllDirectories))
@@ -265,10 +276,27 @@ public sealed class InitCommandTests : IDisposable
         Assert.Equal("the new project's setup", config["note"]!.GetValue<string>());
         Assert.Equal("create", Actions(result)[".vscode/mcp.json"]);
         Assert.Equal("create", Actions(result)["lib/orvano_options.dart"]);
+        Assert.Equal(["copilot", "agents"], result["skills"]!["agents"]!.AsArray().Select(a => a!.GetValue<string>()));
 
         Assert.Equal(0, await _cli.RunAsync("init", "app", "--new-project", "blog", "--dry-run", "--no-input"));
         Assert.EndsWith("Dry run: nothing was created or written.\n", _cli.Out.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.Contains("Would create the project blog", _cli.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_skill_the_installer_cannot_write_ends_init_after_its_files()
+    {
+        // Spec 0079, AC-18: the installer's error ends init after the files already written, which the report lists.
+        Person((TestCli.ProjectId, "blog"));
+        Directory.CreateDirectory(Path.Combine(App, ".claude", "skills", "orvano-email", "SKILL.md"));
+
+        Assert.Equal(1, await _cli.RunAsync("init", "app", "--project", "blog", "--agent", "--editor", "claude", "--no-input", "--json"));
+
+        Assert.Equal("cli.write_failed", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Contains(".claude/skills/orvano-email/SKILL.md", _cli.ErrorJson["error"]!["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("created", Actions(_cli.OutJson)["AGENTS.md"]);
+        Assert.True(File.Exists(Path.Combine(App, ".mcp.json")));
+        Assert.True(File.Exists(Path.Combine(App, ".claude", "skills", "orvano-quickstart", "SKILL.md")));
     }
 
     [Fact]

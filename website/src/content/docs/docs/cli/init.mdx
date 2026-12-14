@@ -59,11 +59,12 @@ A template never overwrites your work. If a file it would write is already there
 
 ## Set up your coding agent
 
-`--agent` writes three things:
+`--agent` writes four things:
 
 - An `## Orvano` section in `AGENTS.md`: where the project's setup lives, the loop to change it (`orvano plan`, `orvano apply`, `orvano db migrate new`, `orvano types`), the rules to follow, and, with `--template`, the app's own layout. Init writes it between two marker comments and changes only what is between them, so the rest of your `AGENTS.md` stays yours.
 - `CLAUDE.md` with the line `@AGENTS.md`, when you set up Claude Code and the file does not say it yet.
 - The MCP server `orvano` in each editor's project settings.
+- The [Orvano skills](/docs/start/skills/), through the same installer as `orvano skills install`: into each editor's skills folder, and into a second block of `AGENTS.md`, after init's own, for any other agent. With `--force` it also replaces skill files you edited.
 
 Init finds your editors by the folders and files they leave in the project, such as `.claude/`, `.cursor/` or `.gemini/`. When it finds none, it still writes `AGENTS.md` and tells you to name them. Name them yourself with `--editor`, repeated or comma separated: `claude`, `cursor`, `copilot` (VS Code), `codex` and `gemini` (Gemini CLI).
 
@@ -159,15 +160,15 @@ The exit codes are the CLI's usual [classes](/docs/cli/reference/#exit-codes). T
 
 ## Flags
 
-| Flag                             | What it does                                                                                                    |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `<folder>`                       | The folder to set up; default the current folder.                                                               |
-| `--new-project <name>`           | Create a project with this name, or reuse the one this folder is linked to with that name.                      |
-| `--project <name or id>`         | Use one of your projects.                                                                                       |
-| `--template next\|flutter\|dart` | Start from a template app.                                                                                      |
-| `--agent`                        | Write `AGENTS.md`, `CLAUDE.md` and the MCP settings.                                                            |
-| `--editor <name>`                | With `--agent`: the editors to set up, repeated or comma separated.                                             |
-| `--mcp local\|remote`            | With `--agent`: start `orvano mcp` (default), or point at the server's `/mcp`.                                  |
-| `--force`                        | Replace conflicting template files, an `orvano.json`, a different `orvano` entry, or a link to another project. |
-| `--dry-run`                      | Say what would happen; change nothing.                                                                          |
-| `--json`, `--no-input`, `--url`  | As for [every command](/docs/cli/reference/#global-options-and-environment-variables).                          |
+| Flag                             | What it does                                                                                                                            |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `<folder>`                       | The folder to set up; default the current folder.                                                                                       |
+| `--new-project <name>`           | Create a project with this name, or reuse the one this folder is linked to with that name.                                              |
+| `--project <name or id>`         | Use one of your projects.                                                                                                               |
+| `--template next\|flutter\|dart` | Start from a template app.                                                                                                              |
+| `--agent`                        | Write `AGENTS.md`, `CLAUDE.md`, the MCP settings and the skills.                                                                        |
+| `--editor <name>`                | With `--agent`: the editors to set up, repeated or comma separated.                                                                     |
+| `--mcp local\|remote`            | With `--agent`: start `orvano mcp` (default), or point at the server's `/mcp`.                                                          |
+| `--force`                        | Replace conflicting template files, an `orvano.json`, a different `orvano` entry, a link to another project, or skill files you edited. |
+| `--dry-run`                      | Say what would happen; change nothing.                                                                                                  |
+| `--json`, `--no-input`, `--url`  | As for [every command](/docs/cli/reference/#global-options-and-environment-variables).                                                  |
