@@ -118,6 +118,8 @@ export function redactJson(value: unknown, redactor: Redactor): unknown {
 export interface ToolCall {
   readonly name: string;
   readonly input: Record<string, unknown>;
+  /** The call's result was an error (`is_error` on its `tool_result`), such as "Unknown skill". */
+  readonly failed: boolean;
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -133,6 +135,22 @@ function contentOf(event: Record<string, unknown>): Record<string, unknown>[] {
 
 /** Every tool call the agent made, in order. */
 export function toolCalls(events: readonly unknown[]): ToolCall[] {
+  const failed = new Set<string>();
+  for (const raw of events) {
+    const event = record(raw);
+    if (event.type !== "user") {
+      continue;
+    }
+    for (const item of contentOf(event)) {
+      if (
+        item.type === "tool_result" &&
+        item.is_error === true &&
+        typeof item.tool_use_id === "string"
+      ) {
+        failed.add(item.tool_use_id);
+      }
+    }
+  }
   const calls: ToolCall[] = [];
   for (const raw of events) {
     const event = record(raw);
@@ -141,20 +159,28 @@ export function toolCalls(events: readonly unknown[]): ToolCall[] {
     }
     for (const item of contentOf(event)) {
       if (item.type === "tool_use" && typeof item.name === "string") {
-        calls.push({ name: item.name, input: record(item.input) });
+        calls.push({
+          name: item.name,
+          input: record(item.input),
+          failed: typeof item.id === "string" && failed.has(item.id),
+        });
       }
     }
   }
   return calls;
 }
 
-/** AC-8: how the agent loaded the skill, or null when it never did. */
+/** AC-8: how the agent loaded the skill, or null when it never did. A call that failed (an unknown skill, a missing
+ * file) loaded nothing, so it does not count. */
 export function skillUse(
   events: readonly unknown[],
   skill: string,
 ): string | null {
   const file = `.claude/skills/${skill}/SKILL.md`;
   for (const call of toolCalls(events)) {
+    if (call.failed) {
+      continue;
+    }
     if (call.name === "Skill") {
       const named = [
         call.input.skill,

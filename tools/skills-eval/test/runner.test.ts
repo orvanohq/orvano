@@ -112,6 +112,53 @@ const tool = (name: string, input: Record<string, unknown>): unknown => ({
   message: { content: [{ type: "tool_use", name, input }] },
 });
 
+test("a Skill call or a Read that failed loads nothing, so it is not skill use (AC-8)", () => {
+  const call = (id: string, name: string, input: Record<string, unknown>) => ({
+    type: "assistant",
+    message: { content: [{ type: "tool_use", id, name, input }] },
+  });
+  const answer = (id: string, isError: boolean, content: string) => ({
+    type: "user",
+    message: {
+      content: [
+        { type: "tool_result", tool_use_id: id, is_error: isError, content },
+      ],
+    },
+  });
+  // The run that found this: the skill was missing from the work folder, the call failed, the agent went on alone.
+  assert.equal(
+    skillUse(
+      [
+        call("toolu_1", "Skill", { skill: "orvano-quickstart" }),
+        answer(
+          "toolu_1",
+          true,
+          "<tool_use_error>Unknown skill: orvano-quickstart</tool_use_error>",
+        ),
+        call("toolu_2", "Read", {
+          file_path: "/w/.claude/skills/orvano-quickstart/SKILL.md",
+        }),
+        answer("toolu_2", true, "File does not exist."),
+      ],
+      "orvano-quickstart",
+    ),
+    null,
+  );
+  assert.equal(
+    skillUse(
+      [
+        call("toolu_1", "Skill", { skill: "orvano-quickstart" }),
+        answer("toolu_1", true, "Unknown skill"),
+        call("toolu_3", "Skill", { skill: "orvano-quickstart" }),
+        answer("toolu_3", false, "Launching skill: orvano-quickstart"),
+      ],
+      "orvano-quickstart",
+    ),
+    "Skill orvano-quickstart",
+    "a later call that worked counts",
+  );
+});
+
 test("skill use is found from a Skill call, a Read of SKILL.md or a Bash command naming it (AC-8)", () => {
   assert.equal(
     skillUse(
