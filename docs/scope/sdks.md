@@ -89,7 +89,7 @@ Spec [0073](../specs/0073-csharp-sdk/index.md) · code in `sdks/csharp/`, `tools
   - [x] The query builder and the full integration suite (AC-9, AC-13)
   - [x] Docs, AOT check, CI and release (AC-14 to AC-17)
 - [x] Verify it: `/check verify c# sdk`
-- [ ] Test it: `/test c# sdk`
+- [x] Test it: `/test c# sdk`
 
 ## Deferred
 - **Per SDK mirror repos**: read only copies, if SDK users ask for them
