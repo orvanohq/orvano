@@ -1,0 +1,31 @@
+diff --git a/entryToSimpleMarkdown.ts b/entryToSimpleMarkdown.ts
+index 0354f11fb5fd294ba494c02c7cb1f794f957a707..b82a6ff496539699e58316a0af958ff24d2fd2f7 100644
+--- a/entryToSimpleMarkdown.ts
++++ b/entryToSimpleMarkdown.ts
+@@ -138,6 +138,26 @@ const htmlToMarkdownPipeline = unified()
+ 						}
+ 					}
+ 				}
++				// Orvano patch (spec 0085): Expressive Code renders an empty line as a block holding "\n",
++				// which the HTML to Markdown step turned into two blank lines. Flatten the lines to their text,
++				// joined by one newline each, so a code block reaches the Markdown exactly as written.
++				if (code) {
++					const lines = code.children.filter((child) => matches('div.ec-line', child));
++					if (lines.length > 0) {
++						const textOf = (node: RootContent): string =>
++							node.type === 'text'
++								? node.value
++								: 'children' in node
++									? node.children.map(textOf).join('')
++									: '';
++						code.children = [
++							{
++								type: 'text',
++								value: lines.map((line) => textOf(line).replace(/\n$/, '')).join('\n'),
++							},
++						];
++					}
++				}
+ 			}
+ 		};
+ 	})
