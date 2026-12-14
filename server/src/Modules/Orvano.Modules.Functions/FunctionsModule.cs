@@ -56,6 +56,14 @@ public static class FunctionsModule
         services.AddSingleton<BuildGate>();
         services.AddScoped<FunctionInvoker>();
         services.AddSingleton<Orvano.Contracts.IFunctionStanding, FunctionStanding>();
+        services.AddSingleton<FunctionDirectory>();
+        services.AddSingleton<Orvano.Contracts.IFunctionDirectory>(provider => provider.GetRequiredService<FunctionDirectory>());
+
+        // Spec 0083, AC-9: an active function domain is answered here, before the Sites module's domains branch.
+        services.AddSingleton<DomainCallEndpoint>();
+        services.AddApiHostBranch("function_domains",
+            context => context.RequestServices.GetRequiredService<DomainCallEndpoint>().Matches(context),
+            branch => branch.Run(context => context.RequestServices.GetRequiredService<DomainCallEndpoint>().HandleAsync(context)));
 
         // Spec 0062, AC-7: the function key, one check shared by its identify stage, /fn and the realtime socket.
         services.AddSingleton<FunctionKeyCheck>();

@@ -11,6 +11,7 @@ using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Sites.Cleanup;
 using Orvano.Modules.Sites.Deployments;
+using Orvano.Modules.Sites.Domains;
 using Orvano.Modules.Sites.Files;
 using Orvano.Modules.Sites.Persistence;
 using Orvano.Modules.Sites.Serving;
@@ -32,7 +33,8 @@ public static class SitesModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddOptions<SitesOptions>().BindConfiguration(SitesOptions.Section).ValidateOnStart();
         services.AddSingleton<IValidateOptions<SitesOptions>, SitesOptionsValidator>();
-        services.AddOrvanoDbContext<SitesDbContext>(SitesDbContext.Schema, functions: [SitesDbContext.FindRoute]);
+        services.AddOrvanoDbContext<SitesDbContext>(SitesDbContext.Schema, functions:
+            [SitesDbContext.FindRoute, SitesDbContext.DomainRoutes, SitesDbContext.DueDomains, SitesDbContext.HolderOf, SitesDbContext.MakeDue]);
         services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<SitesMetrics>();
@@ -47,6 +49,26 @@ public static class SitesModule
         services.AddApiHostBranch("sites",
             context => context.RequestServices.GetRequiredService<SiteServer>().Matches(context),
             branch => branch.Run(context => context.RequestServices.GetRequiredService<SiteServer>().ServeAsync(context)));
+
+        // Spec 0083: custom domains. The Functions module's function_domains branch answers an active function domain.
+        services.AddSingleton<DomainRouting>();
+        services.AddSingleton<DomainRoutes>();
+        services.AddSingleton<Orvano.Contracts.ICustomDomainRoutes>(provider => provider.GetRequiredService<DomainRoutes>());
+        services.AddHostedService<DomainRoutesRefresh>();
+        services.AddHostedService<DomainStartupWarning>();
+        services.TryAddSingleton<IDomainDns, DomainDns>();
+        services.AddSingleton<VerifyRate>();
+        services.AddScoped<DomainChecks>();
+        services.AddScoped<DomainDetach>();
+        services.AddSingleton<DomainServer>();
+        services.AddApiHostBranch("domains",
+            context => context.RequestServices.GetRequiredService<DomainServer>().Matches(context),
+            branch => branch.Run(context => context.RequestServices.GetRequiredService<DomainServer>().ServeAsync(context)));
+        services.AddEventConsumer<SitesFunctionsConsumer>();
+        services.AddJob<NoPayload, DomainCheckJob>(DomainJobs.Check);
+        services.AddSchedule(DomainJobs.Check.Kind, DomainJobs.CheckCron, DomainJobs.Check, NoPayload.Value);
+        services.AddJob<DomainRelease, DomainReleaseJob>(DomainJobs.Release);
+        services.AddJob<DetachFunction, DetachFunctionJob>(DomainJobs.DetachFunction);
         services.AddEventConsumer<SitesProjectsConsumer>();
         services.AddJob<SitesProjectRef, ForgetProjectJob>(SitesJobs.ForgetProject);
         services.AddJob<DeleteSiteFiles, DeleteFilesJob>(SitesJobs.DeleteFiles);
@@ -54,11 +76,12 @@ public static class SitesModule
         services.AddSchedule(SitesJobs.Sweep.Kind, SitesJobs.SweepCron, SitesJobs.Sweep, NoPayload.Value);
         services.AddErrors([.. SitesErrors.All]);
         services.AddEvents(SiteChanged.Created, SiteChanged.Updated, SiteDeleted.Definition, SitePointersMoved.Promoted, SitePointersMoved.RolledBack,
-            SiteDeploymentCreated.Definition);
+            SiteDeploymentCreated.Definition, DomainChanged.Created, DomainChanged.Updated, DomainChanged.Verified, DomainChanged.Unverified,
+            DomainChanged.Deleted);
         return services;
     }
 
-    /// <summary>Maps <c>/v1/sites</c> and, on the root, the TLS ask endpoint <c>/sites/tls/ask</c>.</summary>
+    /// <summary>Maps <c>/v1/sites</c>, <c>/v1/domains</c> and, on the root, the TLS ask endpoint <c>/sites/tls/ask</c>.</summary>
     public static RouteGroupBuilder MapSitesEndpoints(this RouteGroupBuilder v1, IEndpointRouteBuilder root)
     {
         ArgumentNullException.ThrowIfNull(v1);
@@ -67,6 +90,7 @@ public static class SitesModule
         var sites = v1.MapGroup("/sites").WithSurface(ApiSurface.Management).RequiresProject();
         SiteEndpoints.Map(sites);
         DeploymentEndpoints.Map(sites, uploads.MaxUploadBytes + DeploymentEndpoints.MultipartOverhead);
+        DomainEndpoints.Map(v1.MapGroup("/domains").WithSurface(ApiSurface.Management).RequiresProject());
         TlsAskEndpoint.Map(root);
         return v1;
     }

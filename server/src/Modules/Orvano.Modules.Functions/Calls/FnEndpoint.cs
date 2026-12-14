@@ -41,23 +41,32 @@ internal static class FnEndpoint
 
     private static async Task HandleAsync(HttpContext context)
     {
+        var values = context.Request.RouteValues;
+        var projectText = values["project"] as string;
+        var name = values["function"] as string ?? "";
+        if (!OrvanoId.TryParse<ProjectId>(projectText, out var projectId, out var idError))
+        {
+            await ProblemWriter.For(context).WriteAsync(context, IdProblems.For(OrvanoId.FindByType(typeof(ProjectId))!, "project", idError)).ConfigureAwait(false);
+            return;
+        }
+
+        await CallAsync(context, projectId, name, PathAfter(context.Request, name), onDomain: false).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The call steps <c>/fn</c> and a function's custom domain share (spec 0083, AC-10), in the order of AC-2. On a domain
+    /// <paramref name="path"/> is the whole path, the <c>Cookie</c> header reaches the function, Orvano answers no
+    /// preflight and adds no CORS header, and the answer keeps the function's cookies, security and CORS headers.
+    /// </summary>
+    internal static async Task CallAsync(HttpContext context, ProjectId projectId, string name, string path, bool onDomain)
+    {
         var services = context.RequestServices;
         var settings = services.GetRequiredService<IOptions<FunctionsOptions>>().Value.Calls;
         var tenant = services.GetRequiredService<TenantContextHolder>();
         var writer = ProblemWriter.For(context);
         var request = context.Request;
-        var values = request.RouteValues;
-        var projectText = values["project"] as string;
-        var name = values["function"] as string ?? "";
-
-        if (!OrvanoId.TryParse<ProjectId>(projectText, out var projectId, out var idError))
-        {
-            await writer.WriteAsync(context, IdProblems.For(OrvanoId.FindByType(typeof(ProjectId))!, "project", idError)).ConfigureAwait(false);
-            return;
-        }
 
         // The caps, before anything is read (AC-2).
-        var path = PathAfter(request, name);
         if (Encoding.UTF8.GetByteCount(path) > CallOptions.MaxPathBytes || request.QueryString.Value is { Length: > CallOptions.MaxQueryBytes })
         {
             await writer.WriteAsync(context, FunctionsErrors.UriTooLong, "The path after the function name may hold 1,024 bytes and the query 8,192.").ConfigureAwait(false);
@@ -92,7 +101,7 @@ internal static class FnEndpoint
         }
 
         var directory = services.GetRequiredService<IProjectDirectory>();
-        if (CallCors.IsPreflight(request))
+        if (!onDomain && CallCors.IsPreflight(request))
         {
             CallCors.AnswerPreflight(context, directory, projectId);
             return;
@@ -132,19 +141,19 @@ internal static class FnEndpoint
         }
 
         var (headers, headerProblem) = CallHeaders.Forwarded(request.Headers.Select(h => new KeyValuePair<string, IReadOnlyList<string>>(h.Key, [.. h.Value.Select(v => v ?? "")])),
-            consumed, settings.MaxHeaderCount, settings.MaxHeaderBytes, validate: false);
+            consumed, settings.MaxHeaderCount, settings.MaxHeaderBytes, validate: false, keepCookie: onDomain);
         if (headerProblem is not null)
         {
             await headerProblem.ExecuteAsync(context).ConfigureAwait(false);
             return;
         }
 
-        var input = new CallInput(request.Method, path, request.QueryString.HasValue ? request.QueryString.Value![1..] : null, headers!, body);
+        var input = new CallInput(request.Method, path, request.QueryString.HasValue ? request.QueryString.Value![1..] : null, headers!, body, onDomain);
         var outcome = await calls.RunAsync(call!, project.OrganizationId, input, tenant.RequestId!.Value, tenant.ClientIp, context.RequestAborted).ConfigureAwait(false);
         switch (outcome)
         {
             case CallAnswer answer:
-                await WriteAnswerAsync(context, directory, projectId, answer).ConfigureAwait(false);
+                await WriteAnswerAsync(context, directory, projectId, answer, onDomain).ConfigureAwait(false);
                 break;
             case CallProblem failed:
                 await WriteProblemAsync(context, writer, failed).ConfigureAwait(false);
@@ -251,6 +260,26 @@ internal static class FnEndpoint
     /// <summary>The path after the function name as sent, percent encoding kept; <c>/</c> when none.</summary>
     private static string PathAfter(HttpRequest request, string name)
     {
+        var raw = RawPath(request);
+
+        // /fn/{project}/{function} then the rest: skip three segments of the raw target.
+        var at = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            at = at + 1 < raw.Length ? raw.IndexOf('/', at + 1) : -1;
+            if (at < 0)
+            {
+                return "/";
+            }
+        }
+
+        _ = name;
+        return raw[at..];
+    }
+
+    /// <summary>The request's whole path as sent, percent encoding kept, with no query (spec 0083, AC-10, for a domain).</summary>
+    internal static string RawPath(HttpRequest request)
+    {
         var raw = request.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()?.RawTarget;
         if (string.IsNullOrEmpty(raw))
         {
@@ -271,19 +300,7 @@ internal static class FnEndpoint
             raw = raw[..query];
         }
 
-        // /fn/{project}/{function} then the rest: skip three segments of the raw target.
-        var at = 0;
-        for (var i = 0; i < 3; i++)
-        {
-            at = at + 1 < raw.Length ? raw.IndexOf('/', at + 1) : -1;
-            if (at < 0)
-            {
-                return "/";
-            }
-        }
-
-        _ = name;
-        return raw[at..];
+        return raw.Length == 0 ? "/" : raw;
     }
 
     private static bool IsPlainPath(string path)
@@ -318,22 +335,25 @@ internal static class FnEndpoint
         return buffer.ToArray();
     }
 
-    private static async Task WriteAnswerAsync(HttpContext context, IProjectDirectory directory, ProjectId projectId, CallAnswer answer)
+    private static async Task WriteAnswerAsync(HttpContext context, IProjectDirectory directory, ProjectId projectId, CallAnswer answer, bool onDomain)
     {
         var response = context.Response;
         response.StatusCode = answer.Status;
         foreach (var (name, value) in answer.Headers)
         {
-            response.Headers[name] = value;
+            response.Headers[name] = CallAnswers.WireValues(name, value);
         }
 
-        foreach (var (name, value) in CallAnswers.Fixed)
+        foreach (var (name, value) in onDomain ? CallAnswers.DomainFixed : CallAnswers.Fixed)
         {
             response.Headers[name] = value;
         }
 
         response.Headers[CallHeaders.Run] = answer.Run.ToString();
-        CallCors.AddToAnswer(context, directory, projectId);
+        if (!onDomain)
+        {
+            CallCors.AddToAnswer(context, directory, projectId);
+        }
         if (answer.Body.Length > 0)
         {
             response.ContentLength = answer.Body.Length;

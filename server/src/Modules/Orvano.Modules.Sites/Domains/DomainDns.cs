@@ -1,0 +1,234 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using DnsClient;
+using Microsoft.Extensions.Options;
+
+namespace Orvano.Modules.Sites.Domains;
+
+/// <summary>What one ownership lookup found (spec 0083, AC-5 and AC-7).</summary>
+internal enum DnsAnswer
+{
+    /// <summary>A TXT record at the challenge name holds <c>orvano-verify=&lt;token&gt;</c>.</summary>
+    Present,
+
+    /// <summary>The name does not exist, has no TXT record, or only other values: a definite absence.</summary>
+    Missing,
+
+    /// <summary>A timeout, <c>SERVFAIL</c>, <c>REFUSED</c>, a broken answer, too many records, or no free query slot: nothing is known.</summary>
+    Error,
+}
+
+/// <summary>The ownership lookup, a seam so tests can plant records (<c>FakeDomainDns</c>).</summary>
+internal interface IDomainDns
+{
+    /// <summary>Asks for the TXT records at <c>_orvano-challenge.&lt;domain&gt;</c> and whether one holds the token. Never throws but for cancellation.</summary>
+    Task<DnsAnswer> CheckAsync(string domain, string token, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The only code that asks DNS about a tenant's domain (spec 0083, AC-7; <c>DomainDnsAllowListTests</c>). It asks one question,
+/// <c>TXT</c> at <c>_orvano-challenge.&lt;domain&gt;</c> with recursion desired, of the resolvers in
+/// <c>Sites:Domains:Dns:Servers</c> (or the system's), with its cache off, a timeout and one retry, at most
+/// <c>MaxConcurrent</c> at once. It never connects to the domain and logs nothing: no name, record or answer.
+/// </summary>
+internal sealed class DomainDns : IDomainDns, IDisposable
+{
+    private const int MaxRecords = 64;
+
+    private const int MaxRecordBytes = 1024;
+
+    private readonly SemaphoreSlim _slots;
+    private readonly SiteDomainDnsOptions _options;
+    private readonly Lazy<Task<LookupClient?>> _client;
+
+    public DomainDns(IOptions<SitesOptions> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _options = options.Value.Domains.Dns;
+        _slots = new SemaphoreSlim(_options.MaxConcurrent, _options.MaxConcurrent);
+        _client = new Lazy<Task<LookupClient?>>(CreateClientAsync, LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    public async Task<DnsAnswer> CheckAsync(string domain, string token, CancellationToken cancellationToken)
+    {
+        var timeout = TimeSpan.FromMilliseconds(_options.TimeoutMs);
+        if (!await _slots.WaitAsync(timeout, cancellationToken).ConfigureAwait(false))
+        {
+            return DnsAnswer.Error;
+        }
+
+        try
+        {
+            var client = await _client.Value.ConfigureAwait(false);
+            if (client is null)
+            {
+                return DnsAnswer.Error;
+            }
+
+            IDnsQueryResponse response;
+            try
+            {
+                response = await client.QueryAsync(DomainTokens.RecordName(domain), QueryType.TXT, QueryClass.IN, cancellationToken).ConfigureAwait(false);
+            }
+            catch (DnsResponseException)
+            {
+                return DnsAnswer.Error;
+            }
+            catch (SocketException)
+            {
+                return DnsAnswer.Error;
+            }
+            catch (TimeoutException)
+            {
+                return DnsAnswer.Error;
+            }
+
+            return Read(response, DomainTokens.RecordValue(token));
+        }
+        finally
+        {
+            _slots.Release();
+        }
+    }
+
+    public void Dispose() => _slots.Dispose();
+
+    /// <summary>The answer's verdict: pure, so the unit tests cover every case.</summary>
+    internal static DnsAnswer Read(IDnsQueryResponse response, string expected)
+    {
+        if (response.HasError)
+        {
+            return response.Header.ResponseCode == DnsHeaderResponseCode.NotExistentDomain ? DnsAnswer.Missing : DnsAnswer.Error;
+        }
+
+        if (response.Header.ResultTruncated)
+        {
+            return DnsAnswer.Error;
+        }
+
+        var records = response.Answers.TxtRecords().ToList();
+        return Match(records.Select(r => (IReadOnlyCollection<string>)r.Text).ToList(), expected);
+    }
+
+    /// <summary>Whether one record's joined strings equal <paramref name="expected"/>, compared in constant time; too many or too large records are an error.</summary>
+    internal static DnsAnswer Match(IReadOnlyList<IReadOnlyCollection<string>> records, string expected)
+    {
+        if (records.Count > MaxRecords)
+        {
+            return DnsAnswer.Error;
+        }
+
+        var want = Encoding.UTF8.GetBytes(expected);
+        var found = false;
+        foreach (var record in records)
+        {
+            var joined = Encoding.UTF8.GetBytes(string.Concat(record));
+            if (joined.Length > MaxRecordBytes)
+            {
+                return DnsAnswer.Error;
+            }
+
+            found |= joined.Length == want.Length && CryptographicOperations.FixedTimeEquals(joined, want);
+        }
+
+        return found ? DnsAnswer.Present : DnsAnswer.Missing;
+    }
+
+    private async Task<LookupClient?> CreateClientAsync()
+    {
+        if (!DnsServers.TryParse(_options.Servers, out var entries, out _))
+        {
+            return null;
+        }
+
+        var servers = new List<NameServer>();
+        foreach (var (host, port) in entries)
+        {
+            if (IPAddress.TryParse(host, out var address))
+            {
+                servers.Add(new NameServer(address, port));
+                continue;
+            }
+
+            // A resolver given by name is found once through the system resolver; never a tenant's name.
+            foreach (var resolved in await Dns.GetHostAddressesAsync(host).ConfigureAwait(false))
+            {
+                servers.Add(new NameServer(resolved, port));
+            }
+        }
+
+        var options = servers.Count > 0 ? new LookupClientOptions([.. servers]) : new LookupClientOptions();
+        options.UseCache = false;
+        options.Recursion = true;
+        options.Timeout = TimeSpan.FromMilliseconds(_options.TimeoutMs);
+        options.Retries = 1;
+        options.ThrowDnsErrors = false;
+        options.UseTcpFallback = true;
+        options.ContinueOnDnsError = true;
+        options.ContinueOnEmptyResponse = false;
+        options.EnableAuditTrail = false;
+        return new LookupClient(options);
+    }
+}
+
+/// <summary>The <c>Sites:Domains:Dns:Servers</c> list: comma separated <c>address[:port]</c>, <c>[v6]:port</c> or <c>name[:port]</c>.</summary>
+internal static class DnsServers
+{
+    public static bool TryParse(string? value, [NotNullWhen(true)] out IReadOnlyList<(string Host, int Port)>? servers, out string? bad)
+    {
+        var list = new List<(string, int)>();
+        servers = list;
+        bad = null;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        foreach (var raw in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!TryEntry(raw, out var host, out var port))
+            {
+                bad = raw;
+                servers = null;
+                return false;
+            }
+
+            list.Add((host, port));
+        }
+
+        return true;
+    }
+
+    private static bool TryEntry(string entry, out string host, out int port)
+    {
+        host = entry;
+        port = 53;
+        if (IPAddress.TryParse(entry, out _))
+        {
+            return true;
+        }
+
+        if (IPEndPoint.TryParse(entry, out var endpoint) && endpoint.Port != 0)
+        {
+            host = endpoint.Address.ToString();
+            port = endpoint.Port;
+            return true;
+        }
+
+        var colon = entry.LastIndexOf(':');
+        if (colon > 0)
+        {
+            if (!int.TryParse(entry[(colon + 1)..], out port) || port is < 1 or > 65535)
+            {
+                return false;
+            }
+
+            host = entry[..colon];
+        }
+
+        return Uri.CheckHostName(host) == UriHostNameType.Dns;
+    }
+}

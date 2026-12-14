@@ -16,8 +16,11 @@ using Orvano.Wire.Sandbox;
 
 namespace Orvano.Modules.Functions.Calls;
 
-/// <summary>A call's request as the function will see it, the caller's headers already filtered (AC-2, AC-5).</summary>
-internal sealed record CallInput(string Method, string Path, string? Query, Dictionary<string, string> Headers, byte[] Body);
+/// <summary>
+/// A call's request as the function will see it, the caller's headers already filtered (AC-2, AC-5). <paramref name="OnDomain"/>
+/// is a call on the function's custom domain (spec 0083, AC-10), whose answer keeps more of the function's headers.
+/// </summary>
+internal sealed record CallInput(string Method, string Path, string? Query, Dictionary<string, string> Headers, byte[] Body, bool OnDomain = false);
 
 /// <summary>What a call came to: a refusal or failure, or the function's answer.</summary>
 internal abstract record CallOutcome;
@@ -205,7 +208,7 @@ internal sealed partial class FunctionCalls(
         }
 
         var status = result.Status!.Value;
-        var kept = CallAnswers.Headers(result.Headers, redact);
+        var kept = CallAnswers.Headers(result.Headers, redact, input.OnDomain);
         var body = CallAnswers.HasNoBody(status, input.Method) || result.BodyBase64 is null
             ? []
             : CallAnswers.Body(Convert.FromBase64String(result.BodyBase64), kept, redact);

@@ -392,7 +392,7 @@ internal sealed class RunInvoker(
         _ => "unknown",
     };
 
-    private static Dictionary<string, string>? AnswerHeaders(HttpResponseMessage response)
+    internal static Dictionary<string, string>? AnswerHeaders(HttpResponseMessage response)
     {
         var all = response.Headers.Concat(response.Content.Headers).ToList();
         if (all.Sum(h => h.Value.Count()) > InvocationRules.MaxHeaders
@@ -410,7 +410,9 @@ internal sealed class RunInvoker(
                 continue;
             }
 
-            headers[name] = string.Join(", ", values);
+            // Spec 0083, AC-10: cookies cannot be joined with a comma (an Expires date holds one), so the values of a
+            // repeated Set-Cookie stay apart, one per line; no header value can hold a line break.
+            headers[name] = string.Join(string.Equals(name, "Set-Cookie", StringComparison.OrdinalIgnoreCase) ? "\n" : ", ", values);
         }
 
         return headers;

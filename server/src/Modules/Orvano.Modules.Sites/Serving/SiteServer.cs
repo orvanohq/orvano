@@ -6,6 +6,7 @@ using Microsoft.Net.Http.Headers;
 using Orvano.Infrastructure.Api.RateLimiting;
 using Orvano.Modules.Sites.Files;
 using Orvano.Modules.Sites.Sites;
+using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Sites.Serving;
 
@@ -14,6 +15,14 @@ namespace Orvano.Modules.Sites.Serving;
 /// It reads no credential or cookie, sets no cookie, CSP or CORS header, counts each request in the <c>site_requests</c>
 /// tier, and serves the deployment's files, the env script and the plain text <c>404</c>.
 /// </summary>
+/// <summary>The <c>address</c> tag of a site request (spec 0083, "Observability").</summary>
+internal static class SiteAddressKind
+{
+    public const string Site = "site";
+
+    public const string Domain = "domain";
+}
+
 internal sealed partial class SiteServer(SiteAddresses addresses, RouteCache routes, ManifestCache manifests, SiteFiles files, SitesMetrics metrics,
     ILogger<SiteServer> logger)
 {
@@ -28,9 +37,16 @@ internal sealed partial class SiteServer(SiteAddresses addresses, RouteCache rou
     /// <summary>Whether the request's host is a site address under the sites domain; the branch's matcher.</summary>
     public bool Matches(HttpContext context) => addresses.Base?.Match(context.Request.Headers.Host) is not null;
 
-    public async Task ServeAsync(HttpContext context)
+    /// <summary>Serves a request on a site address: its label comes from the host under the sites domain.</summary>
+    public Task ServeAsync(HttpContext context) => ServeAsync(context, addresses.Base!.Match(context.Request.Headers.Host)!, SiteAddressKind.Site, null);
+
+    /// <summary>
+    /// Serves a request for a resolved site label (the 82/83 seam): a site address, or a custom domain resolved by the
+    /// domains branch (spec 0083, AC-9). With <paramref name="project"/>, a route of another project answers <c>404</c>, so a
+    /// site name taken over by another project between two host set reads is never served on this domain.
+    /// </summary>
+    public async Task ServeAsync(HttpContext context, SiteLabel label, string address, ProjectId? project)
     {
-        var label = addresses.Base!.Match(context.Request.Headers.Host)!;
         var response = context.Response;
         response.Headers[HeaderNames.XContentTypeOptions] = "nosniff";
         response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
@@ -42,7 +58,7 @@ internal sealed partial class SiteServer(SiteAddresses addresses, RouteCache rou
         var environment = label.Deployment is null ? "production" : "preview";
         response.OnCompleted(() =>
         {
-            metrics.Request(environment, response.StatusCode);
+            metrics.Request(environment, response.StatusCode, address);
             return Task.CompletedTask;
         });
 
@@ -61,7 +77,7 @@ internal sealed partial class SiteServer(SiteAddresses addresses, RouteCache rou
         }
 
         var route = await routes.FindAsync(label, context.RequestAborted).ConfigureAwait(false);
-        if (route is null)
+        if (route is null || (project is { } expected && route.ProjectId != expected))
         {
             await PlainAsync(context, StatusCodes.Status404NotFound, "Not found").ConfigureAwait(false);
             return;

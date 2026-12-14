@@ -16,6 +16,18 @@ internal static class CallAnswers
         "Vary", "Retry-After", "WWW-Authenticate", "Link", "Allow",
     };
 
+    /// <summary>What a function's answer on its custom domain may also carry (spec 0083, AC-10): its cookies, security headers and CORS.</summary>
+    private static readonly HashSet<string> AllowedOnDomain = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Set-Cookie", "Content-Security-Policy", "Content-Security-Policy-Report-Only", "Referrer-Policy", "Permissions-Policy", "Cross-Origin-Opener-Policy",
+        "Cross-Origin-Embedder-Policy", "Cross-Origin-Resource-Policy", "X-Frame-Options", "Strict-Transport-Security", "Access-Control-Allow-Origin",
+        "Access-Control-Allow-Credentials", "Access-Control-Allow-Methods", "Access-Control-Allow-Headers", "Access-Control-Expose-Headers",
+        "Access-Control-Max-Age",
+    };
+
+    /// <summary>The one header whose repeated values the executor keeps apart, one per line (spec 0083, AC-10).</summary>
+    public const string SetCookie = "Set-Cookie";
+
     private static readonly string[] RefusedX = ["x-frame-options", "x-content-type-options", "x-xss-protection", "x-real-ip", "x-sendfile"];
 
     private static readonly string[] RefusedXPrefixes = ["x-orvano-", "x-forwarded-", "x-accel-"];
@@ -29,6 +41,9 @@ internal static class CallAnswers
         ("Referrer-Policy", "no-referrer"),
     ];
 
+    /// <summary>The headers Orvano sets on a function answer on its custom domain (spec 0083, AC-10): only <c>nosniff</c>, beside <c>Orvano-Run</c>.</summary>
+    public static IReadOnlyList<(string Name, string Value)> DomainFixed { get; } = [("X-Content-Type-Options", "nosniff")];
+
     /// <summary>Whether a status is one a function may answer.</summary>
     public static bool IsValidStatus(int status) => status is >= 200 and <= 599;
 
@@ -36,11 +51,11 @@ internal static class CallAnswers
     public static bool HasNoBody(int status, string method) =>
         status is 204 or 304 || string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Whether an answer header passes.</summary>
-    public static bool IsAllowed(string name)
+    /// <summary>Whether an answer header passes; <paramref name="onDomain"/> for a call on the function's custom domain.</summary>
+    public static bool IsAllowed(string name, bool onDomain = false)
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (Allowed.Contains(name))
+        if (Allowed.Contains(name) || (onDomain && AllowedOnDomain.Contains(name)))
         {
             return true;
         }
@@ -48,22 +63,36 @@ internal static class CallAnswers
         var lower = name.ToLowerInvariant();
         return lower.StartsWith("x-", StringComparison.Ordinal)
             && !RefusedX.Contains(lower, StringComparer.Ordinal)
+            && !(onDomain && lower == "x-content-type-options")
             && !RefusedXPrefixes.Any(p => lower.StartsWith(p, StringComparison.Ordinal));
     }
 
     /// <summary>The kept headers with the secrets replaced.</summary>
-    public static Dictionary<string, string> Headers(IReadOnlyDictionary<string, string>? headers, IReadOnlyList<string> secrets)
+    public static Dictionary<string, string> Headers(IReadOnlyDictionary<string, string>? headers, IReadOnlyList<string> secrets, bool onDomain = false)
     {
         var kept = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in headers ?? new Dictionary<string, string>())
         {
-            if (IsAllowed(name))
+            if (IsAllowed(name, onDomain))
             {
                 kept[name] = RedactText(value, secrets);
             }
         }
 
         return kept;
+    }
+
+    /// <summary>
+    /// One header's values as they go on the wire: <c>Set-Cookie</c> split into one value per cookie (the executor keeps them
+    /// one per line), every other header its one value.
+    /// </summary>
+    public static string[] WireValues(string name, string value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(value);
+        return string.Equals(name, SetCookie, StringComparison.OrdinalIgnoreCase)
+            ? value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [value];
     }
 
     /// <summary>The body with every occurrence of the secrets replaced, unless it is compressed (a residual the docs name).</summary>
