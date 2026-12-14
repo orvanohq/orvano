@@ -36,3 +36,7 @@ website/samples/flutter/
 
 # Written by Orvano.SdkGen (spec 0070): the generated CLI command list.
 website/src/content/docs/docs/cli/commands/
+
+# The C# docs samples' build output (spec 0073); the samples themselves are C#, which Prettier does not read.
+website/samples/csharp/bin/
+website/samples/csharp/obj/

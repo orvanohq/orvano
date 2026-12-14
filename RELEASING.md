@@ -6,9 +6,10 @@ This is the maintainer's runbook for the release pipeline (`.github/workflows/re
 - the three function runtime images `orvano-runtime-node22`, `orvano-runtime-dart3` and `orvano-runtime-dotnet10` (spec 0055), with the same version and platforms, which the executor pulls when a project first builds a function,
 - the `orvano` npm package,
 - the `orvano` and `orvano_flutter` Dart packages on pub.dev,
+- the `Orvano.Sdk` C# package on NuGet (spec 0073),
 - a GitHub Release with the deploy bundle, six CLI archives and `SHA256SUMS`.
 
-The workflow never reads a repository secret. npm and pub.dev trust the workflow's own OIDC token, and only inside the `release` environment, which waits for your approval before anything becomes public.
+The workflow never reads a repository secret. npm, pub.dev and NuGet trust the workflow's own OIDC token, and only inside the `release` environment, which waits for your approval before anything becomes public.
 
 ## One time setup
 
@@ -23,6 +24,7 @@ You do these once, by hand. The workflow never does them.
 4. **The first release bootstrap** (below). npm and pub.dev trusted publishing cannot create a package, so the two new packages are published by you once.
 5. **npm trusted publisher.** On npmjs.com, in the `orvano` package's settings, add a trusted publisher: GitHub Actions, repository `orvanohq/orvano`, workflow `release.yml`, environment `release`.
 6. **pub.dev automated publishing.** On both `orvano` and `orvano_flutter`, in the admin tab, enable publishing from GitHub Actions: repository `orvanohq/orvano`, tag pattern `v{{version}}`, and require the environment `release`. You may also mark the old `orvano_core` package discontinued.
+7. **NuGet trusted publishing** (spec 0073). On nuget.org, signed in as the account or organization that will own `Orvano.Sdk`, open Trusted Publishing and add a policy: repository owner `orvanohq`, repository `orvano`, workflow file `release.yml`, environment `release`. Then, in the repository settings under Variables, set `NUGET_USER` to that nuget.org profile name (not an email); `NuGet/login` sends it with the OIDC token. A policy belongs to its owner, not to a package, so the first tag run can create `Orvano.Sdk` itself. If nuget.org refuses that first push, push the `Orvano.Sdk.<version>.nupkg` from the dry run's artifact once by hand with `dotnet nuget push` and an API key you make for it and delete afterwards, then rerun `Publish`.
 
 ## The first release bootstrap
 
@@ -91,19 +93,19 @@ Push one tag at a time, and wait for its run to finish. GitHub keeps only one wa
 
 ## Rerun a release
 
-Every publish step is safe to repeat: an image tag that already has the tested digest, an npm or pub.dev version that already exists, and an existing GitHub Release are skipped or updated in place. So when a step fails (a registry hiccup, a pub.dev delay, or a smoke test on a runner whose port 443 is already taken), rerun the failed jobs from the Actions page. Rerunning `Publish` asks for approval in the `release` environment again. If an existing image tag points at a different digest, `Publish` stops rather than overwrite it.
+Every publish step is safe to repeat: an image tag that already has the tested digest, an npm, pub.dev or NuGet version that already exists, and an existing GitHub Release are skipped or updated in place. So when a step fails (a registry hiccup, a pub.dev delay, or a smoke test on a runner whose port 443 is already taken), rerun the failed jobs from the Actions page. Rerunning `Publish` asks for approval in the `release` environment again. If an existing image tag points at a different digest, `Publish` stops rather than overwrite it.
 
 ## After a bad release
 
-You cannot unpublish: npm, pub.dev and the image tags keep that version for good. Instead:
+You cannot unpublish: npm, pub.dev, NuGet and the image tags keep that version for good. Instead:
 
 1. Fix the problem on `main` and release the next version (`0.3.0-alpha.3`).
-2. If the bad version could harm people, deprecate it with `npm deprecate orvano@<version> "<why>"`, retract it on pub.dev (the package's admin tab, within 7 days), and edit its GitHub Release notes to say what to use instead.
+2. If the bad version could harm people, deprecate it with `npm deprecate orvano@<version> "<why>"`, retract it on pub.dev (the package's admin tab, within 7 days), deprecate it on nuget.org (the package's Manage page), and edit its GitHub Release notes to say what to use instead.
 3. People who already run it upgrade by setting `ORVANO_VERSION` in `.env` and pulling ([Install a release](https://orvano.dev/docs/start/install-a-release/)).
 
 ## Notes
 
-- The repository never holds a released version number. `Directory.Build.props` says `0.3.0-dev`, the SDK manifests say `0.0.0` with `private: true` and `publish_to: none`, so a stray local `npm publish` or `dart pub publish` refuses. The workflow stamps the version into copies.
+- The repository never holds a released version number. `Directory.Build.props` says `0.3.0-dev`, the SDK manifests say `0.0.0` with `private: true` and `publish_to: none`, so a stray local `npm publish` or `dart pub publish` refuses. The workflow stamps the version into copies. The C# package takes the version at pack time (`-p:Version`), so a local `dotnet pack` makes `0.3.0-dev`, which nobody can push without the owner's API key.
 - The CLI binaries are not code signed yet, so macOS and Windows warn when you first run them. Signing comes with features 73 and 98.
 - Candidate `sha-<commit>` image tags stay in GHCR until a cleanup is added; you may delete old ones by hand.
 - The npm organization is `orvano` (scope `@orvano`), not `orvanohq`, which is the GitHub organization. It also holds `@orvano/js` and `@orvano/nextjs` at 0.2.0, which the unscoped `orvano` package replaces; you may deprecate them with a pointer to `orvano`.

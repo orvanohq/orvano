@@ -386,7 +386,7 @@ jobs:
   # trim or AOT warning in the SDK fails. Its unit tests run in the .NET shard "other", its integration tests in
   # "SDK integration tests".
   csharp-sdk:
-    name: C# SDK pack and AOT publish
+    name: C# SDK pack and AOT check
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.csharp_sdk == 'true') }}
     runs-on: ubuntu-latest
@@ -409,6 +409,12 @@ jobs:
             grep -qx "$want" <<<"$entries" || { echo "The package has no $want."; exit 1; }
           done
           if grep -E '\.(pdb|deps\.json)$|/(bin|obj)/' <<<"$entries"; then echo "The package holds build output it should not."; exit 1; fi
+          # The pack maps the source folder (spec 0073, AC-17), so the assembly names no path of this runner.
+          if grep -aqF "$GITHUB_WORKSPACE" < <(unzip -p "$package" lib/net10.0/Orvano.Sdk.dll); then echo "The assembly holds a local path."; exit 1; fi
+          # The package depends on nothing outside .NET itself.
+          if grep -q '<dependency ' < <(unzip -p "$package" Orvano.Sdk.nuspec); then echo "The package has a dependency."; exit 1; fi
+      - name: Install the native toolchain
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
       - name: Publish the docs samples ahead of time
         run: dotnet publish website/samples/csharp -c Release -r linux-x64 -p:TreatWarningsAsErrors=true -o "$RUNNER_TEMP/samples"
       - name: Run a published sample

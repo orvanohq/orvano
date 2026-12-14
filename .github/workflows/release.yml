@@ -1,7 +1,8 @@
 # Releases (spec 0029). A pushed v* tag (v0.3.0-alpha.1, v0.3.0) builds and checks everything, pushes the two images
 # only under the candidate tag sha-<commit>, smoke tests the pulled candidate on amd64 and arm64, then waits in the
-# "release" environment for a reviewer. After approval it promotes the images to their version tags, publishes npm and
-# pub.dev through OIDC (no stored secret), creates the GitHub Release, and checks that a fresh server pulls and runs it.
+# "release" environment for a reviewer. After approval it promotes the images to their version tags, publishes npm,
+# pub.dev and NuGet through OIDC (no stored secret), creates the GitHub Release, and checks that a fresh server pulls
+# and runs it.
 #
 # A manual run (version input) and a pull request that changes the release files are dry runs: the same builds and
 # publish dry runs with nothing pushed or published, and every file uploaded as the artifact release-<version>.
@@ -290,6 +291,9 @@ jobs:
           cache: pnpm
       - name: Set up Flutter
         run: .github/scripts/setup-flutter.sh 3.47.9
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
       - name: Install
         run: pnpm install --frozen-lockfile
       # Builds dist/ and checks the packed package as npm would get it (spec 0019, AC-16), in the checkout.
@@ -322,6 +326,20 @@ jobs:
             and ([.types, (.exports | .. | strings)] | all(startswith("./dist/")))
           ' <<<"$manifest" >/dev/null || { echo "The packed package.json is wrong:" >&2; echo "$manifest" >&2; exit 1; }
           npm publish --dry-run --provenance=false --tag "$NPM_DIST_TAG" "$tgz"
+      # The C# SDK (spec 0073) takes the version as a build property, so it needs no stamped copy.
+      - name: Pack and check the NuGet package
+        run: |
+          dotnet pack sdks/csharp/Orvano.Sdk -c Release -p:Version="$VERSION" -o "$RUNNER_TEMP/out"
+          package="$RUNNER_TEMP/out/Orvano.Sdk.$VERSION.nupkg"
+          [[ -f "$package" ]] || { echo "No $package" >&2; ls "$RUNNER_TEMP/out" >&2; exit 1; }
+          version="$(unzip -p "$package" Orvano.Sdk.nuspec | sed -n 's:.*<version>\(.*\)</version>.*:\1:p')"
+          [[ "$version" == "$VERSION" ]] || { echo "The package says version $version, not $VERSION" >&2; exit 1; }
+          entries="$(unzip -Z1 "$package")"
+          for want in README.md LICENSE lib/net10.0/Orvano.Sdk.dll lib/net10.0/Orvano.Sdk.xml; do
+            grep -qx "$want" <<<"$entries" || { echo "The package has no $want" >&2; exit 1; }
+          done
+          if grep -q '<dependency ' < <(unzip -p "$package" Orvano.Sdk.nuspec); then echo "The package has a dependency" >&2; exit 1; fi
+          if grep -aqF "$GITHUB_WORKSPACE" < <(unzip -p "$package" lib/net10.0/Orvano.Sdk.dll); then echo "The assembly holds a local path" >&2; exit 1; fi
       - name: Dry run the Dart packages
         run: |
           for package in orvano orvano_flutter; do
@@ -399,6 +417,7 @@ jobs:
           sparse-checkout: |
             .github/scripts
             .nvmrc
+            global.json
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -495,6 +514,28 @@ jobs:
           else
             publish orvano_flutter
             echo "- pub.dev orvano_flutter $VERSION" >>"$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # Trusted publishing: nuget.org trades this job's OIDC token for an API key that lasts an hour, under the policy
+      # its owner made for this repository, workflow and environment (RELEASING.md). NUGET_USER is that owner's profile name.
+      - name: Log in to NuGet
+        id: nuget
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish to NuGet
+        working-directory: ${{ runner.temp }}/release
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: |
+          if [[ "$(curl -s -o /dev/null -w '%{http_code}' "https://api.nuget.org/v3-flatcontainer/orvano.sdk/${VERSION,,}/orvano.sdk.nuspec")" == 200 ]]; then
+            echo "- NuGet Orvano.Sdk $VERSION already published, skipped" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            dotnet nuget push "Orvano.Sdk.$VERSION.nupkg" --api-key "$NUGET_API_KEY" \
+              --source https://api.nuget.org/v3/index.json --skip-duplicate
+            echo "- NuGet Orvano.Sdk $VERSION" >>"$GITHUB_STEP_SUMMARY"
           fi
       - name: Create the GitHub Release
         working-directory: ${{ runner.temp }}/release

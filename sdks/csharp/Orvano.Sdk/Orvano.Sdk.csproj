@@ -8,7 +8,7 @@
     <IsPackable>true</IsPackable>
     <PackageId>Orvano.Sdk</PackageId>
     <Description>The Orvano SDK for server side .NET: every client and server operation a server key or an agent token can call, typed queries on your tables, retries and typed errors.</Description>
-    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>orvano;backend;baas;sdk</PackageTags>
     <PackageProjectUrl>https://github.com/orvanohq/orvano</PackageProjectUrl>
@@ -16,6 +16,10 @@
     <RepositoryType>git</RepositoryType>
     <!-- The User-Agent names the version exactly as the release sets it. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Spec 0073, AC-17: a deterministic pack with SourceLink off, so no local path or commit lands in the package. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <PathMap>$(MSBuildProjectDirectory)=/_/Orvano.Sdk</PathMap>
     <!-- A public package: every public type and member carries XML docs (Directory.Build.props turns this off elsewhere). -->
     <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
   </PropertyGroup>
