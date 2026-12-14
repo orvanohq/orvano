@@ -1013,6 +1013,42 @@ pass "deploy=true -> active deployment, secret set and listed without its value,
   || fail "the deleted function is still there: $(cat "$WORK/api.body")"
 pass "POST /v1/functions -> 201, upload the Node template -> 201, its log ends succeeded with a base image ID, DELETE -> 204"
 
+# Spec 0082, AC-17: the SSR fixture as a nextjs site, built on the executor from the node22 image above, promoted
+# when ready, then a server rendered page and the API route through Caddy at the production address.
+[[ "$(api POST /v1/sites "${function_headers[@]}" -H 'Content-Type: application/json' -d '{"name":"ssr","framework":"nextjs"}')" == 201 ]] \
+  || fail "the nextjs site create did not answer 201: $(cat "$WORK/api.body")"
+(cd ../server/tests/Orvano.Executor.Tests/Sites/NextApp && zip -qr "$WORK/ssr.zip" . -x 'node_modules/*' '.next/*') \
+  || fail "the SSR fixture did not zip"
+[[ "$(api POST '/v1/sites/ssr/deployments?promote=true' "${function_headers[@]}" -F "archive=@$WORK/ssr.zip;filename=ssr.zip;type=application/zip")" == 201 ]] \
+  || fail "the SSR upload did not answer 201: $(cat "$WORK/api.body")"
+ssr_deployment="$(jq -r .id "$WORK/api.body")"
+[[ "$ssr_deployment" =~ ^sdp_[0-9a-hjkmnp-tv-z]{26}$ ]] || fail "the SSR upload named no deployment: $(cat "$WORK/api.body")"
+ssr_after=0
+ssr_log_done() { # follows the site's build log like the function's above
+  [[ "$(api GET "/v1/sites/ssr/deployments/$ssr_deployment/logs?after=$ssr_after&wait=10" "${function_headers[@]}")" == 200 ]] || return 1
+  jq -r '.lines[] | "      " + .text' "$WORK/api.body"
+  ssr_after="$(jq -r .next_after "$WORK/api.body")"
+  [[ "$(jq -r .done "$WORK/api.body")" == true ]]
+}
+poll_until 600000 "the site build log to end" ssr_log_done
+[[ "$(api GET "/v1/sites/ssr/deployments/$ssr_deployment" "${function_headers[@]}")" == 200 \
+  && "$(jq -r .status "$WORK/api.body")" == ready && "$(jq -r .production "$WORK/api.body")" == true ]] \
+  || fail "the SSR deployment is not ready in production: $(cat "$WORK/api.body")"
+ssr_get() { # path; prints "<status code>" and leaves the body in $WORK/ssr.body, from https://ssr.sites.localhost through Caddy
+  curl -sS --max-time 30 --cacert "$ROOT_CERT" --connect-to "ssr.sites.localhost:443:127.0.0.1:$HTTPS_PORT" \
+    -D "$WORK/ssr.headers" -o "$WORK/ssr.body" -w '%{http_code}' "https://ssr.sites.localhost$1" || true
+}
+ssr_page_ok() { [[ "$(ssr_get /)" == 200 ]] && grep -q 'Rendered on the server' "$WORK/ssr.body"; }
+poll_until 60000 "the server rendered page (a cold start)" ssr_page_ok
+grep -q '>ssr<' "$WORK/ssr.body" || fail "the page did not read ORVANO_SITE: $(head -c 400 "$WORK/ssr.body")"
+grep -qi '^x-content-type-options: nosniff' "$WORK/ssr.headers" || fail "the page has no nosniff header"
+[[ "$(ssr_get '/api/hello?q=smoke')" == 200 && "$(jq -r .message "$WORK/ssr.body")" == 'hello from a route' \
+  && "$(jq -r .query "$WORK/ssr.body")" == smoke && "$(jq -r .forwardedHost "$WORK/ssr.body")" == ssr.sites.localhost \
+  && "$(jq -r .forwardedProto "$WORK/ssr.body")" == https ]] || fail "the API route answered '$(cat "$WORK/ssr.body")'"
+[[ "$(ssr_get /hello.txt)" == 200 ]] || fail "a public file did not serve: $(cat "$WORK/ssr.body")"
+pass "a nextjs site: upload -> 201, its build log ends ready in production, / rendered on the server and /api/hello through Caddy"
+[[ "$(api DELETE /v1/sites/ssr "${function_headers[@]}")" == 204 ]] || fail "the nextjs site delete did not answer 204: $(cat "$WORK/api.body")"
+
 # Spec 0066, AC-20: with no GitHub App, the status reads through Caddy and a delivery is refused before any secret.
 [[ "$(api GET /v1/github/app -H "Cookie: __Host-orvano_session=$session")" == 200 \
   && "$(jq -r '.app' "$WORK/api.body")" == null && -n "$(jq -r '.public_url_check.result // empty' "$WORK/api.body")" ]] \

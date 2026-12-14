@@ -74,8 +74,8 @@
 	}
 }
 
-# Static sites (spec 0076): every <site> and <deployment>--<site> name under the sites domain. orvano picks the site
-# from the Host header.
+# Static and Next.js sites (spec 0076, spec 0082): every <site> and <deployment>--<site> name under the sites domain.
+# orvano picks the site from the Host header. A Next.js site streams its answers, so the proxy flushes every chunk at once.
 *.{$ORVANO_SITES_DOMAIN:sites.localhost} {
 	import sites_tls_{$ORVANO_SITES_TLS:on_demand}
 	encode zstd gzip
@@ -83,6 +83,7 @@
 		respond /sites/tls/ask 404
 		reverse_proxy orvano:8080 {
 			header_up -Orvano-Custom-Domain
+			flush_interval -1
 		}
 	}
 
@@ -104,6 +105,7 @@ https:// {
 		respond /sites/tls/ask 404
 		reverse_proxy orvano:8080 {
 			header_up Orvano-Custom-Domain 1
+			flush_interval -1
 		}
 	}
 
