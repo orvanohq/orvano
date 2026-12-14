@@ -86,7 +86,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 63 | Webhook retries, log & replay | M5 | done |
 | 64 | Email sending & topics | M5 | done |
 | 65 | Email templates, scheduling & log | M5 | done |
-| 66 | Config as code | M6 | in-progress |
+| 66 | Config as code | M6 | done |
 | 67 | Full CLI command set | M6 | done |
 | 68 | Local dev stack | M6 | done |
 | 69 | C# SDK | M6 | done |
