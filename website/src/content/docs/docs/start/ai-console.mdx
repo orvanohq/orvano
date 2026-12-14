@@ -1,0 +1,69 @@
+---
+title: The AI area
+description: See the agents connected to a project, what each one changed and whether it came through MCP, the approvals waiting for you, and the setup for your editor, all in the console's AI area.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The console's **AI** item opens a project's AI area. It has four tabs:
+
+- **Agents**: the **Connect your AI** card and the agents connected to the project.
+- **Activity**: every change an agent made in the project, newest first.
+- **Approvals**: the risky changes agents asked for, waiting for a person ([Approvals](/docs/start/approvals/)).
+- **Setup**: the exact setup for each editor, filled in with your server's address.
+
+Every role reads all four tabs. Issuing and revoking a token and deciding an approval stay with developers and admins.
+
+## Connect your AI
+
+The card at the top of **Agents** shows the one command that adds your server's MCP server to Claude Code. What it shows depends on how the server runs:
+
+- **Browser sign in on** (the default): `claude mcp add --transport http orvano https://orvano.example.com/mcp`. When your browser opens, you sign in and choose the project. There is no token to copy ([Sign in with OAuth](/docs/start/mcp-oauth/)).
+- **Browser sign in off** (`ORVANO_MCP_OAUTH_ENABLED=false`): `claude mcp add orvano -- orvano mcp`. Run it in a folder you linked with `orvano link`; it signs in with your CLI login ([Local MCP server](/docs/start/local-mcp/)).
+- **MCP off** (`ORVANO_MCP_ENABLED=false`): the card says so and shows no command. An admin turns it on with `ORVANO_MCP_ENABLED=true`.
+
+**Copy** puts the command on your clipboard. When the browser refuses, the command is selected for you, so you can copy it with Ctrl+C or ⌘C. **See the setup for your editor** opens the Setup tab.
+
+## Connected agents
+
+Below the card, **Connected agents** lists the project's [agent tokens](/docs/start/agent-tokens/), newest first, with their scopes, who issued them, when they were last used and when they end. Switch on **Show revoked and expired** to see ended tokens too. The **Source** column says where each one came from:
+
+| Source            | Means                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| `OAuth: <client>` | An MCP client got it by signing in with the browser. Hover or focus it to see the client ID.      |
+| `Local: <editor>` | `orvano mcp` issued it for one editor session, such as `Local: Cursor` for `Cursor (orvano mcp)`. |
+| `Console or CLI`  | A person issued it by hand, in the console or with `orvano agent-tokens create`.                  |
+
+Each row has an **Activity** link that opens the Activity tab filtered to that token.
+
+## The activity timeline
+
+**Activity** lists what agents changed: when, which agent, the action (such as `storage.bucket.created`) and what it changed. Each agent's name is followed by a tag:
+
+- **via MCP**: an MCP tool call made the change. The details name the tool, such as `create_bucket`.
+- **via API**: the agent called the API itself with its token, for example with `orvano` or `fetch`.
+
+Orvano writes the tool's name on the audit row in the same step as the change, from the MCP server itself. No header or field a client sends can set it, so the tag tells the truth even if an agent tries to look like something else.
+
+Filter by **Agent** (the project's newest 200 tokens, ended ones included), **Way in** (MCP, API or both) and **Time range** (the last 24 hours, 7 days, 30 days or 90 days; 7 days by default). The filters stay in the page address, so a reload or a shared link shows the same list. **Load more** reads the next 50.
+
+**Details** opens one change in full: the agent with its ID, the tool, the target, the request with **Open in Logs**, and the fields that changed. Viewers see every change but not its fields: those go to developers and admins only. A change that asked for approval also links to **Approvals**.
+
+The same tag shows on the instance's [audit log](/docs/start/audit-log/), and its details add a **Via** row.
+
+## Setup for your editor
+
+**Setup** has a tab for Claude Code, Cursor, VS Code, Windsurf, Codex and Claude Desktop. Each shows the exact text the docs give, already filled in with your server's address (and for Claude Desktop, your project's ID):
+
+- **Sign in with your browser**, when the server offers it: Claude Code, Cursor and VS Code.
+- **Local, with `orvano mcp`**: every editor.
+
+No setup holds a token. If you would rather paste one, issue a token on the **Agents** tab and add it as [MCP server](/docs/start/mcp/) shows.
+
+## Read the activity from code
+
+The list is also an API call, `GET /v1/agent_activity`, and a CLI command. This sample runs `orvano agent-activity list --json --via mcp` and prints each change's time, agent, tool and action:
+
+<Sample file="typescript/agent-activity.ts" />
+
+`agent_activity.list` takes `agent_token_id`, `via` (`mcp` or `api`), `occurred_from`, `occurred_until`, `limit` and `cursor`. Any member of the project may call it with a console session or a CLI login; agent tokens and API keys may not, since it is a view for people. It never answers an IP address, and it answers `diff: null` to viewers.

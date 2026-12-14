@@ -8,6 +8,25 @@ Each command on this page is generated from the API contract, so it exists for e
 
 A command that sends a body also takes `--data`: inline JSON, `@file.json`, or `-` for standard input. Flags replace the fields `--data` gives. A boolean flag is `--name` for true and `--no-name` for false.
 
+## agent-activity
+
+### orvano agent-activity list
+
+List the changes agents made in the project, newest first, with the MCP tool that made each one. Viewers get no diff.
+
+```bash
+orvano agent-activity list
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `--agent-token-id <string>` | Only changes this agent token made (agt\_...). A token of another project gives an empty page. |
+| `--via <enum>` | mcp: only changes made through a tool call on /mcp; api: only changes made straight to the API. One of `mcp`, `api`. |
+| `--occurred-from <string>` | Only changes at or after this time (RFC 3339 with an offset). |
+| `--occurred-until <string>` | Only changes before this time (RFC 3339 with an offset). Must be after occurred\_from. |
+
+Calls `agent_activity.list` (`GET /v1/agent_activity`). A list: `--limit`, `--cursor` and `--all`.
+
 ## agent-tokens
 
 ### orvano agent-tokens get
@@ -2065,3 +2084,4 @@ These operations are called by commands written by hand, documented on their own
 | `github_app.start` | The GitHub App manifest flow needs a browser; start it in the console. |
 | `invitation.accept` | It needs the invitation link's token and a browser session. |
 | `invitation.preview` | It needs the invitation link's token; the invited person opens the link. |
+| `mcp_setup.get` | the console's Connect your AI card; orvano mcp and the docs set an editor up |

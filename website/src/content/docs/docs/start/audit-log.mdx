@@ -26,7 +26,8 @@ The examples use `https://orvano.example.com`. Put your own server's address in 
   "project_id": "prj_01jf8k2m4q0000000000000000",
   "diff": { "before": { "name": "Store" }, "after": { "name": "Shop" } },
   "ip": "203.0.113.7",
-  "request_id": "req_01jf8k2m4q0000000000000000"
+  "request_id": "req_01jf8k2m4q0000000000000000",
+  "mcp_tool": null
 }
 ```
 
@@ -34,6 +35,7 @@ The examples use `https://orvano.example.com`. Put your own server's address in 
 - **`actor.name`** is the name the actor had at the time. It stays on the event after a member is removed or a key is gone.
 - **`action`** is the event type, such as `api_key.created`.
 - **`project_id`** stays on the event after the project is deleted, so you can still find its history.
+- **`mcp_tool`** names the MCP tool whose call made the change, such as `create_bucket`, for an `agent` actor. It is `null` when the agent called the API itself and for every other actor. Orvano sets it from the MCP server in the same step as the change, so no client can set it. The console tags an agent's events **via MCP** or **via API**, and the event's details add a **Via** row; the project's [AI area](/docs/start/ai-console/) lists agents' changes alone.
 - **`request_id`** matches the `Orvano-Request-Id` header of the answer that made the change, and the `request_id` in its logs. A job's events have none.
 
 ## Read a diff

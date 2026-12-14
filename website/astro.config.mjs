@@ -49,6 +49,7 @@ export default defineConfig({
             { slug: "docs/start/mcp-resources-prompts" },
             { slug: "docs/start/local-mcp" },
             { slug: "docs/start/approvals" },
+            { slug: "docs/start/ai-console" },
             { slug: "docs/start/sessions" },
             { slug: "docs/start/password-sign-in" },
             { slug: "docs/start/passwordless-sign-in" },

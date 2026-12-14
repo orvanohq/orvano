@@ -122,12 +122,12 @@ No setup on this page holds a token. Do not add one: `orvano mcp` reads your CLI
 
 `/mcp` accepts only [agent tokens](/docs/start/agent-tokens/), never a CLI login. So when your editor sends its first message, `orvano mcp` issues an agent token for this session, from your CLI login:
 
-- It is named after your editor, such as `Claude Code (orvano mcp)`, so you can find it in the console and the audit log.
+- It is named after your editor, such as `Claude Code (orvano mcp)`, so you can find it in the console and the audit log. The [AI area](/docs/start/ai-console/)'s **Agents** tab shows it as `Local: Claude Code`.
 - It holds every agent scope except `admin` (17 scopes), so the agent obeys your table rules. Pass `--scope` to choose the scopes yourself, once per scope, `--scope admin` included.
 - It lives 8 hours by default (`--expires-in`). When it is about to end, the next message gets a new one, so a long session keeps working.
 - It lives only in the process's memory: never on disk, in a log or on screen.
 - It is revoked when your editor stops the server. Revoking it ends any [approval](/docs/start/approvals/) it asked for that is still waiting, so approve or reject those before you close the editor.
-- Revoking it in the console (**Agent tokens**) ends the session for good: the next message answers `agent_token.revoked` and the server stops. Restart it in your editor to start a new session.
+- Revoking it in the console (the AI area's **Agents** tab) ends the session for good: the next message answers `agent_token.revoked` and the server stops. Restart it in your editor to start a new session.
 - Each editor window runs its own `orvano mcp`, so each one holds a session token and counts toward the project's limit of 100 live agent tokens.
 
 If you are signed in with an agent token (`orvano login --token ora_...` or `ORVANO_TOKEN`), `orvano mcp` uses that token as it is: it issues nothing, never revokes it, and refuses `--scope`, `--name`, `--expires-in` and `--dry-run-only`.
