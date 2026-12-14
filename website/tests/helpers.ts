@@ -49,6 +49,7 @@ export const pages = [
   ["TypeScript SDK", "/docs/sdks/typescript/"],
   ["Next.js", "/docs/sdks/nextjs/"],
   ["Dart SDK", "/docs/sdks/dart/"],
+  ["C# SDK", "/docs/sdks/csharp/"],
 ] as const;
 
 /** A colour token as the browser reports it, `rgb(r, g, b)`. Reads tokens.json, never a typed value. */
