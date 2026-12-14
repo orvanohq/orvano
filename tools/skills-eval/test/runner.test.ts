@@ -10,6 +10,7 @@ import { agentEnv, withoutApiKey } from "../src/env.ts";
 import { parseOptions, selectScenarios, UsageError } from "../src/eval.ts";
 import { Redactor } from "../src/redact.ts";
 import {
+  bareSeedProblems,
   leakScan,
   scenarioStatus,
   summaryMarkdown,
@@ -255,6 +256,47 @@ test("a scenario passes if any attempt passed, fails if any failed, else errors 
   assert.equal(scenarioStatus([attempt("error"), attempt("error")]), "error");
   assert.equal(scenarioStatus([attempt("skipped")]), "skipped");
   assert.equal(scenarioStatus([]), "error");
+});
+
+test("the no agent self test needs a failed step besides skill_used (AC-12)", () => {
+  const fail = (name: string) => ({
+    name,
+    status: "failed" as const,
+    detail: "",
+  });
+  const pass = (name: string) => ({
+    name,
+    status: "passed" as const,
+    detail: "",
+  });
+  const scenario = (name: string, attempts: AttemptResult[]) => ({
+    name,
+    skill: `orvano-${name}`,
+    status: scenarioStatus(attempts),
+    attempts,
+  });
+  assert.deepEqual(
+    bareSeedProblems([
+      scenario("good", [
+        attempt("failed", {
+          steps: [fail("skill_used"), pass("build"), fail("table_exists")],
+        }),
+      ]),
+      scenario("build", [
+        attempt("failed", { steps: [fail("skill_used"), fail("build")] }),
+      ]),
+      scenario("only_skill", [
+        attempt("failed", {
+          steps: [fail("skill_used"), pass("build"), pass("table_exists")],
+        }),
+      ]),
+      scenario("setup", [attempt("error", { reason: "setup_failed" })]),
+      scenario("passed", [
+        attempt("passed", { steps: [pass("table_exists")] }),
+      ]),
+    ]),
+    ["only_skill", "setup", "passed"],
+  );
 });
 
 test("the summary names each failed scenario's first failed step (AC-14)", () => {

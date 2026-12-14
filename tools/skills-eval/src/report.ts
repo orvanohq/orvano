@@ -84,6 +84,28 @@ export function scenarioStatus(attempts: readonly AttemptResult[]): Status {
   return "error";
 }
 
+/**
+ * The no agent self test (AC-12): every scenario must fail on its bare seed for a reason of its own check or build.
+ * `skill_used` always fails with no agent, so it proves nothing; a scenario that failed only there, or never reached
+ * its check, has a check that would pass a seed that did nothing. Answers the names that do not hold.
+ */
+export function bareSeedProblems(
+  scenarios: readonly ScenarioResult[],
+): string[] {
+  return scenarios
+    .filter(
+      (s) =>
+        !s.attempts.some(
+          (a) =>
+            a.status === "failed" &&
+            a.steps.some(
+              (step) => step.status === "failed" && step.name !== "skill_used",
+            ),
+        ),
+    )
+    .map((s) => s.name);
+}
+
 export function firstFailure(attempt: AttemptResult): string {
   const step = attempt.steps.find((s) => s.status === "failed");
   if (step !== undefined) {

@@ -56,6 +56,15 @@ You do these once, by hand. The workflow never does them.
 
     Every `Publish` commits the pack from `skills/` as "Orvano <version>" on top of `main`, tags it `v<version>`, and moves `main` only when no higher `v*` tag exists, so give `main` no branch protection, ruleset or DCO check that blocks a direct commit from the App, and protect the `v*` tags there as in step 2 if you like (the App only creates tags, never moves them). The repository takes no pull requests: say so in its description, and turn issues off or point them to `orvanohq/orvano`. Until this step is done, `Publish` stops at `Check the skills repo` before anything is published, and names this step.
 
+13. **The skills eval** (spec 0081). A tag is refused unless the `Skills eval` workflow passed every skill on that exact commit, and that workflow runs a paid coding agent, so it needs a model key of its own:
+    - in the Anthropic Console, create a workspace for the eval only (for example `orvano-skills-eval`), set its monthly spend limit to 30 USD, and create one API key in it. Nothing else uses that workspace, so the limit caps what the eval can ever spend, and you can revoke the key at any time,
+    - in this repository's settings, under Environments, create `skills-eval`, and under deployment branches and tags allow only the branch `main`. Add no required reviewer: the workflow runs only when someone with write access starts it,
+    - add the secret `ANTHROPIC_API_KEY` to the `skills-eval` environment (under Environments, not repository secrets) with that key.
+
+    Only the eval step of `.github/workflows/skills-eval.yml` reads the secret. The release workflow reads none for the gate: it uses its own `GITHUB_TOKEN` to find the eval run and read its results. Until this step is done, a run of `Skills eval` marks every scenario skipped with `no_api_key` and fails, and a tag is refused at `Check the skills eval passed on the commit`.
+
+    What a run costs: each scenario stops at its own cap (0.60 to 1.00 USD an attempt, 8.25 USD for one attempt of all eleven), and the whole run stops starting attempts at 12 USD (`--run-budget`), second attempts included. The 30 USD a month therefore holds two full runs and part of a third. A typical run, where most skills pass first time, costs well under the first pass's caps.
+
 ## The first release bootstrap
 
 Do this after the release pipeline is merged, for `0.3.0-alpha.1`.
@@ -120,18 +129,19 @@ Do this once, for the first release after spec 0077 merged, after steps 9 to 11 
 ## Cut a release
 
 1. Pick the version. Alpha releases are `0.3.0-alpha.N`; the tag adds a `v`. The tag must be on `main`, and `main`'s CI must have passed on that exact commit. Use `main`'s tip after its CI is green: CI cancels a run when a newer push arrives, so an older commit may never have a green run, and `Check the tag` refuses it.
-2. Optionally, run a dry run first: the `Release` workflow by hand with that version. Its artifact `release-<version>` holds exactly what would ship.
-3. Tag and push:
+2. Run the skills eval on that commit (one time setup step 13): in Actions, run `Skills eval` on `main` with `only` left empty, and wait for it (up to four hours; most runs take far less). Its job summary has one row per skill. If a skill fails, read its section and its transcript in the artifact `skills-eval-results-<attempt>`, fix the skill (or the product) in a pull request, and run the eval again on the new `main` tip. A rerun of the same run counts too: the gate reads the newest completed run on the commit. A run with `only` set never passes the gate.
+3. Optionally, run a dry run first: the `Release` workflow by hand with that version. Its artifact `release-<version>` holds exactly what would ship.
+4. Tag and push:
 
    ```bash
    git fetch origin && git tag -a v0.3.0-alpha.2 origin/main -m "v0.3.0-alpha.2" && git push origin v0.3.0-alpha.2
    ```
 
-4. The run builds the images as a `sha-<commit>` candidate, smoke tests them on both processors, builds the CLI and packages, then waits at `Publish`. Read the run, then approve it in the `release` environment.
-5. `Publish` first checks the release App, the CLI channel setup (the tap and bucket repos, the winget fork), the templates repo and the skills repo, then promotes the tested images by digest, publishes npm, pub.dev and NuGet, creates the GitHub Release with generated notes, writes the formula and the Scoop manifest, tags the skills in `orvanohq/skills`, opens the winget pull request, and mirrors the templates to `orvanohq/templates`. `Fresh server check` then downloads the bundle and runs it with no login, and runs the CLI from npm and Homebrew.
+5. The run checks the skills eval passed on the tag's commit, builds the images as a `sha-<commit>` candidate, smoke tests them on both processors, builds the CLI and packages, then waits at `Publish`. Read the run, then approve it in the `release` environment.
+6. `Publish` first checks the release App, the CLI channel setup (the tap and bucket repos, the winget fork), the templates repo and the skills repo, then promotes the tested images by digest, publishes npm, pub.dev and NuGet, creates the GitHub Release with generated notes, writes the formula and the Scoop manifest, tags the skills in `orvanohq/skills`, opens the winget pull request, and mirrors the templates to `orvanohq/templates`. `Fresh server check` then downloads the bundle and runs it with no login, and runs the CLI from npm and Homebrew.
    - The winget pull request waits for Microsoft's review. Watch it on `microsoft/winget-pkgs` and answer what its bots or reviewers ask.
 
-6. For each alpha, run the private alpha gate against it on a fresh server (`tools/alpha-gate/README.md`, spec 0040), and add what it finds to [Known gaps in the alpha](https://orvano.dev/docs/start/known-gaps/).
+7. For each alpha, run the private alpha gate against it on a fresh server (`tools/alpha-gate/README.md`, spec 0040), and add what it finds to [Known gaps in the alpha](https://orvano.dev/docs/start/known-gaps/).
 
 Push one tag at a time, and wait for its run to finish. GitHub keeps only one waiting run per concurrency group, so a third tag pushed while one runs and one waits replaces the waiting one.
 
