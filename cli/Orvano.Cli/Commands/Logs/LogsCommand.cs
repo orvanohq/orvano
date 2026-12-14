@@ -38,7 +38,7 @@ internal static partial class LogsCommand
     {
         var follow = new Option<bool>("--follow", "-f") { Description = "Keep printing new entries until you stop it with Ctrl+C." };
         var service = new Option<string?>("--service") { Description = "Only this service: api, functions, logs or sites." };
-        service.AcceptOnlyFromAmong("api", "functions", "logs");
+        service.AcceptOnlyFromAmong("api", "functions", "logs", "sites");
         var level = new Option<string?>("--level") { Description = "Only this level and above: debug, info, warn or error." };
         level.AcceptOnlyFromAmong("debug", "info", "warn", "error");
         var requestId = new Option<string?>("--request-id") { Description = "Only the entries of one request (req_...)." };

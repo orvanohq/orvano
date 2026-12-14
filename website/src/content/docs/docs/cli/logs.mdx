@@ -29,14 +29,14 @@ orvano logs --request-id req_01jf8k2m4q0000000000000000
 orvano logs --since 2026-12-13T09:00:00Z --until 2026-12-13T10:00:00Z --search "timed out"
 ```
 
-| Flag                               | What it keeps                                                                            |
-| ---------------------------------- | ---------------------------------------------------------------------------------------- |
-| `--service api\|functions\|logs`   | One service                                                                              |
-| `--level debug\|info\|warn\|error` | That level and above                                                                     |
-| `--request-id <req_...>`           | One request, with every function run it caused                                           |
-| `--function <name or fnc_...>`     | One function's runs                                                                      |
-| `--since`, `--until`               | A time with an offset, or an age: a whole number with `s`, `m`, `h` or `d` (`15m`, `7d`) |
-| `--search <text>`                  | Entries whose message holds the text (1 to 200 characters)                               |
+| Flag                                    | What it keeps                                                                            |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `--service api\|functions\|logs\|sites` | One service                                                                              |
+| `--level debug\|info\|warn\|error`      | That level and above                                                                     |
+| `--request-id <req_...>`                | One request, with every function run it caused                                           |
+| `--function <name or fnc_...>`          | One function's runs                                                                      |
+| `--since`, `--until`                    | A time with an offset, or an age: a whole number with `s`, `m`, `h` or `d` (`15m`, `7d`) |
+| `--search <text>`                       | Entries whose message holds the text (1 to 200 characters)                               |
 
 ## Follow
 
