@@ -7,7 +7,7 @@ namespace Orvano.UnitTests.Types;
 
 /// <summary>
 /// The golden files (spec 0036, "Critical test scenarios"): the generator run on <c>fixture-schema.json</c> equals the
-/// committed TypeScript and Dart files in the SDK tests and the docs samples, byte for byte. Set
+/// committed TypeScript, Dart and C# files in the SDK tests and the docs samples, byte for byte. Set
 /// <c>ORVANO_UPDATE_GOLDEN=1</c> to rewrite them after a deliberate change.
 /// </summary>
 public sealed class TypesGoldenTests
@@ -18,6 +18,8 @@ public sealed class TypesGoldenTests
     public static readonly string[] TsGoldens = ["sdks/ts/orvano/test/types/orvano-types.ts", "website/samples/typescript/orvano-types.ts"];
 
     public static readonly string[] DartGoldens = ["sdks/dart/orvano/test/types/orvano_types.dart", "website/samples/dart/orvano_types.dart"];
+
+    public static readonly string[] CsGoldens = ["sdks/csharp/Orvano.Sdk.Tests/Types/OrvanoTypes.cs", "website/samples/csharp/OrvanoTypes.cs"];
 
     internal static SchemaDocument Fixture() =>
         SchemaDocument.FromJson(File.ReadAllText(Path.Combine(RepoRoot(), "server/tests/Orvano.UnitTests/Types/fixture-schema.json")));
@@ -35,9 +37,15 @@ public sealed class TypesGoldenTests
     }
 
     [Fact]
+    public void The_csharp_goldens_equal_the_generator_output() // covers: spec 0073 AC-11
+    {
+        Check(TypesLanguage.CSharp, CsGoldens);
+    }
+
+    [Fact]
     public void The_output_is_the_same_on_every_run_and_has_no_carriage_return() // covers: AC-2
     {
-        foreach (var language in new[] { TypesLanguage.TypeScript, TypesLanguage.Dart })
+        foreach (var language in new[] { TypesLanguage.TypeScript, TypesLanguage.Dart, TypesLanguage.CSharp })
         {
             var first = SchemaTypes.Generate(FixtureVersion, Fixture(), language).Content;
             var second = SchemaTypes.Generate(FixtureVersion, Fixture(), language).Content;

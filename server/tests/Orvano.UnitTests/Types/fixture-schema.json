@@ -655,6 +655,274 @@
         "update": [],
         "delete": []
       }
+    },
+    {
+      "name": "systems",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "value",
+          "type": "text",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "type",
+          "type": "integer",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "name": "json_objects",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "json",
+          "type": "json",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "node",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "name": "format_exceptions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "message",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "name": "orvanos",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
     }
   ]
 }

@@ -14,17 +14,17 @@ using Orvano.Wire.Errors;
 namespace Orvano.Modules.Database.Types;
 
 /// <summary>A generated types file for the project's schema.</summary>
-/// <param name="Lang">The language: <c>ts</c> or <c>dart</c>.</param>
+/// <param name="Lang">The language: <c>ts</c>, <c>dart</c> or <c>cs</c>.</param>
 /// <param name="SchemaVersion">The schema version the file was generated from (0 before any migration).</param>
-/// <param name="FileName">The usual file name: <c>orvano-types.ts</c> or <c>orvano_types.dart</c>.</param>
+/// <param name="FileName">The usual file name: <c>orvano-types.ts</c>, <c>orvano_types.dart</c> or <c>OrvanoTypes.cs</c>.</param>
 /// <param name="Content">The file's text, with <c>\n</c> line ends and one final newline. Its first line names the schema version.</param>
 internal sealed record DbTypes(string Lang, int SchemaVersion, string FileName, string Content);
 
-/// <summary><c>GET /v1/db/types</c> (spec 0036, AC-1): the project's row types in TypeScript or Dart.</summary>
+/// <summary><c>GET /v1/db/types</c> (spec 0036, AC-1): the project's row types in TypeScript, Dart or C#.</summary>
 internal static class TypeEndpoints
 {
     private const string GenerateTypesTool = """
-        Generate the project's row types from its live schema, so the code you write uses real table and column names and types. Pass lang ts for a TypeScript file or dart for a Dart file. The answer holds file_name (orvano-types.ts or orvano_types.dart), schema_version and content, the whole file: write content to that file in the app, replacing the old one. Call it again after every applied migration. It is the same file orvano types writes.
+        Generate the project's row types from its live schema, so the code you write uses real table and column names and types. Pass lang ts for a TypeScript file, dart for a Dart file or cs for a C# file. The answer holds file_name (orvano-types.ts, orvano_types.dart or OrvanoTypes.cs), schema_version and content, the whole file: write content to that file in the app, replacing the old one. Call it again after every applied migration. It is the same file orvano types writes.
         """;
 
     public static void Map(RouteGroupBuilder db)
@@ -33,7 +33,7 @@ internal static class TypeEndpoints
             .RequiresRole(ApiRole.Viewer)
             .AllowsAgents(ApiScopes.DatabaseRead)
             .WithName("schema.types")
-            .WithSummary("Generate the project's row types from its live schema, as a TypeScript (lang=ts) or Dart (lang=dart) file. This is what `orvano types` writes.")
+            .WithSummary("Generate the project's row types from its live schema, as a TypeScript (lang=ts), Dart (lang=dart) or C# (lang=cs) file. This is what `orvano types` writes.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound)
             .McpTool("generate_types", "Generate row types", GenerateTypesTool);
     }
@@ -48,18 +48,19 @@ internal static class TypeEndpoints
         var sent = context.Request.Query["lang"];
         if (sent.Count == 0)
         {
-            return PlatformErrors.ValidationFailed.Problem(new FieldError("query", "lang", "required", "lang is required: ts or dart."));
+            return PlatformErrors.ValidationFailed.Problem(new FieldError("query", "lang", "required", "lang is required: ts, dart or cs."));
         }
 
         TypesLanguage? language = sent.Count == 1 ? lang switch
         {
             "ts" => TypesLanguage.TypeScript,
             "dart" => TypesLanguage.Dart,
+            "cs" => TypesLanguage.CSharp,
             _ => null,
         } : null;
         if (language is not { } chosen)
         {
-            return PlatformErrors.ValidationFailed.Problem(new FieldError("query", "lang", "invalid_value", "lang is ts or dart, given once."));
+            return PlatformErrors.ValidationFailed.Problem(new FieldError("query", "lang", "invalid_value", "lang is ts, dart or cs, given once."));
         }
 
         var projectId = tenant.ProjectId ?? throw new InvalidOperationException("RequiresProject sets the project before the handler runs.");

@@ -27,11 +27,14 @@ public enum TypesLanguage
 
     /// <summary>Dart, <c>orvano_types.dart</c>, for <c>orvano.db.table(Tables.posts)</c>.</summary>
     Dart,
+
+    /// <summary>C#, <c>OrvanoTypes.cs</c>, for <c>orvano.Db.Table(Tables.Posts)</c> (spec 0073).</summary>
+    CSharp,
 }
 
 /// <summary>A generated types file.</summary>
 /// <param name="Language">Its language.</param>
 /// <param name="SchemaVersion">The schema version it was generated from (0 before any migration).</param>
-/// <param name="FileName">Its usual file name: <c>orvano-types.ts</c> or <c>orvano_types.dart</c>.</param>
+/// <param name="FileName">Its usual file name: <c>orvano-types.ts</c>, <c>orvano_types.dart</c> or <c>OrvanoTypes.cs</c>.</param>
 /// <param name="Content">The file's text: <c>\n</c> line ends and one final newline.</param>
 public sealed record GeneratedTypes(TypesLanguage Language, int SchemaVersion, string FileName, string Content);

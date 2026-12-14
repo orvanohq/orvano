@@ -19030,7 +19030,7 @@
         "tags": [
           "schema"
         ],
-        "summary": "Generate the project's row types from its live schema, as a TypeScript (lang=ts) or Dart (lang=dart) file. This is what `orvano types` writes.",
+        "summary": "Generate the project's row types from its live schema, as a TypeScript (lang=ts), Dart (lang=dart) or C# (lang=cs) file. This is what `orvano types` writes.",
         "operationId": "schema.types",
         "parameters": [
           {
@@ -19199,7 +19199,7 @@
         "x-mcp": {
           "tool": "generate_types",
           "title": "Generate row types",
-          "description": "Generate the project's row types from its live schema, so the code you write uses real table and column names and types. Pass lang ts for a TypeScript file or dart for a Dart file. The answer holds file_name (orvano-types.ts or orvano_types.dart), schema_version and content, the whole file: write content to that file in the app, replacing the old one. Call it again after every applied migration. It is the same file orvano types writes.",
+          "description": "Generate the project's row types from its live schema, so the code you write uses real table and column names and types. Pass lang ts for a TypeScript file, dart for a Dart file or cs for a C# file. The answer holds file_name (orvano-types.ts, orvano_types.dart or OrvanoTypes.cs), schema_version and content, the whole file: write content to that file in the app, replacing the old one. Call it again after every applied migration. It is the same file orvano types writes.",
           "read_only": true,
           "destructive": false,
           "idempotent": true

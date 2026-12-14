@@ -4,7 +4,7 @@ using System.Text;
 namespace Orvano.Modules.Database.Types;
 
 /// <summary>
-/// The two string escapers (spec 0036, AC-6). Every enum value reaches generated code only through one of these, so no
+/// The string escapers (spec 0036, AC-6). Every enum value reaches generated code only through one of these, so no
 /// schema text can end a string and run.
 /// </summary>
 internal static class TypeStrings
@@ -23,6 +23,37 @@ internal static class TypeStrings
                 case '\n': text.Append(@"\n"); break;
                 case '\r': text.Append(@"\r"); break;
                 case '\t': text.Append(@"\t"); break;
+                default:
+                    if (NeedsEscape(value, i))
+                    {
+                        text.Append(@"\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                    }
+                    else
+                    {
+                        text.Append(c);
+                    }
+
+                    break;
+            }
+        }
+
+        return text.Append('"').ToString();
+    }
+
+    /// <summary>
+    /// A regular double quoted C# string literal holding <paramref name="value"/> exactly (spec 0073, AC-11): <c>\\</c>,
+    /// <c>\"</c> and every character <see cref="NeedsEscape"/> names as a <c>\u</c> escape, so no newline ends it.
+    /// </summary>
+    public static string CSharp(string value)
+    {
+        var text = new StringBuilder(value.Length + 2).Append('"');
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            switch (c)
+            {
+                case '\\': text.Append(@"\\"); break;
+                case '"': text.Append("\\\""); break;
                 default:
                     if (NeedsEscape(value, i))
                     {

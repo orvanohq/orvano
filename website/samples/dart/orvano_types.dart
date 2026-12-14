@@ -11,12 +11,20 @@ abstract final class Tables {
   static const categories = CategoriesTable();
   /// The `events` table.
   static const events = EventsTable();
+  /// The `format_exceptions` table.
+  static const formatExceptions = FormatExceptionsTable();
+  /// The `json_objects` table.
+  static const jsonObjects = JsonObjectsTable();
+  /// The `orvanos` table.
+  static const orvanos = OrvanosTable();
   /// The `posts` table.
   static const posts = PostsTable();
   /// The `rows` table.
   static const rows = RowsTable();
   /// The `statuses` table.
   static const statuses = StatusesTable();
+  /// The `systems` table.
+  static const systems = SystemsTable();
 }
 
 /// A row of `authors`.
@@ -459,6 +467,382 @@ final class EventsTable extends OrvanoTable<EventsRow, EventsRowInsert, EventsRo
 
   @override
   EventsRow decode(Map<String, Object?> json) => EventsRow.fromJson(json);
+}
+
+/// A row of `format_exceptions`.
+final class FormatExceptionsRow {
+  /// Creates a row; [FormatExceptionsRow.fromJson] reads one the API answered.
+  const FormatExceptionsRow({
+    required this.id,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.ownerId,
+    required this.message,
+  });
+
+  /// Reads a row as the API answers it. A missing nullable key reads as `null`; a missing or wrongly typed required key throws a [FormatException].
+  factory FormatExceptionsRow.fromJson(Map<String, Object?> json) => FormatExceptionsRow(
+        id: RowJson.string(json, 'format_exceptions', 'id'),
+        createdAt: RowJson.dateTime(json, 'format_exceptions', 'created_at'),
+        updatedAt: RowJson.dateTime(json, 'format_exceptions', 'updated_at'),
+        ownerId: RowJson.stringOrNull(json, 'format_exceptions', 'owner_id'),
+        message: RowJson.stringOrNull(json, 'format_exceptions', 'message'),
+      );
+
+  /// `format_exceptions.id`.
+  final String id;
+
+  /// `format_exceptions.created_at`.
+  final DateTime createdAt;
+
+  /// `format_exceptions.updated_at`.
+  final DateTime updatedAt;
+
+  /// `format_exceptions.owner_id`.
+  final String? ownerId;
+
+  /// `format_exceptions.message`.
+  final String? message;
+
+  /// The row as the API sends it.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'created_at': RowJson.encodeDateTime(createdAt),
+        'updated_at': RowJson.encodeDateTime(updatedAt),
+        'owner_id': ownerId,
+        'message': message,
+      };
+
+  @override
+  bool operator ==(Object other) => other is FormatExceptionsRow && other.id == id && other.createdAt == createdAt && other.updatedAt == updatedAt && other.ownerId == ownerId && other.message == message;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[id, createdAt, updatedAt, ownerId, message]);
+}
+
+/// The values that create a row of `format_exceptions`. Only the fields given are sent; list a nullable column in `clear` to send `null`.
+final class FormatExceptionsRowInsert extends RowInsert<FormatExceptionsRow> {
+  /// Creates the values.
+  const FormatExceptionsRowInsert({
+    this.ownerId,
+    this.message,
+    super.clear,
+  });
+
+  /// `format_exceptions.owner_id`.
+  final String? ownerId;
+
+  /// `format_exceptions.message`.
+  final String? message;
+
+  @override
+  Map<String, Object?> toJson() => RowJson.write(clear, <String, Object?>{
+        if (ownerId != null) 'owner_id': ownerId!,
+        if (message != null) 'message': message!,
+      });
+}
+
+/// The values that update a row of `format_exceptions`. Only the fields given are sent; list a nullable column in `clear` to send `null`.
+final class FormatExceptionsRowUpdate extends RowUpdate<FormatExceptionsRow> {
+  /// Creates the values.
+  const FormatExceptionsRowUpdate({
+    this.ownerId,
+    this.message,
+    super.clear,
+  });
+
+  /// `format_exceptions.owner_id`.
+  final String? ownerId;
+
+  /// `format_exceptions.message`.
+  final String? message;
+
+  @override
+  Map<String, Object?> toJson() => RowJson.write(clear, <String, Object?>{
+        if (ownerId != null) 'owner_id': ownerId!,
+        if (message != null) 'message': message!,
+      });
+}
+
+/// The `format_exceptions` table: its columns for filters and order, and its relations for `expand`.
+final class FormatExceptionsTable extends OrvanoTable<FormatExceptionsRow, FormatExceptionsRowInsert, FormatExceptionsRowUpdate> {
+  /// The table; use [Tables.formatExceptions].
+  const FormatExceptionsTable() : super('format_exceptions');
+
+  /// `format_exceptions.id`.
+  OrvanoCompareColumn<FormatExceptionsRow, String> get id => const OrvanoCompareColumn('id', required: true);
+
+  /// `format_exceptions.created_at`.
+  OrvanoCompareColumn<FormatExceptionsRow, DateTime> get createdAt => const OrvanoCompareColumn('created_at', required: true);
+
+  /// `format_exceptions.updated_at`.
+  OrvanoCompareColumn<FormatExceptionsRow, DateTime> get updatedAt => const OrvanoCompareColumn('updated_at', required: true);
+
+  /// `format_exceptions.owner_id`.
+  OrvanoEqColumn<FormatExceptionsRow, String> get ownerId => const OrvanoEqColumn('owner_id', required: false);
+
+  /// `format_exceptions.message`.
+  OrvanoTextColumn<FormatExceptionsRow> get message => const OrvanoTextColumn('message', required: false);
+
+  @override
+  FormatExceptionsRow decode(Map<String, Object?> json) => FormatExceptionsRow.fromJson(json);
+}
+
+/// A row of `json_objects`.
+final class JsonObject {
+  /// Creates a row; [JsonObject.fromJson] reads one the API answered.
+  const JsonObject({
+    required this.id,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.ownerId,
+    required this.json,
+    required this.node,
+  });
+
+  /// Reads a row as the API answers it. A missing nullable key reads as `null`; a missing or wrongly typed required key throws a [FormatException].
+  factory JsonObject.fromJson(Map<String, Object?> json) => JsonObject(
+        id: RowJson.string(json, 'json_objects', 'id'),
+        createdAt: RowJson.dateTime(json, 'json_objects', 'created_at'),
+        updatedAt: RowJson.dateTime(json, 'json_objects', 'updated_at'),
+        ownerId: RowJson.stringOrNull(json, 'json_objects', 'owner_id'),
+        json: json['json'],
+        node: RowJson.stringOrNull(json, 'json_objects', 'node'),
+      );
+
+  /// `json_objects.id`.
+  final String id;
+
+  /// `json_objects.created_at`.
+  final DateTime createdAt;
+
+  /// `json_objects.updated_at`.
+  final DateTime updatedAt;
+
+  /// `json_objects.owner_id`.
+  final String? ownerId;
+
+  /// `json_objects.json`.
+  final Object? json;
+
+  /// `json_objects.node`.
+  final String? node;
+
+  /// The row as the API sends it.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'created_at': RowJson.encodeDateTime(createdAt),
+        'updated_at': RowJson.encodeDateTime(updatedAt),
+        'owner_id': ownerId,
+        'json': json,
+        'node': node,
+      };
+
+  @override
+  bool operator ==(Object other) => other is JsonObject && other.id == id && other.createdAt == createdAt && other.updatedAt == updatedAt && other.ownerId == ownerId && RowJson.jsonEquals(other.json, json) && other.node == node;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[id, createdAt, updatedAt, ownerId, RowJson.jsonHash(json), node]);
+}
+
+/// The values that create a row of `json_objects`. Only the fields given are sent; list a nullable column in `clear` to send `null`.
+final class JsonObjectInsert extends RowInsert<JsonObject> {
+  /// Creates the values.
+  const JsonObjectInsert({
+    this.ownerId,
+    this.json,
+    this.node,
+    super.clear,
+  });
+
+  /// `json_objects.owner_id`.
+  final String? ownerId;
+
+  /// `json_objects.json`.
+  final Object? json;
+
+  /// `json_objects.node`.
+  final String? node;
+
+  @override
+  Map<String, Object?> toJson() => RowJson.write(clear, <String, Object?>{
+        if (ownerId != null) 'owner_id': ownerId!,
+        if (json != null) 'json': json!,
+        if (node != null) 'node': node!,
+      });
+}
+
+/// The values that update a row of `json_objects`. Only the fields given are sent; list a nullable column in `clear` to send `null`.
+final class JsonObjectUpdate extends RowUpdate<JsonObject> {
+  /// Creates the values.
+  const JsonObjectUpdate({
+    this.ownerId,
+    this.json,
+    this.node,
+    super.clear,
+  });
+
+  /// `json_objects.owner_id`.
+  final String? ownerId;
+
+  /// `json_objects.json`.
+  final Object? json;
+
+  /// `json_objects.node`.
+  final String? node;
+
+  @override
+  Map<String, Object?> toJson() => RowJson.write(clear, <String, Object?>{
+        if (ownerId != null) 'owner_id': ownerId!,
+        if (json != null) 'json': json!,
+        if (node != null) 'node': node!,
+      });
+}
+
+/// The `json_objects` table: its columns for filters and order, and its relations for `expand`.
+final class JsonObjectsTable extends OrvanoTable<JsonObject, JsonObjectInsert, JsonObjectUpdate> {
+  /// The table; use [Tables.jsonObjects].
+  const JsonObjectsTable() : super('json_objects');
+
+  /// `json_objects.id`.
+  OrvanoCompareColumn<JsonObject, String> get id => const OrvanoCompareColumn('id', required: true);
+
+  /// `json_objects.created_at`.
+  OrvanoCompareColumn<JsonObject, DateTime> get createdAt => const OrvanoCompareColumn('created_at', required: true);
+
+  /// `json_objects.updated_at`.
+  OrvanoCompareColumn<JsonObject, DateTime> get updatedAt => const OrvanoCompareColumn('updated_at', required: true);
+
+  /// `json_objects.owner_id`.
+  OrvanoEqColumn<JsonObject, String> get ownerId => const OrvanoEqColumn('owner_id', required: false);
+
+  /// `json_objects.json`.
+  OrvanoColumn<JsonObject, Object?> get json => const OrvanoColumn('json', required: false);
+
+  /// `json_objects.node`.
+  OrvanoTextColumn<JsonObject> get node => const OrvanoTextColumn('node', required: false);
+
+  @override
+  JsonObject decode(Map<String, Object?> json) => JsonObject.fromJson(json);
+}
+
+/// A row of `orvanos`.
+final class OrvanosRow {
+  /// Creates a row; [OrvanosRow.fromJson] reads one the API answered.
+  const OrvanosRow({
+    required this.id,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.ownerId,
+    required this.name,
+  });
+
+  /// Reads a row as the API answers it. A missing nullable key reads as `null`; a missing or wrongly typed required key throws a [FormatException].
+  factory OrvanosRow.fromJson(Map<String, Object?> json) => OrvanosRow(
+        id: RowJson.string(json, 'orvanos', 'id'),
+        createdAt: RowJson.dateTime(json, 'orvanos', 'created_at'),
+        updatedAt: RowJson.dateTime(json, 'orvanos', 'updated_at'),
+        ownerId: RowJson.stringOrNull(json, 'orvanos', 'owner_id'),
+        name: RowJson.stringOrNull(json, 'orvanos', 'name'),
+      );
+
+  /// `orvanos.id`.
+  final String id;
+
+  /// `orvanos.created_at`.
+  final DateTime createdAt;
+
+  /// `orvanos.updated_at`.
+  final DateTime updatedAt;
+
+  /// `orvanos.owner_id`.
+  final String? ownerId;
+
+  /// `orvanos.name`.
+  final String? name;
+
+  /// The row as the API sends it.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'created_at': RowJson.encodeDateTime(createdAt),
+        'updated_at': RowJson.encodeDateTime(updatedAt),
+        'owner_id': ownerId,
+        'name': name,
+      };
+
+  @override
+  bool operator ==(Object other) => other is OrvanosRow && other.id == id && other.createdAt == createdAt && other.updatedAt == updatedAt && other.ownerId == ownerId && other.name == name;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[id, createdAt, updatedAt, ownerId, name]);
+}
+
+/// The values that create a row of `orvanos`. Only the fields given are sent; list a nullable column in `clear` to send `null`.
+final class OrvanosRowInsert extends RowInsert<OrvanosRow> {
+  /// Creates the values.
+  const OrvanosRowInsert({
+    this.ownerId,
+    this.name,
+    super.clear,
+  });
+
+  /// `orvanos.owner_id`.
+  final String? ownerId;
+
+  /// `orvanos.name`.
+  final String? name;
+
+  @override
+  Map<String, Object?> toJson() => RowJson.write(clear, <String, Object?>{
+        if (ownerId != null) 'owner_id': ownerId!,
+        if (name != null) 'name': name!,
+      });
+}
+
+/// The values that update a row of `orvanos`. Only the fields given are sent; list a nullable column in `clear` to send `null`.
+final class OrvanosRowUpdate extends RowUpdate<OrvanosRow> {
+  /// Creates the values.
+  const OrvanosRowUpdate({
+    this.ownerId,
+    this.name,
+    super.clear,
+  });
+
+  /// `orvanos.owner_id`.
+  final String? ownerId;
+
+  /// `orvanos.name`.
+  final String? name;
+
+  @override
+  Map<String, Object?> toJson() => RowJson.write(clear, <String, Object?>{
+        if (ownerId != null) 'owner_id': ownerId!,
+        if (name != null) 'name': name!,
+      });
+}
+
+/// The `orvanos` table: its columns for filters and order, and its relations for `expand`.
+final class OrvanosTable extends OrvanoTable<OrvanosRow, OrvanosRowInsert, OrvanosRowUpdate> {
+  /// The table; use [Tables.orvanos].
+  const OrvanosTable() : super('orvanos');
+
+  /// `orvanos.id`.
+  OrvanoCompareColumn<OrvanosRow, String> get id => const OrvanoCompareColumn('id', required: true);
+
+  /// `orvanos.created_at`.
+  OrvanoCompareColumn<OrvanosRow, DateTime> get createdAt => const OrvanoCompareColumn('created_at', required: true);
+
+  /// `orvanos.updated_at`.
+  OrvanoCompareColumn<OrvanosRow, DateTime> get updatedAt => const OrvanoCompareColumn('updated_at', required: true);
+
+  /// `orvanos.owner_id`.
+  OrvanoEqColumn<OrvanosRow, String> get ownerId => const OrvanoEqColumn('owner_id', required: false);
+
+  /// `orvanos.name`.
+  OrvanoTextColumn<OrvanosRow> get name$ => const OrvanoTextColumn('name', required: false);
+
+  @override
+  OrvanosRow decode(Map<String, Object?> json) => OrvanosRow.fromJson(json);
 }
 
 /// A value of `posts.status`. A value added by a later migration still decodes.
@@ -1294,4 +1678,142 @@ final class StatusesTable extends OrvanoTable<Status, StatusInsert, StatusUpdate
 
   @override
   Status decode(Map<String, Object?> json) => Status.fromJson(json);
+}
+
+/// A row of `systems`.
+final class System {
+  /// Creates a row; [System.fromJson] reads one the API answered.
+  const System({
+    required this.id,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.ownerId,
+    required this.value,
+    required this.type$,
+  });
+
+  /// Reads a row as the API answers it. A missing nullable key reads as `null`; a missing or wrongly typed required key throws a [FormatException].
+  factory System.fromJson(Map<String, Object?> json) => System(
+        id: RowJson.string(json, 'systems', 'id'),
+        createdAt: RowJson.dateTime(json, 'systems', 'created_at'),
+        updatedAt: RowJson.dateTime(json, 'systems', 'updated_at'),
+        ownerId: RowJson.stringOrNull(json, 'systems', 'owner_id'),
+        value: RowJson.string(json, 'systems', 'value'),
+        type$: RowJson.integerOrNull(json, 'systems', 'type'),
+      );
+
+  /// `systems.id`.
+  final String id;
+
+  /// `systems.created_at`.
+  final DateTime createdAt;
+
+  /// `systems.updated_at`.
+  final DateTime updatedAt;
+
+  /// `systems.owner_id`.
+  final String? ownerId;
+
+  /// `systems.value`.
+  final String value;
+
+  /// `systems.type`.
+  final int? type$;
+
+  /// The row as the API sends it.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'created_at': RowJson.encodeDateTime(createdAt),
+        'updated_at': RowJson.encodeDateTime(updatedAt),
+        'owner_id': ownerId,
+        'value': value,
+        'type': type$,
+      };
+
+  @override
+  bool operator ==(Object other) => other is System && other.id == id && other.createdAt == createdAt && other.updatedAt == updatedAt && other.ownerId == ownerId && other.value == value && other.type$ == type$;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[id, createdAt, updatedAt, ownerId, value, type$]);
+}
+
+/// The values that create a row of `systems`. Only the fields given are sent; list a nullable column in `clear` to send `null`.
+final class SystemInsert extends RowInsert<System> {
+  /// Creates the values.
+  const SystemInsert({
+    this.ownerId,
+    required this.value,
+    this.type$,
+    super.clear,
+  });
+
+  /// `systems.owner_id`.
+  final String? ownerId;
+
+  /// `systems.value`.
+  final String value;
+
+  /// `systems.type`.
+  final int? type$;
+
+  @override
+  Map<String, Object?> toJson() => RowJson.write(clear, <String, Object?>{
+        if (ownerId != null) 'owner_id': ownerId!,
+        'value': value,
+        if (type$ != null) 'type': type$!,
+      });
+}
+
+/// The values that update a row of `systems`. Only the fields given are sent; list a nullable column in `clear` to send `null`.
+final class SystemUpdate extends RowUpdate<System> {
+  /// Creates the values.
+  const SystemUpdate({
+    this.ownerId,
+    this.value,
+    this.type$,
+    super.clear,
+  });
+
+  /// `systems.owner_id`.
+  final String? ownerId;
+
+  /// `systems.value`.
+  final String? value;
+
+  /// `systems.type`.
+  final int? type$;
+
+  @override
+  Map<String, Object?> toJson() => RowJson.write(clear, <String, Object?>{
+        if (ownerId != null) 'owner_id': ownerId!,
+        if (value != null) 'value': value!,
+        if (type$ != null) 'type': type$!,
+      });
+}
+
+/// The `systems` table: its columns for filters and order, and its relations for `expand`.
+final class SystemsTable extends OrvanoTable<System, SystemInsert, SystemUpdate> {
+  /// The table; use [Tables.systems].
+  const SystemsTable() : super('systems');
+
+  /// `systems.id`.
+  OrvanoCompareColumn<System, String> get id => const OrvanoCompareColumn('id', required: true);
+
+  /// `systems.created_at`.
+  OrvanoCompareColumn<System, DateTime> get createdAt => const OrvanoCompareColumn('created_at', required: true);
+
+  /// `systems.updated_at`.
+  OrvanoCompareColumn<System, DateTime> get updatedAt => const OrvanoCompareColumn('updated_at', required: true);
+
+  /// `systems.owner_id`.
+  OrvanoEqColumn<System, String> get ownerId => const OrvanoEqColumn('owner_id', required: false);
+
+  /// `systems.value`.
+  OrvanoTextColumn<System> get value => const OrvanoTextColumn('value', required: true);
+
+  /// `systems.type`.
+  OrvanoCompareColumn<System, int> get type$ => const OrvanoCompareColumn('type', required: false);
+
+  @override
+  System decode(Map<String, Object?> json) => System.fromJson(json);
 }
