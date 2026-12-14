@@ -68,11 +68,19 @@ Spec [0059](../specs/0059-local-dev-stack/index.md) · code in `cli/Orvano.Cli/C
 - [x] Verify it: `/check verify local dev stack`
 - [x] Test it: `/test local dev stack`
 
-### 71. Project init & templates · needs a decision
-`orvano init`: link a folder, start from a template, and set an agent up in one step.
-**Done when:** `orvano init` links a folder and writes `orvano.json`; `--template flutter|next|dart` starts from the public `templates` repo; `--agent` installs the skills, writes the MCP config for the detected editor and drops an `AGENTS.md` template.
+### 71. Project init & templates · in-progress · Beta
+`orvano init`: link a folder, start from a template, and set an agent up in one step. It writes into people's folders and their agents' settings, so it gets the stricter tier.
+**Done when:** `orvano init` links a folder and writes `orvano.json`; `--template flutter|next|dart` starts from the templates built into the CLI, which each release mirrors to the public `templates` repo; `--agent` installs the skills, writes the MCP config for the detected editor and drops an `AGENTS.md` template.
 Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
-- [ ] Design it (spec): `/architect project init & templates`
+Spec [0079](../specs/0079-project-init-templates/index.md) · code in `cli/Orvano.Cli/Commands/Init/` and `templates/`
+- [x] Design it (spec): `/architect project init & templates`
+- [ ] Build it: `/develop project init & templates`
+  - [ ] The thread: pick or create, link, `orvano.json` through the pull path, the file plan, path checks, dry run and output (AC-1 to AC-7, AC-9, AC-20 to AC-24)
+  - [ ] The three templates, embedded, with placeholders, `.gitignore` merge and next steps (AC-8 to AC-12)
+  - [ ] Agent setup: MCP settings for five editors, `AGENTS.md`, `CLAUDE.md`, Gemini context, the skills installer (AC-13 to AC-19)
+  - [ ] Integration, CI, the templates mirror and docs (AC-25 to AC-27)
+- [ ] Verify it: `/check verify project init & templates`
+- [ ] Test it: `/test project init & templates`
 
 ### 73. CLI distribution · done · Beta
 Get the binary onto people's machines through the channels the spec names. It holds the release's first stored credentials and its checksums, so it gets the stricter tier.

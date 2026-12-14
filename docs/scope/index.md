@@ -91,7 +91,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 68 | Local dev stack | M6 | done |
 | 69 | C# SDK | M6 | done |
 | 70 | Skills pack | M6 | planned |
-| 71 | Project init & templates | M6 | planned |
+| 71 | Project init & templates | M6 | in-progress |
 | 72 | Skills eval harness | M6 | planned |
 | 73 | CLI distribution | M6 | done |
 | 74 | OAuth sign in for agents | M7 | done |
