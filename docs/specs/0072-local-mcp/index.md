@@ -199,4 +199,4 @@ Tracer bullet: the thread through every layer first, then thicken.
 ## Follow-up
 
 - [ ] Feature 79 (AI console pages): show a session token's editor and "local" in the agents list (the name already says `(orvano mcp)`).
-- [ ] `orvano init --agent` (design spec, feature 70's skills pack): may write the editor's MCP settings for `orvano mcp` instead of a pasted token.
+- [x] `orvano init --agent` (design spec, feature 70's skills pack): may write the editor's MCP settings for `orvano mcp` instead of a pasted token. Done in [spec 0079](../0079-project-init-templates/index.md) (AC-14), for five editors.

@@ -103,7 +103,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | Path | Change |
 |---|---|
 | `templates/next/`, `templates/flutter/`, `templates/dart/` | The three templates (*Template layout*), each with `template.json` |
-| `templates/agent/AGENTS.md.tmpl` | The `AGENTS.md` block (*AGENTS.md block*) |
+| `templates/agent/AGENTS.md.tmpl`, `templates/agent/stack-next.md`, `stack-flutter.md`, `stack-dart.md` | The `AGENTS.md` block (*AGENTS.md block*) and each template's `### Stack` part, appended with `--template` |
 | `templates/AGENTS.md`, `templates/CLAUDE.md` | Contributor context for the folder (not embedded, not mirrored) |
 | `templates/ci/render.sh` | CI only: renders a template with fixed values and the SDK as a path dependency, for the `flutter` job (AC-26) |
 | `cli/Orvano.Cli/Orvano.Cli.csproj` | Embeds `templates/next|flutter|dart|agent/**` under `project-templates/` (excluding `node_modules`, `.dart_tool`, `build`, `.next`) |
@@ -111,6 +111,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `cli/Orvano.Cli/Commands/Init/ProjectTemplates.cs` | Reads the embedded templates and manifests, renders placeholders (AC-8, AC-11) |
 | `cli/Orvano.Cli/Commands/Init/FilePlan.cs` | The planned writes, conflict and path checks, atomic write (AC-9, AC-20) |
 | `cli/Orvano.Cli/Commands/Init/AgentFiles.cs` | MCP settings per editor, JSON and TOML merge, `AGENTS.md` block, `CLAUDE.md`, Gemini context (AC-13 to AC-17, AC-19) |
+| `cli/Orvano.Cli/Commands/Init/InitSkills.cs` | The one seam to feature 70's skills pack (AC-13, AC-18): detection by spec 0078's markers and the install call. Until spec 0078's `SkillInstaller` merges, it reports that skills are not installed yet (see *Follow-up*) |
 | `cli/Orvano.Cli/Commands/Config/PullCommand.cs` | The read and write of AC-6 moved into a shared `ConfigPull` that `pull` and `init` both call |
 | `cli/Orvano.Cli/Core/CliContext.cs` | A way to set the root (`UseRoot`) before anything reads it (AC-2) |
 | `cli/Orvano.Cli/Core/CliErrors.cs` | `UnsafePath` (`cli.unsafe_path`, exit `6`), `WriteFailed` (`cli.write_failed`, exit `1`) |
@@ -119,7 +120,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `tools/Orvano.SdkTestServer` | A CLI login `cli_token_init` in `.sdk-test-server.json` (README, `tools/AGENTS.md`) |
 | `.github/workflows/ci.yml`, `.github/scripts/ci-changes.sh` | The `Init integration tests` step in `sdk-integration` before "Config as code integration tests"; the `flutter` job's template step; `templates/*` mapped (AC-26) |
 | `.github/workflows/release.yml`, `.github/scripts/release-templates.sh`, `.github/scripts/release-test.sh`, `RELEASING.md` | AC-25 |
-| `website/src/content/docs/docs/cli/init.mdx`, `website/astro.config.mjs`, `website/tests/docs.spec.ts`, `website/tests/helpers.ts`, `cli/reference.mdx`, `cli/quickstart.mdx`, `start/local-mcp.mdx` | AC-27 |
+| `website/src/content/docs/docs/cli/init.mdx` ("Start a project"), `website/samples/cli/init/mcp.json` (checked by `AgentFilesTests`), `website/astro.config.mjs`, `website/tests/docs.spec.ts`, `website/tests/helpers.ts`, `cli/reference.mdx`, `cli/quickstart.mdx`, `start/local-mcp.mdx` | AC-27 |
 
 No server, contract or SDK change: `contract export --check` and the SdkGen `--check` stay clean, and the server's pinned lists are untouched.
 
@@ -149,7 +150,7 @@ templates/<name>/
 
 | Template | Files (besides `README.md`, `.gitignore`, `template.json`) | First call | Values |
 |---|---|---|---|
-| `next` | `package.json.tmpl` (scripts `dev`, `build`, `start`; `next`, `react`, `react-dom` at the versions `examples/next` pins; `orvano` `^{{sdk_version}}`), `tsconfig.json`, `next.config.ts`, `proxy.ts` (`orvanoProxy`), `app/layout.tsx`, `app/page.tsx`, `app/sign-in/page.tsx`, `app/sign-in/actions.ts`, `app/sign-in/form.tsx`, `app/sign-out/actions.ts`, `dot_env.local.tmpl` | `auth.signUpWithPassword` in a Server Action | `.env.local`: `NEXT_PUBLIC_ORVANO_URL={{orvano_url}}`, `NEXT_PUBLIC_ORVANO_PROJECT={{project_id}}` |
+| `next` | `package.json.tmpl` (scripts `dev`, `build`, `start`; `next`, `react`, `react-dom` at the versions `examples/next` pins; `orvano` `^{{sdk_version}}`), `tsconfig.json`, `next.config.ts`, `proxy.ts` (`orvanoProxy`), `app/layout.tsx`, `app/page.tsx`, `app/sign-in/page.tsx`, `app/sign-in/actions.ts` (sign up, sign in and sign out), `app/sign-in/form.tsx`, `dot_env.local.tmpl` | `auth.signUpWithPassword` in a Server Action | `.env.local`: `NEXT_PUBLIC_ORVANO_URL={{orvano_url}}`, `NEXT_PUBLIC_ORVANO_PROJECT={{project_id}}` |
 | `flutter` | `pubspec.yaml.tmpl` (`orvano_flutter: ^{{sdk_version}}`, `flutter_lints`), `analysis_options.yaml`, `lib/main.dart`, `lib/orvano_options.dart.tmpl`, `lib/sign_in_screen.dart`, `lib/home_screen.dart`, `test/widget_test.dart` | `auth.signUpWithPassword` from the sign in screen | `lib/orvano_options.dart`: `orvanoUrl`, `orvanoProject` constants; `allowInsecureHttp` only when the URL is `http://` |
 | `dart` | `pubspec.yaml.tmpl` (`orvano: ^{{sdk_version}}`, `lints`, `test`), `analysis_options.yaml`, `bin/main.dart`, `lib/app.dart` (argument parsing and the calls), `lib/orvano_options.dart.tmpl`, `test/app_test.dart` | `auth.signUpWithPassword` | `lib/orvano_options.dart`, overridable by `ORVANO_URL` and `ORVANO_PROJECT` |
 
@@ -315,3 +316,4 @@ No new endpoint. `init` calls `project.list` (AC-4), `project.create` (AC-4), `a
 - [ ] `--template <git URL or path>`: fetch a third party template from a pinned commit with a checksum, a safe unpack (`SourcePaths`, size caps) and a trust prompt; the mirror's `manifest.json` is the format to reuse.
 - [ ] User wide editor settings (Windsurf, Zed, Claude Desktop) behind an explicit `--global` flag.
 - [ ] A browser test that runs the `next` template's sign in against the SDK test server in CI (verify does it by hand).
+- [ ] Wire `InitSkills` to feature 70's installer once spec 0078 merges: `Detect` becomes `SkillAgents.Detect` (without `Agents`) and `Install` calls `SkillInstaller.Run` with the editors plus `Agents` (AC-13, AC-18). Until then `init --agent` writes `AGENTS.md` and the MCP settings and prints that skills are not installed yet.

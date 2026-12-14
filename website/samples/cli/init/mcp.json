@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "orvano": {
+      "command": "orvano",
+      "args": ["mcp"]
+    }
+  }
+}

@@ -407,7 +407,7 @@ All `ValidateOnStart`. No new Compose variable and no secret.
 | 66. Config as code | `orvano plan` and `apply` over `orvano.json`, writing into `orvano/migrations/` in this file format (and the SQL preview beside it); the same rules, files and exit codes |
 | 67. Full CLI command set | Generated commands follow this spec's rules, output shapes, exit codes and `Core/` client; `orvano projects`, `platforms` and `keys` land there |
 | 68. Local dev stack | `orvano dev` signs the CLI in to the local instance (a loopback URL needs no HTTPS) |
-| 71. Project init | `orvano init` links through the same `.orvano/link.json` and writes `orvano.json` beside it |
+| 71. Project init | `orvano init` links through the same `.orvano/link.json` and writes `orvano.json` beside it. Done in [spec 0079](../0079-project-init-templates/index.md) (AC-5, AC-6) |
 | 73. CLI distribution | Package managers ship this binary; `orvano --version` is unchanged |
 | Console (later) | A list of your CLI logins with revoke one |
 

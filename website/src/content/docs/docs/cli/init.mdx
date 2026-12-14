@@ -1,0 +1,173 @@
+---
+title: Start a project
+description: Link a folder to an Orvano project, write its orvano.json, start from a Next.js, Flutter or Dart template, and set your coding agent up with AGENTS.md and the MCP settings for your editor, with no token written anywhere.
+---
+
+import Sample from "@/components/Sample.astro";
+
+`orvano init` sets a folder up for an Orvano project in one step. It links the folder to a project, writes the project's setup into [`orvano.json`](/docs/cli/config-as-code/), and, if you ask, starts you from a template app and sets up your coding agent. It never writes a token, a key or a password into a file.
+
+Sign in first with [`orvano login`](/docs/cli/quickstart/#sign-in). Then, in a new folder:
+
+```bash
+orvano init my-app --new-project my-app --template next --agent
+```
+
+That creates the project `my-app` on your server, writes a Next.js app that signs users up and in, and sets your editor's agent up to work on it. The rest of this page goes through each part.
+
+## What init writes
+
+Everything goes into the folder you name (the current folder when you name none), which init creates if it is missing. Init never looks for a project folder above it.
+
+| File                                      | What it holds                                                                                                                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `.orvano/link.json`                       | The server and project the folder is linked to, as [`orvano link`](/docs/cli/quickstart/#link-a-folder-to-a-project) writes it. Its folder ignores itself in Git.                          |
+| `orvano.json` and `orvano/migrations/`    | The project's setup and its applied migrations, exactly as [`orvano pull`](/docs/cli/config-as-code/#turn-a-project-into-files) writes them, so `orvano plan` shows no change right after. |
+| The template's files                      | With `--template`: a small app that signs a user up and in against the project.                                                                                                            |
+| `AGENTS.md`, `CLAUDE.md` and MCP settings | With `--agent`: what your coding agent needs to know, and the MCP server for your editor.                                                                                                  |
+
+An `orvano.json` that is already there is kept: init says so and suggests `orvano plan` to compare it with the project. A migration file that is already there is never replaced.
+
+## Pick the project
+
+Init takes the project from, in order:
+
+1. `--new-project <name>`: creates a project with that name. You need the developer role. Run the same command again and init finds the project it linked, so a rerun never makes a second one.
+2. `--project <name or prj_ ID>` or `ORVANO_PROJECT`: one of your projects.
+3. The folder's own link, when it points at the same server.
+4. Otherwise, when you run it in a terminal, a list of your projects with a last entry, "Create a new project", whose name defaults to the folder's name.
+
+With `--no-input`, in CI or when standard input is not a terminal, init asks nothing: name the project with `--project` or `--new-project`, or it exits `2` with `cli.input_required`.
+
+An [agent token](/docs/start/agent-tokens/) can run init for its own project, but cannot create one.
+
+## Start from a template
+
+`--template` writes a small app that signs a user up and in with the project's password sign in. Each one depends on the released SDK of the same version as your CLI and holds your server's address and project ID, which are not secrets: they are what any client app ships.
+
+| Template  | What you get                                                                                                             | Then run                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `next`    | A Next.js app that signs users in with [Server Actions](/docs/sdks/nextjs/); the address and project go in `.env.local`. | `npm install`, then `npm run dev`, and sign up at `http://localhost:3000` |
+| `flutter` | A [Flutter](/docs/sdks/flutter/) app with a sign in screen; the address and project go in `lib/orvano_options.dart`.     | `flutter create --platforms=android,ios .`, then `flutter run`            |
+| `dart`    | A Dart command line app; `ORVANO_URL` and `ORVANO_PROJECT` override its settings.                                        | `dart pub get`, then `dart run bin/main.dart sign-up you@example.com`     |
+
+Turn on password sign in and sign up for the project first, in the console under **Auth**, or in `orvano.json` and `orvano apply`. Init prints the steps when it is done.
+
+The Flutter template has only the Dart side. `flutter create .` adds the Android and iOS folders; on the Android emulator the app reaches a server on your machine at `10.0.2.2` instead of `localhost`, which the template does for you.
+
+A template never overwrites your work. If a file it would write is already there with other content, init lists every such file and exits `7` with `cli.file_exists` before it creates a project or writes anything. `--force` replaces those files. An existing `.gitignore` gets only the lines the template needs that it lacks. The same templates are published for each release in the public [templates repository](https://github.com/orvanohq/templates), but init writes the copy built into the CLI, so it never downloads anything.
+
+## Set up your coding agent
+
+`--agent` writes three things:
+
+- An `## Orvano` section in `AGENTS.md`: where the project's setup lives, the loop to change it (`orvano plan`, `orvano apply`, `orvano db migrate new`, `orvano types`), the rules to follow, and, with `--template`, the app's own layout. Init writes it between two marker comments and changes only what is between them, so the rest of your `AGENTS.md` stays yours.
+- `CLAUDE.md` with the line `@AGENTS.md`, when you set up Claude Code and the file does not say it yet.
+- The MCP server `orvano` in each editor's project settings.
+
+Init finds your editors by the folders and files they leave in the project, such as `.claude/`, `.cursor/` or `.gemini/`. When it finds none, it still writes `AGENTS.md` and tells you to name them. Name them yourself with `--editor`, repeated or comma separated: `claude`, `cursor`, `copilot` (VS Code), `codex` and `gemini` (Gemini CLI).
+
+By default (`--mcp local`) each editor starts [`orvano mcp`](/docs/start/local-mcp/) in the project folder, which signs in with your own CLI login and serves the linked project. For Claude Code, `.mcp.json` gets:
+
+<Sample file="cli/init/mcp.json" title=".mcp.json" />
+
+| Editor      | Settings file           | Entry                                                                 |
+| ----------- | ----------------------- | --------------------------------------------------------------------- |
+| Claude Code | `.mcp.json`             | `mcpServers.orvano` as above                                          |
+| Cursor      | `.cursor/mcp.json`      | `mcpServers.orvano` as above                                          |
+| VS Code     | `.vscode/mcp.json`      | `servers.orvano`, with `"type": "stdio"` first                        |
+| Codex       | `.codex/config.toml`    | `[mcp_servers.orvano]` with `command = "orvano"` and `args = ["mcp"]` |
+| Gemini CLI  | `.gemini/settings.json` | `mcpServers.orvano` as above, and `AGENTS.md` among its context files |
+
+With `--mcp remote`, the entry points at your server's `/mcp` address instead, and the editor signs in with [OAuth](/docs/start/mcp-oauth/) the first time: you approve it in the console and pick the project there. Use it when `orvano` is not installed where the editor runs. For Claude Code:
+
+```json
+{
+  "mcpServers": {
+    "orvano": {
+      "type": "http",
+      "url": "https://orvano.example.com/mcp"
+    }
+  }
+}
+```
+
+Cursor gets `url` alone, VS Code `"type": "http"` and `url`, Codex `url = "https://orvano.example.com/mcp"`, and Gemini CLI `httpUrl`. When your server's address is `localhost` or a private network address, init reminds you that only your machine or network reaches it.
+
+These settings name a program or a public address and nothing secret, so you can commit them. Your editor asks you to trust a project's MCP servers before it starts them; Codex and Gemini CLI read project settings only in a folder you trusted.
+
+If your editor starts `orvano mcp` outside the project folder, or cannot find `orvano` on its `PATH`, add `--url` and `--project` and the full path, as the [local MCP page](/docs/start/local-mcp/#connect-your-editor) shows. Windsurf, Zed and Claude Desktop keep only settings for your whole machine, which init never touches; that page has their setup too.
+
+### How init changes settings you already have
+
+- Other servers in the file stay, in their order, with your indent, line endings and byte order mark.
+- An `orvano` entry equal to init's is left alone. A different one is kept, with a notice, unless you pass `--force`.
+- A file init cannot read completely, because it has comments, trailing commas or a key twice, is never rewritten: init skips it and prints the entry for you to add by hand. So is a settings file that is a link.
+
+```text
+Skipped .vscode/mcp.json: it has comments or is not plain JSON, so add this entry by hand:
+    {
+      "servers": {
+        "orvano": {
+          "type": "stdio",
+          "command": "orvano",
+          "args": [
+            "mcp"
+          ]
+        }
+      }
+    }
+```
+
+## Run it again
+
+Init is safe to run again. Without `--template`, a second run links to the same project and changes nothing you edited since. With `--template`, the files init wrote are `unchanged`, and a file you changed is a conflict until you pass `--force`. If a run stops partway, for example on a full disk, run the same command again: it finds the project the first run created and finishes the rest.
+
+The folder already linked to another project is a conflict too (exit `7`); `--force` relinks it.
+
+## Dry run
+
+`--dry-run` signs in and reads your projects and the project's setup, then lists what it would do and stops. It creates no project, folder or file.
+
+```text
+Would create the project my-app on https://orvano.example.com.
+Would create .orvano/link.json
+Would create orvano.json (the new project's setup)
+Would create .env.local
+Would create package.json
+...
+Would create AGENTS.md
+Would create .mcp.json
+Next:
+  npm install
+  npm run dev
+  Open http://localhost:3000 and sign up.
+Dry run: nothing was created or written.
+```
+
+A conflict still exits `7` in a dry run, so you can check a folder before you change it.
+
+## In scripts and agents
+
+With `--json`, init prints one document with the project, every file with its action (`create`, `update`, `replace`, `unchanged`, `kept` or `skip`), the notices and the next steps:
+
+```bash
+orvano init . --project my-app --agent --editor claude --no-input --json
+```
+
+The exit codes are the CLI's usual [classes](/docs/cli/reference/#exit-codes). Two codes are init's own: `cli.unsafe_path` (exit `6`) when a folder on the way to a file is a link, since init writes only inside the folder and never through a link, and `cli.write_failed` (exit `1`) when the file system refused a write. Both name the path.
+
+## Flags
+
+| Flag                             | What it does                                                                                                    |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `<folder>`                       | The folder to set up; default the current folder.                                                               |
+| `--new-project <name>`           | Create a project with this name, or reuse the one this folder is linked to with that name.                      |
+| `--project <name or id>`         | Use one of your projects.                                                                                       |
+| `--template next\|flutter\|dart` | Start from a template app.                                                                                      |
+| `--agent`                        | Write `AGENTS.md`, `CLAUDE.md` and the MCP settings.                                                            |
+| `--editor <name>`                | With `--agent`: the editors to set up, repeated or comma separated.                                             |
+| `--mcp local\|remote`            | With `--agent`: start `orvano mcp` (default), or point at the server's `/mcp`.                                  |
+| `--force`                        | Replace conflicting template files, an `orvano.json`, a different `orvano` entry, or a link to another project. |
+| `--dry-run`                      | Say what would happen; change nothing.                                                                          |
+| `--json`, `--no-input`, `--url`  | As for [every command](/docs/cli/reference/#global-options-and-environment-variables).                          |

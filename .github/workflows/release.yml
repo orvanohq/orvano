@@ -24,6 +24,7 @@ on:
       - .github/workflows/release.yml
       - .github/scripts/release-*
       - cli/npm/**
+      - templates/**
 
 permissions:
   contents: read
