@@ -542,6 +542,7 @@ export class ApiMock {
       [{ status: 200, body: { items: sampleRuntimes } }],
     ],
     ["GET /v1/secrets", [{ status: 200, body: page([]) }]],
+    ["GET /v1/logs", [{ status: 200, body: page([]) }]],
     ["GET /v1/approvals", [{ status: 200, body: page([]) }]],
     ["GET /v1/approvals/count", [{ status: 200, body: { pending: 0 } }]],
     [
