@@ -1,7 +1,7 @@
 # 0082. Next.js SSR sites: a `nextjs` site builds its uploaded source in the build sandbox on the Node.js 22 runtime image, runs its standalone server in run containers that serve many requests each, and the Sites host branch streams every request to it through the executor
 
 **Date**: 2026-12-14
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -253,6 +253,15 @@ Tracer bullet: one Next.js app built and served end to end through every layer f
 
 **Neutral**:
 - The node22 runtime image grows by three small files; no new image to publish.
+
+## Amendments
+
+- 2026-12-14, during the build: `sites` entries count under the functions share of `ProjectLogLimits` (`Logs:Limits:FunctionsPerMinute`), since both are tenant code output; AC-12 named no share. A share of its own can come with the console's sites pages (feature 85) if sites drown functions.
+- 2026-12-14, during the build: the "no NUL" rule of `sites.build_logs.text` lives in `BuildLogText`, which drops NUL before the insert; the table's check holds only the byte cap, because Postgres refuses `chr(0)` in a check expression (`54000`).
+- 2026-12-14, during the build: the daily `sites.sweep` also fails a build stuck past `Builds:Timeout` plus `QueueTimeout` plus one hour as `interrupted` (with its event, audit row, `build interrupted` system line and tenant entry) and deletes source tars of no active deployment older than a day, so a lost job never leaves a deployment `building` for ever.
+- 2026-12-14, during the build: the forward's two warnings (`Set-Cookie` headers dropped, reserved names left out) share one `sites` warn entry per site per minute (`SiteNoticeGate`), which names at most 20 names and never a value.
+- 2026-12-14, during the executor suites: AC-13's "a fetch through the proxy to a private address answers `403`" holds at the proxy but cannot be read from inside the app. Node's `fetch` (undici's `EnvHttpProxyAgent`) tunnels every target with `CONNECT`, plain `http` included, and turns the proxy's `403` to a `CONNECT` into a thrown error with no status (`Request was cancelled.`). So `NextSiteTests` proves the refusal as a `fetch` that fails within 5 seconds and is not its own 20 second timeout (a direct connect to that address would run into it), and it adds a positive control: the app reaches its proxy, and its `fetch` of the API route (`http://orvano.internal/v1/health`) through the same proxy answers `200`.
+- 2026-12-14, during verify: `orvano logs --service` accepts `sites` (it still refused it before sending), with a `LogsTests` case.
 
 ## Follow-up
 

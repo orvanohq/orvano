@@ -10,6 +10,7 @@ What goes into each function runtime image (spec 0055): one folder per runtime I
 |---|---|
 | `<id>/bin/build` | The build, run by the executor in `/workspace` as uid 10001: install, the function's own build, then a check that the handler loads. Each step prints `orvano: <step>` and stops naming the step when it fails |
 | `<id>/bin/start` | Starts the shim, which listens on `$PORT`, answers `GET /_orvano/ready` and passes every other request to the handler (spec 0053's in container contract) |
+| `node22/bin/build-nextjs`, `node22/bin/start-nextjs`, `node22/shim/next-ready.cjs` | A Next.js site (spec 0082): the build installs with the lockfile's package manager, runs the app's build, keeps only the standalone output with `.next/static` and `public/` and removes the source; the start runs Next's `server.js` on `$PORT` with `next-ready.cjs` answering `GET /_orvano/ready` |
 | `<id>/shim/` | The shim: a handler that throws gets `500 {"error":"function_failed"}`, its error goes to stderr only |
 | `<id>/template/` | The starter: `orvano functions create` writes it (embedded through `cli/Orvano.Cli/Commands/Functions/Templates.cs`), the docs' `<Starter>` component and the executor runtime suite all read it |
 
@@ -24,5 +25,6 @@ What goes into each function runtime image (spec 0055): one folder per runtime I
 
 - [0055 Function runtimes and builds](../docs/specs/0055-function-runtimes-builds/index.md)
 - [0053 Function sandbox and executor](../docs/specs/0053-function-sandbox-executor/index.md)
+- [0082 Next.js SSR sites](../docs/specs/0082-nextjs-ssr-sites/index.md): `build-nextjs`, `start-nextjs` and `next-ready.cjs`
 
 _Drafted by /sync from the introducing change, worth a quick human pass._
