@@ -84,6 +84,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ github.sha }}
         run: .github/scripts/release-version.sh gate
+      # Spec 0081: a tag releases only when the newest skills eval run on its commit passed every skill. A dry run
+      # prints the same verdict as a notice. Reads no secret: github.token with actions: read.
+      - name: Check the skills eval passed on the commit
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: .github/scripts/release-eval-gate.sh check
+      - name: Report the skills eval gate (dry run)
+        if: ${{ github.event_name != 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: .github/scripts/release-eval-gate.sh report
 
   # A tag run: build both platforms and push only the candidate tag. Skipped for a version already promoted, so a
   # rerun never points a published version at new bytes.

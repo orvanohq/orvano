@@ -3,7 +3,7 @@
 # shellcheck disable=SC2015,SC2016
 # Tests of the release scripts (spec 0029): versions, tag rules, the gate, stamping and the deploy bundle; and of the
 # CLI distribution scripts (spec 0077): the npm packages, the channel files and the pushes, against a fake gh; and
-# of the templates mirror (spec 0079).
+# of the templates mirror (spec 0079); and of the skills eval gate (spec 0081), against its own fake gh.
 # Needs bash, git, jq, tar, zip, unzip and npm. Run from anywhere: .github/scripts/release-test.sh
 # The CI job "Release scripts and workflow lint" runs it.
 set -uo pipefail
@@ -806,6 +806,141 @@ expect_eq "only publish pushes the skills" "publish" "$(awk '/^jobs:/ { in_jobs 
   in_jobs && /release-skills\.sh (push|preflight)/ { print job }' "$workflow" | sort -u)"
 grep -q 'release-skills\.sh pack' < <(job_block collect) && ok || bad "collect does not pack the skills"
 grep -Eq 'repositories: ([a-z-]+,)*skills(,[a-z-]+)*$' < <(job_block publish) && ok || bad "the App token does not reach the skills repo"
+
+# --- The skills eval gate (spec 0081, AC-19, AC-20), against its own fake gh ---
+eg="$work/eval-gate"
+mkdir -p "$eg/bin" "$eg/repo/skills/orvano-a" "$eg/repo/skills/orvano-b" "$eg/repo/skills/notes"
+eval_gate_sh="$scripts/release-eval-gate.sh"
+cat >"$eg/bin/gh" <<'FAKE'
+#!/usr/bin/env bash
+# A fake `gh api` over EVAL_GH_STATE: runs.json, artifacts-<run>.json and artifact-<id>.zip.
+[[ "$1" == api ]] || { echo "fake gh: only api" >&2; exit 2; }
+case "$2" in
+  */actions/workflows/skills-eval.yml/runs\?*) cat "$EVAL_GH_STATE/runs.json" ;;
+  */actions/runs/*/artifacts\?*) run="${2#*/actions/runs/}"; cat "$EVAL_GH_STATE/artifacts-${run%%/*}.json" ;;
+  */actions/artifacts/*/zip) id="${2#*/actions/artifacts/}"; cat "$EVAL_GH_STATE/artifact-${id%%/*}.zip" ;;
+  *) echo "fake gh: no answer for $2" >&2; exit 2 ;;
+esac
+FAKE
+chmod +x "$eg/bin/gh"
+echo a >"$eg/repo/skills/orvano-a/SKILL.md"
+echo b >"$eg/repo/skills/orvano-b/SKILL.md"
+echo "not a skill" >"$eg/repo/skills/notes/README.md"
+git -C "$eg/repo" init -q
+git -C "$eg/repo" -c user.name=t -c user.email=t@example.com add -A
+git -C "$eg/repo" -c user.name=t -c user.email=t@example.com commit -qm skills
+eval_sha="$(git -C "$eg/repo" rev-parse HEAD)"
+
+eval_run() { # id, attempt, conclusion, created_at, [branch], [event]
+  jq -n --arg sha "$eval_sha" --argjson id "$1" --argjson attempt "$2" --arg conclusion "$3" --arg created "$4" \
+    --arg branch "${5:-main}" --arg event "${6:-workflow_dispatch}" \
+    '{id: $id, run_attempt: $attempt, conclusion: $conclusion, created_at: $created, head_sha: $sha,
+      head_branch: $branch, event: $event, status: "completed", html_url: "https://github.test/runs/\($id)"}'
+}
+eval_runs() { jq -s '{workflow_runs: .}' >"$eg/state/runs.json"; }
+eval_artifact() { # run, attempt, artifact id, results json, [expired]
+  jq -n --arg name "skills-eval-results-$2" --argjson id "$3" --argjson expired "${5:-false}" \
+    '{artifacts: [{id: 1, name: "skills-eval-results-self-test", expired: false}, {id: $id, name: $name, expired: $expired}]}' \
+    >"$eg/state/artifacts-$1.json"
+  rm -rf "$eg/zip" && mkdir -p "$eg/zip/quickstart"
+  printf '%s\n' "$4" >"$eg/zip/results.json"
+  echo "# summary" >"$eg/zip/summary.md"
+  (cd "$eg/zip" && zip -qr "$eg/state/artifact-$3.zip" .)
+}
+eval_results() { # mode, partial, a status, [b status], [commit]
+  local scenarios
+  scenarios='[{name: "a", skill: "orvano-a", status: $a, attempts: [{steps: [{name: "skill_used", status: "passed", detail: "x"},
+    {name: "notes_list", status: (if $a == "passed" then "passed" else "failed" end), detail: "no list named Notes"}]}]}]'
+  if [[ -n "${4:-}" ]]; then scenarios+=' + [{name: "b", skill: "orvano-b", status: $b, attempts: []}]'; fi
+  jq -n --arg commit "${5:-$eval_sha}" --arg mode "$1" --argjson partial "$2" --arg a "$3" --arg b "${4:-}" \
+    "{format: 1, commit: \$commit, mode: \$mode, partial: \$partial, scenarios: ($scenarios)}"
+}
+eval_gate() { # mode
+  (cd "$eg/repo" && env PATH="$eg/bin:$PATH" EVAL_GH_STATE="$eg/state" GITHUB_REPOSITORY=orvanohq/orvano \
+    RELEASE_SHA="$eval_sha" GH_TOKEN=ghs_actions_read "$eval_gate_sh" "$1" 2>&1)
+}
+eval_reset() { rm -rf "$eg/state"; mkdir -p "$eg/state"; }
+
+eval_reset
+eval_run 10 1 success 2026-12-01T10:00:00Z | eval_runs
+eval_artifact 10 1 100 "$(eval_results ci false passed passed)"
+out="$(eval_gate check)" && ok || bad "eval gate: a full passing run should pass: $out"
+grep -q "Every skill passed the skills eval on $eval_sha" <<<"$out" && ok || bad "eval gate: pass line: $out"
+
+# A rerun of the job is a new attempt: the gate reads that attempt's artifact.
+eval_reset
+eval_run 10 2 success 2026-12-01T10:00:00Z | eval_runs
+eval_artifact 10 2 102 "$(eval_results ci false passed passed)"
+eval_gate check >/dev/null && ok || bad "eval gate: the second attempt's artifact should count"
+
+eval_reset
+echo '{"workflow_runs": []}' >"$eg/state/runs.json"
+out="$(eval_gate check)" && bad "eval gate: no run should refuse" || ok
+grep -q "No completed skills eval run on main for $eval_sha. Dispatch" <<<"$out" && ok || bad "eval gate: no run reason: $out"
+grep -q '^::error title=Skills eval gate::' <<<"$out" && ok || bad "eval gate: no ::error annotation: $out"
+
+# A newer failed run after a pass blocks; a newer pass after a fail counts (AC-20).
+eval_reset
+{ eval_run 10 1 success 2026-12-01T10:00:00Z; eval_run 11 1 failure 2026-12-02T10:00:00Z; } | eval_runs
+eval_artifact 10 1 100 "$(eval_results ci false passed passed)"
+out="$(eval_gate check)" && bad "eval gate: a newer failed run should refuse" || ok
+grep -q "runs/11, attempt 1) ended failure" <<<"$out" && ok || bad "eval gate: failed run reason: $out"
+eval_reset
+{ eval_run 11 1 failure 2026-12-01T10:00:00Z; eval_run 12 1 success 2026-12-02T10:00:00Z; } | eval_runs
+eval_artifact 12 1 120 "$(eval_results ci false passed passed)"
+eval_gate check >/dev/null && ok || bad "eval gate: a newer pass after a fail should count"
+
+# A run on another branch or from another event at the same commit is not seen, even if the answer holds it.
+eval_reset
+{ eval_run 13 1 success 2026-12-03T10:00:00Z feat/x; eval_run 14 1 success 2026-12-03T11:00:00Z main push; } | eval_runs
+eval_artifact 13 1 130 "$(eval_results ci false passed passed)"
+eval_artifact 14 1 140 "$(eval_results ci false passed passed)"
+out="$(eval_gate check)" && bad "eval gate: a run off main should refuse" || ok
+grep -q "No completed skills eval run" <<<"$out" && ok || bad "eval gate: off main reason: $out"
+
+eval_gate_refuses() { # name, results json, expected text
+  eval_reset
+  eval_run 20 1 success 2026-12-04T10:00:00Z | eval_runs
+  eval_artifact 20 1 200 "$2"
+  out="$(eval_gate check)" && bad "eval gate: $1 should refuse" || ok
+  grep -qF -e "$3" <<<"$out" && ok || bad "eval gate: $1 reason: $out"
+}
+eval_gate_refuses "a partial run" "$(eval_results ci true passed passed)" "from a partial run"
+eval_gate_refuses "a local run" "$(eval_results local false passed passed)" "from a local run, not a CI run"
+eval_gate_refuses "another commit" "$(eval_results ci false passed passed "${eval_sha//?/f}")" "is for commit ffff"
+eval_gate_refuses "a missing skill" "$(eval_results ci false passed)" "- orvano-b: no result"
+eval_gate_refuses "a skipped skill" "$(eval_results ci false passed skipped)" "- orvano-b: skipped"
+eval_gate_refuses "a failed skill" "$(eval_results ci false failed passed)" \
+  "- orvano-a: failed, first failed step notes_list: no list named Notes"
+eval_gate_refuses "another format" '{"format": 2}' "format 2, not 1"
+
+eval_reset
+eval_run 21 1 success 2026-12-04T10:00:00Z | eval_runs
+eval_artifact 21 1 210 "$(eval_results ci false passed passed)" true
+out="$(eval_gate check)" && bad "eval gate: an expired artifact should refuse" || ok
+grep -q "has no artifact skills-eval-results-1 (missing, or expired" <<<"$out" && ok || bad "eval gate: expired reason: $out"
+
+# report never fails and says what check would do.
+eval_reset
+echo '{"workflow_runs": []}' >"$eg/state/runs.json"
+out="$(eval_gate report)" && ok || bad "eval gate: report should never fail"
+grep -q '^::notice title=Skills eval gate (would refuse)::No completed' <<<"$out" && ok || bad "eval gate: report notice: $out"
+eval_gate bogus >/dev/null && bad "eval gate: an unknown mode should fail" || ok
+
+# The wiring: prepare runs check on a tag push and report otherwise, with github.token only (AC-19).
+prepare_job="$(job_block prepare)"
+grep -q "if: \${{ github.event_name == 'push' }}" < <(grep -A5 'name: Check the skills eval passed on the commit' <<<"$prepare_job") &&
+  ok || bad "prepare does not gate the eval on a tag push"
+grep -q 'release-eval-gate\.sh check' <<<"$prepare_job" && ok || bad "prepare does not run the eval gate"
+grep -q 'release-eval-gate\.sh report' <<<"$prepare_job" && ok || bad "prepare does not report the eval gate on a dry run"
+grep -q 'secrets\.\|environment:' <<<"$prepare_job" && bad "prepare reads a secret or an environment" || ok
+eval_workflow="$root/.github/workflows/skills-eval.yml"
+on_block="$(awk '/^on:/ { on = 1; next } on && /^[a-z]/ { exit } on' "$eval_workflow")"
+grep -Eq '^  (pull_request|pull_request_target|push|schedule|workflow_run):' <<<"$on_block" &&
+  bad "skills-eval.yml runs on more than workflow_dispatch" || ok
+grep -q '^  workflow_dispatch:' <<<"$on_block" && ok || bad "skills-eval.yml is not dispatched by hand"
+expect_eq "only the eval step reads the model key" "1" "$(grep -c 'secrets\.ANTHROPIC_API_KEY' "$eval_workflow")"
+grep -qx '    environment: skills-eval' "$eval_workflow" && ok || bad "skills-eval.yml is not behind its environment"
 
 printf '%d passed, %d failed\n' "$passed" "$failed"
 ((failed == 0))

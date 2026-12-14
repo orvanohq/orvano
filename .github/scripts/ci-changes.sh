@@ -57,7 +57,7 @@ while IFS= read -r path; do
   if [[ "$path" == *.md || "$path" == *.mdx ]]; then
     case "$path" in
       examples/flutter/*) ;;
-      console/* | website/* | sdks/ts/* | examples/* | tools/alpha-gate/*) web=true ;;
+      console/* | website/* | sdks/ts/* | examples/* | tools/alpha-gate/* | tools/skills-eval/*) web=true ;;
     esac
     # The Flutter docs live beside the package and the sample.
     case "$path" in
@@ -92,7 +92,8 @@ while IFS= read -r path; do
   # their own. The shard script and its class times only steer the shards.
   case "$path" in
     # The CLI's npm launcher (spec 0077) is plain JavaScript that only the release check tests and packs.
-    tools/alpha-gate/* | cli/npm/*) ;;
+    # The skills eval (spec 0081) is a Node tool too; only its redaction cases (tools/fixtures/) reach a C# test.
+    tools/alpha-gate/* | tools/skills-eval/* | cli/npm/*) ;;
     .github/scripts/ci-test-shards.py | .github/test-timings.json) dotnet=true ;;
     server/* | cli/* | tools/* | contract/* | sdks/* | website/samples/cli/* | website/src/content/docs/docs/cli/commands/*) dotnet=true ;;
     # The executor tests start the socket proxy with the flags deploy/compose.yaml gives it (spec 0053); the CLI embeds
@@ -113,6 +114,8 @@ while IFS= read -r path; do
   case "$path" in
     examples/flutter/*) ;;
     console/* | website/* | sdks/ts/* | examples/* | tools/alpha-gate/* | contract/* | docs/design/design-system/* | .prettierrc* | .prettierignore | .editorconfig) web=true ;;
+    # The skills eval's lint, typecheck and units, which also run the shared redaction cases (spec 0081).
+    tools/skills-eval/* | tools/fixtures/redaction/*) web=true ;;
   esac
   if node_root "$path"; then web=true; fi
 
@@ -164,7 +167,7 @@ while IFS= read -r path; do
   # Both images and the Compose smoke test: what the Dockerfiles copy, and the stack itself. The smoke test
   # compares the served contract with contract/.
   case "$path" in
-    server/src/* | console/* | sdks/ts/* | examples/next/package.json | tools/alpha-gate/package.json | deploy/* | contract/* | .dockerignore | runtimes/*) images=true ;;
+    server/src/* | console/* | sdks/ts/* | examples/next/package.json | tools/alpha-gate/package.json | tools/skills-eval/package.json | deploy/* | contract/* | .dockerignore | runtimes/*) images=true ;;
     website/src/content/docs/* | website/samples/*) images=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then images=true; fi
