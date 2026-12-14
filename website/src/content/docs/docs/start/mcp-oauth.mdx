@@ -7,7 +7,7 @@ import Sample from "@/components/Sample.astro";
 
 An MCP client can sign in to Orvano by itself. You add the server's address, the client opens your browser, you sign in to the console, pick a project, scopes and a lifetime, and choose **Allow access**. The client gets an [agent token](/docs/start/agent-tokens/) for that one project and uses it on the [MCP server](/docs/start/mcp/). You never copy a token, and nothing secret sits in your editor's settings.
 
-The token it gets is an ordinary agent token. Every rule of agent tokens applies: its scopes, your live role on every call, dry run only, its one project, and the [approvals](/docs/start/approvals/) a destructive change waits for. It shows up in the **Agent tokens** list of the project's settings with its source, and you revoke it there like any other.
+The token it gets is an ordinary agent token. Every rule of agent tokens applies: its scopes, your live role on every call, dry run only, its one project, and the [approvals](/docs/start/approvals/) a destructive change waits for. It shows up in the **Connected agents** list on the [AI area](/docs/start/ai-console/)'s **Agents** tab with its source, and you revoke it there like any other.
 
 The examples use `https://orvano.example.com`. Put your own server's address in its place.
 
@@ -44,6 +44,23 @@ Add the server to `.cursor/mcp.json`:
 ```
 
 Cursor shows that the server needs a sign in; choose it to open your browser.
+
+### VS Code
+
+Add the server to `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "orvano": {
+      "type": "http",
+      "url": "https://orvano.example.com/mcp"
+    }
+  }
+}
+```
+
+VS Code asks you to sign in when it first starts the server.
 
 ### Other clients
 
@@ -92,7 +109,7 @@ This sample does each step by hand with `fetch`, so you can see what a client do
 
 ## Revoke a token
 
-On the project's **Agent tokens** list, the **Source** column says **OAuth:** and the client's name for a token a client got by signing in. Choose **Revoke** and the client's very next call answers `401`; it then asks you to sign in again. Every approval, denial, issue and revoke is in the audit log.
+On the **Connected agents** list (the AI area's **Agents** tab), the **Source** column says **OAuth:** and the client's name for a token a client got by signing in. Choose **Revoke** and the client's very next call answers `401`; it then asks you to sign in again. Every approval, denial, issue and revoke is in the audit log.
 
 ## Settings
 

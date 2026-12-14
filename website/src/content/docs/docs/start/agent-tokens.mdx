@@ -22,7 +22,7 @@ An agent token works in its own project only. It can call the client and server 
 
 ## Issue a token
 
-On the project's **Settings** page, a developer or admin chooses **Issue agent token** under **Agent tokens**, names it after the agent (the name shows in the audit log), picks its scopes and a lifetime: 1 hour, 8 hours (chosen first), 24 hours, 7 days or 30 days. The console shows the token once, with a **Copy** button:
+In the project's [AI area](/docs/start/ai-console/), on the **Agents** tab, a developer or admin chooses **Issue agent token** under **Connected agents**, names it after the agent (the name shows in the audit log), picks its scopes and a lifetime: 1 hour, 8 hours (chosen first), 24 hours, 7 days or 30 days. The console shows the token once, with a **Copy** button:
 
 ```text
 ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef
@@ -74,7 +74,7 @@ An MCP client can also get a token by itself: it opens your browser, and you all
 
 ## Revoke a token
 
-On the **Agent tokens** list, choose **Revoke** on the token, or run `orvano agent-tokens revoke agt_...`. The agent's very next call answers `401` `agent_token.revoked`, on every Orvano process. Revoked and expired tokens stay in the list (switch on **Show revoked and expired**) for 30 days, so the audit log can still name them.
+On the **Connected agents** list (the AI area's **Agents** tab), choose **Revoke** on the token, or run `orvano agent-tokens revoke agt_...`. The agent's very next call answers `401` `agent_token.revoked`, on every Orvano process. Revoked and expired tokens stay in the list (switch on **Show revoked and expired**) for 30 days, so the audit log can still name them.
 
 An admin sees **View activity** on each token, which opens the audit log filtered to that agent.
 
