@@ -35,7 +35,7 @@ type Values = z.infer<typeof schema>;
 
 /**
  * "New project" (spec 0012, "Projects page"): one name. On `201` it closes, caches the new project, refreshes the
- * list and opens the project's Database page (spec 0074, AC-19). A taken name and field errors show on the field.
+ * list and opens the project's Overview (spec 0084, AC-11). A taken name and field errors show on the field.
  */
 export function NewProjectDialog({
   open,
@@ -78,7 +78,7 @@ export function NewProjectDialog({
       form.reset();
       setCreated(true);
       onOpenChange(false);
-      router.push(projectHref(pages.database.path, project.id));
+      router.push(projectHref(pages.overview.path, project.id));
     } catch (error) {
       if (
         error instanceof OrvanoApiError &&

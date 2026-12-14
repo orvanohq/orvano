@@ -63,7 +63,7 @@ test.describe("projects page", () => {
     await expect(cards.first().getByRole("link")).toHaveText("recipes-prod");
     await expect(cards.first().getByRole("link")).toHaveAttribute(
       "href",
-      `/console/project/database/?project=${sampleProject.id}`,
+      `/console/project/overview/?project=${sampleProject.id}`,
     );
     await expect(cards.first().getByText(sampleProject.id)).toBeVisible();
     await expect(cards.first().getByText(/^Created Dec 1, /)).toBeVisible();
@@ -72,7 +72,8 @@ test.describe("projects page", () => {
         .first()
         .getByRole("button", { name: "Copy the ID of recipes-prod" }),
     ).toBeVisible();
-    await expect(page.getByText(/Healthy|Requests/)).toHaveCount(0);
+    // No usage answer for these projects: the cards say so (spec 0084, AC-19).
+    await expect(cards.first().getByText("Usage unavailable")).toBeVisible();
   });
 
   test("loads more while there is a next page and only then counts", async ({
@@ -189,7 +190,7 @@ test.describe("projects page", () => {
     void api;
   });
 
-  test("New project creates the project and lands on its Database page", async ({
+  test("New project creates the project and lands on its Overview", async ({
     page,
     api,
   }) => {
@@ -204,7 +205,7 @@ test.describe("projects page", () => {
     await dialog.getByRole("button", { name: "Create project" }).click();
 
     await expect(page).toHaveURL(
-      new RegExp(`/console/project/database/\\?project=${created.id}$`),
+      new RegExp(`/console/project/overview/\\?project=${created.id}$`),
     );
     expect(api.sent("POST /v1/projects")[0].body).toEqual({
       name: "field-notes",

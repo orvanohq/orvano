@@ -90,9 +90,7 @@ export const pages = {
   },
 
   // Project pages, in the navigation's order.
-  overview: project("/project/overview/", "Overview", "overview", {
-    stub: true,
-  }),
+  overview: project("/project/overview/", "Overview", "overview"),
   authUsers: project("/project/auth/", "Auth users", "auth"),
   authSignInMethods: project(
     "/project/auth/sign-in-methods/",

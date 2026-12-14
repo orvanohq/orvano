@@ -12,6 +12,7 @@ import type {
   MigrationId,
   OAuthProvider,
   Project,
+  ProjectUsage,
   RealtimeStats,
   Schema,
   SecuritySettings,
@@ -491,6 +492,41 @@ export const sampleMcpSetup: McpSetup = {
   url: "https://orvano.example.com/mcp",
 };
 
+/** Every hour bucket of a window ending at `until`'s hour, oldest first, each with zeros (spec 0084, AC-6). */
+export function usageHours(
+  window: "24h" | "7d",
+  until = "2026-12-14T10:30:00Z",
+): ProjectUsage["hours"] {
+  const count = window === "24h" ? 24 : 168;
+  const last = new Date(until);
+  last.setUTCMinutes(0, 0, 0);
+  return Array.from({ length: count }, (_, index) => ({
+    at: new Date(last.getTime() - (count - 1 - index) * 3_600_000)
+      .toISOString()
+      .replace(".000Z", "Z"),
+    requests: 0,
+    errors: 0,
+    function_runs: 0,
+    function_failures: 0,
+  }));
+}
+
+/** `GET /v1/usage` by default (spec 0084): a new project, nothing counted or measured yet. */
+export const emptyUsage: ProjectUsage = {
+  window: "24h",
+  since: usageHours("24h")[0]!.at,
+  until: "2026-12-14T10:30:00Z",
+  requests: 0,
+  errors: 0,
+  function_runs: 0,
+  function_failures: 0,
+  hours: usageHours("24h"),
+  users: null,
+  storage: null,
+  health: { status: "healthy", issues: [] },
+  measured_at: null,
+};
+
 export const noGitHubApp: GitHubAppStatus = {
   app: null,
   webhook_url: "https://orvano.example.com/github/webhook",
@@ -554,6 +590,8 @@ export class ApiMock {
     ["GET /v1/logs", [{ status: 200, body: page([]) }]],
     ["GET /v1/approvals", [{ status: 200, body: page([]) }]],
     ["GET /v1/mcp_setup", [{ status: 200, body: sampleMcpSetup }]],
+    ["GET /v1/usage", [{ status: 200, body: emptyUsage }]],
+    ["GET /v1/usage/projects", [{ status: 200, body: { data: [] } }]],
     ["GET /v1/agent_activity", [{ status: 200, body: page([]) }]],
     ["GET /v1/approvals/count", [{ status: 200, body: { pending: 0 } }]],
     [
