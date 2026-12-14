@@ -156,31 +156,73 @@ internal sealed partial class McpResourceReader(
         var settings = options.CurrentValue.Mcp;
         var projectId = caller.ProjectId ?? throw new InvalidOperationException("The /mcp gate sets the project before a handler runs.");
         var reads = new List<McpConfigRead>();
-        foreach (var section in McpProjectConfig.Plan(projectId))
+        foreach (var section in McpConfigDocument.Plan(projectId))
         {
             if (section.Scope is { } scope && !caller.Scopes.Contains(scope))
             {
-                reads.Add(new McpConfigRead(section, null, McpProjectConfig.ScopeRequired));
+                reads.Add(new McpConfigRead(section, null, McpConfigDocument.ScopeRequired));
                 continue;
             }
 
-            var mark = section.Path.IndexOf('?', StringComparison.Ordinal);
-            var query = mark >= 0 ? section.Path[mark..] : "";
-            var path = mark >= 0 ? section.Path[..mark] : section.Path;
-            var answer = await GetAsync(outer, section.Operation, path, query, "resource:config", cancellationToken).ConfigureAwait(false);
+            var answer = await GetAsync(outer, section.Operation, section.Path, cancellationToken).ConfigureAwait(false);
             Track(ids, answer);
             if (section.Required)
             {
                 McpRefusals.ThrowUnlessOk(answer);
             }
 
-            reads.Add(answer.Status != StatusCodes.Status200OK ? new McpConfigRead(section, null, McpRefusals.CodeOf(answer) ?? "internal.error")
-                : answer.Truncated ? new McpConfigRead(section, null, McpProjectConfig.TooLarge)
-                : new McpConfigRead(section, JsonNode.Parse(answer.Body) as JsonObject, null));
+            var read = Answered(section, answer);
+            if (read.Body is { } page && page["data"] is JsonArray entries)
+            {
+                read = await CompleteAsync(outer, section, page, entries, ids, cancellationToken).ConfigureAwait(false);
+            }
+
+            reads.Add(read);
         }
 
-        var document = McpProjectConfig.Build(reads, settings.MaxResultBytes);
+        var document = McpConfigDocument.Build(reads, settings.MaxResultBytes);
         return (McpResources.ConfigUri, McpResources.Json, Json(document));
+    }
+
+    // A list entry the list does not answer whole (a template's bodies, a function's triggers) gets its own read, in
+    // entry order; the section is omitted whole when any of them is refused, as orvano pull skips it (spec 0075).
+    private async Task<McpConfigRead> CompleteAsync(HttpContext outer, McpConfigSection section, JsonObject page, JsonArray entries, List<string> ids,
+        CancellationToken cancellationToken)
+    {
+        var completed = new JsonArray();
+        foreach (var entry in entries.OfType<JsonObject>())
+        {
+            if (McpConfigDocument.EntryRead(section.Name, entry) is not { } next)
+            {
+                return new McpConfigRead(section, page, null);
+            }
+
+            var (operation, path) = next;
+            var answer = await GetAsync(outer, operation, path, cancellationToken).ConfigureAwait(false);
+            Track(ids, answer);
+            var read = Answered(section, answer);
+            if (read.Body is not { } body)
+            {
+                return read;
+            }
+
+            completed.Add((JsonNode)McpConfigDocument.Complete(section.Name, entry, body));
+        }
+
+        return new McpConfigRead(section, new JsonObject { ["data"] = completed, ["next_cursor"] = page["next_cursor"]?.DeepClone() }, null);
+    }
+
+    private static McpConfigRead Answered(McpConfigSection section, InProcessResponse answer) =>
+        answer.Status != StatusCodes.Status200OK ? new McpConfigRead(section, null, McpRefusals.CodeOf(answer) ?? "internal.error")
+            : answer.Truncated ? new McpConfigRead(section, null, McpConfigDocument.TooLarge)
+            : new McpConfigRead(section, JsonNode.Parse(answer.Body) as JsonObject, null);
+
+    private Task<InProcessResponse> GetAsync(HttpContext outer, string operation, string pathAndQuery, CancellationToken cancellationToken)
+    {
+        var mark = pathAndQuery.IndexOf('?', StringComparison.Ordinal);
+        var query = mark >= 0 ? pathAndQuery[mark..] : "";
+        var path = mark >= 0 ? pathAndQuery[..mark] : pathAndQuery;
+        return GetAsync(outer, operation, path, query, "resource:config", cancellationToken);
     }
 
     private Task<InProcessResponse> GetAsync(HttpContext outer, string operation, string path, string query, string marker, CancellationToken cancellationToken, bool capped = true)

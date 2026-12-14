@@ -1,0 +1,201 @@
+{
+  "$schema": "https://orvano.dev/schema/orvano.json",
+  "version": 1,
+  "auth": {
+    "sign_in_methods": {
+      "password": true,
+      "magic_link": false,
+      "passcode": true,
+      "sign_up": false
+    },
+    "security": {
+      "limits": {
+        "sign_in_per_ip": {
+          "max": 20,
+          "window_seconds": 60
+        },
+        "oauth_start_per_ip": {
+          "max": 30,
+          "window_seconds": 300
+        }
+      },
+      "sign_in_lock": {
+        "max_failures": 10,
+        "window_seconds": 900
+      },
+      "password_min_length": 10,
+      "breached_password_check": true
+    },
+    "oauth_providers": {
+      "google": {
+        "enabled": true,
+        "client_id": "web.apps.example.com",
+        "native_client_ids": [
+          "android.apps.example.com",
+          "ios.apps.example.com"
+        ],
+        "client_secret": {
+          "env": "GOOGLE_CLIENT_SECRET"
+        }
+      }
+    }
+  },
+  "platforms": [
+    {
+      "type": "ios",
+      "name": "iPhone",
+      "identifier": "com.example.app"
+    },
+    {
+      "type": "web",
+      "name": "Admin",
+      "identifier": "https://admin.example.com"
+    },
+    {
+      "type": "web",
+      "name": "Site",
+      "identifier": "https://www.example.com"
+    }
+  ],
+  "storage": {
+    "buckets": {
+      "avatars": {
+        "max_file_size": 5242880,
+        "allowed_mime_types": [
+          "image/jpeg",
+          "image/png"
+        ],
+        "public": true,
+        "rules": {
+          "read": [
+            "any"
+          ],
+          "create": [
+            "users"
+          ],
+          "update": [
+            "owner"
+          ],
+          "delete": [
+            "label:admin",
+            "owner"
+          ]
+        }
+      },
+      "docs": {
+        "max_file_size": 52428800,
+        "allowed_mime_types": [],
+        "public": false,
+        "rules": {
+          "read": [],
+          "create": [],
+          "update": [],
+          "delete": []
+        }
+      }
+    }
+  },
+  "database": {
+    "migrations": "orvano/migrations"
+  },
+  "realtime": {
+    "rooms": {
+      "*": {
+        "join": [
+          "any"
+        ],
+        "send": []
+      },
+      "chat": {
+        "join": [
+          "users"
+        ],
+        "send": [
+          "label:admin",
+          "label:staff"
+        ]
+      }
+    }
+  },
+  "email": {
+    "topics": {
+      "news": {
+        "name": "News",
+        "description": null,
+        "self_service": true
+      }
+    },
+    "templates": {
+      "welcome": {
+        "name": "Welcome",
+        "description": "First mail",
+        "subject": "Hi {{ name }}",
+        "text": "Welcome, {{ name }}.",
+        "html": "<p>Welcome, {{ name }}.</p>"
+      }
+    }
+  },
+  "functions": {
+    "hello": {
+      "runtime": "node22",
+      "timeout_ms": 10000,
+      "memory_mb": 256,
+      "concurrency": 5,
+      "invoke": [
+        "any",
+        "users"
+      ],
+      "triggers": [
+        {
+          "kind": "cron",
+          "cron": "0 * * * *",
+          "time_zone": "Europe/Berlin",
+          "description": null,
+          "enabled": true
+        },
+        {
+          "kind": "event",
+          "events": [
+            "db.notes.*",
+            "user.created"
+          ],
+          "description": "Rows",
+          "enabled": false
+        }
+      ]
+    },
+    "report": {
+      "runtime": "dotnet10",
+      "timeout_ms": 30000,
+      "memory_mb": 512,
+      "concurrency": 1,
+      "invoke": [],
+      "triggers": []
+    }
+  },
+  "secrets": [
+    "OPENAI_KEY",
+    "STRIPE_KEY"
+  ],
+  "webhooks": [
+    {
+      "url": "https://hooks.example.com/orvano",
+      "events": [
+        "user.created"
+      ],
+      "description": null,
+      "enabled": true
+    },
+    {
+      "url": {
+        "env": "WEBHOOK_URL_1"
+      },
+      "events": [
+        "db.notes.*",
+        "storage.file.*"
+      ],
+      "description": "Signed",
+      "enabled": false
+    }
+  ]
+}

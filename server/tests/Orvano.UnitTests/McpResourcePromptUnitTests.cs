@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Orvano.Infrastructure.Redaction;
+using Orvano.Wire.Config;
 using Orvano.Wire.Mcp;
 
 namespace Orvano.UnitTests;
@@ -110,51 +111,68 @@ public sealed class McpResourcePromptUnitTests
     [InlineData("not a url", "[redacted]")]
     public void A_webhook_url_is_cut_to_its_origin(string url, string shown) => Assert.Equal(shown, McpConfigShapes.OriginOf(url));
 
-    // covers: AC-4
+    // covers: AC-4 (spec 0075, AC-27)
     [Fact]
-    public void The_config_document_keeps_answered_sections_lists_the_rest_and_fits_the_cap()
+    public void The_config_document_is_the_orvano_json_export_lists_the_rest_and_fits_the_cap()
     {
-        var plan = McpProjectConfig.Plan("prj_01jbz8x6f6m9q4w3e2r1t0y9u8");
-        Assert.Equal(["project", "auth", "database", "storage", "functions", "secrets", "realtime", "webhooks", "topics", "templates"], plan.Select(p => p.Name));
+        var plan = McpConfigDocument.Plan("prj_01jbz8x6f6m9q4w3e2r1t0y9u8");
+        Assert.Equal(["project", .. ConfigSections.All], plan.Select(p => p.Name));
         Assert.Equal("/v1/projects/prj_01jbz8x6f6m9q4w3e2r1t0y9u8", plan[0].Path);
-        Assert.All(plan.Skip(3), p => Assert.EndsWith("?limit=100", p.Path, StringComparison.Ordinal));
+        McpConfigSection Section(string name) => plan.Single(p => p.Name == name);
 
         var big = new string('x', 5_000);
+        var template = JsonNode.Parse("""{"key":"welcome","name":"Welcome","description":null,"subject":"Hi ork_0123456789ABCDEFGHJKMNPQ","text":"Hello","html":null,"variables":["name"]}""")!.AsObject();
+        var templateEntry = JsonNode.Parse("""{"key":"welcome","name":"Welcome"}""")!.AsObject();
+        Assert.Equal(("template.get", "/v1/templates/welcome"), McpConfigDocument.EntryRead(ConfigSections.Templates, templateEntry));
+        var function = JsonNode.Parse("""{"name":"hello","runtime":"node22","timeout_ms":1000,"memory_mb":128,"concurrency":1,"invoke":[]}""")!.AsObject();
+        Assert.Equal(("function_trigger.list", "/v1/functions/hello/triggers"), McpConfigDocument.EntryRead(ConfigSections.Functions, function));
+        Assert.Null(McpConfigDocument.EntryRead(ConfigSections.Buckets, function));
+        var withTriggers = McpConfigDocument.Complete(ConfigSections.Functions, function,
+            JsonNode.Parse("""{"data":[{"id":"ftr_1","kind":"cron","cron":"0 * * * *","time_zone":"UTC","description":null,"enabled":true}]}""")!.AsObject());
+
         var reads = new List<McpConfigRead>
         {
-            new(plan[0], JsonNode.Parse("""{"id":"prj_1","organization_id":"org_1","name":"recipes","created_at":"2026-01-01T00:00:00Z","updated_at":"x"}""")!.AsObject(), null),
-            new(plan[1], null, "auth.scope_required"),
-            new(plan[2], JsonNode.Parse("""{"version":3,"updated_at":null,"tables":[{"name":"notes","columns":[]},{"name":"recipes"}]}""")!.AsObject(), null),
-            new(plan[3], JsonNode.Parse("""{"data":[{"id":"bkt_1","name":"photos","public":false,"max_file_size":1,"allowed_mime_types":[],"rules":{},"created_at":"x"}],"next_cursor":"c"}""")!.AsObject(), null),
-            new(plan[4], null, "internal.error"),
-            new(plan[5], JsonNode.Parse("""{"data":[{"name":"STRIPE_KEY","created_at":"x"}],"next_cursor":null}""")!.AsObject(), null),
-            new(plan[6], null, McpProjectConfig.TooLarge),
-            new(plan[7], JsonNode.Parse("""{"data":[{"id":"whk_1","url":"https://hooks.example.com/t/secret?k=v","events":["*"],"description":"d","enabled":true,"secret_rotated_at":null}],"next_cursor":null}""")!.AsObject(), null),
-            new(plan[8], JsonNode.Parse($$"""{"data":[{"id":"top_1","key":"news","name":"{{big}}","self_service":true,"subscriber_count":3}],"next_cursor":null}""")!.AsObject(), null),
-            new(plan[9], JsonNode.Parse("""{"data":[{"key":"welcome","name":"Welcome","subject":"Hi ork_0123456789ABCDEFGHJKMNPQ","variables":["name"],"description":"x"}],"next_cursor":null}""")!.AsObject(), null),
+            new(Section("project"), JsonNode.Parse("""{"id":"prj_1","organization_id":"org_1","name":"recipes","created_at":"2026-01-01T00:00:00Z","updated_at":"x"}""")!.AsObject(), null),
+            new(Section(ConfigSections.SignInMethods), null, "auth.scope_required"),
+            new(Section(ConfigSections.Security), null, "auth.forbidden"),
+            new(Section(ConfigSections.Buckets), JsonNode.Parse("""{"data":[{"id":"bkt_1","name":"photos","public":false,"max_file_size":1,"allowed_mime_types":[],"rules":{"read":[],"create":[],"update":[],"delete":[]},"created_at":"x"}],"next_cursor":"c"}""")!.AsObject(), null),
+            new(Section(ConfigSections.Database), JsonNode.Parse("""{"data":[],"next_cursor":null}""")!.AsObject(), null),
+            new(Section(ConfigSections.Rooms), null, McpConfigDocument.TooLarge),
+            new(Section(ConfigSections.Topics), JsonNode.Parse($$"""{"data":[{"id":"top_1","key":"news","name":"{{big}}","description":null,"self_service":true,"subscriber_count":3}],"next_cursor":null}""")!.AsObject(), null),
+            new(Section(ConfigSections.Templates), new JsonObject { ["data"] = new JsonArray(McpConfigDocument.Complete(ConfigSections.Templates, templateEntry, template)) }, null),
+            new(Section(ConfigSections.Functions), new JsonObject { ["data"] = new JsonArray(withTriggers) }, null),
+            new(Section(ConfigSections.Secrets), JsonNode.Parse("""{"data":[{"name":"STRIPE_KEY","created_at":"x"}],"next_cursor":null}""")!.AsObject(), null),
+            new(Section(ConfigSections.Webhooks), JsonNode.Parse("""{"data":[{"id":"whk_1","url":"https://hooks.example.com/t/secret?k=v","events":["*"],"description":"d","enabled":true,"secret_rotated_at":null}],"next_cursor":null}""")!.AsObject(), null),
         };
 
-        var whole = McpProjectConfig.Build(reads, 1_000_000);
-        Assert.Equal("orvano.config/preview", whole["format"]!.GetValue<string>());
+        var whole = McpConfigDocument.Build(reads, 1_000_000);
+        Assert.Equal("orvano.config/1", whole["format"]!.GetValue<string>());
         Assert.Equal("""{"id":"prj_1","name":"recipes","created_at":"2026-01-01T00:00:00Z"}""", whole["project"]!.ToJsonString());
-        Assert.Equal("""{"version":3,"tables":["notes","recipes"],"details":"orvano://schema"}""", whole["database"]!.ToJsonString());
-        Assert.True(whole["storage"]!["truncated"]!.GetValue<bool>());
-        Assert.Null(whole["secrets"]!["truncated"]);
-        Assert.Equal("""["STRIPE_KEY"]""", whole["secrets"]!["names"]!.ToJsonString());
-        Assert.Equal("https://hooks.example.com/…", whole["webhooks"]!["webhooks"]![0]!["url"]!.GetValue<string>());
-        Assert.Equal("Hi ork_[redacted]", whole["templates"]!["templates"]![0]!["subject"]!.GetValue<string>());
-        Assert.Null(whole["auth"]);
+        var config = whole["config"]!;
+        Assert.Equal(1, config["version"]!.GetValue<int>());
+        Assert.Null(config["auth"]);
+        Assert.Equal("""{"migrations":"orvano/migrations"}""", config["database"]!.ToJsonString());
+        Assert.Equal("""{"max_file_size":1,"allowed_mime_types":[],"public":false,"rules":{"read":[],"create":[],"update":[],"delete":[]}}""",
+            config["storage"]!["buckets"]!["photos"]!.ToJsonString());
+        Assert.Equal("""["STRIPE_KEY"]""", config["secrets"]!.ToJsonString());
+        Assert.Equal("https://hooks.example.com/…", config["webhooks"]![0]!["url"]!.GetValue<string>());
+        Assert.Equal("Hi ork_[redacted]", config["email"]!["templates"]!["welcome"]!["subject"]!.GetValue<string>());
+        Assert.Equal("cron", config["functions"]!["hello"]!["triggers"]![0]!["kind"]!.GetValue<string>());
         Assert.Equal(
-            """[{"section":"auth","code":"auth.scope_required","scope":"auth.read"},{"section":"functions","code":"internal.error"},{"section":"realtime","code":"too_large"}]""",
+            """[{"section":"auth.sign_in_methods","code":"auth.scope_required","scope":"auth.read"},{"section":"auth.security","code":"auth.forbidden"},{"section":"realtime.rooms","code":"too_large"}]""",
             whole["omitted"]!.ToJsonString());
 
-        // Over the cap, sections leave from the end until it fits; the project stays.
-        var small = McpProjectConfig.Build(reads, 3_000);
+        // The same answers export to the same config pull writes, apart from the cut webhook URL.
+        var direct = ConfigExport.Build(new ConfigAnswers { Secrets = [JsonNode.Parse("""{"name":"STRIPE_KEY"}""")!.AsObject()] }).Document;
+        Assert.Equal(direct["secrets"]!.ToJsonString(), config["secrets"]!.ToJsonString());
+
+        // Over the cap, config sections leave from the end until it fits; the project stays.
+        var small = McpConfigDocument.Build(reads, 3_000);
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(small.ToJsonString()) <= 3_000);
         Assert.NotNull(small["project"]);
-        Assert.Null(small["topics"]);
-        Assert.Null(small["templates"]);
-        Assert.Contains(small["omitted"]!.AsArray(), o => o!["section"]!.GetValue<string>() == "topics" && o["code"]!.GetValue<string>() == "too_large");
+        Assert.Null(small["config"]!["email"]);
+        Assert.Null(small["config"]!["webhooks"]);
+        Assert.Contains(small["omitted"]!.AsArray(), o => o!["section"]!.GetValue<string>() == "email.topics" && o["code"]!.GetValue<string>() == "too_large");
     }
 
     // covers: AC-5

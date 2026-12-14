@@ -1,0 +1,50 @@
+{
+  "sign_in_methods": { "password": true, "magic_link": false, "passcode": true, "sign_up": false, "updated_at": "2026-12-08T12:00:00Z" },
+  "security": {
+    "limits": {
+      "oauth_start_per_ip": { "max": 30, "window_seconds": 300, "default": true },
+      "sign_in_per_ip": { "max": 20, "window_seconds": 60, "default": false }
+    },
+    "sign_in_lock": { "max_failures": 10, "window_seconds": 900, "default": false },
+    "password_min_length": { "value": 10, "default": false },
+    "breached_password_check": { "value": true, "default": true }
+  },
+  "oauth_providers": [
+    { "provider": "google", "configured": true, "enabled": true, "client_id": "web.apps.example.com", "native_client_ids": ["ios.apps.example.com", "android.apps.example.com"], "has_secret": true },
+    { "provider": "apple", "configured": false, "enabled": false, "client_id": null, "apple_team_id": null, "apple_key_id": null, "native_client_ids": [], "has_secret": false }
+  ],
+  "platforms": [
+    { "id": "plt_01jf0000000000000000000002", "type": "web", "name": "Site", "identifier": "https://www.example.com" },
+    { "id": "plt_01jf0000000000000000000001", "type": "ios", "name": "iPhone", "identifier": "com.example.app" },
+    { "id": "plt_01jf0000000000000000000003", "type": "web", "name": "Admin", "identifier": "https://admin.example.com" }
+  ],
+  "buckets": [
+    { "id": "bkt_01jf0000000000000000000002", "name": "docs", "public": false, "max_file_size": 52428800, "allowed_mime_types": [], "rules": { "read": [], "create": [], "update": [], "delete": [] }, "created_at": "x" },
+    { "id": "bkt_01jf0000000000000000000001", "name": "avatars", "public": true, "max_file_size": 5242880, "allowed_mime_types": ["image/png", "image/jpeg"], "rules": { "read": ["any"], "create": ["users"], "update": ["owner"], "delete": ["owner", "label:admin"] }, "created_at": "x" }
+  ],
+  "database": true,
+  "rooms": [
+    { "prefix": "chat", "join": ["users"], "send": ["label:staff", "label:admin"], "created_at": "x" },
+    { "prefix": "*", "join": ["any"], "send": [], "created_at": "x" }
+  ],
+  "topics": [
+    { "id": "top_01jf0000000000000000000001", "key": "news", "name": "News", "description": null, "self_service": true, "subscriber_count": 3 }
+  ],
+  "templates": [
+    { "key": "welcome", "name": "Welcome", "description": "First mail", "subject": "Hi {{ name }}", "text": "Welcome, {{ name }}.", "html": "<p>Welcome, {{ name }}.</p>", "variables": ["name"] }
+  ],
+  "functions": [
+    { "id": "fn_01jf0000000000000000000002", "name": "report", "runtime": "dotnet10", "timeout_ms": 30000, "memory_mb": 512, "concurrency": 1, "invoke": [], "active_deployment": null,
+      "triggers": [] },
+    { "id": "fn_01jf0000000000000000000001", "name": "hello", "runtime": "node22", "timeout_ms": 10000, "memory_mb": 256, "concurrency": 5, "invoke": ["users", "any"], "active_deployment": "dep_1",
+      "triggers": [
+        { "id": "ftr_01jf0000000000000000000002", "kind": "event", "events": ["user.created", "db.notes.*"], "description": "Rows", "enabled": false },
+        { "id": "ftr_01jf0000000000000000000001", "kind": "cron", "cron": "0 * * * *", "time_zone": "Europe/Berlin", "description": null, "enabled": true }
+      ] }
+  ],
+  "secrets": [ { "name": "STRIPE_KEY", "created_at": "x" }, { "name": "OPENAI_KEY", "created_at": "x" } ],
+  "webhooks": [
+    { "id": "whk_01jf0000000000000000000002", "url": "https://hooks.example.com/orvano", "events": ["user.created"], "description": null, "enabled": true },
+    { "id": "whk_01jf0000000000000000000001", "url": "https://hooks.example.com/x?token=abc123", "events": ["storage.file.*", "db.notes.*"], "description": "Signed", "enabled": false }
+  ]
+}

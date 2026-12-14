@@ -13,7 +13,7 @@ It starts Postgres 17 and Mailpit with Testcontainers, starts the OIDC stub prov
 {"url":"http://127.0.0.1:<port>","project":"prj_…","server_key":"ork_…","mailpit_url":"http://127.0.0.1:<port>","redirect_url":"http://app.localhost/auth","oauth_providers":"google apple","oidc_url":"http://127.0.0.1:<port>","app_scheme":"com.orvano.example"}
 ```
 
-The file also holds `forwarding_key`, `cli_token`, `cli_token_mcp` (a second CLI login for the `orvano mcp` suite, spec 0072, since the CLI suite's logout revokes `cli_token`), and three agent tokens: `agent_token` (`database.read`), `agent_token_cli` (`database.read`, `database.write`) and `agent_token_mcp` (`database.read`, `database.write`, `admin`, for the live MCP check of spec 0035), and `bucket` (`sdk-files`). The suites share the bucket: each uploads under a unique name and never asserts on the whole list.
+The file also holds `forwarding_key`, `cli_token`, `cli_token_mcp` (a second CLI login for the `orvano mcp` suite, spec 0072, since the CLI suite's logout revokes `cli_token`), `cli_token_config` (a third, for the config as code suite, spec 0075), and three agent tokens: `agent_token` (`database.read`), `agent_token_cli` (`database.read`, `database.write`) and `agent_token_mcp` (`database.read`, `database.write`, `admin`, for the live MCP check of spec 0035), and `bucket` (`sdk-files`). The suites share the bucket: each uploads under a unique name and never asserts on the whole list.
 
 | Option | What it does |
 |---|---|

@@ -35,13 +35,13 @@
     "hello": { "runtime": "node22", "source": "functions/hello", "timeout_ms": 10000, "memory_mb": 256, "concurrency": 10, "invoke": ["users"],
                "triggers": [
                  { "kind": "cron", "cron": "0 * * * *", "time_zone": "UTC", "description": null, "enabled": true },
-                 { "kind": "event", "events": ["row.created"], "description": "New rows", "enabled": true }
+                 { "kind": "event", "events": ["db.notes.*"], "description": "New rows", "enabled": true }
                ] },
     "report": { "runtime": "dotnet10" }
   },
   "secrets": ["STRIPE_KEY", "OPENAI_KEY"],
   "webhooks": [
-    { "url": "https://hooks.example.com/orvano", "events": ["row.created"], "description": null, "enabled": true },
-    { "url": { "env": "WEBHOOK_URL_1" }, "events": ["storage.*"] }
+    { "url": "https://hooks.example.com/orvano", "events": ["db.notes.*"], "description": null, "enabled": true },
+    { "url": { "env": "WEBHOOK_URL_1" }, "events": ["storage.file.*"] }
   ]
 }

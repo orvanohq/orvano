@@ -87,20 +87,24 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
         var template = Assert.Single(await mcp.ListResourceTemplatesAsync(cancellationToken: Cancel));
         Assert.Equal("orvano://docs/{slug}", template.UriTemplate);
 
-        // AC-4: the config, each section its own key, secrets by name only and the webhook by origin.
+        // AC-4, spec 0075 AC-27: the config in orvano.json's format, secrets by name only and the webhook by origin.
         using (var config = JsonDocument.Parse(await ReadAsync(mcp, "orvano://project/config")))
         {
             var root = config.RootElement;
+            Assert.Equal("orvano.config/1", root.GetProperty("format").GetString());
             Assert.Equal(project, root.GetProperty("project").GetProperty("id").GetString());
-            Assert.Equal(["notes"], root.GetProperty("database").GetProperty("tables").EnumerateArray().Select(t => t.GetString()));
-            Assert.Equal("orvano://schema", root.GetProperty("database").GetProperty("details").GetString());
-            Assert.Equal("photos", root.GetProperty("storage").GetProperty("buckets")[0].GetProperty("name").GetString());
-            Assert.Equal("hello", root.GetProperty("functions").GetProperty("functions")[0].GetProperty("name").GetString());
-            Assert.Equal(["PLANTED"], root.GetProperty("secrets").GetProperty("names").EnumerateArray().Select(n => n.GetString()));
-            Assert.Equal("https://hooks.example.com/…", root.GetProperty("webhooks").GetProperty("webhooks")[0].GetProperty("url").GetString());
-            Assert.Equal("welcome", root.GetProperty("templates").GetProperty("templates")[0].GetProperty("key").GetString());
-            Assert.True(root.GetProperty("auth").TryGetProperty("password", out _));
-            Assert.False(root.TryGetProperty("omitted", out var omitted) && omitted.GetArrayLength() > 0, omitted.ToString());
+            var file = root.GetProperty("config");
+            Assert.Equal("orvano/migrations", file.GetProperty("database").GetProperty("migrations").GetString());
+            Assert.True(file.GetProperty("storage").GetProperty("buckets").TryGetProperty("photos", out _));
+            Assert.True(file.GetProperty("functions").TryGetProperty("hello", out var hello));
+            Assert.Equal(JsonValueKind.Array, hello.GetProperty("triggers").ValueKind);
+            Assert.Equal(["PLANTED"], file.GetProperty("secrets").EnumerateArray().Select(n => n.GetString()));
+            Assert.Equal("https://hooks.example.com/…", file.GetProperty("webhooks")[0].GetProperty("url").GetString());
+            Assert.True(file.GetProperty("email").GetProperty("templates").TryGetProperty("welcome", out _));
+            Assert.True(file.GetProperty("auth").GetProperty("sign_in_methods").TryGetProperty("password", out _));
+            // An agent never reaches the person only settings; they are listed, nothing else is.
+            Assert.Equal(["auth.security", "auth.oauth_providers", "platforms"],
+                root.GetProperty("omitted").EnumerateArray().Select(o => o.GetProperty("section").GetString()));
         }
 
         // AC-3: the schema as schema.get answers it.
@@ -226,21 +230,24 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
             Assert.Matches(@"\(request req_[0-9a-z]{26}\)$", Said(refused));
 
             using var config = JsonDocument.Parse(await ReadAsync(mcp, "orvano://project/config"));
-            Assert.Equal("photos", config.RootElement.GetProperty("storage").GetProperty("buckets")[0].GetProperty("name").GetString());
+            Assert.True(config.RootElement.GetProperty("config").GetProperty("storage").GetProperty("buckets").TryGetProperty("photos", out _));
             var omitted = config.RootElement.GetProperty("omitted").EnumerateArray()
-                .ToDictionary(o => o.GetProperty("section").GetString()!, o => o.GetProperty("scope").GetString());
+                .ToDictionary(o => o.GetProperty("section").GetString()!, o => o.TryGetProperty("scope", out var scope) ? scope.GetString() : null);
             Assert.Equal(new Dictionary<string, string?>
             {
-                ["auth"] = "auth.read",
+                ["auth.sign_in_methods"] = "auth.read",
+                ["auth.security"] = null,
+                ["auth.oauth_providers"] = null,
+                ["platforms"] = null,
                 ["database"] = "database.read",
+                ["realtime.rooms"] = "realtime.read",
+                ["email.topics"] = "email.read",
+                ["email.templates"] = "email.read",
                 ["functions"] = "functions.read",
                 ["secrets"] = "functions.read",
-                ["realtime"] = "realtime.read",
                 ["webhooks"] = "webhooks.read",
-                ["topics"] = "email.read",
-                ["templates"] = "email.read",
             }, omitted);
-            Assert.False(config.RootElement.TryGetProperty("auth", out _));
+            Assert.False(config.RootElement.GetProperty("config").TryGetProperty("auth", out _));
 
             // AC-19: the prompt names what the token lacks and still answers its steps.
             var text = TextOf(await PromptAsync(mcp, "design_schema", new() { ["idea"] = "Recipes." }));

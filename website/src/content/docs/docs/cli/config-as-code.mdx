@@ -1,0 +1,161 @@
+---
+title: Config as code
+description: Describe a project's setup in orvano.json and your migration files, see what would change with orvano plan, apply it with orvano apply, and write a project made in the console into files with orvano pull.
+---
+
+import Sample from "@/components/Sample.astro";
+
+You can keep a whole project's setup in your repository. Two things describe it:
+
+- `orvano.json` at the root of your project folder: sign in settings, platforms, buckets, room rules, email topics and templates, functions with their triggers, secret names and webhooks.
+- `orvano/migrations/`: your tables, as the history of [migrations](/docs/cli/quickstart/#write-a-migration) you already keep there.
+
+`orvano plan` reads both, reads the linked project, and shows what would change. `orvano apply` makes those changes through the same API endpoints the console uses, so every role, scope and approval check still applies. `orvano pull` does the reverse: it writes a project you made by clicking into these files. Apply the same files to a second project and you get the same setup.
+
+## The file
+
+Here is a file that uses every section:
+
+<Sample file="cli/config/orvano.json" />
+
+The file is JSON with no comments, at most 1 MiB. `version` is required and is `1`. Every section is optional. The `$schema` line lets your editor check the file and suggest fields as you type; the schema lives at `https://orvano.dev/schema/orvano.json`, and the same file is committed as `contract/orvano.schema.json`.
+
+| Section                | What it holds                                                                                                  | Keyed by            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `auth.sign_in_methods` | `password`, `magic_link`, `passcode`, `sign_up`                                                                | one settings object |
+| `auth.security`        | The rate `limits`, `sign_in_lock`, `password_min_length`, `breached_password_check`                            | one settings object |
+| `auth.oauth_providers` | `google` and `apple`: `enabled`, `client_id`, `native_client_ids`, and their secrets as environment references | provider name       |
+| `platforms`            | `type` (`web`, `ios`, `android`), `name`, `identifier`                                                         | type and identifier |
+| `storage.buckets`      | `max_file_size`, `allowed_mime_types`, `public`, `rules`                                                       | bucket name         |
+| `database`             | `migrations`, always `"orvano/migrations"`                                                                     | none                |
+| `realtime.rooms`       | Room rules: `join`, `send`                                                                                     | prefix, or `*`      |
+| `email.topics`         | `name`, `description`, `self_service`                                                                          | topic key           |
+| `email.templates`      | `name`, `description`, `subject`, `text`, `html`                                                               | template key        |
+| `functions`            | `runtime`, `source`, `timeout_ms`, `memory_mb`, `concurrency`, `invoke`, `triggers`                            | function name       |
+| `secrets`              | The names of the secrets your functions need, never their values                                               | name                |
+| `webhooks`             | `url`, `events`, `description`, `enabled`                                                                      | URL                 |
+
+The fields carry the same names and values as the API's. A changed key (a renamed bucket, a webhook with a new URL) is a delete of the old one and a create of the new one.
+
+## What the file manages
+
+- A section you leave out is not managed. Plan and apply never read or change it, and the plan lists it as unmanaged. A file that holds only `storage` changes nothing but buckets.
+- A collection you include is managed whole. A bucket the project has and the file does not list is deleted.
+- A field you leave out of an entry is not managed. A create takes the server's default, and later plans leave the field alone. Only `description` and a template's `html` take `null`, which clears them.
+- `secrets` is the one exception: a secret the project has and the file does not list is shown, never deleted.
+
+Changes run in a fixed order: sign in settings and providers, platforms, buckets, migrations, room rules, email topics and templates, functions with their triggers and deploys, then webhooks. Deletes come last, in the reverse order; table drops happen inside the migrations.
+
+## Keep secrets out of the file
+
+`orvano.json` never holds a secret value, so committing it is safe:
+
+- An OAuth secret is only an environment reference: `"client_secret": { "env": "GOOGLE_CLIENT_SECRET" }`, and for Apple `"apple_private_key": { "env": "APPLE_PRIVATE_KEY" }`.
+- A webhook URL that carries a token can be a reference too: `"url": { "env": "WEBHOOK_URL_1" }`.
+- `secrets` lists names only. Set each value with `orvano secrets set <NAME>`.
+
+The CLI reads each variable when it works out the plan and never prints, logs or saves its value: the plan shows `env:GOOGLE_CLIENT_SECRET` instead. An unset variable stops the command before any change, with `cli.env_missing`. As a second wall, any string in the file that looks like an Orvano key, a token or a URL with a password is refused.
+
+A secret cannot be read back, so once a provider has one, apply sends it again only when you pass `--set-secrets`.
+
+## See what would change
+
+```bash
+orvano plan
+```
+
+The plan lists one line per change: `+` create, `~` update with each field's old and new value, `-` delete, `>` deploy and `?` approval request. Then your pending migration files, the secrets the project is missing, and a count. Before it prints, the CLI sends every change once as a [dry run](/docs/cli/reference/#dry-runs), so a value the server would refuse shows up now, with the server's error, and the command exits `6` with `cli.plan_invalid`. Plan changes nothing.
+
+`--json` prints the plan as one document with `changes` (each with its `section`, `key`, `action`, `fields` and who makes it), `migrations`, `secrets`, `unmanaged`, `skipped`, `summary` and `digest`.
+
+## Apply it
+
+```bash
+orvano apply
+```
+
+Apply works out the plan again, shows it, and asks "Apply these changes to blog? [y/N]". It then makes each change in order and prints its progress on stderr. A delete asks you to type its name first: `bucket:<name>` for a bucket and its files, `function:<name>` for a function with its builds and triggers, `topic:<key>` for a topic with its subscriptions, `oauth:<provider>` for a sign in provider, and each dropped table or column, as `orvano db migrate up` does.
+
+In a script or CI, pass `--yes`, and `--confirm <name>` for each name; a missing one exits `8` with `cli.confirmation_required`, and the hint is the exact command to run again. A plan with no delete applies without `--yes`.
+
+Apply stops at the first failure and says what was done and what was not. Run it again: it reads the project again, so it does the rest and repeats nothing.
+
+A function with `source` (a folder in your project) is deployed when apply creates it or it has no active deployment. `--deploy` deploys every function with a `source`. Function code is not part of the comparison, so later code changes go through `orvano functions deploy` or `--deploy`.
+
+`orvano apply --dry-run` checks every change and changes nothing.
+
+### When the project has migrations your files lack
+
+When `database` is in the file and someone applied a migration in the console, apply stops before any change with `cli.migrations_not_in_files`, since applying your files over a history they do not know could go wrong. Write those migrations into your folder first:
+
+```bash
+orvano db pull
+```
+
+`db pull` writes each applied migration no file matches as `orvano/migrations/<time>_<name>.json`, keeping its description. Then plan again.
+
+## Check for drift in CI
+
+```bash
+orvano plan --check
+```
+
+`--check` exits `7` with `cli.drift_detected` when the project differs from your files (a change, a pending migration, a migration not in the files or a missing secret), and `0` when it matches. Sections you left out and unlisted secrets never count.
+
+To apply exactly what a reviewer saw, save the plan and apply that:
+
+```bash
+orvano plan --out plan.json
+orvano apply --plan plan.json --yes
+```
+
+`plan.json` holds a `digest` of the project, the changes and your migration files. If anything changed since, apply exits `7` with `cli.plan_stale` before it changes anything. The file never holds a secret value.
+
+## Turn a project into files
+
+```bash
+orvano pull
+```
+
+`pull` reads every section of the linked project and writes `orvano.json`, then runs `db pull` for the tables. It writes every field, sorted the same way every time, so two projects with the same setup give the same file. An existing `orvano.json` is replaced only after you say yes, or with `--force`. In a script without `--force` it exits `7` with `cli.file_exists`.
+
+Pull writes each OAuth secret, and each webhook URL that holds a token or a password, as an environment reference, and prints the names to set, such as `GOOGLE_CLIENT_SECRET` and `WEBHOOK_URL_1`. Function code is not pulled: add `source` to each function so apply can deploy it to another project.
+
+## Set up a second project the same
+
+```bash
+orvano pull
+orvano link --project myapp-prod
+GOOGLE_CLIENT_SECRET=... orvano apply
+orvano secrets set STRIPE_KEY
+orvano plan --check
+```
+
+The first apply creates everything, applies every migration file and deploys each function that has a `source`. `plan --check` then exits `0`.
+
+## Agents and approvals
+
+An [agent token](/docs/start/agent-tokens/) can run plan and apply with `--json`. It makes the changes its scopes allow, but it never deletes anything or changes a rule itself:
+
+- A bucket or function delete becomes an [approval request](/docs/start/approvals/), sent with your `--reason`.
+- Every other delete, every room rule, every `rules`, `public` or `invoke` change, and every change to security settings, OAuth providers, platforms, topics and templates is left for a person. A bucket or function the agent creates is made without its rules, and a person adds them only when they differ from what the create made.
+- A section the token cannot read is skipped, and the plan lists it under `skipped`.
+- A migration that drops data waits for approval, as `db migrate up` does, and apply stops there.
+
+Each change in the plan says who makes it: `you`, `approval` or `person`. Apply exits `10` with `cli.approval_pending` when it requested an approval, `10` with `cli.person_required` when a person still has changes to make, and `0` when everything is done.
+
+## Errors
+
+| Code                          | Exit | What to do                                                            |
+| ----------------------------- | ---- | --------------------------------------------------------------------- |
+| `cli.orvano_json_invalid`     | 2    | Fix each path the error lists                                         |
+| `cli.env_missing`             | 2    | Set the variable it names                                             |
+| `cli.plan_invalid`            | 6    | Fix the values the server refused, listed with each change            |
+| `cli.drift_detected`          | 7    | Run `orvano apply`, or change your files to match the project         |
+| `cli.plan_stale`              | 7    | Run `orvano plan` again and review it                                 |
+| `cli.migrations_not_in_files` | 7    | Run `orvano db pull`, then plan again                                 |
+| `cli.file_exists`             | 7    | Pass `--force` to replace `orvano.json`                               |
+| `cli.config_ambiguous`        | 7    | The project holds two entries your file cannot tell apart; remove one |
+| `cli.person_required`         | 10   | Ask a person to run `orvano apply` for the changes left               |
+
+Every other code is on the [CLI reference](/docs/cli/reference/#cli-error-codes).

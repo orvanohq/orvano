@@ -8,12 +8,13 @@ The API contract: the one source of truth for the SDKs, the CLI, the MCP tools a
 | `events.yaml` | Every registered event, with the JSON Schema of its payload and of the event envelope |
 | `errors.yaml` | Every registered error code, with its status, title, description, default hint and docs path |
 | `realtime.yaml` | The realtime WebSocket protocol behind `realtime.connect` (spec 0042): every client and server message with its JSON Schema, the channels and their grammar, the filter value types, the protocol error codes and the close codes. The upgrade itself is in `openapi.json`, marked `x-orvano-websocket`, and the SDK generator skips it |
+| `orvano.schema.json` | The JSON Schema of `orvano.json` (spec 0075), copied from the one `Orvano.Wire` embeds and the CLI checks every file with. The docs site serves it at `https://orvano.dev/schema/orvano.json` |
 
 The server code writes these files. Never edit them by hand.
 
 ## Regenerate
 
-After you add or change an endpoint, an event, an error code or the realtime protocol, run this from the repo root and commit what it writes:
+After you add or change an endpoint, an event, an error code, the realtime protocol or the `orvano.json` schema, run this from the repo root and commit what it writes:
 
 ```bash
 dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export

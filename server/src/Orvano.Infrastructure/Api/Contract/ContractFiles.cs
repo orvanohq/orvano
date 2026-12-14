@@ -41,8 +41,16 @@ internal static class ContractFiles
             new ContractFile(ContractDocument.EventsFile, Yaml(EventsTree(documents.Events))),
             new ContractFile(ContractDocument.ErrorsFile, Yaml(ErrorsTree(documents.Errors))),
             new ContractFile(ContractDocument.RealtimeFile, Yaml(documents.Realtime)),
+            new ContractFile(ContractDocument.ConfigSchemaFile, ConfigSchemaBytes()),
         ];
     }
+
+    /// <summary>
+    /// The <c>orvano.json</c> schema exactly as <c>Orvano.Wire</c> embeds it (spec 0075, AC-4), with <c>LF</c> line
+    /// ends and one final newline, so the docs site serves the same bytes the CLI checks with.
+    /// </summary>
+    public static byte[] ConfigSchemaBytes() =>
+        new UTF8Encoding(false).GetBytes(Orvano.Wire.Config.ConfigSchema.Text.ReplaceLineEndings("\n").TrimEnd('\n') + "\n");
 
     /// <summary>The event catalog as a tree, written through <c>OrvanoJsonContext</c>.</summary>
     public static JsonNode EventsTree(EventCatalogDocument events) =>

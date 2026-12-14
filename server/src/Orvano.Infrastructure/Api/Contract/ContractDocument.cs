@@ -43,6 +43,9 @@ public static class ContractDocument
     /// <summary>The file that holds the realtime protocol (spec 0042).</summary>
     public const string RealtimeFile = "realtime.yaml";
 
+    /// <summary>The file that holds the <c>orvano.json</c> JSON Schema, copied from <c>Orvano.Wire</c> (spec 0075).</summary>
+    public const string ConfigSchemaFile = "orvano.schema.json";
+
     /// <summary>The command that writes the files, run from the repo root.</summary>
     public const string ExportCommand = "dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export";
 
