@@ -1,5 +1,5 @@
 # One pnpm workspace for every JavaScript package in the repo.
-# Later: cli/npm (feature 73).
+# cli/npm (@orvano/cli, spec 0077) stays out: it has no dependencies and its optional ones exist only in stamped copies.
 packages:
   - console
   - website
