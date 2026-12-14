@@ -3,6 +3,7 @@
 // Everything here is pure and unit tested; eval.ts wires it in.
 
 import { skillUse, toolCalls } from "./agent.ts";
+import type { Step } from "./checks.ts";
 import type { AttemptResult, Status } from "./report.ts";
 import type { Gate } from "./scenario.ts";
 
@@ -250,6 +251,30 @@ export function inputsUsed(
     }
   }
   return { skillsUsed, mcpTools, mcpOk };
+}
+
+/** AC-9 and AC-11: the `inputs_used` step, which needs a skill load and an MCP call that answered without an error. */
+export function inputsStep(used: InputsUsed | null, noSkills: boolean): Step {
+  const tools = Object.values(used?.mcpTools ?? {}).reduce((a, b) => a + b, 0);
+  const skills = used?.skillsUsed ?? [];
+  const skillsPart =
+    skills.length > 0 ? `skills ${skills.join(", ")}` : "no skill loaded";
+  const mcpPart =
+    used?.mcpOk === true
+      ? `${tools} MCP tool calls`
+      : "no MCP tool call answered without an error";
+  if (noSkills) {
+    return {
+      name: "inputs_used",
+      status: "skipped",
+      detail: `baseline: no skills installed; ${mcpPart}`,
+    };
+  }
+  return {
+    name: "inputs_used",
+    status: skills.length > 0 && used?.mcpOk === true ? "passed" : "failed",
+    detail: `${skillsPart}; ${mcpPart}`,
+  };
 }
 
 /** AC-8: a PATH without any entry under a guarded root. */

@@ -36,6 +36,7 @@ import { copySource } from "./evidence.ts";
 import { run, sh, sweepProcesses, tail, waitPortFree } from "./exec.ts";
 import {
   gatePassed,
+  inputsStep,
   gateStatus,
   guardedEnvNames,
   guardPath,
@@ -555,32 +556,7 @@ async function runAttempt(
             }
           : { name: "isolation", status: "failed", detail: breach },
       );
-      const tools = Object.values(used?.mcpTools ?? {}).reduce(
-        (a, b) => a + b,
-        0,
-      );
-      const skillsPart =
-        (used?.skillsUsed.length ?? 0) > 0
-          ? `skills ${used?.skillsUsed.join(", ") ?? ""}`
-          : "no skill loaded";
-      const mcpPart =
-        used?.mcpOk === true
-          ? `${tools} MCP tool calls`
-          : "no MCP tool call answered without an error";
-      if (options.noSkills) {
-        steps.push({
-          name: "inputs_used",
-          status: "skipped",
-          detail: `baseline: no skills installed; ${mcpPart}`,
-        });
-      } else {
-        const ok = (used?.skillsUsed.length ?? 0) > 0 && used?.mcpOk === true;
-        steps.push({
-          name: "inputs_used",
-          status: ok ? "passed" : "failed",
-          detail: `${skillsPart}; ${mcpPart}`,
-        });
-      }
+      steps.push(inputsStep(used, options.noSkills));
     }
     // AC-10: the app as the agent left it, before the build touches it.
     try {
