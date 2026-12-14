@@ -36,9 +36,11 @@ test("the agent environment is an allow list: no GitHub, Actions, runner or clou
       AWS_SECRET_ACCESS_KEY: "x",
       ANTHROPIC_API_KEY: "from-runner",
       PUB_CACHE: "/cache/pub",
+      USER: "maintainer",
     },
     binDir: "/a/bin",
     home: "/a/home",
+    localSignIn: false,
     tmp: "/a/tmp",
     url: "http://127.0.0.1:1",
     project: "prj_1",
@@ -62,10 +64,12 @@ test("the agent environment is an allow list: no GitHub, Actions, runner or clou
   assert.equal(env.ORVANO_SERVER_KEY, "ork_1");
   assert.equal(withoutApiKey(env).ANTHROPIC_API_KEY, undefined);
   assert.equal(env.ORVANO_CONFIG_DIR, "/a/config");
+  assert.equal(env.USER, undefined, "USER only in local sign in mode");
   const signedIn = agentEnv({
-    base: {},
+    base: { USER: "maintainer" },
     binDir: "/a/bin",
     home: "/a/home",
+    localSignIn: true,
     tmp: "/a/tmp",
     url: "u",
     project: "p",
@@ -79,6 +83,11 @@ test("the agent environment is an allow list: no GitHub, Actions, runner or clou
     signedIn.ORVANO_TOKEN,
     undefined,
     "a signed in CLI gets no ORVANO_TOKEN, which would win over the login",
+  );
+  assert.equal(
+    signedIn.USER,
+    "maintainer",
+    "local sign in mode passes USER, so Claude Code finds the login in the keychain",
   );
 });
 
@@ -200,6 +209,31 @@ test("a run is classified from its result line: caps, cost and an API refusal (A
     /overloaded/,
   );
   assert.equal(classify([], caps, false).apiError, "no result line");
+  // Claude Code's own "Not logged in" comes as a synthetic assistant message and a result that is an error with one
+  // turn: the model never answered, so it is a refusal, not a failed try.
+  const notSignedIn = classify(
+    [
+      {
+        type: "assistant",
+        error: "authentication_failed",
+        message: {
+          model: "<synthetic>",
+          content: [
+            { type: "text", text: "Not logged in · Please run /login" },
+          ],
+        },
+      },
+      result("success", {
+        is_error: true,
+        num_turns: 1,
+        total_cost_usd: 0,
+        result: "Not logged in · Please run /login",
+      }),
+    ],
+    caps,
+    false,
+  );
+  assert.match(notSignedIn.apiError ?? "", /Not logged in/);
 });
 
 test("stream events are redacted string by string, so the JSON stays whole (AC-15)", () => {

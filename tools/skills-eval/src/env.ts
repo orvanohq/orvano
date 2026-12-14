@@ -17,6 +17,11 @@ export interface AgentEnvInput {
   readonly evalId: string;
   /** The model key, or null (local sign in mode, or a build or check). */
   readonly apiKey: string | null;
+  /**
+   * Local sign in mode (AC-16): the real HOME and the person's own Claude login. USER is then passed too, because
+   * Claude Code finds that login in the macOS keychain by the account's name.
+   */
+  readonly localSignIn: boolean;
   /** The scenario's `env` and the resolved `env_file` values. */
   readonly extra: Readonly<Record<string, string>>;
 }
@@ -45,6 +50,9 @@ export function agentEnv(input: AgentEnvInput): Record<string, string> {
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     NEXT_TELEMETRY_DISABLED: "1",
   };
+  if (input.localSignIn && input.base.USER !== undefined) {
+    env.USER = input.base.USER;
+  }
   for (const name of cacheNames) {
     const value = input.base[name];
     if (value !== undefined && value !== "") {

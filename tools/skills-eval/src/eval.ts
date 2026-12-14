@@ -15,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
+  claudeSignedIn,
   claudeVersion,
   readPin,
   runAgent,
@@ -296,6 +297,7 @@ async function runAttempt(
     base: { ...process.env, ...shared.caches },
     binDir: dirs.bin,
     home: isolatedHome ? dirs.home : homedir(),
+    localSignIn: !isolatedHome,
     tmp: dirs.tmp,
     url: shared.server.url,
     project: provisioned.project,
@@ -762,6 +764,21 @@ export async function main(args: readonly string[]): Promise<number> {
         console.warn(
           "Warning: no ANTHROPIC_API_KEY, so Claude Code uses your own sign in and your real HOME: your user settings and skills may reach the agent. A local run never counts for a release.",
         );
+        // Asked with the agent's own HOME, USER and PATH, so a sign in the agent cannot reach stops the run here.
+        const probe: Record<string, string> = {
+          PATH: realEnv.PATH ?? "/usr/bin:/bin",
+          HOME: homedir(),
+          TERM: "dumb",
+        };
+        if (realEnv.USER !== undefined) {
+          probe.USER = realEnv.USER;
+        }
+        if (!(await claudeSignedIn(options.claude, probe, repoRoot))) {
+          console.error(
+            `Claude Code at ${options.claude} is not signed in. Run it once with \`auth login\`, or set ANTHROPIC_API_KEY.`,
+          );
+          return 2;
+        }
       }
     }
   }
