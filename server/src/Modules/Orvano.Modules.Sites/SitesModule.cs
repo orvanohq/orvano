@@ -50,6 +50,9 @@ public static class SitesModule
         services.AddSingleton<RouteCache>();
         services.AddSingleton<ManifestCache>();
         services.AddSingleton<SsrAddressGate>();
+        services.AddSingleton<SiteNoticeGate>();
+        services.AddSingleton<SiteLogPump>();
+        services.AddHostedService(provider => provider.GetRequiredService<SiteLogPump>());
         services.AddScoped<SsrForwarder>();
         services.AddSingleton<SiteServer>();
         services.AddApiHostBranch("sites",

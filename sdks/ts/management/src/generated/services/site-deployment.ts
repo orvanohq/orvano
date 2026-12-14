@@ -3,7 +3,7 @@
 import { walkPages } from "orvano";
 import type { CallOptions, Page, Transport, WriteOptions } from "orvano";
 
-import type { DryRunResult, ProjectId, Site, SiteArchiveForm, SiteDeployment, SiteDeploymentId } from "../models.ts";
+import type { DryRunResult, FunctionBuildLogPage, ProjectId, Site, SiteArchiveForm, SiteDeployment, SiteDeploymentId } from "../models.ts";
 
 /** Query parameters of `site_deployment.list`. */
 export type SiteDeploymentListParams = {
@@ -19,6 +19,16 @@ export type SiteDeploymentCreateParams = {
   fallback?: string;
   /** true to send the new deployment to production at once; default false. */
   promote?: boolean;
+};
+
+/** Query parameters of `site_deployment.logs`. */
+export type SiteDeploymentLogsParams = {
+  /** Return lines after this sequence number (0 or more, default 0): pass the last answer's next_after. */
+  after?: number;
+  /** The most lines to return: 1 to 1000, default 500. */
+  limit?: number;
+  /** Seconds to wait for new lines while the build runs: 0 to 25, default 0. */
+  wait?: number;
 };
 
 /** The `site_deployment` operations. */
@@ -77,10 +87,10 @@ export class SiteDeploymentService {
   }
 
   /**
-   * Upload a built site as a zip or a gzipped tar in a multipart/form-data part named archive. It becomes a new deployment with its own preview address; with promote=true it also goes to production.
+   * Upload a built site, or a Next.js site's source, as a zip or a gzipped tar in a multipart/form-data part named archive. It becomes a new deployment with its own preview address; a Next.js source is built first. With promote=true it also goes to production, a Next.js one when its build is ready.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.not_found`, `site.storage_limit_reached`, `site_deployment.archive_invalid`, `site_deployment.archive_too_large`, `site_deployment.fallback_not_found`, `site_deployment.limit_reached`, `site_deployment.upload_busy`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.not_found`, `site.storage_limit_reached`, `site_deployment.archive_invalid`, `site_deployment.archive_too_large`, `site_deployment.build_limit_reached`, `site_deployment.fallback_not_found`, `site_deployment.limit_reached`, `site_deployment.upload_busy`.
    */
   create(
     site: string,
@@ -137,10 +147,43 @@ export class SiteDeploymentService {
   }
 
   /**
+   * Read a Next.js deployment's build log lines after a sequence number; with wait, wait up to 25 seconds for new lines while it builds.
+   *
+   * Needs the role viewer.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.not_found`, `site_deployment.not_found`.
+   */
+  logs(
+    site: string,
+    deployment: SiteDeploymentId,
+    params: SiteDeploymentLogsParams = {},
+    options: CallOptions & { project: ProjectId },
+  ): Promise<FunctionBuildLogPage> {
+    return this.#transport.request<FunctionBuildLogPage>(
+      {
+        operation: "site_deployment.logs",
+        method: "GET",
+        path: `/v1/sites/${encodeURIComponent(site)}/deployments/${encodeURIComponent(deployment)}/logs`,
+        query: {
+          after: params.after,
+          limit: params.limit,
+          wait: params.wait,
+        },
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
    * Point the site's production address at this deployment, at once. The deployment it replaces becomes the one a rollback returns to.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.not_found`, `site_deployment.not_found`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.not_found`, `site_deployment.not_found`, `site_deployment.not_ready`.
    */
   promote(
     site: string,
@@ -173,10 +216,10 @@ export class SiteDeploymentDryRun {
   }
 
   /**
-   * Upload a built site as a zip or a gzipped tar in a multipart/form-data part named archive. It becomes a new deployment with its own preview address; with promote=true it also goes to production.
+   * Upload a built site, or a Next.js site's source, as a zip or a gzipped tar in a multipart/form-data part named archive. It becomes a new deployment with its own preview address; a Next.js source is built first. With promote=true it also goes to production, a Next.js one when its build is ready.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.not_found`, `site.storage_limit_reached`, `site_deployment.archive_invalid`, `site_deployment.archive_too_large`, `site_deployment.fallback_not_found`, `site_deployment.limit_reached`, `site_deployment.upload_busy`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.not_found`, `site.storage_limit_reached`, `site_deployment.archive_invalid`, `site_deployment.archive_too_large`, `site_deployment.build_limit_reached`, `site_deployment.fallback_not_found`, `site_deployment.limit_reached`, `site_deployment.upload_busy`.
    */
   create(
     site: string,
@@ -209,7 +252,7 @@ export class SiteDeploymentDryRun {
    * Point the site's production address at this deployment, at once. The deployment it replaces becomes the one a rollback returns to.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.not_found`, `site_deployment.not_found`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.not_found`, `site_deployment.not_found`, `site_deployment.not_ready`.
    */
   promote(
     site: string,

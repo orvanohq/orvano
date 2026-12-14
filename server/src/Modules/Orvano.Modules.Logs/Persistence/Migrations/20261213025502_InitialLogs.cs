@@ -53,7 +53,7 @@ namespace Orvano.Modules.Logs.Persistence.Migrations
                     stream text NULL,
                     outcome text NULL,
                     CONSTRAINT pk_entries PRIMARY KEY (project_id, at, seq),
-                    CONSTRAINT ck_entries_service CHECK (service IN ('api', 'functions', 'logs')),
+                    CONSTRAINT ck_entries_service CHECK (service IN ('api', 'functions', 'logs', 'sites')),
                     CONSTRAINT ck_entries_level CHECK (level IN ('debug', 'info', 'warn', 'error')),
                     CONSTRAINT ck_entries_message CHECK (octet_length(message) <= 8192),
                     CONSTRAINT ck_entries_fields CHECK (fields IS NULL OR (jsonb_typeof(fields) = 'object' AND octet_length(fields::text) <= 16384)),

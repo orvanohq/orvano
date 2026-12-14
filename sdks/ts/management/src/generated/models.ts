@@ -503,6 +503,7 @@ export type CreateSiteRequest = {
   name: string | null;
   env_production?: SiteEnvVars | null;
   env_preview?: SiteEnvVars | null;
+  framework?: string | null;
 };
 
 export type CreateTemplateRequest = {
@@ -1718,6 +1719,7 @@ export type Site = {
   env_preview: SiteEnvVars;
   created_at: string;
   updated_at: string;
+  framework: string;
 };
 
 export type SiteArchiveForm = {
@@ -1736,6 +1738,19 @@ export type SiteDeployment = {
   fallback: string | null;
   created_by: EventActor;
   created_at: string;
+  kind: string;
+  status: string;
+  failure: SiteDeploymentFailure | null;
+  promote_on_ready: boolean;
+  started_at: string | null;
+  finished_at: string | null;
+  log_lines: number;
+  log_truncated: boolean;
+};
+
+export type SiteDeploymentFailure = {
+  reason: string;
+  exit_code: number | null;
 };
 
 export type SiteDeploymentId = `sdp_${string}`;
@@ -1958,6 +1973,7 @@ export type UpdateSignInMethodsRequest = {
 export type UpdateSiteRequest = {
   env_production?: SiteEnvVars | null;
   env_preview?: SiteEnvVars | null;
+  framework?: string | null;
 };
 
 export type UpdateSmtpSettingsRequest = {

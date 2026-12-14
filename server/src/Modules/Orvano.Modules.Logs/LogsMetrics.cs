@@ -41,6 +41,7 @@ internal sealed class LogsMetrics
     {
         TenantLogService.Api => "api",
         TenantLogService.Functions => "functions",
+        TenantLogService.Sites => "sites",
         _ => "logs",
     };
 

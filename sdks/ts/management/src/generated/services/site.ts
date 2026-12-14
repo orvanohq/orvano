@@ -67,7 +67,7 @@ export class SiteService {
   }
 
   /**
-   * Create a static site with a name, its host label, and optional production and preview environment variables. It serves nothing until a deployment is promoted.
+   * Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.
    *
    * Needs the role developer.
    * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.env_invalid`, `site.limit_reached`, `site.name_reserved`, `site.name_taken`.
@@ -120,7 +120,7 @@ export class SiteService {
   }
 
   /**
-   * Replace a site's production or preview environment variables. Pages read the new values within seconds, with no new deployment.
+   * Replace a site's production or preview environment variables, or change its framework. Pages read the new values within seconds, with no new deployment; a new framework applies to the next upload.
    *
    * Needs the role developer.
    * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.env_invalid`, `site.not_found`.
@@ -209,7 +209,7 @@ export class SiteDryRun {
   }
 
   /**
-   * Create a static site with a name, its host label, and optional production and preview environment variables. It serves nothing until a deployment is promoted.
+   * Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.
    *
    * Needs the role developer.
    * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.env_invalid`, `site.limit_reached`, `site.name_reserved`, `site.name_taken`.
@@ -236,7 +236,7 @@ export class SiteDryRun {
   }
 
   /**
-   * Replace a site's production or preview environment variables. Pages read the new values within seconds, with no new deployment.
+   * Replace a site's production or preview environment variables, or change its framework. Pages read the new values within seconds, with no new deployment; a new framework applies to the next upload.
    *
    * Needs the role developer.
    * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.env_invalid`, `site.not_found`.

@@ -2768,11 +2768,14 @@ events:
           type: "array"
           items:
             type: "string"
+        framework:
+          type: "string"
       required:
         - "site_id"
         - "name"
         - "env_production"
         - "env_preview"
+        - "framework"
       additionalProperties: false
   - type: "site.deleted"
     summary: "A site was deleted"
@@ -2850,8 +2853,8 @@ events:
         - "previous_production_deployment_id"
       additionalProperties: false
   - type: "site.updated"
-    summary: "A site's environment variables changed"
-    description: "Sent when a site's production or preview environment variables change. The payload names the variables, never their values; pages read the new values within seconds."
+    summary: "A site's settings changed"
+    description: "Sent when a site's production or preview environment variables or its framework change. The payload names the variables, never their values; pages read the new values within seconds."
     resource: null
     payload:
       type: "object"
@@ -2869,11 +2872,96 @@ events:
           type: "array"
           items:
             type: "string"
+        framework:
+          type: "string"
       required:
         - "site_id"
         - "name"
         - "env_production"
         - "env_preview"
+        - "framework"
+      additionalProperties: false
+  - type: "site_deployment.build_failed"
+    summary: "A Next.js build failed"
+    description: "Sent when a Next.js deployment's build failed, with the reason. Its build log says what went wrong; deploy again once it is fixed."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        deployment_id:
+          type: "string"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        status:
+          type: "string"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+        exit_code:
+          type:
+            - "integer"
+            - "null"
+        duration_ms:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "site_id"
+        - "site"
+        - "deployment_id"
+        - "kind"
+        - "status"
+        - "failure_reason"
+        - "exit_code"
+        - "duration_ms"
+      additionalProperties: false
+  - type: "site_deployment.build_started"
+    summary: "A Next.js build started"
+    description: "Sent when the build sandbox starts building a Next.js deployment's uploaded source."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        deployment_id:
+          type: "string"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        status:
+          type: "string"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+        exit_code:
+          type:
+            - "integer"
+            - "null"
+        duration_ms:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "site_id"
+        - "site"
+        - "deployment_id"
+        - "kind"
+        - "status"
+        - "failure_reason"
+        - "exit_code"
+        - "duration_ms"
       additionalProperties: false
   - type: "site_deployment.created"
     summary: "A site deployment was uploaded"
@@ -2900,6 +2988,10 @@ events:
           type:
             - "string"
             - "null"
+        kind:
+          type: "string"
+        status:
+          type: "string"
       required:
         - "deployment_id"
         - "site_id"
@@ -2908,6 +3000,90 @@ events:
         - "file_count"
         - "total_bytes"
         - "fallback"
+        - "kind"
+        - "status"
+      additionalProperties: false
+  - type: "site_deployment.expired"
+    summary: "A Next.js deployment expired"
+    description: "Sent when image retention removes an older Next.js deployment's image. Its row and log stay; its preview address answers 410."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        deployment_id:
+          type: "string"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        status:
+          type: "string"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+        exit_code:
+          type:
+            - "integer"
+            - "null"
+        duration_ms:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "site_id"
+        - "site"
+        - "deployment_id"
+        - "kind"
+        - "status"
+        - "failure_reason"
+        - "exit_code"
+        - "duration_ms"
+      additionalProperties: false
+  - type: "site_deployment.ready"
+    summary: "A Next.js deployment is ready"
+    description: "Sent when a Next.js deployment's build succeeded. It is served at its preview address and may be promoted; an upload with promote=true goes to production in the same step."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        deployment_id:
+          type: "string"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        status:
+          type: "string"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+        exit_code:
+          type:
+            - "integer"
+            - "null"
+        duration_ms:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "site_id"
+        - "site"
+        - "deployment_id"
+        - "kind"
+        - "status"
+        - "failure_reason"
+        - "exit_code"
+        - "duration_ms"
       additionalProperties: false
   - type: "smtp_settings.deleted"
     summary: "The SMTP settings were removed"

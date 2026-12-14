@@ -59,6 +59,7 @@ internal sealed partial class SsrForwarder(
     IExecutorClient executor,
     RouteCache routes,
     SsrAddressGate gate,
+    SiteNoticeGate notices,
     SitesMetrics metrics,
     IOptions<SitesOptions> options,
     ILogger<SsrForwarder> logger)
@@ -93,7 +94,9 @@ internal sealed partial class SsrForwarder(
             return;
         }
 
-        var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? request.Path.ToUriComponent() + request.QueryString.ToUriComponent();
+        var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget is { Length: > 0 } sent
+            ? sent
+            : request.Path.ToUriComponent() + request.QueryString.ToUriComponent();
         if (Encoding.UTF8.GetByteCount(raw) > SsrHeaders.MaxTargetBytes)
         {
             await PlainAsync(context, StatusCodes.Status414UriTooLong, "Request target too long").ConfigureAwait(false);
@@ -181,7 +184,7 @@ internal sealed partial class SsrForwarder(
             if (!retried && !hasBody)
             {
                 var again = await routes.FindAsync(label, context.RequestAborted).ConfigureAwait(false);
-                if (again is { IsNextJs: true, Status: Wire.Sites.SiteDeploymentStates.Ready, ImageId: not null } && again.ImageId != route.ImageId)
+                if (again is { IsNextJs: true, Status: Wire.Sites.SiteDeploymentStates.Ready, ImageId: not null })
                 {
                     await SendAsync(context, again, label, http, limits, env, retried: true).ConfigureAwait(false);
                     return;
@@ -261,6 +264,7 @@ internal sealed partial class SsrForwarder(
         {
             metrics.CookiesDropped(dropped);
             LogCookiesDropped(logger, route.ProjectId, route.SiteId, dropped);
+            notices.CookiesDropped(route.ProjectId, route.SiteId, route.Site, dropped);
         }
 
         response.Headers.XContentTypeOptions = "nosniff";
@@ -312,12 +316,12 @@ internal sealed partial class SsrForwarder(
     private async Task<Dictionary<string, string>?> EnvironmentAsync(HttpContext context, SiteRoute route)
     {
         var env = new Dictionary<string, string>(StringComparer.Ordinal);
-        var left = 0;
+        var left = new List<string>();
         foreach (var (name, value) in route.EnvValues)
         {
             if (SandboxEnv.IsReservedForSites(name))
             {
-                left++;
+                left.Add(name);
                 continue;
             }
 
@@ -334,7 +338,7 @@ internal sealed partial class SsrForwarder(
         {
             if (SandboxEnv.IsReservedForSites(name))
             {
-                left++;
+                left.Add(name);
                 continue;
             }
 
@@ -349,9 +353,10 @@ internal sealed partial class SsrForwarder(
             env["ORVANO_API_URL"] = apiUrl;
         }
 
-        if (left > 0)
+        if (left.Count > 0)
         {
-            LogReservedLeftOut(logger, route.ProjectId, route.SiteId, left);
+            LogReservedLeftOut(logger, route.ProjectId, route.SiteId, left.Count);
+            notices.ReservedLeftOut(route.ProjectId, route.SiteId, route.Site, left);
         }
 
         var bytes = env.Sum(e => Encoding.UTF8.GetByteCount(e.Key) + Encoding.UTF8.GetByteCount(e.Value) + 2);

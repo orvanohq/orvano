@@ -28,7 +28,7 @@ internal sealed partial class LogFilters
 
     public static readonly IReadOnlyList<string> Names = [SinceName, UntilName, ServiceName, LevelName, RequestIdName, FunctionName, QueryName, OrderName];
 
-    public static readonly IReadOnlyList<string> Services = ["api", "functions", "logs"];
+    public static readonly IReadOnlyList<string> Services = ["api", "functions", "logs", "sites"];
 
     public static readonly IReadOnlyList<string> Levels = ["debug", "info", "warn", "error"];
 

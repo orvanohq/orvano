@@ -34,6 +34,9 @@ public enum TenantLogService
 
     /// <summary>A notice from the stream itself (drops).</summary>
     Logs,
+
+    /// <summary>A Next.js site's output line, an instance's start or stop, a build's end or a serving notice (spec 0082).</summary>
+    Sites,
 }
 
 /// <summary>An entry's level, lowest first.</summary>
@@ -67,8 +70,8 @@ public sealed record TenantLogDrops(long Api, long Guest, long Functions, long D
 }
 
 /// <summary>
-/// One tenant log entry (spec 0065). Built only by <see cref="Request"/>, <see cref="FunctionLine"/>, <see cref="RunEnded"/>
-/// and <see cref="DropNotice"/>, each from typed values: no builder takes an exception, a problem detail, a header, a query,
+/// One tenant log entry (spec 0065). Built only by <see cref="Request"/>, <see cref="FunctionLine"/>, <see cref="RunEnded"/>,
+/// <see cref="PushDeploy"/>, the <c>Site</c> builders of spec 0082 and <see cref="DropNotice"/>, each from typed values: no builder takes an exception, a problem detail, a header, a query,
 /// a body, a path as sent, an address or a log message of Orvano's own (AC-3). Every text is cleaned of U+0000 and lone
 /// surrogates and cut on a code point boundary (AC-8). Credential patterns are blanked by the writer before storing (AC-4).
 /// </summary>
@@ -289,6 +292,136 @@ public sealed class TenantLogEntry
             Outcome = Clean(outcome, 32),
             FieldsJson = CleanFields(Encoding.UTF8.GetString(buffer.ToArray())),
         };
+    }
+
+    /// <summary>
+    /// One line a site instance printed (spec 0082, AC-12): service <c>sites</c>, <c>info</c> for stdout and <c>warn</c> for
+    /// stderr, with the fields <c>site</c>, <c>deployment</c>, <c>environment</c>, <c>instance</c> and <c>stream</c>.
+    /// </summary>
+    public static TenantLogEntry SiteLine(ProjectId projectId, DateTimeOffset at, string site, SiteDeploymentId deploymentId, bool production, string instance,
+        string stream, string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var error = stream is "stderr";
+        return new TenantLogEntry(projectId, at, TenantLogService.Sites, error ? TenantLogLevel.Warn : TenantLogLevel.Info, message)
+        {
+            Stream = error ? "stderr" : "stdout",
+            FieldsJson = SiteFields(site, deploymentId, production, instance, error ? "stderr" : "stdout"),
+        };
+    }
+
+    /// <summary>
+    /// An instance's start (spec 0082, AC-12): <c>"instance &lt;id&gt; started in &lt;ms&gt; ms"</c>, level <c>info</c>.
+    /// </summary>
+    public static TenantLogEntry SiteInstanceStarted(ProjectId projectId, DateTimeOffset at, string site, SiteDeploymentId deploymentId, bool production,
+        string instance, long? startMs)
+    {
+        var message = startMs is { } ms
+            ? string.Create(CultureInfo.InvariantCulture, $"instance {Clean(instance, 64)} started in {Math.Max(0, ms)} ms")
+            : $"instance {Clean(instance, 64)} started";
+        return new TenantLogEntry(projectId, at, TenantLogService.Sites, TenantLogLevel.Info, message)
+        {
+            DurationMs = startMs is { } d ? Math.Max(0, d) : null,
+            FieldsJson = SiteFields(site, deploymentId, production, instance, "lifecycle"),
+        };
+    }
+
+    /// <summary>
+    /// An instance's stop (spec 0082, AC-12): <c>"instance &lt;id&gt; stopped: &lt;reason&gt;"</c>, level <c>error</c> for
+    /// <c>crashed</c>, <c>out_of_memory</c> and <c>unresponsive</c>, else <c>info</c>.
+    /// </summary>
+    public static TenantLogEntry SiteInstanceStopped(ProjectId projectId, DateTimeOffset at, string site, SiteDeploymentId deploymentId, bool production,
+        string instance, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(reason);
+        var known = reason is "idle" or "evicted" or "drained" or "crashed" or "out_of_memory" or "unresponsive" or "purged" ? reason : "stopped";
+        var level = known is "crashed" or "out_of_memory" or "unresponsive" ? TenantLogLevel.Error : TenantLogLevel.Info;
+        return new TenantLogEntry(projectId, at, TenantLogService.Sites, level, $"instance {Clean(instance, 64)} stopped: {known}")
+        {
+            Outcome = known,
+            FieldsJson = SiteFields(site, deploymentId, production, instance, "lifecycle"),
+        };
+    }
+
+    /// <summary>
+    /// A Next.js build's end (spec 0082, AC-7): <c>"build of deployment &lt;id&gt; succeeded in &lt;s&gt; s"</c> at <c>info</c>, or
+    /// <c>"build of deployment &lt;id&gt; failed: &lt;reason&gt;"</c> at <c>error</c>; the field <c>site</c>.
+    /// </summary>
+    public static TenantLogEntry SiteBuildEnded(ProjectId projectId, DateTimeOffset at, string site, SiteDeploymentId deploymentId, string? failureReason,
+        long? durationMs)
+    {
+        var message = failureReason is null
+            ? string.Create(CultureInfo.InvariantCulture, $"build of deployment {deploymentId} succeeded in {Math.Max(0, durationMs ?? 0) / 1000.0:0.#} s")
+            : $"build of deployment {deploymentId} failed: {Clean(failureReason, 64)}";
+        return new TenantLogEntry(projectId, at, TenantLogService.Sites, failureReason is null ? TenantLogLevel.Info : TenantLogLevel.Error, message)
+        {
+            DurationMs = durationMs is { } d ? Math.Max(0, d) : null,
+            Outcome = failureReason is null ? "succeeded" : "failed",
+            FieldsJson = SiteFields(site, deploymentId, null, null, null),
+        };
+    }
+
+    /// <summary>
+    /// A serving notice about one site (spec 0082, AC-10 and AC-11), level <c>warn</c>: <c>count</c> cookies set for another
+    /// host or an Orvano name and dropped, or the env and secret <paramref name="names"/> left out because they are reserved.
+    /// Names only, never a value.
+    /// </summary>
+    public static TenantLogEntry SiteServingNotice(ProjectId projectId, DateTimeOffset at, string site, long cookiesDropped, IReadOnlyCollection<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var parts = new List<string>();
+        if (cookiesDropped > 0)
+        {
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"{cookiesDropped:N0} cookies set for another host or an Orvano name were dropped"));
+        }
+
+        if (names.Count > 0)
+        {
+            parts.Add("reserved env or secret names were left out: " + string.Join(", ", names.Order(StringComparer.Ordinal)));
+        }
+
+        return new TenantLogEntry(projectId, at, TenantLogService.Sites, TenantLogLevel.Warn, $"site {Clean(site, 64)}: " + string.Join("; ", parts))
+        {
+            FieldsJson = SiteFields(site, null, null, null, null),
+        };
+    }
+
+    /// <summary>The site output lines the executor's buffer dropped for a project (spec 0082, AC-12), level <c>warn</c>.</summary>
+    public static TenantLogEntry SiteLinesDropped(ProjectId projectId, DateTimeOffset at, long count) =>
+        new(projectId, at, TenantLogService.Sites, TenantLogLevel.Warn, string.Create(CultureInfo.InvariantCulture, $"{count:N0} lines of site output dropped"));
+
+    private static string SiteFields(string site, SiteDeploymentId? deploymentId, bool? production, string? instance, string? stream)
+    {
+        ArgumentNullException.ThrowIfNull(site);
+        using var buffer = new MemoryStream();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteString("site", site);
+            if (deploymentId is { } deployment)
+            {
+                json.WriteString("deployment", deployment.ToString());
+            }
+
+            if (production is { } p)
+            {
+                json.WriteString("environment", p ? "production" : "preview");
+            }
+
+            if (instance is not null)
+            {
+                json.WriteString("instance", instance);
+            }
+
+            if (stream is not null)
+            {
+                json.WriteString("stream", stream);
+            }
+
+            json.WriteEndObject();
+        }
+
+        return CleanFields(Encoding.UTF8.GetString(buffer.ToArray()))!;
     }
 
     /// <summary>A notice of what a project lost in a window (AC-9): service <c>logs</c>, level <c>warn</c>.</summary>

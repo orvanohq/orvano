@@ -116,7 +116,7 @@ internal sealed partial class DeleteFilesJob(SiteFiles files, SiteFileLock fileL
 /// sites and projects that no longer exist, older than a day; and <c>tmp/</c> files older than a day.
 /// </summary>
 internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles files, SiteFileLock fileLock, IProjectDirectory projects, IOutboxWriter outbox,
-    IAuditWriter audit, IJobQueue queue, IOptions<SitesOptions> options, TimeProvider time, Domains.DomainRoutes domainRoutes,
+    IAuditWriter audit, IJobQueue queue, ITenantLog tenantLog, IOptions<SitesOptions> options, TimeProvider time, Domains.DomainRoutes domainRoutes,
     IFunctionDirectory functionDirectory, ILogger<SweepJob> logger) : IJobHandler<NoPayload>
 {
     public static readonly TimeSpan MinAge = TimeSpan.FromDays(1);
@@ -283,6 +283,7 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
         }
 
         var failed = new List<SiteDeploymentId>();
+        var entries = new List<TenantLogEntry>();
         foreach (var (deploymentGuid, siteGuid, name) in candidates)
         {
             await using (var lockSite = SitesSql.Command("SELECT 1 FROM sites.sites WHERE id = $1 FOR UPDATE", connection, transaction, SitesSql.Uuid(siteGuid)))
@@ -317,6 +318,7 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
             await Builds.SiteBuildJob.WriteEventAsync(outbox, audit, connection, transaction, SiteDeploymentBuildChanged.BuildFailed, project.OrganizationId, ended,
                 name, before, now, cancellationToken).ConfigureAwait(false);
             failed.Add(ended.Id);
+            entries.Add(TenantLogEntry.SiteBuildEnded(projectId, now, name, ended.Id, Wire.Functions.FunctionBuildFailures.Interrupted, null));
             files.DeleteSource(projectId, SiteId.From(siteGuid), ended.Id);
         }
 
@@ -327,6 +329,11 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var entry in entries)
+        {
+            tenantLog.Write(entry);
+        }
+
         return failed.Count;
     }
 

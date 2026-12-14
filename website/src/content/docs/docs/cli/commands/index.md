@@ -1592,7 +1592,7 @@ Calls `realtime_stats.get` (`GET /v1/realtime/stats`).
 
 ### orvano sites create
 
-Create a static site with a name, its host label, and optional production and preview environment variables. It serves nothing until a deployment is promoted.
+Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.
 
 ```bash
 orvano sites create
@@ -1603,6 +1603,7 @@ orvano sites create
 | `--name <string>` | Required. |
 | `--env-production <json\|@file\|->` | - |
 | `--env-preview <json\|@file\|->` | - |
+| `--framework <string>` | - |
 
 Calls `site.create` (`POST /v1/sites`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1648,6 +1649,24 @@ orvano sites deployments list <site>
 | `<site>` | The site. |
 
 Calls `site_deployment.list` (`GET /v1/sites/{site}/deployments`). A list: `--limit`, `--cursor` and `--all`.
+
+### orvano sites deployments logs
+
+Read a Next.js deployment's build log lines after a sequence number; with wait, wait up to 25 seconds for new lines while it builds.
+
+```bash
+orvano sites deployments logs <site> <deployment>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `<deployment>` | The deployment. |
+| `--after <integer>` | Return lines after this sequence number (0 or more, default 0): pass the last answer's next\_after. |
+| `--limit <integer>` | The most lines to return: 1 to 1000, default 500. |
+| `--wait <integer>` | Seconds to wait for new lines while the build runs: 0 to 25, default 0. |
+
+Calls `site_deployment.logs` (`GET /v1/sites/{site}/deployments/{deployment}/logs`).
 
 ### orvano sites deployments promote
 
@@ -1704,7 +1723,7 @@ Calls `site.rollback` (`POST /v1/sites/{site}/rollback`). `--dry-run` checks it 
 
 ### orvano sites update
 
-Replace a site's production or preview environment variables. Pages read the new values within seconds, with no new deployment.
+Replace a site's production or preview environment variables, or change its framework. Pages read the new values within seconds, with no new deployment; a new framework applies to the next upload.
 
 ```bash
 orvano sites update <site>
@@ -1715,6 +1734,7 @@ orvano sites update <site>
 | `<site>` | The site. |
 | `--env-production <json\|@file\|->` | - |
 | `--env-preview <json\|@file\|->` | - |
+| `--framework <string>` | - |
 
 Calls `site.update` (`PATCH /v1/sites/{site}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 

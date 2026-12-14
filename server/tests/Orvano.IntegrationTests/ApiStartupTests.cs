@@ -338,6 +338,8 @@ public sealed class ApiStartupTests
             ["site_deployment.archive_too_large"] = 413,
             ["site_deployment.fallback_not_found"] = 422,
             ["site_deployment.limit_reached"] = 409,
+            ["site_deployment.build_limit_reached"] = 409,
+            ["site_deployment.not_ready"] = 409,
             ["site_deployment.upload_busy"] = 429,
             ["storage.bucket_not_found"] = 404,
             ["storage.bucket_exists"] = 409,

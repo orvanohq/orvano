@@ -501,12 +501,16 @@ export type OrvanoErrorCode =
   | "site_deployment.archive_invalid"
   /** Archive too large */
   | "site_deployment.archive_too_large"
+  /** Too many builds */
+  | "site_deployment.build_limit_reached"
   /** Fallback file missing */
   | "site_deployment.fallback_not_found"
   /** Too many deployments */
   | "site_deployment.limit_reached"
   /** Deployment not found */
   | "site_deployment.not_found"
+  /** Deployment not ready */
+  | "site_deployment.not_ready"
   /** Upload busy */
   | "site_deployment.upload_busy"
   /** Skill not found */
