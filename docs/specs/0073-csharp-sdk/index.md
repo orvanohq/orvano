@@ -1,6 +1,6 @@
 # 0073. C# SDK: `Orvano.Sdk`, a server key client generated from the contract, with typed queries and `orvano types --lang cs`
 
-**Date**: 2026-12-14
+**Date**: 2026-12-13
 **Status**: In Progress
 
 ## Summary
@@ -58,6 +58,17 @@ Calls made here (each with its runner up; this session decided them autonomously
 
 The spec was cross checked on another model before the build, and every fix was applied (recorded in [rationale.md](rationale.md#cross-check)): its own `Language.CSharpSdk` and a merged model (AC-2), the BCL names reserved (AC-2), presence and equality stated (AC-4), the secret answer retry rule (AC-7), enum structs as filter values (AC-9), file columns as `OrvanoFileLink` and `global::` names (AC-11), the CLI's test server convention and a notes only types compare (AC-13), the CI order, shard and docs plumbing (AC-16), and the NuGet pin and caveats (AC-17).
 
+### Amended after the build
+
+- **AC-11**: the C# types file has no `using` lines at all. Every BCL and SDK type is `global::` qualified, so the file needs none, and leaving them out means a table named like a namespace's type (`json_objects` gives `JsonObject`) cannot make the file ambiguous. A reader's own file that imports `System.Text.Json.Nodes` picks one with an alias; the docs page says so.
+- **AC-11**: the generated `Insert` and `Update` classes track presence with one `bool` flag per property, not a bit field, so a table with more than 64 columns works. Each property has a nullable backing field named after its claimed member (`_` plus camelCase), so two columns that PascalCase alike (`a_b`, `a__b`) never share a field. `IsSet(column)` is a switch on the wire name. A row record with a `json` column gets its own `Equals` (`JsonNode.DeepEquals`) and a `GetHashCode` that leaves the json columns out. The SDK's request models keep AC-4's bit field.
+- **AC-11**: an enum value with no letter or digit becomes the member `Empty` (numbered on a repeat), as AC-4's naming says; the `Tables` class claims its member names against its own name and `object`'s members too.
+- **AC-12**: the `FormatException` names `<table>.<column>`; a required column assigned `null` throws `ArgumentException` naming the same, before anything is sent.
+- **AC-13**: the notes compare reads the `Tables.Notes` member, the notes row through the end of `NotesTable`, and the header line up to `from schema version`; `CommittedTypesTests` (no server) checks the committed file and its round trip, so the project reports tests in the `other` shard.
+- **AC-16**: the job runs the published sample binary with no settings and expects its message and exit `1`. The pack maps its source folder (`PathMap`) and turns SourceLink off, and both the CI job and the release check that the assembly holds no runner path.
+- **AC-17**: the package license is the SPDX expression `MIT`, with the `LICENSE` file still packed.
+- **References**: `ReferenceRules` keeps `Orvano.Sdk` free of repo projects and lets only `Orvano.Sdk.Tests`, `Orvano.Sdk.IntegrationTests` and `Orvano.Sdk.Samples` reference it; `Orvano.Sdk.Samples` may reference only the SDK.
+
 ## Rationale
 
 Reasoning and options: see [rationale.md](rationale.md).
@@ -78,13 +89,13 @@ Reasoning and options: see [rationale.md](rationale.md).
 | Path | What it is |
 |---|---|
 | `sdks/csharp/Orvano.Sdk/Orvano.Sdk.csproj` | The package; `InternalsVisibleTo` `Orvano.Sdk.Tests` |
-| `sdks/csharp/Orvano.Sdk/Core/` | The seam (internal): `ApiCall`, `ProjectScope`, `ITransport`, `OrvanoForm`; public: `Page<T>`, `DryRunResult<T>`, `OrvanoUpload` |
-| `sdks/csharp/Orvano.Sdk/Client/` | `OrvanoServer`, `OrvanoServerOptions`, `HttpTransport`, `Validation`, `OrvanoJson` (the presence modifier and decoding), the exceptions |
+| `sdks/csharp/Orvano.Sdk/Core/` | The seam (internal): `ApiCall`, `ITransport`, `OrvanoForm`, `OrvanoJson` (the presence modifier and decoding); public: `Page<T>`, `IOrvanoPresence`, `OrvanoUpload` |
+| `sdks/csharp/Orvano.Sdk/Client/` | `OrvanoServer`, `OrvanoServerOptions`, `HttpTransport`, `Validation`, the exceptions |
 | `sdks/csharp/Orvano.Sdk/Db/` | `OrvanoDb`, `RowQuery`, `TableQuery<,,>`, `OrvanoTable<,,>`, the column classes, `OrvanoFilter<T>`, `OrvanoRelation<,>`, `RowInsert`, `RowUpdate`, `RowJson`, `FilterEncoding`, `OrvanoRowHiddenException` |
-| `sdks/csharp/Orvano.Sdk/Generated/` | Owned by SdkGen: `Models.g.cs`, `Enums.g.cs`, `Errors.g.cs`, `JsonContext.g.cs`, `Services/<Group>Service.g.cs`, `ServerServices.g.cs` |
+| `sdks/csharp/Orvano.Sdk/Generated/` | Owned by SdkGen: `Models.g.cs` (models, enum structs and `DryRunResult<T>`), `Errors.g.cs`, `Json.g.cs` (the JSON context), `Services/<Group>Service.g.cs`, `ServerServices.g.cs` |
 | `sdks/csharp/Orvano.Sdk.Tests/` | Unit tests (fake `HttpMessageHandler`), `Fixture/Generated/` from the fixture contract, `Types/OrvanoTypes.cs` (golden) |
 | `sdks/csharp/Orvano.Sdk.IntegrationTests/` | AC-13, with `Integration/OrvanoTypes.cs` for the test server's schema |
-| `website/samples/csharp/` | The docs samples and the AOT check, with the types golden |
+| `website/samples/csharp/` | `Orvano.Sdk.Samples.csproj` (in `Orvano.slnx`): the docs samples, `Program.cs` that runs one by name, and the types golden |
 | `server/src/Modules/Orvano.Modules.Database/Types/CsTypesWriter.cs` | The C# writer |
 
 ### The seam

@@ -7,6 +7,8 @@
 
 > Amended 2026-12-09 by [spec 0035](../0035-mcp-server-v0/index.md): `schema.types` also carries `.McpTool("generate_types", "Generate row types", ...)`, so the MCP server lists it as the tool `generate_types` (for a token with `database.read`) and runs it in process through the same endpoint; no second generator exists.
 
+> Amended 2026-12-13 by [spec 0073](../0073-csharp-sdk/index.md): `lang=cs` exists (`CsTypesWriter`, `TypesLanguage.CSharp`, `OrvanoTypes.cs`), so the decision "No `--lang cs` in v1" is superseded; a wrong or repeated `lang` names `ts`, `dart` or `cs`. The C# SDK's public type names join `TypeNames`' reserved list (checked by `TypeNamesSdkTests` over `sdks/csharp/Orvano.Sdk`). `fixture-schema.json` gains the tables `systems`, `json_objects`, `format_exceptions` and `orvanos`, which name .NET and SDK types, so the TypeScript and Dart goldens were regenerated with them, and the C# goldens are `sdks/csharp/Orvano.Sdk.Tests/Types/OrvanoTypes.cs` and `website/samples/csharp/OrvanoTypes.cs`.
+
 ## Summary
 
 This spec makes app code typed from the database to the screen. Orvano gains one type generator, on the server, that turns a project's live schema into a TypeScript or Dart file of row types; `orvano types --lang ts|dart` prints or writes that file, and the MCP tool `generate_types` (feature 39) calls the same code. Both SDKs gain `db.from('posts').select(...).eq(...)`, a chained query builder (a query you build step by step) that sends the Rows API's `filter`, `sort` and `select` strings (spec 0032). In TypeScript, giving the client the generated `Database` type once makes every table name, column, filter value and selected field checked by the compiler; in Dart, generated table objects do the same.
