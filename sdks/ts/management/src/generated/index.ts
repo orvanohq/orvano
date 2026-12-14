@@ -40,6 +40,7 @@ import { MigrationService } from "./services/migration.ts";
 import { OauthProviderService } from "./services/oauth-provider.ts";
 import { PlatformService } from "./services/platform.ts";
 import { ProjectSmtpSettingsService } from "./services/project-smtp-settings.ts";
+import { ProjectUsageService } from "./services/project-usage.ts";
 import { ProjectService } from "./services/project.ts";
 import { RealtimeInspectorService } from "./services/realtime-inspector.ts";
 import { RealtimeStatsService } from "./services/realtime-stats.ts";
@@ -99,6 +100,7 @@ export * from "./services/migration.ts";
 export * from "./services/oauth-provider.ts";
 export * from "./services/platform.ts";
 export * from "./services/project-smtp-settings.ts";
+export * from "./services/project-usage.ts";
 export * from "./services/project.ts";
 export * from "./services/realtime-inspector.ts";
 export * from "./services/realtime-stats.ts";
@@ -179,6 +181,7 @@ export type ManagementServices = {
   readonly bucket: BucketService;
   readonly bucketFile: BucketFileService;
   readonly bucketUpload: BucketUploadService;
+  readonly projectUsage: ProjectUsageService;
   readonly webhook: WebhookService;
   readonly webhookEventType: WebhookEventTypeService;
   readonly webhookMessage: WebhookMessageService;
@@ -242,6 +245,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     bucket: new BucketService(transport),
     bucketFile: new BucketFileService(transport),
     bucketUpload: new BucketUploadService(transport),
+    projectUsage: new ProjectUsageService(transport),
     webhook: new WebhookService(transport),
     webhookEventType: new WebhookEventTypeService(transport),
     webhookMessage: new WebhookMessageService(transport),

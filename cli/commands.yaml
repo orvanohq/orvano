@@ -68,6 +68,7 @@ groups:
   log: {}
   room_rule: { command: realtime rules, description: "Who may join and send in presence and broadcast rooms." }
   realtime_stats: {}
+  project_usage: {}
   realtime_inspector: { command: realtime inspector, description: "Watch the project's events live, past every rule." }
 
   doc: { command: docs, description: "Read the Orvano docs." }
@@ -170,6 +171,10 @@ operations:
   room_rule.update: { handwritten: realtime rules update }
   room_rule.delete: { handwritten: realtime rules delete }
   realtime_stats.get: { command: realtime stats }
+
+  # Usage (spec 0084).
+  project_usage.get: { command: usage }
+  project_usage.list: { none: "The console's Projects page reads it for its cards; orvano usage reads the project in use." }
 
   # Secrets (spec 0060): a value comes only from a file or standard input.
   secret.list: { handwritten: secrets list }

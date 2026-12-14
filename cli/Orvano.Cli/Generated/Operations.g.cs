@@ -3544,6 +3544,30 @@ internal static class GeneratedOperations
         },
         new()
         {
+            Id = "project_usage.get",
+            Method = "GET",
+            Path = "/v1/usage",
+            Command = ["usage"],
+            Summary = "Get the project's usage and health: requests, errors and function runs hour by hour for the last 24 hours or 7 days, users, storage and health.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+                new("window", "window", FieldKind.Enum, ["24h", "7d"], false, "The window: 24h (the default) or 7d."),
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
             Id = "webhook.create",
             Method = "POST",
             Path = "/v1/webhooks",
