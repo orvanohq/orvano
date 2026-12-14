@@ -111,7 +111,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 88 | Command palette | M9 | planned |
 | 89 | Console completeness pass | M9 | planned |
 | 90 | Docs site complete | M9 | planned |
-| 91 | Machine readable docs | M9 | planned |
+| 91 | Machine readable docs | M9 | in-progress |
 | 92 | Landing page | M9 | planned |
 | 93 | Install script & server init | M10 | planned |
 | 94 | Setup check | M10 | planned |
