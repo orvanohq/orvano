@@ -48,7 +48,7 @@ function entry(n: number, extra: Partial<AgentActivity> = {}): AgentActivity {
     occurred_at: `2026-12-10T10:${String(59 - n).padStart(2, "0")}:00.000000Z`,
     agent: { id: token.id, name: "Claude Code" },
     mcp_tool: "create_bucket",
-    action: "storage.bucket.created",
+    action: "bucket.created",
     target: { type: "bucket", id: "bkt_01jf8k2m4q0000000000000000" },
     diff: { before: null, after: { name: "photos", public: false } },
     request_id: "req_01jf8k2m4q0000000000000000",
@@ -258,19 +258,17 @@ test.describe("the activity timeline (AC-12 to AC-14)", () => {
       status: 200,
       body: listPage([
         entry(1),
-        entry(2, { mcp_tool: null, action: "storage.bucket.updated" }),
+        entry(2, { mcp_tool: null, action: "bucket.updated" }),
       ]),
     });
     await page.goto(activityPath());
     await hydrated(page);
     const table = page.getByRole("table", { name: /Changes agents made/ });
-    const first = table.getByRole("row", { name: /storage\.bucket\.created/ });
+    const first = table.getByRole("row", { name: /bucket\.created/ });
     await expect(first.getByText("Claude Code")).toBeVisible();
     await expect(first.getByText("via MCP")).toBeVisible();
     await expect(
-      table
-        .getByRole("row", { name: /storage\.bucket\.updated/ })
-        .getByText("via API"),
+      table.getByRole("row", { name: /bucket\.updated/ }).getByText("via API"),
     ).toBeVisible();
     await expect(
       first.getByText("bucket bkt_01jf8k2m4q0000000000000000"),
@@ -353,14 +351,14 @@ test.describe("the activity timeline (AC-12 to AC-14)", () => {
       { status: 200, body: listPage([entry(1)], "cursor-2") },
       {
         status: 200,
-        body: listPage([entry(2, { action: "storage.bucket.deleted" })]),
+        body: listPage([entry(2, { action: "bucket.deleted" })]),
       },
     );
     await page.goto(activityPath("&via=api"));
     await hydrated(page);
     await page.getByRole("button", { name: "Load more" }).click();
     await expect(
-      page.getByRole("cell", { name: "storage.bucket.deleted", exact: true }),
+      page.getByRole("cell", { name: "bucket.deleted", exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
       0,
@@ -413,7 +411,7 @@ test.describe("the activity timeline (AC-12 to AC-14)", () => {
     await page.goto(activityPath());
     await hydrated(page);
     const details = page.getByRole("button", {
-      name: "Details of storage.bucket.created",
+      name: "Details of bucket.created",
     });
     await details.click();
     const sheet = page.getByRole("dialog", { name: "Agent activity" });
@@ -460,7 +458,7 @@ test.describe("the activity timeline (AC-12 to AC-14)", () => {
     });
     await page.goto(activityPath());
     await expect(
-      page.getByRole("cell", { name: "storage.bucket.created", exact: true }),
+      page.getByRole("cell", { name: "bucket.created", exact: true }),
     ).toBeVisible();
   });
 });
@@ -474,7 +472,7 @@ test.describe("the tag on the Audit log (AC-13)", () => {
       id: "aud_01jf8k2m4q0000000000000001",
       occurred_at: "2026-12-10T10:00:00.000000Z",
       actor: { type: "agent", id: token.id, name: "Claude Code" },
-      action: "storage.bucket.created",
+      action: "bucket.created",
       target: { type: "bucket", id: "bkt_01jf8k2m4q0000000000000000" },
       organization_id: "org_01jf8k2m4q0000000000000000",
       project_id: sampleProject.id,
@@ -497,16 +495,14 @@ test.describe("the tag on the Audit log (AC-13)", () => {
     await page.goto(path("/audit-log/"));
     await hydrated(page);
     await expect(
-      page
-        .getByRole("row", { name: /storage\.bucket\.created/ })
-        .getByText("via MCP"),
+      page.getByRole("row", { name: /bucket\.created/ }).getByText("via MCP"),
     ).toBeVisible();
     await expect(
       page
         .getByRole("row", { name: /project\.renamed/ })
         .getByText(/via (MCP|API)/),
     ).toHaveCount(0);
-    await page.getByRole("link", { name: "storage.bucket.created" }).click();
+    await page.getByRole("link", { name: "bucket.created" }).click();
     const sheet = page.getByRole("dialog", { name: "Audit event" });
     await expect(sheet.getByText("Via", { exact: true })).toBeVisible();
     await expect(sheet.getByText("create_bucket")).toBeVisible();
@@ -622,7 +618,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await hydrated(page);
     await axe(page);
     await page
-      .getByRole("button", { name: "Details of storage.bucket.created" })
+      .getByRole("button", { name: "Details of bucket.created" })
       .first()
       .click();
     await expect(
