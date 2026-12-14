@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://orvano.dev/schema/orvano.json",
+  "title": "orvano.json",
+  "description": "An Orvano project described as code (spec 0075). orvano plan shows how the linked project differs from this file and orvano apply makes the changes. A section left out is not managed; a collection in a section that is present is managed whole; a field left out keeps the project's value. Never put a secret value in this file: write {\"env\": \"NAME\"} and set the variable instead.",
+  "type": "object",
+  "required": ["version"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "The JSON Schema this file follows, for your editor: https://orvano.dev/schema/orvano.json.",
+      "type": "string",
+      "maxLength": 2000
+    },
+    "version": {
+      "description": "The format's version. Always 1.",
+      "const": 1
+    },
+    "auth": {
+      "description": "Sign in settings.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sign_in_methods": {
+          "description": "Which sign in methods are on, and whether new users may sign up.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "password": { "description": "Email and password sign in.", "type": "boolean" },
+            "magic_link": { "description": "Magic link sign in by email.", "type": "boolean" },
+            "passcode": { "description": "Six digit email passcode sign in.", "type": "boolean" },
+            "sign_up": { "description": "Whether new users may sign up.", "type": "boolean" }
+          }
+        },
+        "security": {
+          "description": "Rate limits, the sign in lock and password rules. A limit left out keeps the project's value.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "limits": {
+              "description": "Requests allowed per window for each auth limit.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "sign_in_per_ip": { "$ref": "#/$defs/limit", "description": "Sign ins per address." },
+                "sign_up_per_ip": { "$ref": "#/$defs/limit", "description": "Sign ups per address." },
+                "sign_up_per_email": { "$ref": "#/$defs/limit", "description": "Sign ups per email address." },
+                "email_per_ip": { "$ref": "#/$defs/limit", "description": "Auth emails per address." },
+                "email_per_email": { "$ref": "#/$defs/limit", "description": "Auth emails per email address." },
+                "passcode_per_email": { "$ref": "#/$defs/limit", "description": "Passcode tries per email address." },
+                "oauth_start_per_ip": { "$ref": "#/$defs/limit", "description": "OAuth sign in starts per address." }
+              }
+            },
+            "sign_in_lock": {
+              "description": "How many failed sign ins in a window lock an email address.",
+              "type": "object",
+              "required": ["max_failures", "window_seconds"],
+              "additionalProperties": false,
+              "properties": {
+                "max_failures": { "description": "Failed sign ins before the lock.", "type": "integer", "minimum": 1 },
+                "window_seconds": { "description": "The window, in seconds.", "type": "integer", "minimum": 1 }
+              }
+            },
+            "password_min_length": { "description": "The shortest password a user may set.", "type": "integer", "minimum": 1 },
+            "breached_password_check": { "description": "Whether passwords found in known breaches are refused.", "type": "boolean" }
+          }
+        },
+        "oauth_providers": {
+          "description": "Google and Apple sign in, by provider. A provider the project has configured and this map leaves out is deleted.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "google": {
+              "description": "Sign in with Google.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "description": "Whether users can sign in with Google.", "type": "boolean" },
+                "client_id": { "description": "The Google client ID.", "type": "string", "minLength": 1, "maxLength": 255 },
+                "client_secret": { "$ref": "#/$defs/env", "description": "The Google client secret, from an environment variable." },
+                "native_client_ids": { "$ref": "#/$defs/names", "description": "Client IDs of your iOS and Android apps, for native sign in." }
+              }
+            },
+            "apple": {
+              "description": "Sign in with Apple.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "description": "Whether users can sign in with Apple.", "type": "boolean" },
+                "client_id": { "description": "The Apple Services ID.", "type": "string", "minLength": 1, "maxLength": 255 },
+                "apple_team_id": { "description": "Your Apple team ID.", "type": "string", "minLength": 1, "maxLength": 32 },
+                "apple_key_id": { "description": "The Sign in with Apple key's ID.", "type": "string", "minLength": 1, "maxLength": 32 },
+                "apple_private_key": { "$ref": "#/$defs/env", "description": "The Sign in with Apple key (the .p8 file's text), from an environment variable." },
+                "native_client_ids": { "$ref": "#/$defs/names", "description": "Bundle IDs of your iOS apps, for native sign in." }
+              }
+            }
+          }
+        }
+      }
+    },
+    "platforms": {
+      "description": "The apps allowed to call the project: web origins, iOS bundle IDs, Android package names. Matched by type and identifier.",
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["type", "name", "identifier"],
+        "additionalProperties": false,
+        "properties": {
+          "type": { "description": "The platform kind.", "enum": ["web", "ios", "android"] },
+          "name": { "description": "A name for people.", "type": "string", "minLength": 1, "maxLength": 100 },
+          "identifier": { "description": "The web origin, iOS bundle ID or Android package name.", "type": "string", "minLength": 1, "maxLength": 255 }
+        }
+      }
+    },
+    "storage": {
+      "description": "File storage.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "buckets": {
+          "description": "Buckets by name. A bucket the project has and this map leaves out is deleted, with its files.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "max_file_size": { "description": "The largest file the bucket takes, in bytes.", "type": "integer", "minimum": 1 },
+              "allowed_mime_types": { "$ref": "#/$defs/names", "description": "The types it takes, such as image/*; empty takes every type." },
+              "public": { "description": "Whether plain URLs serve its files to anyone.", "type": "boolean" },
+              "rules": {
+                "description": "Who may read, upload, change and delete its files. A list left out keeps the project's value; empty allows nobody.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "read": { "$ref": "#/$defs/principals" },
+                  "create": { "$ref": "#/$defs/principals" },
+                  "update": { "$ref": "#/$defs/principals" },
+                  "delete": { "$ref": "#/$defs/principals" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "database": {
+      "description": "The tables, as the migration files in orvano/migrations/. With this section, plan and apply run the pending files and refuse migrations the files do not hold.",
+      "type": "object",
+      "required": ["migrations"],
+      "additionalProperties": false,
+      "properties": {
+        "migrations": { "description": "The migration folder. Always orvano/migrations.", "const": "orvano/migrations" }
+      }
+    },
+    "realtime": {
+      "description": "Realtime presence and broadcast rooms.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rooms": {
+          "description": "Room rules by prefix (* or a room such as chat or doc.team1). A rule the project has and this map leaves out is deleted.",
+          "type": "object",
+          "propertyNames": { "pattern": "^(\\*|[A-Za-z0-9_-]{1,64}(\\.[A-Za-z0-9_-]{1,64}){0,7})$", "maxLength": 128 },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "join": { "$ref": "#/$defs/principals", "description": "Who may join the rooms." },
+              "send": { "$ref": "#/$defs/principals", "description": "Who may send in the rooms." }
+            }
+          }
+        }
+      }
+    },
+    "email": {
+      "description": "App email: topics users subscribe to, and templates.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topics": {
+          "description": "Email topics by key. A topic the project has and this map leaves out is deleted, with its subscriptions.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": { "description": "A name for people. Required to create.", "type": "string", "minLength": 1, "maxLength": 100 },
+              "description": { "description": "What the topic is about, or null.", "type": ["string", "null"], "maxLength": 500 },
+              "self_service": { "description": "Whether users may subscribe themselves.", "type": "boolean" }
+            }
+          }
+        },
+        "templates": {
+          "description": "App email templates by key. A template the project has and this map leaves out is deleted.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z_]{1,40}$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": { "description": "A name for people. Required to create.", "type": "string", "minLength": 1, "maxLength": 100 },
+              "description": { "description": "What the template is for, or null.", "type": ["string", "null"], "maxLength": 500 },
+              "subject": { "description": "The subject line. Required to create.", "type": "string", "minLength": 1 },
+              "text": { "description": "The plain text body. Required to create.", "type": "string", "minLength": 1 },
+              "html": { "description": "The HTML body, or null for text only.", "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "functions": {
+      "description": "Functions by name. A function the project has and this map leaves out is deleted, with its builds, runs and triggers.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runtime": { "description": "The runtime. Required to create.", "enum": ["node22", "dart3", "dotnet10"] },
+          "source": { "description": "The folder with the function's code, relative to the project root. Only this CLI reads it: apply deploys it when the function has no running code, or with --deploy.", "type": "string", "minLength": 1, "maxLength": 1000 },
+          "timeout_ms": { "description": "How long one call may run, in milliseconds.", "type": "integer", "minimum": 1 },
+          "memory_mb": { "description": "Memory for one call, in MB.", "type": "integer", "minimum": 1 },
+          "concurrency": { "description": "Calls that may run at once.", "type": "integer", "minimum": 1 },
+          "invoke": { "$ref": "#/$defs/principals", "description": "Who may call the function." },
+          "triggers": {
+            "description": "Event and cron triggers. A trigger the function has and this list leaves out is deleted.",
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "required": ["kind"],
+              "additionalProperties": false,
+              "properties": {
+                "kind": { "description": "event or cron.", "enum": ["event", "cron"] },
+                "events": { "$ref": "#/$defs/names", "description": "For an event trigger: the event patterns, such as db.posts.created." },
+                "cron": { "description": "For a cron trigger: a five field cron line, such as 0 9 * * *.", "type": "string", "minLength": 1, "maxLength": 100 },
+                "time_zone": { "description": "For a cron trigger: an IANA time zone. UTC when left out.", "type": "string", "minLength": 1, "maxLength": 64 },
+                "description": { "description": "What the trigger is for, or null.", "type": ["string", "null"], "maxLength": 500 },
+                "enabled": { "description": "Whether the trigger fires.", "type": "boolean" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "secrets": {
+      "description": "The names of the function secrets the project must have. Set each value with orvano secrets set NAME. A secret the project has and this list leaves out is shown, never deleted.",
+      "type": "array",
+      "maxItems": 200,
+      "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$" }
+    },
+    "webhooks": {
+      "description": "Webhook endpoints, matched by URL. A new URL makes a new webhook with a new signing secret. A webhook the project has and this list leaves out is deleted.",
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["url"],
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "description": "Where events are sent. Write {\"env\": \"NAME\"} when the URL holds a token.",
+            "x-orvano-message": "must be a URL or {\"env\": \"NAME\"}.",
+            "oneOf": [
+              { "type": "string", "minLength": 1, "maxLength": 2000 },
+              { "$ref": "#/$defs/env" }
+            ]
+          },
+          "events": { "$ref": "#/$defs/names", "description": "The event patterns, such as db.posts.created or *. Required to create." },
+          "description": { "description": "What the webhook is for, or null.", "type": ["string", "null"], "maxLength": 500 },
+          "enabled": { "description": "Whether events are sent.", "type": "boolean" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "env": {
+      "description": "A value read from an environment variable when you plan or apply. The value never reaches the file or the output.",
+      "type": "object",
+      "required": ["env"],
+      "additionalProperties": false,
+      "properties": {
+        "env": { "description": "The variable's name.", "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$" }
+      },
+      "x-orvano-message": "must be {\"env\": \"NAME\"}. Put the value in an environment variable and write {\"env\": \"NAME\"}."
+    },
+    "limit": {
+      "type": "object",
+      "required": ["max", "window_seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "max": { "description": "Requests allowed in the window.", "type": "integer", "minimum": 1 },
+        "window_seconds": { "description": "The window, in seconds.", "type": "integer", "minimum": 1 }
+      }
+    },
+    "principals": {
+      "description": "Principals: any, guests, users, owner, user:usr_... or label:<label>. Compared as a set.",
+      "type": "array",
+      "maxItems": 100,
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+    },
+    "names": {
+      "description": "A list of names. Compared as a set.",
+      "type": "array",
+      "maxItems": 100,
+      "items": { "type": "string", "minLength": 1, "maxLength": 255 }
+    }
+  }
+}

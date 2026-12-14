@@ -161,7 +161,7 @@ public sealed class ConfigFileTests : IDisposable
     [Fact]
     public void The_docs_sample_reads_cleanly()
     {
-        var sample = Path.Combine(RepoRoot(), "website", "samples", "cli", "orvano.json");
+        var sample = Path.Combine(RepoRoot(), "website", "samples", "cli", "config", "orvano.json");
         Directory.CreateDirectory(Path.Combine(_root, "functions", "hello"));
         var document = ConfigFile.Parse(File.ReadAllBytes(sample), _root);
         Assert.Equal(ConfigSchema.Id, document["$schema"]!.GetValue<string>());

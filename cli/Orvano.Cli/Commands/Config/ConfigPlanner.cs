@@ -210,7 +210,9 @@ internal sealed class ConfigPlan : IDisposable
 
         var s = Summary();
         yield return !HasWork
-            ? "No changes. The project matches your files."
+            ? State.Skipped.Count > 0 ? "No changes in the parts this token can read."
+                : NotInFiles.Count > 0 || Diff.MissingSecrets.Count > 0 ? "No changes to apply, but the project differs from your files as listed above."
+                : "No changes. The project matches your files."
             : $"{s["create"]} to create, {s["update"]} to update, {s["delete"]} to delete, {s["deploy"]} to deploy, {Pending.Count} migration file{(Pending.Count == 1 ? "" : "s")}"
                 + (Agent ? $", {s["approval"]} approval request{((int)s["approval"]! == 1 ? "" : "s")}, {s["person"]} for a person." : ".");
     }

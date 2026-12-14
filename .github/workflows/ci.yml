@@ -589,6 +589,12 @@ jobs:
         env:
           ORVANO_TEST_SERVER: ${{ github.workspace }}/.sdk-test-server.json
         run: pnpm --filter @orvano/example-next test:e2e
+      # orvano pull, plan and apply from one project to a fresh one, with its own cli_token_config (spec 0075).
+      - name: Config as code integration tests
+        if: ${{ !cancelled() }}
+        env:
+          ORVANO_TEST_SERVER: ${{ github.workspace }}/.sdk-test-server.json
+        run: dotnet test --project cli/Orvano.Cli.Tests --no-build -c Release -- --filter-class Orvano.Cli.Tests.Integration.ConfigIntegrationTests
       # orvano mcp over stdio against the same server, with its own cli_token_mcp (spec 0072). Before the CLI step, which signs out.
       - name: Local MCP integration tests
         if: ${{ !cancelled() }}

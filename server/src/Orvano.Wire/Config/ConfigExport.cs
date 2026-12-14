@@ -221,7 +221,7 @@ public static class ConfigExport
         var limits = new JsonObject();
         foreach (var name in LimitNames)
         {
-            if (body["limits"]?[name] is JsonObject limit)
+            if ((body["limits"] as JsonObject)?[name] is JsonObject limit)
             {
                 limits[name] = Pick(limit, "max", "window_seconds");
             }
@@ -233,8 +233,8 @@ public static class ConfigExport
             shaped["sign_in_lock"] = Pick(signInLock, "max_failures", "window_seconds");
         }
 
-        shaped["password_min_length"] = body["password_min_length"]?["value"]?.DeepClone();
-        shaped["breached_password_check"] = body["breached_password_check"]?["value"]?.DeepClone();
+        shaped["password_min_length"] = (body["password_min_length"] as JsonObject)?["value"]?.DeepClone();
+        shaped["breached_password_check"] = (body["breached_password_check"] as JsonObject)?["value"]?.DeepClone();
         return shaped;
     }
 

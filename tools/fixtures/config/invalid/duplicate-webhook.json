@@ -1,1 +1,1 @@
-{ "version": 1, "webhooks": [ { "url": "https://a.example.com/x", "events": ["row.created"] }, { "url": "https://a.example.com/x", "events": ["row.deleted"] } ] }
+{ "version": 1, "webhooks": [ { "url": "https://a.example.com/x", "events": ["db.notes.*"] }, { "url": "https://a.example.com/x", "events": ["user.created"] } ] }

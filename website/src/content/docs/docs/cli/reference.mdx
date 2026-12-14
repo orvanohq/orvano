@@ -16,6 +16,10 @@ This page is the full reference for the `orvano` command line tool. Start with t
 | `orvano db migrate new <name>`                      | Writes an empty migration file. Calls no server.                                                                                                                              |
 | `orvano db migrate status`                          | Lists each migration file as applied or pending, and applied migrations with no file.                                                                                         |
 | `orvano db migrate up`                              | Checks, then plans and applies every pending file in name order.                                                                                                              |
+| `orvano db pull`                                    | Writes each applied migration no file matches into `orvano/migrations/`, keeping its description.                                                                             |
+| `orvano plan`                                       | Shows what `apply` would change to make the project match [`orvano.json`](/docs/cli/config-as-code/) and your migrations; `--check`, `--out <file>`.                          |
+| `orvano apply`                                      | Makes those changes in order, after a dry run check of each; `--yes`, `--confirm <name>`, `--reason`, `--plan <file>`, `--deploy`, `--set-secrets`.                           |
+| `orvano pull`                                       | Writes the project's setup into `orvano.json` and its applied migrations into files; `--force` replaces the file.                                                             |
 | `orvano db rows list <table>`                       | Lists [rows](/docs/database/rows/) as a project member: `--filter`, `--sort`, `--select`, `--limit`, `--cursor`, `--all`.                                                     |
 | `orvano db rows get <table> <row_id>`               | Shows one row; `--select` shapes it.                                                                                                                                          |
 | `orvano db rows count <table>`                      | Counts the rows matching `--filter`.                                                                                                                                          |
@@ -236,8 +240,17 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 | `cli.migration_exists`        | 2    | Pick another name, or wait a second                                                    |
 | `cli.confirmation_required`   | 8    | Pass `--yes`, or for a migration run the printed command, which names each drop        |
 | `cli.approval_pending`        | 10   | Ask a person to approve the `apr_` ID in the console (then run `db migrate up` again)  |
-| `cli.file_not_found`          | 5    | Check the bucket and the name with `orvano storage ls`                                 |
+| `cli.file_not_found`          | 5    | Check the bucket and the name with `orvano storage ls`, or the path the message names  |
 | `cli.file_ambiguous`          | 2    | Name the file by its `fil_` ID, which the message lists                                |
+| `cli.orvano_json_invalid`     | 2    | Fix each path of `orvano.json` the error lists                                         |
+| `cli.env_missing`             | 2    | Set the environment variable the message names                                         |
+| `cli.plan_invalid`            | 6    | Fix the values the server refused, listed with each change of the plan                 |
+| `cli.drift_detected`          | 7    | Run `orvano apply`, or change your files to match the project                          |
+| `cli.plan_stale`              | 7    | Run `orvano plan` again and review it                                                  |
+| `cli.migrations_not_in_files` | 7    | Run `orvano db pull` to add them to your files, then plan again                        |
+| `cli.file_exists`             | 7    | Pass `--force` to replace `orvano.json`                                                |
+| `cli.config_ambiguous`        | 7    | Remove one of the two project entries the file cannot tell apart                       |
+| `cli.person_required`         | 10   | Ask a person to run `orvano apply` for the changes left                                |
 | `cli.config_invalid`          | 1    | Fix `credentials.json`, or delete it and sign in again                                 |
 | `cli.network`                 | 9    | Check the address and your connection, then try again                                  |
 | `cli.timeout`                 | 9    | Try again; check the server's logs if it keeps happening                               |
@@ -265,17 +278,18 @@ Reads, and changes sent with an `Idempotency-Key`, are retried up to twice on no
 
 ## Files
 
-| File                                             | What it holds                                                                                       |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `credentials.json`                               | Your saved tokens, keyed by server URL, and the default URL. Owner only (`0600` in a `0700` folder) |
-| `.orvano/link.json`                              | The linked `url`, `project_id` and `project_name`, with a `.gitignore` beside it                    |
-| `orvano/migrations/<yyyyMMddHHmmss>_<name>.json` | One migration: `{"operations": [...]}`. Other files in the folder are ignored                       |
+| File                                             | What it holds                                                                                                |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `credentials.json`                               | Your saved tokens, keyed by server URL, and the default URL. Owner only (`0600` in a `0700` folder)          |
+| `.orvano/link.json`                              | The linked `url`, `project_id` and `project_name`, with a `.gitignore` beside it                             |
+| `orvano/migrations/<yyyyMMddHHmmss>_<name>.json` | One migration: `{"operations": [...]}`, and an optional `description`. Other files in the folder are ignored |
+| `orvano.json`                                    | The project's setup for `plan`, `apply` and `pull` ([config as code](/docs/cli/config-as-code/))             |
 
-`credentials.json` lives in `ORVANO_CONFIG_DIR`, else `$XDG_CONFIG_HOME/orvano`, else `~/.config/orvano` on Linux and macOS, and `%APPDATA%\orvano` on Windows. The CLI warns when the file or folder can be read by others. The project folder is the nearest folder, from where you run the command upwards, that holds `.orvano/` or `orvano/`.
+`credentials.json` lives in `ORVANO_CONFIG_DIR`, else `$XDG_CONFIG_HOME/orvano`, else `~/.config/orvano` on Linux and macOS, and `%APPDATA%\orvano` on Windows. The CLI warns when the file or folder can be read by others. The project folder is the nearest folder, from where you run the command upwards, that holds `.orvano/`, `orvano/` or `orvano.json`.
 
 ## How migration files map to the server
 
-A file is applied when the project has an applied migration whose description is the file's name without `.json`; `up` plans each file with that description. `status` flags a pending file that sorts before an applied one as out of order (`up` applies it anyway, with a warning), and lists applied migrations that match no file as remote only. Before applying anything, `up` checks all pending files in one dry run plan and counts the drops each file's own plan will ask you to confirm.
+A file's description is its `description` field when it has one (as `orvano db pull` writes), else its name without `.json`; `up` plans each file with that description. Files and applied migrations pair by description in order: the first file with a description pairs with the first applied migration with it, and so on, and a file whose `description` is `null` pairs with an applied migration with no description and the same operations. `status` flags a pending file that sorts before an applied one as out of order (`up` applies it anyway, with a warning), and lists applied migrations that match no file as remote only. Before applying anything, `up` checks all pending files in one dry run plan and counts the drops each file's own plan will ask you to confirm.
 
 ## Security notes
 

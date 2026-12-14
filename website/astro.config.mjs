@@ -119,6 +119,7 @@ export default defineConfig({
           label: "CLI",
           items: [
             { slug: "docs/cli/quickstart" },
+            { slug: "docs/cli/config-as-code" },
             { slug: "docs/cli/local-dev" },
             { slug: "docs/cli/projects-and-keys" },
             { slug: "docs/cli/storage" },

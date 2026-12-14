@@ -105,11 +105,20 @@ internal static class DbPullCommand
         }
     }
 
-    /// <summary>The description as a file name part: lowercase, runs of other characters as <c>_</c>, at most 40; <c>pulled</c> when empty.</summary>
+    /// <summary>
+    /// The description as a file name part: lowercase, runs of other characters as <c>_</c>, at most 40; <c>pulled</c>
+    /// when empty. A description that is itself a file name (<c>20261208120000_add_posts</c>) loses its time first.
+    /// </summary>
     public static string Slug(string? description)
     {
+        var source = description ?? "";
+        if (source.Length > 15 && source[14] == '_' && source[..14].All(char.IsAsciiDigit))
+        {
+            source = source[15..];
+        }
+
         var text = new StringBuilder();
-        foreach (var c in (description ?? "").ToLowerInvariant())
+        foreach (var c in source.ToLowerInvariant())
         {
             if (c is >= 'a' and <= 'z' or >= '0' and <= '9')
             {
