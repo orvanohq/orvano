@@ -15,6 +15,8 @@ import {
 
 import { When } from "@/components/when";
 
+import { ViaTag } from "@/components/audit/via-tag";
+
 import { ActorLabel } from "./actor-label";
 import { shortId } from "./audit-events";
 
@@ -121,7 +123,12 @@ export function AuditTable({
                   <When value={event.occurred_at} />
                 </TableCell>
                 <TableCell className="max-w-32 px-2 whitespace-normal sm:max-w-64 sm:px-3 sm:whitespace-nowrap">
-                  <ActorLabel actor={event.actor} />
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
+                    <ActorLabel actor={event.actor} />
+                    {event.actor.type === "agent" && (
+                      <ViaTag mcpTool={event.mcp_tool} />
+                    )}
+                  </span>
                 </TableCell>
                 <TableCell className="px-2 whitespace-normal [overflow-wrap:anywhere] sm:px-3 sm:whitespace-nowrap sm:[overflow-wrap:normal]">
                   <Link

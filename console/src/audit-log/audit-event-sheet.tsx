@@ -12,6 +12,9 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 
+import { DiffView } from "@/components/audit/diff-view";
+import { ViaTag } from "@/components/audit/via-tag";
+
 import { ActorLabel, actorTypeLabel } from "./actor-label";
 import { formatUtc } from "@/lib/time";
 import { ProjectName } from "./audit-table";
@@ -116,7 +119,12 @@ function EventDetails({
           </span>
         </Row>
         <Row term="Actor">
-          <ActorLabel actor={event.actor} />
+          <span className="flex flex-wrap items-center gap-2">
+            <ActorLabel actor={event.actor} />
+            {event.actor.type === "agent" && (
+              <ViaTag mcpTool={event.mcp_tool} />
+            )}
+          </span>
           {event.actor.id && (
             <IdLine
               value={event.actor.id}
@@ -124,6 +132,20 @@ function EventDetails({
             />
           )}
         </Row>
+        {event.actor.type === "agent" && (
+          <Row term="Via">
+            {event.mcp_tool ? (
+              <span className="text-ink">
+                MCP, tool{" "}
+                <span className="font-mono text-mono-small">
+                  {event.mcp_tool}
+                </span>
+              </span>
+            ) : (
+              <span className="text-ink">API</span>
+            )}
+          </Row>
+        )}
         <Row term="Action">
           <span className="font-mono text-mono-small text-ink">
             {event.action}
@@ -155,7 +177,7 @@ function EventDetails({
         </Row>
       </dl>
 
-      <Changes diff={event.diff} />
+      <DiffView diff={event.diff} />
 
       <section
         aria-labelledby="audit-filter-by"
@@ -211,97 +233,5 @@ function IdLine({ value, label }: { value: string; label: string }) {
       </span>
       <CopyButton value={value} label={label} />
     </span>
-  );
-}
-
-/** A value as the table shows it: a string as text, anything else as compact JSON. */
-function show(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value);
-}
-
-function Missing() {
-  return (
-    <>
-      <span aria-hidden="true">—</span>
-      <span className="sr-only">not set</span>
-    </>
-  );
-}
-
-/** A side of a diff as its fields: an object, or `null` when that side is empty. */
-function fieldsOf(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-/** The changed fields: Field, Before and After, or the created or removed fields alone. */
-function Changes({ diff }: { diff: AuditEvent["diff"] }) {
-  if (!diff || (!fieldsOf(diff.before) && !fieldsOf(diff.after))) {
-    return (
-      <section className="flex flex-col gap-2">
-        <h3 className="text-h3 text-ink">Changes</h3>
-        <p className="text-body text-ink-muted">
-          No field changes were recorded for this event.
-        </p>
-      </section>
-    );
-  }
-
-  const before = fieldsOf(diff.before);
-  const after = fieldsOf(diff.after);
-  const heading = !before ? "Created with" : !after ? "Removed" : "Changes";
-  const fields = [
-    ...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]),
-  ];
-  return (
-    <section aria-labelledby="audit-changes" className="flex flex-col gap-2">
-      <h3 id="audit-changes" className="text-h3 text-ink">
-        {heading}
-      </h3>
-      <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-subtle text-left text-ink-muted">
-            <tr>
-              <th scope="col" className="px-3 py-2 font-medium">
-                Field
-              </th>
-              {before && (
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Before
-                </th>
-              )}
-              {after && (
-                <th scope="col" className="px-3 py-2 font-medium">
-                  After
-                </th>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {fields.map((field) => (
-              <tr key={field} className="border-t border-border align-top">
-                <th
-                  scope="row"
-                  className="px-3 py-2 text-left font-mono text-mono-small font-normal text-ink"
-                >
-                  {field}
-                </th>
-                {before && (
-                  <td className="px-3 py-2 break-all text-ink">
-                    {field in before ? show(before[field]) : <Missing />}
-                  </td>
-                )}
-                {after && (
-                  <td className="px-3 py-2 break-all text-ink">
-                    {field in after ? show(after[field]) : <Missing />}
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
   );
 }

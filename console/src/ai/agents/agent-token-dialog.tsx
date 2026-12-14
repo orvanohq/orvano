@@ -31,7 +31,7 @@ import {
   LifetimeFieldset,
 } from "./agent-token-fields";
 import { agentScopes, agentTokensKey, createAgentToken } from "./agent-tokens";
-import { ApiKeySecret } from "./api-key-secret";
+import { ApiKeySecret } from "@/project-settings/api-key-secret";
 
 const schema = z.object({
   name: nameSchema,

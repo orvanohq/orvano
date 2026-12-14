@@ -5,7 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import type { AgentToken, NewAgentToken } from "@orvano/management";
 
-import { agentScopes } from "../src/project-settings/agent-tokens";
+import { agentScopes } from "../src/ai/agents/agent-tokens";
 
 import {
   expect,
@@ -17,7 +17,8 @@ import {
 } from "./fixtures";
 import { hydrated, projectPath } from "./helpers";
 
-const settings = projectPath("/project/settings/agent-tokens/");
+// Spec 0080, AC-9: the list moved from project Settings to the AI area's Agents tab.
+const settings = projectPath("/project/ai/");
 const token = "ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef";
 
 const live: AgentToken = {
@@ -64,10 +65,10 @@ async function axe(page: Page) {
 }
 
 function section(page: Page) {
-  return page.getByRole("region", { name: "Agent tokens" });
+  return page.getByRole("region", { name: "Connected agents" });
 }
 
-test.describe("project settings, agent tokens", () => {
+test.describe("AI area, connected agents", () => {
   test("lists tokens with the project header, the masked token, the badges and the issuer", async ({
     page,
     api,
@@ -120,9 +121,14 @@ test.describe("project settings, agent tokens", () => {
       revoked_reason: "oauth_code_reused",
       oauth_client: signedInByApp.oauth_client,
     };
+    const local: AgentToken = {
+      ...live,
+      id: "agt_01jf8k2m4q0000000000000005",
+      name: "Cursor (orvano mcp)",
+    };
     api.set("GET /v1/agent_tokens", {
       status: 200,
-      body: listPage([live, signedInByApp, clientGone, reused]),
+      body: listPage([live, signedInByApp, clientGone, reused, local]),
     });
     await page.goto(settings);
     await hydrated(page);
@@ -135,7 +141,15 @@ test.describe("project settings, agent tokens", () => {
         .getByRole("row", { name: /Claude Code/ })
         .getByText("Console or CLI"),
     ).toBeVisible();
-    const app = section(page).getByRole("row", { name: /Cursor/ });
+    // Spec 0080, AC-9: a local orvano mcp session names its editor.
+    await expect(
+      section(page)
+        .getByRole("row", { name: /Cursor \(orvano mcp\)/ })
+        .getByText("Local: Cursor", { exact: true }),
+    ).toBeVisible();
+    const app = section(page)
+      .getByRole("row", { name: /Cursor/ })
+      .filter({ hasText: "OAuth" });
     // The client's name is its own text, shown as text; its ID is in the tooltip and to screen readers.
     const source = app.getByRole("button", {
       name: /OAuth: Example <i>tool<\/i>/,
@@ -162,13 +176,13 @@ test.describe("project settings, agent tokens", () => {
     await axe(page);
   });
 
-  test("the empty state suggests a token instead of an API key", async ({
+  test("the empty state points at the card above and at issuing by hand", async ({
     page,
   }) => {
     await page.goto(settings);
     await expect(
       section(page).getByText(
-        "No agent tokens yet. Issue one for a coding agent instead of giving it an API key.",
+        "No agents yet. Connect your editor with the command above, or issue a token by hand.",
       ),
     ).toBeVisible();
   });
@@ -303,27 +317,27 @@ test.describe("project settings, agent tokens", () => {
     ).toBeVisible();
     await dialog.getByRole("button", { name: "Revoke token" }).click();
     await expect(
-      section(page).getByText("No agent tokens yet.", { exact: false }),
+      section(page).getByText("No agents yet.", { exact: false }),
     ).toBeVisible();
     expect(api.sent(`DELETE /v1/agent_tokens/${live.id}`)).toHaveLength(1);
   });
 
-  test("an admin sees View activity, linking to the audit log for the token", async ({
+  test("every row links to its Activity, filtered to the token (spec 0080, AC-9)", async ({
     page,
     api,
   }) => {
     api.set("GET /v1/agent_tokens", { status: 200, body: listPage([live]) });
     await page.goto(settings);
     const link = section(page).getByRole("link", {
-      name: "View activity of Claude Code",
+      name: "Activity of Claude Code",
     });
     await expect(link).toHaveAttribute(
       "href",
-      `/console/audit-log/?actor_type=agent&actor_id=${live.id}`,
+      `/console/project/ai/activity/?project=${sampleProject.id}&agent=${live.id}`,
     );
   });
 
-  test("a developer issues and revokes but sees no View activity", async ({
+  test("a developer issues and revokes and sees the Activity link", async ({
     page,
     api,
   }) => {
@@ -336,7 +350,9 @@ test.describe("project settings, agent tokens", () => {
     await expect(
       section(page).getByRole("button", { name: "Revoke Claude Code" }),
     ).toBeVisible();
-    await expect(section(page).getByRole("link")).toHaveCount(0);
+    await expect(
+      section(page).getByRole("link", { name: "Activity of Claude Code" }),
+    ).toBeVisible();
   });
 
   test("a viewer sees the tokens and the switch but no controls", async ({
@@ -358,7 +374,10 @@ test.describe("project settings, agent tokens", () => {
     await expect(
       section(page).getByRole("button", { name: /Issue|Revoke/ }),
     ).toHaveCount(0);
-    await expect(section(page).getByRole("link")).toHaveCount(0);
+    // Spec 0080, AC-16: every role reads the activity.
+    await expect(
+      section(page).getByRole("link", { name: "Activity of Claude Code" }),
+    ).toBeVisible();
   });
 
   test("the scope list equals the contract's enum", () => {

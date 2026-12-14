@@ -1,11 +1,10 @@
 import { hasRole, useRole } from "@/auth/roles";
 import { useProject } from "@/projects/projects";
-import { Redirect } from "@/router/navigation";
+import { Redirect, useSearch } from "@/router/navigation";
 import { pages } from "@/router/pages";
 import { useGuardedProjectId } from "@/shell/project-guard";
 import { projectHref } from "@/shell/project-id";
 
-import { AgentTokensSection } from "./agent-tokens-section";
 import { ApiKeysSection } from "./api-keys-section";
 import { DeleteSection } from "./delete-section";
 import { GeneralSection } from "./general-section";
@@ -14,7 +13,7 @@ import { PlatformsSection } from "./platforms-section";
 import { SigningKeysSection } from "./signing-keys-section";
 
 /**
- * Project Settings, one page per section (spec 0074, AC-23; the sections are spec 0012, 0013, 0016 and 0033). The guard
+ * Project Settings, one page per section (spec 0074, AC-23; the sections are spec 0012, 0013 and 0016; the agent tokens moved to the AI area in spec 0080). The guard
  * has loaded the project before any of these renders.
  */
 export function GeneralPage() {
@@ -31,8 +30,12 @@ export function ApiKeysPage() {
   return <ApiKeysSection project={useGuardedProjectId()} />;
 }
 
+/**
+ * The old address of the agent token list (spec 0080, AC-10): only a redirect, with `replace` and the same query
+ * string, to the AI area's Agents tab. The guard has already checked `?project=`.
+ */
 export function AgentTokensPage() {
-  return <AgentTokensSection project={useGuardedProjectId()} />;
+  return <Redirect href={`${pages.ai.path}${useSearch()}`} />;
 }
 
 export function SigningKeysPage() {

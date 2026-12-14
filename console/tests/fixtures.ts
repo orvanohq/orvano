@@ -4,6 +4,7 @@ import type {
   AuthTemplate,
   FunctionRuntime,
   GitHubAppStatus,
+  McpSetup,
   AuthTemplateList,
   ColumnModel,
   Member,
@@ -482,6 +483,14 @@ export const sampleRuntimes: FunctionRuntime[] = [
   },
 ];
 
+/** `GET /v1/mcp_setup` by default (spec 0080): MCP and its browser sign in on. */
+export const sampleMcpSetup: McpSetup = {
+  enabled: true,
+  oauth_enabled: true,
+  server_url: "https://orvano.example.com",
+  url: "https://orvano.example.com/mcp",
+};
+
 export const noGitHubApp: GitHubAppStatus = {
   app: null,
   webhook_url: "https://orvano.example.com/github/webhook",
@@ -544,6 +553,8 @@ export class ApiMock {
     ["GET /v1/secrets", [{ status: 200, body: page([]) }]],
     ["GET /v1/logs", [{ status: 200, body: page([]) }]],
     ["GET /v1/approvals", [{ status: 200, body: page([]) }]],
+    ["GET /v1/mcp_setup", [{ status: 200, body: sampleMcpSetup }]],
+    ["GET /v1/agent_activity", [{ status: 200, body: page([]) }]],
     ["GET /v1/approvals/count", [{ status: 200, body: { pending: 0 } }]],
     [
       "GET /v1/webhooks/event_types",

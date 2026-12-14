@@ -207,7 +207,11 @@ export const pages = {
   emailLog: project("/project/email/log/", "Email log", "email"),
   emailSmtp: project("/project/email/smtp/", "Project SMTP", "email"),
   emailTemplate: project("/project/email/template/", "Email template", "email"),
+  // Spec 0080: the AI area, four tabs joined by one strip.
+  ai: project("/project/ai/", "AI agents", "ai"),
+  aiActivity: project("/project/ai/activity/", "Agent activity", "ai"),
   approvals: project("/project/ai/approvals/", "Approvals", "ai"),
+  aiSetup: project("/project/ai/setup/", "MCP setup", "ai"),
   logs: project("/project/logs/", "Logs", "logs"),
   // Spec 0074, AC-23: project Settings is a panel area with one page per section.
   settings: project("/project/settings/", "Settings", "settings", settings),
@@ -223,11 +227,11 @@ export const pages = {
     "settings",
     settings,
   ),
+  // Spec 0080, AC-10: the old address of the agent token list, now only a redirect to the AI area's Agents tab.
   settingsAgentTokens: project(
     "/project/settings/agent-tokens/",
     "Agent tokens",
-    "settings",
-    settings,
+    "ai",
   ),
   settingsSigningKeys: project(
     "/project/settings/signing-keys/",

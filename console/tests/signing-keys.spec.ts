@@ -60,7 +60,7 @@ function section(page: Page) {
 }
 
 test.describe("project settings, signing keys", () => {
-  test("its page sits between Agent tokens and Members in the Settings panel", async ({
+  test("its page sits between API keys and Members in the Settings panel", async ({
     page,
   }) => {
     await page.goto(settings);
@@ -70,7 +70,7 @@ test.describe("project settings, signing keys", () => {
       .getByRole("link")
       .allTextContents();
     const at = items.indexOf("Signing keys");
-    expect(items[at - 1]).toBe("Agent tokens");
+    expect(items[at - 1]).toBe("API keys");
     expect(items[at + 1]).toBe("Members");
   });
 
