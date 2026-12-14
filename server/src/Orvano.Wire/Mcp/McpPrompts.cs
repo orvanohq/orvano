@@ -88,7 +88,7 @@ public static class McpPrompts
     public static IReadOnlyList<string> MentionedTools { get; } =
     [
         "get_project_overview", "get_doc", "search_docs", "plan_migration", "apply_migration", "set_table_permissions", "create_bucket",
-        "generate_types", "explain_error", "get_auth_config", "configure_auth", "create_test_user", "describe_schema", "get_logs",
+        "generate_types", "explain_error", "get_auth_config", "configure_auth", "create_test_user", "describe_schema", "get_logs", "get_skill",
     ];
 
     /// <summary>The prompt named <paramref name="name"/>, or null.</summary>
@@ -195,13 +195,14 @@ public static class McpPrompts
 
 
             Work in this order:
-            1. Read the resource orvano://project/config (or call get_project_overview) to see what the project already has and what your token may do.
-            2. Read the {label} SDK guide: call get_doc with the slug {sdk}. Call search_docs for anything it does not cover.
-            3. Design the tables with plan_migration, read each plan's warnings, then apply it with apply_migration. The design_schema prompt walks through it.
-            4. Set each table's rules with set_table_permissions. A table with no rules is closed: nobody may read its rows.
-            5. Create buckets with create_bucket when the app stores files.
-            6. Run generate_types (lang ts or dart) and use the types in the app's code.
-            7. Add sign up and sign in. The add_auth prompt walks through it.
+            1. Read the skill orvano-quickstart with get_skill, and the skill for each part you build.
+            2. Read the resource orvano://project/config (or call get_project_overview) to see what the project already has and what your token may do.
+            3. Read the {label} SDK guide: call get_doc with the slug {sdk}. Call search_docs for anything it does not cover.
+            4. Design the tables with plan_migration, read each plan's warnings, then apply it with apply_migration. The design_schema prompt walks through it.
+            5. Set each table's rules with set_table_permissions. A table with no rules is closed: nobody may read its rows.
+            6. Create buckets with create_bucket when the app stores files.
+            7. Run generate_types (lang ts or dart) and use the types in the app's code.
+            8. Add sign up and sign in. The add_auth prompt walks through it.
 
             Rules:
             - App code holds only the server URL and the project ID, and signs users in with the SDK.

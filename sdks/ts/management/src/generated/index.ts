@@ -51,6 +51,7 @@ import { SignInMethodsService } from "./services/sign-in-methods.ts";
 import { SigningKeyService } from "./services/signing-key.ts";
 import { SiteDeploymentService } from "./services/site-deployment.ts";
 import { SiteService } from "./services/site.ts";
+import { SkillService } from "./services/skill.ts";
 import { SmtpSettingsService } from "./services/smtp-settings.ts";
 import { SqlQueryService } from "./services/sql-query.ts";
 import { TableRowService } from "./services/table-row.ts";
@@ -108,6 +109,7 @@ export * from "./services/sign-in-methods.ts";
 export * from "./services/signing-key.ts";
 export * from "./services/site-deployment.ts";
 export * from "./services/site.ts";
+export * from "./services/skill.ts";
 export * from "./services/smtp-settings.ts";
 export * from "./services/sql-query.ts";
 export * from "./services/table-row.ts";
@@ -170,6 +172,7 @@ export type ManagementServices = {
   readonly signingKey: SigningKeyService;
   readonly site: SiteService;
   readonly siteDeployment: SiteDeploymentService;
+  readonly skill: SkillService;
   readonly bucket: BucketService;
   readonly bucketFile: BucketFileService;
   readonly bucketUpload: BucketUploadService;
@@ -231,6 +234,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     signingKey: new SigningKeyService(transport),
     site: new SiteService(transport),
     siteDeployment: new SiteDeploymentService(transport),
+    skill: new SkillService(transport),
     bucket: new BucketService(transport),
     bucketFile: new BucketFileService(transport),
     bucketUpload: new BucketUploadService(transport),

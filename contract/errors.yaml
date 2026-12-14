@@ -1916,6 +1916,13 @@ errors:
     default_hint: "Wait for the other upload to finish, then try again after Retry-After seconds."
     docs_path: "/docs/sites/static-sites/"
     type: "https://orvano.dev/errors/site_deployment.upload_busy"
+  - code: "skills.skill_not_found"
+    status: 404
+    title: "Skill not found"
+    description: "No Orvano skill built into this server has this name. Names start with orvano-, such as orvano-quickstart."
+    default_hint: "Call skill.list (GET /v1/skills) for the skill names."
+    docs_path: "/docs/start/skills/"
+    type: "https://orvano.dev/errors/skills.skill_not_found"
   - code: "storage.bucket_exists"
     status: 409
     title: "Bucket name taken"

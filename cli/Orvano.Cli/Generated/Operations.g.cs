@@ -3132,6 +3132,53 @@ internal static class GeneratedOperations
         },
         new()
         {
+            Id = "skill.list",
+            Method = "GET",
+            Path = "/v1/skills",
+            Command = ["skills", "list"],
+            Summary = "List the Orvano skills built into this server: each skill's name, description and resource URI.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = "data",
+            Columns = ["name", "description", "uri"],
+        },
+        new()
+        {
+            Id = "skill.get",
+            Method = "GET",
+            Path = "/v1/skills/{name}",
+            Command = ["skills", "get"],
+            Summary = "Read one Orvano skill as Markdown: when to use it, the SDK calls, common mistakes and a checklist.",
+            Arguments =
+            [
+                new("name", false, "The skill's name, such as orvano-quickstart or orvano-realtime."),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
             Id = "bucket.list",
             Method = "GET",
             Path = "/v1/storage/buckets",
@@ -3654,6 +3701,7 @@ internal static class GeneratedOperations
         new("projects", "Projects of the instance."),
         new("realtime inspector", "Watch the project's events live, past every rule."),
         new("sites deployments", "A site's deployments: each upload, kept and never changed."),
+        new("skills", "Orvano skills: read them from the server, or install them for your coding agent."),
         new("storage buckets", "Buckets of the project in use."),
         new("storage files", "Files of a bucket, by ID."),
         new("users", "Users of the project in use."),

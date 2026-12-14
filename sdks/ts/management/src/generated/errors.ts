@@ -495,6 +495,8 @@ export type OrvanoErrorCode =
   | "site_deployment.not_found"
   /** Upload busy */
   | "site_deployment.upload_busy"
+  /** Skill not found */
+  | "skills.skill_not_found"
   /** Bucket name taken */
   | "storage.bucket_exists"
   /** Too many buckets */

@@ -12,37 +12,54 @@ internal static class SkillOutput
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(result);
-        var json = new SkillInstallJson(
+        context.Output.Result(ToJson(result), CliJsonContext.Default.SkillInstallJson, text => WriteText(text, result));
+        if (FailureOf(result) is { } failure)
+        {
+            throw failure;
+        }
+    }
+
+    /// <summary>The JSON form of <paramref name="result"/> (AC-16), for a command that prints it inside its own document.</summary>
+    public static SkillInstallJson ToJson(SkillInstallResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return new SkillInstallJson(
             result.Root,
             result.Version,
             [.. result.Agents.Select(a => SkillAgents.Of(a).Id)],
             [.. result.Files.Select(f => new SkillFileJson(f.Path, f.Skill, f.Action.ToString().ToLowerInvariant(), f.Reason))]);
-        context.Output.Result(json, CliJsonContext.Default.SkillInstallJson, text =>
+    }
+
+    /// <summary>The text form of <paramref name="result"/> (AC-16): the changed and kept files, then a summary per folder.</summary>
+    public static void WriteText(TextWriter text, SkillInstallResult result)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(result);
+        if (result.NothingInstalled)
         {
-            if (result.NothingInstalled)
-            {
-                text.WriteLine($"No Orvano skills are installed in {result.Root}. Run orvano skills install.");
-                return;
-            }
-
-            foreach (var file in result.Files.Where(f => f.Action != SkillAction.Unchanged))
-            {
-                text.WriteLine(Line(file, result.DryRun));
-            }
-
-            foreach (var folder in result.Folders)
-            {
-                var names = string.Join(", ", folder.Agents.Select(a => SkillAgents.Of(a).Name));
-                var where = folder.Folder == SkillInstaller.AgentsFile ? "the AGENTS.md block" : folder.Folder;
-                text.WriteLine($"{(result.DryRun ? "Dry run: " : "")}{names}: {folder.Skills} skills in {where} (orvano {result.Version}).");
-            }
-        });
-
-        var failed = result.Failed.Select(f => f.Reason is null ? f.Path : $"{f.Path} ({f.Reason})").ToList();
-        if (failed.Count > 0)
-        {
-            throw CliErrors.WriteFailed(failed);
+            text.WriteLine($"No Orvano skills are installed in {result.Root}. Run orvano skills install.");
+            return;
         }
+
+        foreach (var file in result.Files.Where(f => f.Action != SkillAction.Unchanged))
+        {
+            text.WriteLine(Line(file, result.DryRun));
+        }
+
+        foreach (var folder in result.Folders)
+        {
+            var names = string.Join(", ", folder.Agents.Select(a => SkillAgents.Of(a).Name));
+            var where = folder.Folder == SkillInstaller.AgentsFile ? "the AGENTS.md block" : folder.Folder;
+            text.WriteLine($"{(result.DryRun ? "Dry run: " : "")}{names}: {folder.Skills} skills in {where} (orvano {result.Version}).");
+        }
+    }
+
+    /// <summary><c>cli.write_failed</c> naming every file that failed, or null (AC-13); the caller throws it after printing.</summary>
+    public static CliException? FailureOf(SkillInstallResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var failed = result.Failed.Select(f => f.Reason is null ? f.Path : $"{f.Path} ({f.Reason})").ToList();
+        return failed.Count > 0 ? CliErrors.WriteFailed(failed) : null;
     }
 
     /// <summary>One file's text line.</summary>

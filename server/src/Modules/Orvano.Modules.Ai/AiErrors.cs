@@ -24,10 +24,16 @@ internal static class AiErrors
         "Call search_docs (GET /v1/docs/search) to find the page.",
         "/docs/start/mcp-resources-prompts/");
 
+    // Spec 0078: a skill name of the right shape that the pack lacks.
+    public static readonly ErrorDefinition SkillNotFound = new("skills.skill_not_found", 404, "Skill not found",
+        "No Orvano skill built into this server has this name. Names start with orvano-, such as orvano-quickstart.",
+        "Call skill.list (GET /v1/skills) for the skill names.",
+        "/docs/start/skills/");
+
     /// <summary>
     /// Every code the module registers: its own, the agent refusals, the agent access codes, the MCP codes (spec 0035)
     /// and the approval codes (spec 0061).
     /// </summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [AgentTokenNotFound, AgentTokenLimitReached, DocsPageNotFound, .. CredentialErrors.AgentRefusals, .. AccessErrors.AgentErrors, .. Orvano.Wire.Mcp.McpErrors.All, .. ApprovalErrors.All, .. OAuth.OAuthErrors.All];
+        [AgentTokenNotFound, AgentTokenLimitReached, DocsPageNotFound, SkillNotFound, .. CredentialErrors.AgentRefusals, .. AccessErrors.AgentErrors, .. Orvano.Wire.Mcp.McpErrors.All, .. ApprovalErrors.All, .. OAuth.OAuthErrors.All];
 }
