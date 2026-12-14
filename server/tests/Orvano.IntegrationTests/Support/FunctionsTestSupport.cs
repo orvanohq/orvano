@@ -117,6 +117,34 @@ internal sealed class FakeExecutor : IExecutorClient
         return InvokeBehavior(request);
     }
 
+    /// <summary>Every site request sent, in order, with the body it carried (spec 0082).</summary>
+    public ConcurrentQueue<(SandboxSiteRequest Request, byte[] Body)> SiteRequests { get; } = new();
+
+    /// <summary>What a site request answers; by default <c>200</c> <c>text/html</c> <c>ssr</c>.</summary>
+    public Func<SandboxSiteRequest, byte[], Task<(SandboxSiteHead Head, byte[] Body)>> SiteBehavior { get; set; } = (_, _) =>
+        Task.FromResult((new SandboxSiteHead(200, [new SandboxHeader("Content-Type", "text/html; charset=utf-8")], true, "r-0123456789ab"),
+            "ssr"u8.ToArray()));
+
+    /// <summary>What the next drains answer, in order; then nothing.</summary>
+    public ConcurrentQueue<SandboxSiteLogs> SiteLogs { get; } = new();
+
+    public async Task<ExecutorSiteAnswer> SiteRequestAsync(SandboxSiteRequest request, Stream? body, long? bodyLength, CancellationToken cancellationToken)
+    {
+        using var copy = new MemoryStream();
+        if (body is not null)
+        {
+            await body.CopyToAsync(copy, cancellationToken);
+        }
+
+        SiteRequests.Enqueue((request, copy.ToArray()));
+        var (head, answer) = await SiteBehavior(request, copy.ToArray());
+        var stream = new MemoryStream(answer);
+        return new ExecutorSiteAnswer(head, stream, stream);
+    }
+
+    public Task<SandboxSiteLogs> DrainSiteLogsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(SiteLogs.TryDequeue(out var logs) ? logs : new SandboxSiteLogs([], []));
+
     public Task DeleteImageAsync(string projectId, string buildId, CancellationToken cancellationToken)
     {
         if (DeleteFailure is { } failure)

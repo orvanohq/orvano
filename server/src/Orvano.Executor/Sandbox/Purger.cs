@@ -24,7 +24,7 @@ internal sealed class Purger(
         {
             foreach (var container in pool.TakeAll(c => c.ProjectId == projectId && c.ImageId == id))
             {
-                await containers.RemoveAsync(container.Name, container.Lease);
+                await containers.RemoveAsync(container, "purged");
             }
         }
 
@@ -38,7 +38,7 @@ internal sealed class Purger(
         builds.CancelProject(projectId);
         foreach (var container in pool.TakeAll(c => c.ProjectId == projectId))
         {
-            await containers.RemoveAsync(container.Name, container.Lease);
+            await containers.RemoveAsync(container, "purged");
         }
 
         foreach (var image in await docker.ListImagesAsync($"{Naming.ProjectLabel}={projectId}", ct))

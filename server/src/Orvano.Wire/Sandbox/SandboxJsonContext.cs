@@ -16,5 +16,8 @@ namespace Orvano.Wire.Sandbox;
 [JsonSerializable(typeof(SandboxBuildRequest))]
 [JsonSerializable(typeof(SandboxBuildLine))]
 [JsonSerializable(typeof(SandboxStatus))]
+[JsonSerializable(typeof(SandboxSiteRequest))]
+[JsonSerializable(typeof(SandboxSiteHead))]
+[JsonSerializable(typeof(SandboxSiteLogs))]
 [JsonSerializable(typeof(Problem))]
 public sealed partial class SandboxJsonContext : JsonSerializerContext;

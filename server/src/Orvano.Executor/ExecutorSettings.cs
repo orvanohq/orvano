@@ -81,6 +81,30 @@ internal sealed class SandboxSettings
     /// <summary>Longest log line kept whole (spec 0062, AC-12): 256 bytes to 64 KiB; a longer line is cut.</summary>
     public int MaxLogLineBytes { get; set; } = 8 * 1024;
 
+    /// <summary>How long a site instance with nothing in flight stays before the reaper stops it (spec 0082, AC-10): 1 minute to 24 hours.</summary>
+    public TimeSpan SiteIdleTimeout { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>The most a site request may ask for <c>requests_per_instance</c> (spec 0082, AC-9): 1 to 1,000.</summary>
+    public int MaxRequestsPerInstance { get; set; } = 256;
+
+    /// <summary>The most a site request may ask for <c>max_body_bytes</c> (spec 0082, AC-9): 1 MiB to 1 GiB.</summary>
+    public long MaxSiteBodyBytes { get; set; } = 100L * 1024 * 1024;
+
+    /// <summary>The most a site request may ask for <c>max_duration_ms</c> (spec 0082, AC-9): 1 minute to 24 hours.</summary>
+    public TimeSpan MaxSiteDuration { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>How long a site instance serves new requests before it drains (spec 0082, AC-10): 10 minutes to 7 days.</summary>
+    public TimeSpan SiteMaxLifetime { get; set; } = TimeSpan.FromHours(6);
+
+    /// <summary>How long the readiness probe after a head timeout waits (spec 0082, AC-10): 500 ms to 30 seconds.</summary>
+    public TimeSpan SiteProbeTimeout { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Site log lines the drain buffer holds in all (spec 0082, AC-12): 100 to 1,000,000.</summary>
+    public int SiteLogBufferLines { get; set; } = 10_000;
+
+    /// <summary>Site log lines the drain buffer holds per project (spec 0082, AC-12): 1 to <see cref="SiteLogBufferLines"/>.</summary>
+    public int SiteLogLinesPerProject { get; set; } = 2_000;
+
     /// <summary>The executor's own container, to join project networks. Empty means the <c>HOSTNAME</c> variable.</summary>
     public string? SelfContainer { get; set; }
 }
@@ -140,7 +164,7 @@ internal sealed class EgressSettings
     public string RunHosts { get; set; } = "*";
 
     /// <summary>Host patterns builds may reach (Compose <c>ORVANO_EGRESS_BUILD_HOSTS</c>).</summary>
-    public string BuildHosts { get; set; } = "registry.npmjs.org,pub.dev,storage.googleapis.com,api.nuget.org,globalcdn.nuget.org";
+    public string BuildHosts { get; set; } = "registry.npmjs.org,pub.dev,storage.googleapis.com,api.nuget.org,globalcdn.nuget.org,fonts.googleapis.com,fonts.gstatic.com";
 
     /// <summary>Destination ports.</summary>
     public string Ports { get; set; } = "80,443";
@@ -253,6 +277,19 @@ internal sealed partial class ExecutorSettingsValidator : IValidateOptions<Execu
         Need(s.MaxCallLogBytes is >= 1024 and <= 1024 * 1024, "Sandbox:MaxCallLogBytes", "must be from 1024 to 1048576");
         Need(s.MaxLogLineBytes >= 256 && s.MaxLogLineBytes <= 64 * 1024 && s.MaxLogLineBytes <= s.MaxCallLogBytes, "Sandbox:MaxLogLineBytes",
             "must be from 256 to 65536 and at most Sandbox:MaxCallLogBytes");
+        Need(s.SiteIdleTimeout >= TimeSpan.FromMinutes(1) && s.SiteIdleTimeout <= TimeSpan.FromHours(24), "Sandbox:SiteIdleTimeout",
+            "must be from 1 minute to 24 hours");
+        Need(s.MaxRequestsPerInstance is >= 1 and <= 1000, "Sandbox:MaxRequestsPerInstance", "must be from 1 to 1000");
+        Need(s.MaxSiteBodyBytes is >= 1024 * 1024 and <= 1024L * 1024 * 1024, "Sandbox:MaxSiteBodyBytes", "must be from 1048576 to 1073741824");
+        Need(s.MaxSiteDuration >= TimeSpan.FromMinutes(1) && s.MaxSiteDuration <= TimeSpan.FromHours(24), "Sandbox:MaxSiteDuration",
+            "must be from 1 minute to 24 hours");
+        Need(s.SiteMaxLifetime >= TimeSpan.FromMinutes(10) && s.SiteMaxLifetime <= TimeSpan.FromDays(7), "Sandbox:SiteMaxLifetime",
+            "must be from 10 minutes to 7 days");
+        Need(s.SiteProbeTimeout >= TimeSpan.FromMilliseconds(500) && s.SiteProbeTimeout <= TimeSpan.FromSeconds(30), "Sandbox:SiteProbeTimeout",
+            "must be from 500 milliseconds to 30 seconds");
+        Need(s.SiteLogBufferLines is >= 100 and <= 1_000_000, "Sandbox:SiteLogBufferLines", "must be from 100 to 1000000");
+        Need(s.SiteLogLinesPerProject >= 1 && s.SiteLogLinesPerProject <= s.SiteLogBufferLines, "Sandbox:SiteLogLinesPerProject",
+            "must be from 1 to Sandbox:SiteLogBufferLines");
 
         var b = o.Builds;
         Need(FunctionRuntimes.IsValidRegistry(b.RuntimeRegistry), "Builds:RuntimeRegistry",

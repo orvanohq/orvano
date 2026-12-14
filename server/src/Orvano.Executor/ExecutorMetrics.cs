@@ -14,6 +14,8 @@ internal sealed class ExecutorMetrics
     private readonly Counter<long> _egressAllowed;
     private readonly Counter<long> _egressDenied;
     private readonly Counter<long> _logLinesDropped;
+    private readonly Counter<long> _siteRequests;
+    private readonly Histogram<double> _siteRequestDuration;
 
     public ExecutorMetrics(IMeterFactory meterFactory, RunPool pool)
     {
@@ -27,6 +29,9 @@ internal sealed class ExecutorMetrics
         _egressDenied = meter.CreateCounter<long>("orvano.executor.egress.denied", description: "Egress requests the proxy refused, by reason.");
         _logLinesDropped = meter.CreateCounter<long>("orvano.executor.invocation.log_lines_dropped",
             description: "Log lines of calls past the per call caps (spec 0062, AC-12).");
+        _siteRequests = meter.CreateCounter<long>("orvano.executor.site_requests", description: "Site requests by outcome.");
+        _siteRequestDuration = meter.CreateHistogram<double>("orvano.executor.site_request.duration", unit: "ms",
+            description: "Site request wall time, from admission to the body's end.");
         meter.CreateObservableGauge("orvano.executor.containers", () =>
         {
             var (warm, busy) = pool.Counts();
@@ -50,6 +55,13 @@ internal sealed class ExecutorMetrics
     {
         _invocations.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
         _invocationDuration.Record(milliseconds, new KeyValuePair<string, object?>("outcome", outcome),
+            new KeyValuePair<string, object?>("cold_start", coldStart));
+    }
+
+    public void SiteRequest(string outcome, bool coldStart, double milliseconds)
+    {
+        _siteRequests.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+        _siteRequestDuration.Record(milliseconds, new KeyValuePair<string, object?>("outcome", outcome),
             new KeyValuePair<string, object?>("cold_start", coldStart));
     }
 

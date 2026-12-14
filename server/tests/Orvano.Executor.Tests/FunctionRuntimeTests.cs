@@ -125,7 +125,7 @@ public sealed class FunctionRuntimeTests(SandboxEnvironment sandbox)
     }
 
     /// <summary>A plain tar of a folder, with <c>.csproj.in</c> files named <c>.csproj</c> (they cannot sit in the repo as projects).</summary>
-    private static MemoryStream Folder(params string[] parts)
+    internal static MemoryStream Folder(params string[] parts)
     {
         var root = Path.Combine(parts);
         var output = new MemoryStream();

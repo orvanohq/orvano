@@ -50,12 +50,12 @@ internal sealed class RunInvoker(
             throw new SandboxProblemException(refusal);
         }
 
-        var image = await InspectImageAsync(request, aborted);
+        var image = await InspectImageAsync(request.ProjectId, request.ImageId, aborted);
         var warmKey = WarmKey(request);
         var ticket = pool.Acquire(request.ProjectId, request.ImageId, warmKey, request.Limits.MemoryMb, request.Limits.Concurrency);
         foreach (var victim in ticket.Evicted)
         {
-            await containers.RemoveAsync(victim.Name, victim.Lease);
+            await containers.RemoveAsync(victim, "evicted");
         }
 
         var container = ticket.Container;
@@ -71,7 +71,7 @@ internal sealed class RunInvoker(
         }
         else
         {
-            var started = await StartAsync(container, request, image, aborted);
+            var started = await StartAsync(container, request.ProjectId, request.ImageId, request.Limits.MemoryMb, request.Limits.Cpus, request.Env, image, aborted);
             if (!started)
             {
                 container.Logs.Start();
@@ -105,12 +105,13 @@ internal sealed class RunInvoker(
         return result;
     }
 
-    private async Task<ImageInspect> InspectImageAsync(SandboxInvocationRequest request, CancellationToken ct)
+    /// <summary>The run image <paramref name="imageId"/> of <paramref name="projectId"/>, or <c>sandbox.image_not_found</c>.</summary>
+    public async Task<ImageInspect> InspectImageAsync(string projectId, string imageId, CancellationToken ct)
     {
         ImageInspect? image;
         try
         {
-            image = await docker.InspectImageAsync(request.ImageId, ct);
+            image = await docker.InspectImageAsync(imageId, ct);
         }
         catch (DockerUnavailableException e)
         {
@@ -123,7 +124,7 @@ internal sealed class RunInvoker(
         if (image is null || labels is null
             || labels.GetValueOrDefault(Naming.SandboxLabel) != "image"
             || labels.GetValueOrDefault(Naming.InstanceLabel) != naming.Instance
-            || labels.GetValueOrDefault(Naming.ProjectLabel) != request.ProjectId
+            || labels.GetValueOrDefault(Naming.ProjectLabel) != projectId
             || image.Config?.Volumes is { Count: > 0 })
         {
             throw new SandboxProblemException(SandboxErrors.ImageNotFound);
@@ -132,26 +133,31 @@ internal sealed class RunInvoker(
         return image;
     }
 
-    /// <summary>Creates, starts and waits for a new container; false when it never became ready.</summary>
-    private async Task<bool> StartAsync(RunContainer container, SandboxInvocationRequest request, ImageInspect image, CancellationToken aborted)
+    /// <summary>
+    /// Creates, starts and waits for a new run container (a function's, or a site instance, spec 0082, AC-10); false when
+    /// it never became ready. On false or a throw the container is out of the pool and removed.
+    /// </summary>
+    public async Task<bool> StartAsync(
+        RunContainer container, string projectId, string imageId, int memoryMb, double cpus, IReadOnlyDictionary<string, string>? env,
+        ImageInspect image, CancellationToken aborted)
     {
         try
         {
-            var (network, lease) = await networks.LeaseAsync(request.ProjectId, SandboxKind.Run, container.Name, aborted);
+            var (network, lease) = await networks.LeaseAsync(projectId, SandboxKind.Run, container.Name, aborted);
             container.Lease = lease;
             var plan = new ContainerPlan
             {
                 Kind = SandboxKind.Run,
                 Name = container.Name,
-                ProjectId = request.ProjectId,
-                Image = request.ImageId,
+                ProjectId = projectId,
+                Image = imageId,
                 Network = network.Name,
                 Address = lease.Address,
                 ProxyAddress = network.ExecutorAddress,
-                MemoryMb = request.Limits.MemoryMb,
-                Cpus = request.Limits.Cpus,
+                MemoryMb = memoryMb,
+                Cpus = cpus,
                 Cmd = image.Config?.Cmd ?? [],
-                Env = request.Env,
+                Env = env,
             };
             await docker.CreateContainerAsync(container.Name, policy.Container(plan), aborted);
             await docker.StartAsync(container.Name, aborted);
@@ -183,7 +189,7 @@ internal sealed class RunInvoker(
         }
         catch (DockerException e)
         {
-            logger.RunStartRefused(request.ProjectId, e.Message);
+            logger.RunStartRefused(projectId, e.Message);
         }
 
         pool.Forget(container);
@@ -191,7 +197,8 @@ internal sealed class RunInvoker(
         return false;
     }
 
-    private async Task<bool> WaitReadyAsync(RunContainer container, IPAddress address, CancellationToken aborted)
+    /// <summary>Polls the container's <c>/_orvano/ready</c> until it answers <c>200</c>, it stops, or <c>Sandbox:StartTimeout</c> passes.</summary>
+    public async Task<bool> WaitReadyAsync(RunContainer container, IPAddress address, CancellationToken aborted)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(aborted);
         deadline.CancelAfter(Settings.StartTimeout);
@@ -418,7 +425,7 @@ internal sealed class RunInvoker(
         return headers;
     }
 
-    private static HashSet<string> ConnectionNamed(IEnumerable<string>? values) =>
+    public static HashSet<string> ConnectionNamed(IEnumerable<string>? values) =>
         new((values ?? []).SelectMany(v => v.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)),
             StringComparer.OrdinalIgnoreCase);
 
@@ -468,16 +475,33 @@ internal sealed class RunInvoker(
     }
 
     /// <summary>The warm key: an HMAC under a key made at start, over the length prefixed fields (spec 0053, Value sourcing).</summary>
-    public static string WarmKey(SandboxInvocationRequest request)
+    public static string WarmKey(SandboxInvocationRequest request) =>
+        WarmHash(
+            [request.ProjectId, request.ImageId, request.Key, request.Limits.MemoryMb.ToString(CultureInfo.InvariantCulture),
+                request.Limits.Cpus.ToString("R", CultureInfo.InvariantCulture)],
+            request.Env);
+
+    /// <summary>
+    /// A site request's warm key (spec 0082, AC-9): the same HMAC over <c>site</c>, the project, image, key, memory, CPUs,
+    /// <c>requests_per_instance</c> and the env, so it never equals a function's.
+    /// </summary>
+    public static string WarmKey(SandboxSiteRequest request) =>
+        WarmHash(
+            ["site", request.ProjectId, request.ImageId, request.Key, request.Limits.MemoryMb.ToString(CultureInfo.InvariantCulture),
+                request.Limits.Cpus.ToString("R", CultureInfo.InvariantCulture),
+                request.Limits.RequestsPerInstance.ToString(CultureInfo.InvariantCulture)],
+            request.Env);
+
+    private static string WarmHash(IEnumerable<string> fields, IReadOnlyDictionary<string, string>? env)
     {
         var text = new StringBuilder();
         void Field(string value) => text.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(value);
-        Field(request.ProjectId);
-        Field(request.ImageId);
-        Field(request.Key);
-        Field(request.Limits.MemoryMb.ToString(CultureInfo.InvariantCulture));
-        Field(request.Limits.Cpus.ToString("R", CultureInfo.InvariantCulture));
-        foreach (var (name, value) in (request.Env ?? new Dictionary<string, string>()).OrderBy(e => e.Key, StringComparer.Ordinal))
+        foreach (var field in fields)
+        {
+            Field(field);
+        }
+
+        foreach (var (name, value) in (env ?? new Dictionary<string, string>()).OrderBy(e => e.Key, StringComparer.Ordinal))
         {
             Field(name);
             Field(value);
