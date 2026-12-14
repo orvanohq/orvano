@@ -35,6 +35,18 @@ public sealed class CliMapTests
         Assert.Contains("### orvano shop gizmos sprocket", docs, StringComparison.Ordinal);
     }
 
+    // Spec 0085, AC-13: the parser requires a required query flag, so the command list's usage line names it.
+    [Fact]
+    public void The_command_list_writes_required_query_flags_into_the_usage_line()
+    {
+        var (files, problems) = Produce(Map(fixture: false), fixture: false);
+        Assert.Empty(problems);
+        var docs = files.Single(f => f.Key.EndsWith("index.md", StringComparison.Ordinal)).Value;
+        Assert.Contains("orvano docs get --slug <string>", docs, StringComparison.Ordinal);
+        Assert.Contains("orvano docs search --q <string>", docs, StringComparison.Ordinal);
+        Assert.Contains("orvano realtime inspector read --cursor <string>", docs, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void An_operation_with_no_home_stops_the_run()
     {
