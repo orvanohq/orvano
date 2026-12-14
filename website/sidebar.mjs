@@ -22,6 +22,7 @@ export const sidebar = [
       { slug: "docs/start/mcp-resources-prompts" },
       { slug: "docs/start/local-mcp" },
       { slug: "docs/start/skills" },
+      { slug: "docs/start/docs-for-agents" },
       { slug: "docs/start/approvals" },
       { slug: "docs/start/ai-console" },
       { slug: "docs/start/sessions" },
