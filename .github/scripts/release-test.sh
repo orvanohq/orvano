@@ -235,7 +235,7 @@ mirror_step="$(grep -A4 -- '- name: Mirror the templates' "$root/.github/workflo
 for need in "cli_channels == 'true'" "steps.release.outcome == 'success'" 'GH_TOKEN: ${{ steps.app.outputs.token }}'; do
   grep -qF "$need" <<<"$mirror_step" && ok || bad "the mirror push does not have $need"
 done
-grep -qx '          repositories: homebrew-tap,scoop-bucket,templates' "$root/.github/workflows/release.yml" && ok ||
+grep -qx '          repositories: homebrew-tap,scoop-bucket,skills,templates' "$root/.github/workflows/release.yml" && ok ||
   bad "the release App token does not cover the templates repo"
 expect_eq "one release App token" "1" "$(grep -c 'create-github-app-token@' "$root/.github/workflows/release.yml")"
 
@@ -805,7 +805,7 @@ grep -q "GH_TOKEN is not set" <<<"$out" && ok || bad "preflight without a token 
 expect_eq "only publish pushes the skills" "publish" "$(awk '/^jobs:/ { in_jobs = 1; next } in_jobs && /^  [a-z][a-z0-9-]*:$/ { job = substr($1, 1, length($1) - 1) }
   in_jobs && /release-skills\.sh (push|preflight)/ { print job }' "$workflow" | sort -u)"
 grep -q 'release-skills\.sh pack' < <(job_block collect) && ok || bad "collect does not pack the skills"
-grep -q 'repositories: homebrew-tap,scoop-bucket,skills' < <(job_block publish) && ok || bad "the App token does not reach the skills repo"
+grep -Eq 'repositories: ([a-z-]+,)*skills(,[a-z-]+)*$' < <(job_block publish) && ok || bad "the App token does not reach the skills repo"
 
 printf '%d passed, %d failed\n' "$passed" "$failed"
 ((failed == 0))
