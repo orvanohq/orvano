@@ -1,0 +1,40 @@
+---
+title: Docs for agents
+description: Read the Orvano docs as Markdown, the way a coding agent does, through llms.txt, the full and abridged files, one file per sidebar group, and a .md address for every page.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every page of these docs is also published as plain Markdown, so a coding agent can read the docs without a browser and without guessing what a rendered page meant. The files follow the [llms.txt](https://llmstxt.org) convention and are written by the same build that makes the site.
+
+## The files
+
+| Address                  | What it holds                                                                                                                                                                                             |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/llms.txt`              | The index: a short note on how to read the docs, then every page under its sidebar group, each with its description and a link to its Markdown, then links to the files below.                            |
+| `/llms-full.txt`         | Every page in one file, about 1 MB. Fetch it once when your agent has room for the whole docs.                                                                                                            |
+| `/llms-small.txt`        | The same pages without the generated reference lists (errors, the command list) and the console tours, with notes, tips and whitespace trimmed. The index names the pages it leaves out.                  |
+| `/_llms-txt/<group>.txt` | One sidebar group, such as `/_llms-txt/database.txt` or `/_llms-txt/start-here.txt`, trimmed like the abridged file. The index lists every group's file.                                                  |
+| `/<page>.md`             | One page as Markdown. Take the page's address, drop the trailing slash and add `.md`: `/docs/start/mcp/` becomes `/docs/start/mcp.md`. Every page's HTML also names it in a `<link rel="alternate">` tag. |
+
+A page's Markdown opens with `# <title>`, then its description as a quote, then the page. It is the same text, byte for byte, as that page's part of `llms-full.txt`. Links inside it stay relative to the site, such as `/docs/start/agent-tokens/`; add `.md` to read one of them as Markdown too.
+
+## Read a page from code
+
+This fetches the index, follows the first page link under the first group and prints that page's title:
+
+<Sample file="typescript/read-docs-as-markdown.ts" />
+
+## What CI checks
+
+The Markdown is code your agent can trust, within limits:
+
+- Code a reader might copy, such as the sample above, is a file that CI compiles and type checks against the SDKs. A test checks that each one reaches the page's Markdown unchanged, in a code block tagged with its language.
+- Every `orvano` command in a `bash` or `sh` block is parsed by the real CLI, so the docs never show a command or flag the CLI does not have.
+- Every request line to `/v1/` in an `http` block names an operation in the API contract, and every `json` and `yaml` block parses.
+
+Not checked: whether a command or request would succeed against your server, request bodies and headers, commands of other tools, and `jsonc`, `toml`, `dotenv`, `text`, `diff` and `xml` blocks.
+
+## From your own server
+
+An agent connected to your Orvano server over [MCP](/docs/start/mcp/) can search and read these same pages there, with `search_docs` and `get_doc`, matching the release your server runs. See [MCP resources and prompts](/docs/start/mcp-resources-prompts/).

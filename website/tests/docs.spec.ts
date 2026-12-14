@@ -389,11 +389,12 @@ test.describe("AC-6: the docs home", () => {
   // spec 0069 adds MCP resources and prompts after MCP sign in with OAuth.
   // spec 0072 adds Local MCP server after MCP resources and prompts.
   // spec 0078 adds Skills for coding agents after Local MCP server.
+  // spec 0085 adds Docs for agents after Skills for coding agents.
   // spec 0065 adds Logs after Audit log.
   // spec 0073 adds C# SDK after Flutter SDK.
   // spec 0076 adds Sites, with Static sites and deployments, between Functions and Webhooks; spec 0083 adds Custom domains.
   // spec 0079 adds Start a project after CLI quickstart.
-  test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, Function sandbox, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, MCP sign in with OAuth, MCP resources and prompts, Local MCP server, Skills for coding agents, Approvals, The AI area, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Database, then Storage, then Realtime, then Functions, then Sites, then Webhooks, then CLI (quickstart, start a project, config as code, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
+  test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, Function sandbox, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, MCP sign in with OAuth, MCP resources and prompts, Local MCP server, Skills for coding agents, Docs for agents, Approvals, The AI area, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Database, then Storage, then Realtime, then Functions, then Sites, then Webhooks, then CLI (quickstart, start a project, config as code, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -427,6 +428,7 @@ test.describe("AC-6: the docs home", () => {
       "MCP resources and prompts",
       "Local MCP server",
       "Skills for coding agents",
+      "Docs for agents",
       "Approvals",
       "The AI area",
       "Sessions and tokens",

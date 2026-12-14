@@ -28,11 +28,11 @@ Docs an agent can read whole and trust.
 **Done when:** `llms.txt`, `llms-full.txt` and `llms-small.txt` are generated on each docs deploy; every page is also served as Markdown; code samples are compiled and type checked in CI.
 Spec [0085](../specs/0085-machine-readable-docs/index.md) · code in `website/`, `cli/Orvano.Cli.Tests/`, `.github/scripts/ci-changes.sh`
 - [x] Design it (spec): `/architect machine readable docs`
-- [ ] Build it: `/develop machine readable docs`
-  - [ ] The thread: the plugin, the per page `.md` route through its renderer, the sidebar module and the `llms.txt` index, sets and small exclusions, the head link (AC-1 to AC-7)
-  - [ ] Parity: the Playwright suite for the files, every page and every sample and starter (AC-2 to AC-9)
-  - [ ] Inline checks: JSON, YAML and `/v1` requests in `check-samples.mjs`, `orvano` commands in the CLI tests, fixtures, page and generator fixes (AC-10 to AC-13)
-  - [ ] CI paths and the "Docs for agents" page with its sample (AC-14, AC-15)
+- [x] Build it: `/develop machine readable docs`
+  - [x] The thread: the plugin, the per page `.md` route through its renderer, the sidebar module and the `llms.txt` index, sets and small exclusions, the head link (AC-1 to AC-7)
+  - [x] Parity: the Playwright suite for the files, every page and every sample and starter (AC-2 to AC-9)
+  - [x] Inline checks: JSON, YAML and `/v1` requests in `check-samples.mjs`, `orvano` commands in the CLI tests, fixtures, page and generator fixes (AC-10 to AC-13)
+  - [x] CI paths and the "Docs for agents" page with its sample (AC-14, AC-15)
 - [ ] Verify it: `/check verify machine readable docs`
 
 ### 92. Landing page · needs a decision
