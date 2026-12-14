@@ -148,6 +148,18 @@ test("a binary that cannot start names its path", { skip }, async () => {
   assert.equal(result.stderr.split("\n").length, 2);
 });
 
+test("a file that is no binary names its path instead of a stack trace", { skip }, async () => {
+  const { dir, launcher } = install({ binary: false });
+  const file = path.join(dir, "node_modules", ...entry.pkg.split("/"), "bin", entry.exe);
+  fs.writeFileSync(file, Buffer.from([0, 1, 2, 3]));
+  fs.chmodSync(file, 0o755);
+  const result = await run(launcher, ["--version"]);
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /^orvano: could not start .+: .*ENOEXEC.*\n$/);
+  assert.equal(result.stderr.split("\n").length, 2);
+});
+
 test("the package carries no install script and no dependency", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   assert.equal(manifest.name, "@orvano/cli");
