@@ -406,6 +406,14 @@ public sealed class OrvanoAppFactory(
                 }
             }
 
+            // Spec 0082: the site log loop would call the executor every 10 seconds, which test hosts do not run; a test
+            // drains with SiteLogPump.DrainOnceAsync, or adds SiteLogPumpHost back to watch the loop itself.
+            foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService)
+                && d.ImplementationType == typeof(Orvano.Modules.Sites.Serving.SiteLogPumpHost)).ToList())
+            {
+                services.Remove(descriptor);
+            }
+
             // Spec 0083: a test host asks no real resolver; its DNS has no records unless a test publishes one
             // (DomainsTestSupport), and DomainDnsTests puts the real DomainDns back against its own DNS server.
             services.AddSingleton<Orvano.Modules.Sites.Domains.IDomainDns>(new FakeDomainDns());

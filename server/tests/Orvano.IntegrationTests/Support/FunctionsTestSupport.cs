@@ -142,8 +142,21 @@ internal sealed class FakeExecutor : IExecutorClient
         return new ExecutorSiteAnswer(head, stream, stream);
     }
 
-    public Task<SandboxSiteLogs> DrainSiteLogsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(SiteLogs.TryDequeue(out var logs) ? logs : new SandboxSiteLogs([], []));
+    /// <summary>Failures the next site log drains throw, in order (spec 0082); a drain with none left answers <see cref="SiteLogs"/>.</summary>
+    public ConcurrentQueue<Exception> SiteLogFailures { get; } = new();
+
+    private int _siteLogDrains;
+
+    /// <summary>How many site log drains were asked for, failed ones included.</summary>
+    public int SiteLogDrains => Volatile.Read(ref _siteLogDrains);
+
+    public Task<SandboxSiteLogs> DrainSiteLogsAsync(CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _siteLogDrains);
+        return SiteLogFailures.TryDequeue(out var failure)
+            ? Task.FromException<SandboxSiteLogs>(failure)
+            : Task.FromResult(SiteLogs.TryDequeue(out var logs) ? logs : new SandboxSiteLogs([], []));
+    }
 
     public Task DeleteImageAsync(string projectId, string buildId, CancellationToken cancellationToken)
     {

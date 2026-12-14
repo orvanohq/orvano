@@ -1,7 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Executor;
@@ -13,78 +11,23 @@ namespace Orvano.Modules.Sites.Serving;
 
 /// <summary>
 /// Moves the site instances' output and lifecycle lines from the executor's buffer into the tenant log stream (spec 0082,
-/// AC-12): drains every second while there is output, backs off to 10 seconds while the executor is away, and writes each
-/// line through a <c>Site</c> builder after finding its deployment by ID in its own project (a line of a deleted deployment
-/// is dropped). It never logs a line's text.
+/// AC-12): one <see cref="DrainOnceAsync"/> writes each line through a <c>Site</c> builder after finding its deployment by
+/// ID in its own project (a line of a deleted deployment is dropped). It never logs a line's text. <see cref="SiteLogPumpHost"/>
+/// runs it in the background; tests call it directly.
 /// </summary>
 internal sealed partial class SiteLogPump(
     IServiceScopeFactory scopes,
     NpgsqlDataSource database,
     ITenantLog tenantLog,
-    IOptions<ExecutorOptions> executorOptions,
-    IOptions<SitesOptions> sitesOptions,
     TimeProvider time,
-    ILogger<SiteLogPump> logger) : BackgroundService
+    ILogger<SiteLogPump> logger)
 {
-    public static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
-
-    public static readonly TimeSpan Backoff = TimeSpan.FromSeconds(10);
-
     /// <summary>How long a deployment's site name (or its absence) is remembered.</summary>
     public static readonly TimeSpan LookupLifetime = TimeSpan.FromSeconds(10);
 
     private const int MaxRemembered = 10_000;
 
     private readonly Dictionary<SiteDeploymentId, (string? Site, DateTimeOffset At)> _sites = [];
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (string.IsNullOrEmpty(executorOptions.Value.BaseUrl) || string.IsNullOrEmpty(sitesOptions.Value.BaseUrl))
-        {
-            return;
-        }
-
-        var failing = false;
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            var wait = Interval;
-            try
-            {
-                var full = await DrainOnceAsync(stoppingToken).ConfigureAwait(false);
-                failing = false;
-                if (full)
-                {
-                    wait = TimeSpan.Zero;
-                }
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception e) when (e is ExecutorUnavailableException or HttpRequestException or NpgsqlException or TimeoutException)
-            {
-                if (!failing)
-                {
-                    LogUnavailable(logger, e.GetType().Name);
-                }
-
-                failing = true;
-                wait = Backoff;
-            }
-
-            if (wait > TimeSpan.Zero)
-            {
-                try
-                {
-                    await Task.Delay(wait, time, stoppingToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
-            }
-        }
-    }
 
     /// <summary>One drain: answers whether it was full (more may be waiting).</summary>
     public async Task<bool> DrainOnceAsync(CancellationToken cancellationToken)
@@ -199,9 +142,6 @@ internal sealed partial class SiteLogPump(
         _sites[deploymentId] = (site, now);
         return site;
     }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The site log pump cannot drain the executor ({Failure}); it tries again every 10 seconds")]
-    private static partial void LogUnavailable(ILogger logger, string failure);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "The site log pump dropped {Count} lines of unknown or deleted deployments")]
     private static partial void LogDropped(ILogger logger, int count);
