@@ -30,6 +30,7 @@ jobs:
       dotnet: ${{ steps.pick.outputs.dotnet }}
       web: ${{ steps.pick.outputs.web }}
       dart: ${{ steps.pick.outputs.dart }}
+      csharp_sdk: ${{ steps.pick.outputs.csharp_sdk }}
       flutter: ${{ steps.pick.outputs.flutter }}
       sdk_integration: ${{ steps.pick.outputs.sdk_integration }}
       console_e2e: ${{ steps.pick.outputs.console_e2e }}
@@ -381,6 +382,45 @@ jobs:
         working-directory: website/samples/dart
         run: dart pub get && dart analyze --fatal-infos
 
+  # The C# SDK package (spec 0073): the NuGet package it packs, and the docs samples published with Native AOT, so a
+  # trim or AOT warning in the SDK fails. Its unit tests run in the .NET shard "other", its integration tests in
+  # "SDK integration tests".
+  csharp-sdk:
+    name: C# SDK pack and AOT publish
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.csharp_sdk == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Pack
+        run: dotnet pack sdks/csharp/Orvano.Sdk -c Release -o "$RUNNER_TEMP/nupkg"
+      - name: Check the package
+        run: |
+          package=$(ls "$RUNNER_TEMP"/nupkg/Orvano.Sdk.*.nupkg)
+          entries=$(unzip -Z1 "$package")
+          for want in README.md LICENSE lib/net10.0/Orvano.Sdk.dll lib/net10.0/Orvano.Sdk.xml; do
+            grep -qx "$want" <<<"$entries" || { echo "The package has no $want."; exit 1; }
+          done
+          if grep -E '\.(pdb|deps\.json)$|/(bin|obj)/' <<<"$entries"; then echo "The package holds build output it should not."; exit 1; fi
+      - name: Publish the docs samples ahead of time
+        run: dotnet publish website/samples/csharp -c Release -r linux-x64 -p:TreatWarningsAsErrors=true -o "$RUNNER_TEMP/samples"
+      - name: Run a published sample
+        run: |
+          # With no settings it must stop with its message and exit 1, which proves the native binary starts.
+          set +e
+          "$RUNNER_TEMP/samples/Orvano.Sdk.Samples" server-key 2> "$RUNNER_TEMP/samples.err"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/samples.err"
+          [[ $code == 1 ]] && grep -q "Set ORVANO_URL" "$RUNNER_TEMP/samples.err"
+
   # The oldest Dart the package allows (sdk: ^3.8.0, spec 0020, AC-20). Its own job, not a matrix entry, so the
   # required check above keeps its name. test 1.33 needs a newer Dart, so the floor takes an older test.
   dart-floor:
@@ -507,6 +547,7 @@ jobs:
           dotnet build server/src/Orvano.Host -c Release
           dotnet build tools/Orvano.SdkTestServer -c Release
           dotnet build cli/Orvano.Cli.Tests -c Release
+          dotnet build sdks/csharp/Orvano.Sdk.IntegrationTests -c Release
       - name: Start the test server
         run: |
           dotnet run --project tools/Orvano.SdkTestServer --no-build -c Release -- --no-build > "$RUNNER_TEMP/sdk-test-server.out" 2>&1 &
@@ -548,6 +589,12 @@ jobs:
         env:
           ORVANO_TEST_SERVER: ${{ github.workspace }}/.sdk-test-server.json
         run: dotnet test --project cli/Orvano.Cli.Tests --no-build -c Release -- --filter-class Orvano.Cli.Tests.Integration.LocalMcpIntegrationTests
+      # The C# SDK against the same server (spec 0073, AC-13). Before the CLI, since it reads the types with the cli_token.
+      - name: C# SDK integration tests
+        if: ${{ !cancelled() }}
+        env:
+          ORVANO_TEST_SERVER: ${{ github.workspace }}/.sdk-test-server.json
+        run: dotnet test --project sdks/csharp/Orvano.Sdk.IntegrationTests --no-build -c Release
       # The CLI against the same server (spec 0031, AC-19). Last, since its logout revokes the server's cli_token.
       - name: CLI integration tests
         if: ${{ !cancelled() }}

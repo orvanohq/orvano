@@ -1,0 +1,82 @@
+---
+title: C# SDK
+description: Call Orvano from your .NET server with the Orvano.Sdk package, with typed queries on your tables, retries and typed errors.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The `Orvano.Sdk` NuGet package calls Orvano from your own server: an ASP.NET Core app, a worker, a function or a console tool. It sends a [server key](/docs/start/api-keys/) (or an [agent token](/docs/start/agent-tokens/)), retries a call only when that is safe, and turns every failure into one typed exception. It needs .NET 10, has no dependency outside the .NET libraries, and works with trimming and Native AOT.
+
+It is a server SDK. It holds no user session and has no sign in flow, because a key must never reach an app. For an app, use the [TypeScript](/docs/sdks/typescript/), [Dart](/docs/sdks/dart/) or [Flutter](/docs/sdks/flutter/) SDK.
+
+Add it from NuGet. Orvano is in alpha, so only prerelease versions exist, and you name the one that matches your server (every [release](/docs/start/install-a-release/) publishes the SDK with the same version as the server images):
+
+```bash
+dotnet add package Orvano.Sdk --prerelease
+```
+
+## Call Orvano from your server
+
+<Sample file="csharp/ServerKey.cs" />
+
+<Sample file="csharp/Connect.cs" />
+
+`OrvanoServer` takes your server's address (`https`; plain `http` only on `localhost`, `127.0.0.1` or `::1`, unless you set `AllowInsecureHttp`), your project's ID, and exactly one of `ApiKey` or `AgentToken`. It holds one property per group of operations (`User`, `Auth`, `File`, `Email`, `Template`, `Topic`, `Row`, `Transaction` and the rest), each method named after the operation with `Async`, and `Db` for the [typed queries](#typed-queries). Dispose it when you are done; it disposes the `HttpClient` it made, never one you passed in `HttpClient`.
+
+Register one client for the whole app: it is safe to share between threads.
+
+The key never appears in a log, an exception message or `ToString()`.
+
+## Typed queries
+
+Generate a C# file from your project's live schema, and run it again after every migration:
+
+```bash
+orvano types --lang cs --out Data/OrvanoTypes.cs
+```
+
+The file (namespace `Orvano.Types`) holds `Tables`, and for each table a row record, an insert and an update class, its enum values and a table class with one typed column per column. `orvano.Db.Table(Tables.Posts)` then gives you queries the compiler checks:
+
+<Sample file="csharp/TypedQueries.cs" />
+
+- A filter takes only its column's type, so `Tables.Posts.Views.Gte("100")` does not compile. A `text` column adds `Contains`, a `boolean` one has only `Eq`, `Neq`, `In` and `IsNull`.
+- An enum column is a struct, such as `PostStatus`, with one property per value and `Values`. A value added by a later migration still reads, as `PostStatus.From("archived")`.
+- A `file` column reads as an `OrvanoFileLink` (`Id`, and a signed `Url` with `ExpiresAt`, see [file columns](/docs/storage/file-columns/)); you write it with the file's `fil_` ID.
+- An insert or update sends only the properties you assign. Assigning `null` sends `null`, which clears a nullable column; a required column assigned `null` throws `ArgumentException` before anything is sent.
+- A row reads a missing nullable key as `null` and ignores keys it does not know, so an older file keeps working after a new column; a missing or wrongly typed required key throws `FormatException` naming the table and column.
+- `Expand(Tables.Posts.Author)` answers the related row in `post.Author`.
+- A write (`InsertAsync`, `UpdateAsync`, `DeleteAsync`) on a query that holds filters, an order, a limit or a cursor throws `InvalidOperationException` before sending.
+
+Without the generated file, `orvano.Db.From("posts")` runs the same queries by column name on `JsonObject` rows. See [typed queries](/docs/database/typed-queries/) for the filter rules every SDK shares.
+
+If your own code also imports `System.Text.Json.Nodes`, and a table's row type has the same name as a .NET type (a `json_objects` table gives `JsonObject`), pick one with an alias: `using JsonObject = System.Text.Json.Nodes.JsonObject;`. The generated file itself always names .NET types in full, so it compiles whatever your tables are called.
+
+## Errors
+
+Every failure derives from `OrvanoException`:
+
+| Exception                  | When                                                                                                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OrvanoApiException`       | The server answered with a [problem](/docs/api/errors/). It carries `Status`, the stable `Code`, `Hint`, `RequestId`, `FieldErrors` and `RetryAfter` |
+| `OrvanoResponseException`  | The server answered with something that is not a problem, such as a proxy's error page                                                               |
+| `OrvanoNetworkException`   | The server could not be reached, or the call took longer than `Timeout` (`IsTimeout`)                                                                |
+| `OrvanoRowHiddenException` | A row insert succeeded, but the table's rules do not let you read the row back. It carries the new `Ids`                                             |
+
+`OrvanoErrorCodes` lists every code the server can send, so you compare with `OrvanoErrorCodes.UserNotFound` instead of a string.
+
+<Sample file="csharp/Errors.cs" />
+
+Your own `CancellationToken` stops a call at once with `OperationCanceledException`; it is never retried or wrapped.
+
+## Retries and timeouts
+
+A call is retried, up to `MaxAttempts` attempts in all (3 by default, at most 10), only when sending it twice cannot do harm: a `GET`, a dry run, or a call with an [idempotency key](/docs/api/idempotency/). Every change the SDK sends gets its own key unless you pass `idempotencyKey`, so a lost answer is safe to retry. It retries a network failure, a timeout, a `503`, a `502` or `504` from a proxy, a `429` `rate_limit.exceeded` and a `409` `idempotency.in_progress`. A call whose answer holds a secret shown once (a new key or token) is retried only on `429`, `503` and `idempotency.in_progress`, never after a lost answer. It waits a little longer each time, or as long as the server's `Retry-After` asks when that is 10 seconds or less; a longer `Retry-After` is not retried, so your code decides. Each attempt may take `Timeout` (30 seconds by default).
+
+## Pages, dry runs and uploads
+
+- A list call answers one `Page<T>` with `Data` and `NextCursor`; its `ListAllAsync` twin walks every page for you as an `IAsyncEnumerable<T>`. See [pagination](/docs/api/pagination/).
+- `DryRun` on each group holds a twin of every change that supports a [dry run](/docs/api/dry-runs/): `orvano.User.DryRun.CreateAsync(...)` answers a `DryRunResult<User>` and changes nothing.
+- An upload takes an `OrvanoUpload`: `OrvanoUpload.FromBytes(...)` is retried like any call with a key, a `FromStream(...)` upload is sent once. A download answers the bytes.
+- Request records track which properties you set, so `new UpdateUserRequest { Blocked = true }` sends only `blocked`, and `Email = null` sends `null`.
+
+The SDK has no realtime client yet; your server can [subscribe with webhooks](/docs/webhooks/) instead.

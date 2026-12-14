@@ -138,6 +138,10 @@ const setupFiles = new Set([
   ".gitignore",
 ]);
 
+/** C# setup files (spec 0073): the project file, the entry that runs a sample by name, and the build output. */
+const setupPaths = new Set(["csharp/Program.cs"]);
+const buildFolders = new Set(["bin", "obj"]);
+
 /**
  * The types files `orvano types` writes (spec 0036): samples import them, and they compile with the samples, but no
  * page shows them whole.
@@ -145,19 +149,22 @@ const setupFiles = new Set([
 const generatedTypes = new Set([
   "typescript/orvano-types.ts",
   "dart/orvano_types.dart",
+  "csharp/OrvanoTypes.cs",
 ]);
 
 for await (const sample of walk(samplesRoot)) {
   if (setupFiles.has(path.basename(sample))) continue;
+  if (path.extname(sample) === ".csproj") continue;
   // Tool output (.dart_tool/ and the like) is never a sample.
   if (
     path
       .relative(samplesRoot, sample)
       .split(path.sep)
-      .some((part) => part.startsWith("."))
+      .some((part) => part.startsWith(".") || buildFolders.has(part))
   )
     continue;
   const name = path.relative(samplesRoot, sample).split(path.sep).join("/");
+  if (setupPaths.has(name)) continue;
   if (!shown.has(name) && !generatedTypes.has(name)) {
     report(
       sample,

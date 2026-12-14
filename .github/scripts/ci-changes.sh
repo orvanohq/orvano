@@ -8,12 +8,12 @@
 # Try it locally: git diff --name-only origin/main... | .github/scripts/ci-changes.sh
 set -euo pipefail
 
-dotnet=false web=false dart=false flutter=false sdk_integration=false console_e2e=false docs_e2e=false images=false release=false
+dotnet=false web=false dart=false csharp_sdk=false flutter=false sdk_integration=false console_e2e=false docs_e2e=false images=false release=false
 
 if [[ "${1:-}" == --all ]]; then
-  dotnet=true web=true dart=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true
-  printf 'dotnet=%s\nweb=%s\ndart=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\n' \
-    "$dotnet" "$web" "$dart" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release"
+  dotnet=true web=true dart=true csharp_sdk=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true
+  printf 'dotnet=%s\nweb=%s\ndart=%s\ncsharp_sdk=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\n' \
+    "$dotnet" "$web" "$dart" "$csharp_sdk" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release"
   exit 0
 fi
 
@@ -38,7 +38,7 @@ while IFS= read -r path; do
   case "$path" in
     # The CI itself: run everything.
     .github/workflows/* | .github/scripts/ci-changes.sh | .gitattributes)
-      dotnet=true web=true dart=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true
+      dotnet=true web=true dart=true csharp_sdk=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true
       continue
       ;;
   esac
@@ -60,6 +60,10 @@ while IFS= read -r path; do
     # The published packages carry their README and CHANGELOG (the release check's publish dry runs).
     case "$path" in
       sdks/*) release=true ;;
+    esac
+    # The C# package packs its README (spec 0073).
+    case "$path" in
+      sdks/csharp/*) csharp_sdk=true ;;
     esac
     continue
   fi
@@ -98,18 +102,24 @@ while IFS= read -r path; do
     sdks/dart/* | website/samples/dart/* | examples/flutter/lib/orvano_types.dart | contract/realtime.yaml) dart=true ;;
   esac
 
+  # C# SDK pack and the docs samples' AOT publish (spec 0073): the package, the samples and the .NET build inputs.
+  case "$path" in
+    sdks/csharp/* | website/samples/csharp/*) csharp_sdk=true ;;
+  esac
+  if dotnet_root "$path"; then csharp_sdk=true; fi
+
   # Flutter package analyze and test, the sample's analyze and APK build, the docs samples, and the Flutter 3.44
   # floor (spec 0025). The package depends on the Dart package.
   case "$path" in
     sdks/dart/* | examples/flutter/* | website/samples/flutter/* | .github/scripts/setup-flutter.sh) flutter=true ;;
   esac
 
-  # SDK integration tests (Dart, TypeScript, the Next.js sample and the CLI): the SDKs, the sample, the CLI, the
+  # SDK integration tests (Dart, TypeScript, C#, the Next.js sample and the CLI): the SDKs, the sample, the CLI, the
   # server they talk to and the tool that starts it.
   case "$path" in
     examples/flutter/lib/orvano_types.dart) sdk_integration=true ;;
     examples/flutter/*) ;;
-    sdks/dart/* | sdks/ts/* | examples/* | cli/* | server/* | contract/* | tools/Orvano.SdkTestServer/* | tools/Orvano.OidcStub/*) sdk_integration=true ;;
+    sdks/dart/* | sdks/ts/* | sdks/csharp/* | examples/* | cli/* | server/* | contract/* | tools/Orvano.SdkTestServer/* | tools/Orvano.OidcStub/*) sdk_integration=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then sdk_integration=true; fi
 
@@ -140,5 +150,5 @@ while IFS= read -r path; do
   if node_root "$path"; then release=true; fi
 done
 
-printf 'dotnet=%s\nweb=%s\ndart=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\n' \
-  "$dotnet" "$web" "$dart" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release"
+printf 'dotnet=%s\nweb=%s\ndart=%s\ncsharp_sdk=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\n' \
+  "$dotnet" "$web" "$dart" "$csharp_sdk" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release"

@@ -21,14 +21,18 @@ const languages: Record<string, string> = {
   ".ts": "ts",
   ".tsx": "tsx",
   ".dart": "dart",
+  ".cs": "csharp",
   ".json": "json",
 };
 
-const samples = import.meta.glob<string>("/samples/**/*.{ts,tsx,dart,json}", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+const samples = import.meta.glob<string>(
+  "/samples/**/*.{ts,tsx,dart,json,cs}",
+  {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  },
+);
 
 const { file, title } = Astro.props;
 const text = samples[`/samples/${file}`];

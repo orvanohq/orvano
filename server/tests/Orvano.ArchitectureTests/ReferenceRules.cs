@@ -24,6 +24,10 @@ public static class ReferenceRules
     private const string ExecutorTests = "Orvano.Executor.Tests";
     private const string SdkTestServer = "Orvano.SdkTestServer";
     private const string OidcStub = "Orvano.OidcStub";
+    private const string Sdk = "Orvano.Sdk";
+    private const string SdkTests = "Orvano.Sdk.Tests";
+    private const string SdkIntegrationTests = "Orvano.Sdk.IntegrationTests";
+    private const string SdkSamples = "Orvano.Sdk.Samples";
     private const string ModulePrefix = "Orvano.Modules.";
 
     /// <summary>Package families. A package belongs to one when its id equals the prefix or starts with the prefix and a dot.</summary>
@@ -107,8 +111,22 @@ public static class ReferenceRules
             violations.Add($"{name} pulls in {OidcStub}, which only test projects and {SdkTestServer} may reference.");
         }
 
+        // Spec 0073: the C# SDK is a published package, so only its own tests and the docs samples may reference it.
+        if (name is not Sdk and not SdkTests and not SdkIntegrationTests and not SdkSamples && project.AllProjects.Contains(Sdk))
+        {
+            violations.Add($"{name} pulls in {Sdk}, which only {SdkTests}, {SdkIntegrationTests} and {SdkSamples} may reference.");
+        }
+
         switch (name)
         {
+            case Sdk:
+                AllowOnly(_ => false, "no repo project (a published MIT package: Generated/ comes from the contract, never server code)");
+                break;
+
+            case SdkSamples:
+                AllowOnly(r => r == Sdk, $"{Sdk} only (the docs samples call Orvano as a reader would)");
+                break;
+
             case SdkTestServer:
                 AllowOnly(r => r == OidcStub, $"{OidcStub} only (it runs Orvano.Host as a child process)");
                 break;

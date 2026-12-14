@@ -251,6 +251,49 @@ public sealed class ReferenceRuleCheckerTests
     }
 
     [Fact]
+    public void The_csharp_sdk_referencing_wire_is_caught()
+    {
+        var violations = CheckFirst(
+            Project("Orvano.Sdk", path: "sdks/csharp/Orvano.Sdk/Orvano.Sdk.csproj", direct: ["Orvano.Wire"]),
+            Project("Orvano.Wire"));
+
+        Assert.Contains(violations, v => v.Contains("Orvano.Sdk references Orvano.Wire"));
+    }
+
+    [Fact]
+    public void Another_project_referencing_the_csharp_sdk_is_caught()
+    {
+        var violations = CheckFirst(
+            Project("Orvano.Host", sdk: "Microsoft.NET.Sdk.Web", direct: ["Orvano.Sdk"]),
+            Project("Orvano.Sdk", path: "sdks/csharp/Orvano.Sdk/Orvano.Sdk.csproj"));
+
+        Assert.Contains(violations, v => v.Contains("Orvano.Host pulls in Orvano.Sdk"));
+    }
+
+    [Fact]
+    public void The_csharp_sdk_tests_and_samples_referencing_it_pass()
+    {
+        var violations = CheckFirst(
+            Project("Orvano.Sdk.Tests", path: "sdks/csharp/Orvano.Sdk.Tests/Orvano.Sdk.Tests.csproj", direct: ["Orvano.Sdk"], test: true, outputType: "Exe"),
+            Project("Orvano.Sdk.IntegrationTests", path: "sdks/csharp/Orvano.Sdk.IntegrationTests/Orvano.Sdk.IntegrationTests.csproj", direct: ["Orvano.Sdk"], test: true, outputType: "Exe"),
+            Project("Orvano.Sdk.Samples", path: "website/samples/csharp/Orvano.Sdk.Samples.csproj", direct: ["Orvano.Sdk"], outputType: "Exe"),
+            Project("Orvano.Sdk", path: "sdks/csharp/Orvano.Sdk/Orvano.Sdk.csproj"));
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void The_csharp_samples_referencing_server_code_is_caught()
+    {
+        var violations = CheckFirst(
+            Project("Orvano.Sdk.Samples", path: "website/samples/csharp/Orvano.Sdk.Samples.csproj", direct: ["Orvano.Sdk", "Orvano.Wire"], outputType: "Exe"),
+            Project("Orvano.Sdk", path: "sdks/csharp/Orvano.Sdk/Orvano.Sdk.csproj"),
+            Project("Orvano.Wire"));
+
+        Assert.Contains(violations, v => v.Contains("Orvano.Sdk.Samples references Orvano.Wire"));
+    }
+
+    [Fact]
     public void SdkTestServer_referencing_the_host_is_caught()
     {
         var violations = CheckFirst(

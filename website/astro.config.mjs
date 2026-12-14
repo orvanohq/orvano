@@ -155,6 +155,7 @@ export default defineConfig({
             { slug: "docs/sdks/nextjs" },
             { slug: "docs/sdks/dart" },
             { slug: "docs/sdks/flutter" },
+            { slug: "docs/sdks/csharp" },
           ],
         },
       ],
