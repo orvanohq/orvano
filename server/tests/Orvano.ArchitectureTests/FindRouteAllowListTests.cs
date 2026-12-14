@@ -30,6 +30,30 @@ public sealed partial class FindRouteAllowListTests
             $"Only the Sites module's Serving folder may name find_route (spec 0076). Found in:{Environment.NewLine}{string.Join(Environment.NewLine, offenders)}");
     }
 
+    /// <summary>The custom domain definer functions (spec 0083) and the only files that may name each.</summary>
+    public static TheoryData<string, string[]> DomainFunctions => new()
+    {
+        { "domain_routes", ["server/src/Modules/Orvano.Modules.Sites/Domains/DomainRoutes.cs"] },
+        { "due_domains", ["server/src/Modules/Orvano.Modules.Sites/Domains/DomainJobs.cs"] },
+        { "holder_of", ["server/src/Modules/Orvano.Modules.Sites/Domains/DomainChecks.cs"] },
+        { "make_due", ["server/src/Modules/Orvano.Modules.Sites/Domains/DomainJobs.cs"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(DomainFunctions))]
+    public void Each_cross_project_domain_function_is_named_only_where_it_is_used(string function, string[] allowed)
+    {
+        var root = RepoProjects.FindRepoRoot();
+        var pattern = new Regex($@"\b{function}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var files = SourceFiles(Path.Combine(root, "server", "src")).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).ToList();
+        var offenders = files
+            .Where(path => !allowed.Contains(path, StringComparer.Ordinal) && !path.StartsWith(Allowed[1], StringComparison.Ordinal))
+            .Where(path => pattern.IsMatch(File.ReadAllText(Path.Combine(root, path))))
+            .ToList();
+        Assert.True(offenders.Count == 0, $"Only {string.Join(", ", allowed)} may name sites.{function} (spec 0083). Found in:{Environment.NewLine}{string.Join(Environment.NewLine, offenders)}");
+        Assert.All(allowed, path => Assert.True(pattern.IsMatch(File.ReadAllText(Path.Combine(root, path))), $"{path} is on the list but does not name {function}."));
+    }
+
     [Theory]
     [InlineData("const string Sql = \"SELECT * FROM sites.find_route($1, $2)\";")]
     [InlineData("var sql = \"select id from FIND_ROUTE(@name, null)\";")]

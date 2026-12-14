@@ -790,6 +790,216 @@ events:
         - "changed"
         - "old_owner_id"
       additionalProperties: false
+  - type: "domain.created"
+    summary: "A custom domain was added"
+    description: "Sent when a developer adds a custom domain to a project. It is pending until its TXT record is checked; it routes nothing yet."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        domain_id:
+          type: "string"
+          pattern: "^dom_[0-9a-hjkmnp-tv-z]{26}$"
+        domain:
+          type: "string"
+        status:
+          type: "string"
+        site_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        reason:
+          type:
+            - "string"
+            - "null"
+      required:
+        - "domain_id"
+        - "domain"
+        - "status"
+        - "site_id"
+        - "deployment_id"
+        - "function_id"
+        - "reason"
+      additionalProperties: false
+  - type: "domain.deleted"
+    summary: "A custom domain was removed"
+    description: "Sent when a domain is removed from a project. The name stops routing at once and is free for any project."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        domain_id:
+          type: "string"
+          pattern: "^dom_[0-9a-hjkmnp-tv-z]{26}$"
+        domain:
+          type: "string"
+        status:
+          type: "string"
+        site_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        reason:
+          type:
+            - "string"
+            - "null"
+      required:
+        - "domain_id"
+        - "domain"
+        - "status"
+        - "site_id"
+        - "deployment_id"
+        - "function_id"
+        - "reason"
+      additionalProperties: false
+  - type: "domain.unverified"
+    summary: "A custom domain lost its verification"
+    description: "Sent when a verified domain goes back to pending: its TXT record was missing for longer than the grace (record_missing), or another project proved the name while the record was gone (claimed_elsewhere). It stops routing."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        domain_id:
+          type: "string"
+          pattern: "^dom_[0-9a-hjkmnp-tv-z]{26}$"
+        domain:
+          type: "string"
+        status:
+          type: "string"
+        site_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        reason:
+          type:
+            - "string"
+            - "null"
+      required:
+        - "domain_id"
+        - "domain"
+        - "status"
+        - "site_id"
+        - "deployment_id"
+        - "function_id"
+        - "reason"
+      additionalProperties: false
+  - type: "domain.updated"
+    summary: "A custom domain's target changed"
+    description: "Sent when a domain is attached to a site, a pinned deployment or a function, or detached, including when its site or function is deleted."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        domain_id:
+          type: "string"
+          pattern: "^dom_[0-9a-hjkmnp-tv-z]{26}$"
+        domain:
+          type: "string"
+        status:
+          type: "string"
+        site_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        reason:
+          type:
+            - "string"
+            - "null"
+      required:
+        - "domain_id"
+        - "domain"
+        - "status"
+        - "site_id"
+        - "deployment_id"
+        - "function_id"
+        - "reason"
+      additionalProperties: false
+  - type: "domain.verified"
+    summary: "A custom domain was verified"
+    description: "Sent when Orvano finds the domain's TXT record and the project now holds the name. With a target, the domain routes and takes a certificate."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        domain_id:
+          type: "string"
+          pattern: "^dom_[0-9a-hjkmnp-tv-z]{26}$"
+        domain:
+          type: "string"
+        status:
+          type: "string"
+        site_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        reason:
+          type:
+            - "string"
+            - "null"
+      required:
+        - "domain_id"
+        - "domain"
+        - "status"
+        - "site_id"
+        - "deployment_id"
+        - "function_id"
+        - "reason"
+      additionalProperties: false
   - type: "email_send.canceled"
     summary: "A send was canceled before it went out"
     description: "Sent when a scheduled or queued send is canceled before any email of it is made: by a caller, or by Orvano when its time comes and its creator may no longer send, the daily limit is reached, or it cannot start. reason says which."

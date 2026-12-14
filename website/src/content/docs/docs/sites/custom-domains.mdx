@@ -1,0 +1,90 @@
+---
+title: Custom domains
+description: Serve a site or a function on your own domain, such as shop.example.com, with HTTPS. You prove you own the domain with one TXT record, point the name at your Orvano server, and Caddy gets its certificate on the first visit.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A custom domain lets a [site](/docs/sites/static-sites/) or a [function](/docs/functions/calling-functions/) answer on a name you own, such as `shop.example.com`, instead of its `sites.` address or `/fn` path. You add the domain to a project, prove you own it with one TXT record, and point the name at your Orvano server. Once Orvano has seen the record, it routes the name to its target, and Caddy gets a certificate for it on the first visit.
+
+You need a member account with the developer role or higher in the project (viewers can read domains).
+
+## Add a domain
+
+```bash
+orvano domains create --domain shop.example.com --target '{"site":"shop"}'
+```
+
+Or over HTTP, `POST /v1/domains` with `domain` and an optional `target`:
+
+<Sample file="typescript/add-domain.ts" />
+
+The answer names the records to make, and so does `orvano domains get --domain shop.example.com`:
+
+| Record                               | Type    | Value                                            | Why                                   |
+| ------------------------------------ | ------- | ------------------------------------------------ | ------------------------------------- |
+| `_orvano-challenge.shop.example.com` | `TXT`   | `orvano-verify=<token>`                          | Proves you control the domain's DNS.  |
+| `shop.example.com`                   | `CNAME` | your server's host, such as `orvano.example.com` | Sends visitors to your Orvano server. |
+
+An **apex name** (`example.com` itself) cannot hold a `CNAME`; give it the `A` and `AAAA` records the answer's `routing` lists instead, when your server operator set them (`Sites:Domains:RoutingAddresses`). Orvano does not guess which kind your name is.
+
+A domain is written in lowercase with no trailing dot; Unicode names are stored in their `xn--` form. It must be a public name: not an IP address, not a wildcard, not a single label, and not under a special use name such as `.local`, `.internal`, `.test` or `.localhost`. The server's own names (its console host, its sites domain and every name under it) are refused with `domain.reserved`. A project holds up to 20 domains.
+
+## Prove you own it
+
+Make the TXT record, then ask Orvano to check it:
+
+```bash
+orvano domains verify --domain shop.example.com
+```
+
+`verification.result` says what the check found:
+
+| Result           | Means                                                                                          |
+| ---------------- | ---------------------------------------------------------------------------------------------- |
+| `verified`       | The record holds your token. The domain is `verified` and starts routing.                      |
+| `record_missing` | No TXT record holds your token yet. DNS can take a few minutes to spread; check again.         |
+| `dns_error`      | The resolver timed out or refused. Nothing changed; check again.                               |
+| `held_elsewhere` | Another project on this server has the name verified. See [Moving a domain](#moving-a-domain). |
+
+You do not have to call verify: Orvano checks a pending domain every 15 minutes for 48 hours after you add it, then only when you ask. A verify within 10 seconds of the last check of the same domain answers `429` `domain.verify_too_soon` with `Retry-After`. Only the TXT record is checked: Orvano never connects to your domain, and it asks public resolvers, so a record only in a private DNS zone does not count.
+
+## Targets
+
+A domain points at one thing, or nothing:
+
+| `target`                                       | Serves                                                                       |
+| ---------------------------------------------- | ---------------------------------------------------------------------------- |
+| `{"site": "shop"}`                             | The site's production deployment; promote and rollback move it at once.      |
+| `{"site": "shop", "deployment_id": "sdp_..."}` | That one deployment, for ever, with `X-Robots-Tag: noindex`, like a preview. |
+| `{"function": "api"}`                          | The function, at the domain's root (see below).                              |
+| `null`                                         | Nothing: the domain answers `404`.                                           |
+
+Change it with `orvano domains update --domain shop.example.com --target '{"site":"shop"}'` (`PATCH /v1/domains/{domain}`), or send `"target": null` to detach it. A domain is `active` when it is verified and has a target; only an active domain is served and gets a certificate. Deleting a site or a function detaches its domains, and `orvano domains delete` removes a domain at once.
+
+On a custom domain only the site or function answers: no API, console, MCP or health route of Orvano's is reachable there, and Orvano reads and sets no cookie of its own. A page on your domain also cannot call the console's API with a member's session.
+
+## Functions on a domain
+
+A function on its own domain is called the same way as on [`/fn`](/docs/functions/calling-functions/) (the same invoke rule, credentials, rate limit and run record), with a few differences that make it fit to serve a web app:
+
+- It gets the whole path and query: `https://api.example.com/orders/42?x=1` arrives as `/orders/42` with `x=1`.
+- The `Cookie` header reaches it, and its answer may set cookies with `Set-Cookie` (one header per cookie).
+- Its own security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`, `Referrer-Policy` and the like) and CORS headers pass through. Orvano answers no CORS preflight itself: an `OPTIONS` request is the function's to answer.
+- Orvano adds only `X-Content-Type-Options: nosniff` and `Orvano-Run`, not the sandbox `Content-Security-Policy` it puts on `/fn` answers.
+
+## Rechecks and moving a domain
+
+Orvano checks a verified domain's TXT record again every day, so keep the record. When it is gone, the domain keeps working for 72 hours (checked every hour), then goes back to `pending`: it stops routing and taking certificates, and keeps its target, so making the record again and verifying brings it back.
+
+### Moving a domain
+
+Any project on the server may add a name another project holds, but only one may hold it verified. To move a domain to another project (or take back a name someone else verified before you owned it), add it to the new project and put the new project's token in the TXT record, replacing the old one. Verify answers `held_elsewhere` and Orvano checks the holder's record at once: once it is gone, the holder loses the name with no grace, and the new project is verified within minutes, on its next automatic check. Nobody can take your domain while your record is there.
+
+## Events
+
+`domain.created`, `domain.updated`, `domain.verified`, `domain.unverified` (with the reason `record_missing` or `claimed_elsewhere`) and `domain.deleted` are written to the [audit log](/docs/start/audit-log/). They never hold the verification token.
+
+## For the server operator
+
+Caddy issues each custom domain's certificate on demand, only after Orvano says the name is an active domain, so nobody can make your server request certificates for names they do not control. See [Install a release](/docs/start/install-a-release/#custom-domains) for the DNS settings and the wildcard certificate for the sites domain.

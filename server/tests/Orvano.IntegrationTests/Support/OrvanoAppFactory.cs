@@ -406,6 +406,10 @@ public sealed class OrvanoAppFactory(
                 }
             }
 
+            // Spec 0083: a test host asks no real resolver; its DNS has no records unless a test publishes one
+            // (DomainsTestSupport), and DomainDnsTests puts the real DomainDns back against its own DNS server.
+            services.AddSingleton<Orvano.Modules.Sites.Domains.IDomainDns>(new FakeDomainDns());
+
             configureServices?.Invoke(services);
         });
     }

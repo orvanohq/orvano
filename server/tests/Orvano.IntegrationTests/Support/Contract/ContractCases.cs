@@ -615,6 +615,15 @@ public static class ContractCases
                 project), ct),
             ["site_deployment.promote"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, deployment) => SitesTestSupport.Sites(HttpMethod.Post,
                 $"/blog/deployments/{deployment}/promote", admin, project), ct, promote: false),
+            // Spec 0083: custom domains, on a project with the site "blog" and the domain shop.example.test attached to it.
+            ["domain.create"] = async (c, ct) => await DomainCaseAsync(c, (admin, project) => DomainsTestSupport.Domains(HttpMethod.Post, "", admin, project,
+                new { domain = "www.example.test", target = new { site = "blog" } }), ct),
+            ["domain.list"] = async (c, ct) => await DomainCaseAsync(c, (admin, project) => DomainsTestSupport.Domains(HttpMethod.Get, "?limit=5", admin, project), ct),
+            ["domain.get"] = async (c, ct) => await DomainCaseAsync(c, (admin, project) => DomainsTestSupport.Domains(HttpMethod.Get, "/shop.example.test", admin, project), ct),
+            ["domain.update"] = async (c, ct) => await DomainCaseAsync(c, (admin, project) => DomainsTestSupport.Domains(HttpMethod.Patch, "/shop.example.test", admin, project,
+                new { target = (object?)null }), ct),
+            ["domain.delete"] = async (c, ct) => await DomainCaseAsync(c, (admin, project) => DomainsTestSupport.Domains(HttpMethod.Delete, "/shop.example.test", admin, project), ct),
+            ["domain.verify"] = async (c, ct) => await DomainCaseAsync(c, (admin, project) => DomainsTestSupport.Domains(HttpMethod.Post, "/shop.example.test/verify", admin, project), ct),
 
             ["github_app.get"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/github/app", await c.AdminAsync(ct)), ct),
             ["github_app.start"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Post, "/v1/github/app/manifest", await c.AdminAsync(ct), new { owner = "user" }), ct),
@@ -952,6 +961,15 @@ public static class ContractCases
         }
 
         return await c.Client.SendAsync(request(admin, project, deployment), ct);
+    }
+
+    private static async Task<HttpResponseMessage> DomainCaseAsync(ContractCaseContext c, Func<TestSession, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Domains", ct);
+        await c.Client.CreateSiteAsync(admin, project);
+        await c.Client.AddDomainAsync(admin, project, "shop.example.test", new { site = "blog" });
+        return await c.Client.SendAsync(request(admin, project), ct);
     }
 
     private static async Task<HttpResponseMessage> FunctionCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct,

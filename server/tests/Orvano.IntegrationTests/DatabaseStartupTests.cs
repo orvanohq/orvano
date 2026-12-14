@@ -64,7 +64,7 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
                 "logs.entries:DELETE,INSERT,SELECT",
                 "projects.api_keys:DELETE,INSERT,SELECT,UPDATE", "projects.members:DELETE,INSERT,SELECT,UPDATE", "projects.organizations:DELETE,INSERT,SELECT,UPDATE", "projects.platforms:DELETE,INSERT,SELECT,UPDATE",
                 "projects.projects:DELETE,INSERT,SELECT,UPDATE", "realtime.room_rules:DELETE,INSERT,SELECT,UPDATE",
-                "sites.blobs:DELETE,INSERT,SELECT,UPDATE", "sites.deployment_files:DELETE,INSERT,SELECT,UPDATE", "sites.deployments:DELETE,INSERT,SELECT,UPDATE", "sites.sites:DELETE,INSERT,SELECT,UPDATE",
+                "sites.blobs:DELETE,INSERT,SELECT,UPDATE", "sites.deployment_files:DELETE,INSERT,SELECT,UPDATE", "sites.deployments:DELETE,INSERT,SELECT,UPDATE", "sites.domains:DELETE,INSERT,SELECT,UPDATE", "sites.sites:DELETE,INSERT,SELECT,UPDATE",
                 "storage.buckets:DELETE,INSERT,SELECT,UPDATE", "storage.files:DELETE,INSERT,SELECT,UPDATE",
                 "storage.store_identity:INSERT,SELECT", "storage.uploads:DELETE,INSERT,SELECT,UPDATE",
                 "webhooks.attempts:DELETE,INSERT,SELECT,UPDATE", "webhooks.endpoints:DELETE,INSERT,SELECT,UPDATE", "webhooks.messages:DELETE,INSERT,SELECT,UPDATE",

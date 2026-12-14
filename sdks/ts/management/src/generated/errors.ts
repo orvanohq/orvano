@@ -173,6 +173,20 @@ export type OrvanoErrorCode =
   | "db.unique_violation"
   /** Docs page not found */
   | "docs.page_not_found"
+  /** Domain already added */
+  | "domain.already_added"
+  /** Domain name not valid */
+  | "domain.invalid"
+  /** Too many domains */
+  | "domain.limit_reached"
+  /** Domain not found */
+  | "domain.not_found"
+  /** Domain name reserved */
+  | "domain.reserved"
+  /** Domain target not found */
+  | "domain.target_not_found"
+  /** Verify again later */
+  | "domain.verify_too_soon"
   /** Invalid dry run header */
   | "dry_run.invalid"
   /** Not a user of this project */

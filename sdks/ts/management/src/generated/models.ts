@@ -463,6 +463,11 @@ export type CreateDeploymentRequest = {
   activate?: boolean | null;
 };
 
+export type CreateDomainRequest = {
+  domain: string | null;
+  target?: DomainTargetRequest | null;
+};
+
 export type CreateFunctionRequest = {
   name: string | null;
   runtime: string | null;
@@ -637,6 +642,45 @@ export type DocSearchResult = {
 export type DocSearchSection = {
   heading: string | null;
   anchor: string | null;
+};
+
+export type Domain = {
+  id: DomainId;
+  domain: string;
+  url: string;
+  status: string;
+  active: boolean;
+  target: DomainTarget | null;
+  verification: DomainVerification;
+  routing: RoutingRecord[];
+  verified_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DomainId = `dom_${string}`;
+
+export type DomainTarget = {
+  kind: string;
+  site: string | null;
+  deployment_id: SiteDeploymentId | null;
+  function: string | null;
+};
+
+export type DomainTargetRequest = {
+  site?: string | null;
+  deployment_id?: SiteDeploymentId | null;
+  function?: string | null;
+};
+
+export type DomainVerification = {
+  record_name: string;
+  record_type: string;
+  record_value: string;
+  checked_at: string | null;
+  result: string | null;
+  failing_since: string | null;
+  next_check_at: string | null;
 };
 
 export type DryRunEffects = {
@@ -1476,6 +1520,11 @@ export type RotateWebhookSecretRequest = {
   grace_seconds?: number | null;
 };
 
+export type RoutingRecord = {
+  record_type: string;
+  record_value: string;
+};
+
 export type RunId = `run_${string}`;
 
 export type RunLogFields = Record<string, unknown>;
@@ -1794,6 +1843,10 @@ export type UpdateBucketRequest = {
   allowed_mime_types?: string[] | null;
   public?: boolean | null;
   rules?: BucketRulesChange | null;
+};
+
+export type UpdateDomainRequest = {
+  target?: DomainTargetRequest | null;
 };
 
 export type UpdateFileRequest = {

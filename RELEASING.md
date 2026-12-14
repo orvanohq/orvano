@@ -2,7 +2,7 @@
 
 This is the maintainer's runbook for the release pipeline (`.github/workflows/release.yml`, spec [0029](docs/specs/0029-release-pipeline/index.md)). One tag, `vX.Y.Z` or `vX.Y.Z-pre.N`, builds and ships everything with that one version:
 
-- the `orvano` and `orvano-executor` images on GHCR, for amd64 and arm64,
+- the `orvano`, `orvano-executor` and `orvano-caddy` images on GHCR, for amd64 and arm64 (`orvano-caddy` is Caddy with five DNS provider plugins, spec 0083; a new image's package starts private, so make it public like the others),
 - the three function runtime images `orvano-runtime-node22`, `orvano-runtime-dart3` and `orvano-runtime-dotnet10` (spec 0055), with the same version and platforms, which the executor pulls when a project first builds a function,
 - the `orvano` npm package,
 - the `orvano` and `orvano_flutter` Dart packages on pub.dev,

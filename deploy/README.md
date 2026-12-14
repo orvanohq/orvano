@@ -5,9 +5,9 @@ Everything you need to run Orvano on one Linux server with Docker Compose: Caddy
 | File | What it is |
 |---|---|
 | `compose.yaml` | The stack. Images only |
-| `compose.build.yaml` | Adds the build steps for the two Orvano images (for contributors and CI) |
-| `Caddyfile` | One site block: HTTPS for your domain, everything proxied to `orvano` |
-| `orvano.Dockerfile`, `orvano-executor.Dockerfile` | The two images. They build with the repo root as context |
+| `compose.build.yaml` | Adds the build steps for the three Orvano images (for contributors and CI) |
+| `Caddyfile` | HTTPS for your domain, the sites wildcard and every custom domain, all proxied to `orvano` |
+| `orvano.Dockerfile`, `orvano-executor.Dockerfile`, `orvano-caddy.Dockerfile` | The three images (`orvano-caddy` is Caddy with five DNS provider plugins, spec 0083). They build with the repo root as context |
 | `.env.example` | Every setting, with no secret value (no password, no master key) |
 | `smoke-test.sh` | The end to end check CI runs on every change |
 | `dev/compose.dev.yaml`, `dev/Caddyfile` | The dev layer `orvano dev` puts over `compose.yaml` on your own machine (spec 0059): plain HTTP on `127.0.0.1`, Mailpit at `/mail/`. Never for a server |
@@ -97,6 +97,8 @@ All of them live in `deploy/.env`, which git ignores.
 | `ORVANO_STORAGE_TRANSFORMS_MAX_CONCURRENT` | no | How many image transforms run at once. Default 2; each can use about 300 MB of memory |
 | `ORVANO_RUNTIME_REGISTRY` | no | Where `orvano` and the executor pull the function runtime images from, as `<registry>/orvano-runtime-<id>:<version>`. Default `ghcr.io/orvanohq`; set a mirror you control, or the name you gave `deploy/build-runtimes.sh` |
 | `ORVANO_FUNCTIONS_PATH` | no | Where uploaded function sources wait for their build inside the container. Default `/var/lib/orvano/functions`, where the `orvano-functions` volume is mounted; change both together |
+| `ORVANO_SITES_TLS` | no | How the sites wildcard gets certificates: `on_demand` (default, one per site name) or a DNS provider for one wildcard certificate (`cloudflare`, `route53`, `digitalocean`, `hetzner`, `porkbun`), with its credentials in `ORVANO_DNS_API_TOKEN`, `ORVANO_DNS_API_KEY` and `ORVANO_DNS_API_SECRET`, or `AWS_*` for Route 53. Caddy only |
+| `ORVANO_DOMAIN_DNS_SERVERS` | no | The resolvers custom domain checks ask for the TXT record. Default `1.1.1.1,9.9.9.9`; keep public ones |
 | `ORVANO_SETUP_TOKEN` | no | The setup token that claims a new instance, 24 to 128 characters of 0-9 and A-Z without I, L, O and U. Unset: a new one in the logs at each start. Ignored once claimed |
 
 If `POSTGRES_PASSWORD` or `ORVANO_VERSION` is missing, Compose refuses to start and names it. If no master key is set, Compose starts, but `orvano` stops at once with exit code 1 and an error that names `Secrets:MasterKey`, and never becomes healthy (the key may come from a file, so Compose cannot check it). Any other setting `orvano` refuses at startup does the same and names that setting. Compose restarts the container after a growing delay, so `docker compose ps` shows it restarting until you fix the setting.

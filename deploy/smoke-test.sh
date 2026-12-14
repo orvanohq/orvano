@@ -213,7 +213,7 @@ if [[ -n "${ORVANO_SMOKE_IMAGE_TAG:-}" ]]; then
     sleep 10
   done
   compose up --no-build --wait --wait-timeout 300
-  pass "pulled ghcr.io/orvanohq/orvano:$VERSION and orvano-executor:$VERSION, built nothing"
+  pass "pulled ghcr.io/orvanohq/orvano, orvano-executor and orvano-caddy:$VERSION, built nothing"
 else
   compose up --build --wait --wait-timeout 300 --quiet-pull
 fi

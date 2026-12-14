@@ -56,6 +56,26 @@ To host [static sites](/docs/sites/static-sites/), also point a wildcard DNS rec
 
 Caddy then gets each site's certificate on its first visit. Site files live in the `orvano-sites` volume; back it up with the database.
 
+### Custom domains
+
+Projects can serve a site or a function on their own domain ([Custom domains](/docs/sites/custom-domains/)). Nothing to set up: Caddy's catch all block takes every other name, and gets a certificate for it on its first visit only after orvano says the name is a verified domain with a target. Keep port `8080` of `orvano` unpublished, since that check answers anyone on orvano's own network. Plain HTTP on a custom domain is redirected to HTTPS. Caddy's access logs hold the host of every request, custom domains included.
+
+Orvano proves a domain by its TXT record, asked of the resolvers in `ORVANO_DOMAIN_DNS_SERVERS` (default `1.1.1.1,9.9.9.9`). Keep public resolvers there: a resolver that also answers for your internal zones would let any developer learn whether an internal name has a TXT record.
+
+### One certificate for every site
+
+By default Caddy gets one certificate per site name, on its first visit. To get one wildcard certificate for the sites domain instead, through a DNS challenge, set `ORVANO_SITES_TLS` to your DNS provider and give Caddy its credentials in `.env`:
+
+| `ORVANO_SITES_TLS` | Credentials                                                   |
+| ------------------ | ------------------------------------------------------------- |
+| `cloudflare`       | `ORVANO_DNS_API_TOKEN`                                        |
+| `route53`          | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION` |
+| `digitalocean`     | `ORVANO_DNS_API_TOKEN`                                        |
+| `hetzner`          | `ORVANO_DNS_API_TOKEN` (a Hetzner Cloud DNS API token)        |
+| `porkbun`          | `ORVANO_DNS_API_KEY` and `ORVANO_DNS_API_SECRET`              |
+
+Use a token scoped to the one DNS zone, with DNS edit rights only. Only the `caddy` container gets these values, and Caddy reads them when it uses them, so they never show in its admin API. The `caddy` service runs `ghcr.io/orvanohq/orvano-caddy`, Caddy with these five DNS plugins, released with each Orvano version.
+
 ## Start it
 
 ```bash

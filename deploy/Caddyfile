@@ -1,23 +1,71 @@
-# Global options, the console and API block (spec 0002) and the static sites block (spec 0076).
+# Global options, the console and API block (spec 0002), the static sites block (spec 0076) and custom domains (spec 0083).
 {
 	# Without this, a localhost site makes Caddy try to install its root certificate in the
 	# container's trust store, which prints plain text warnings.
 	skip_install_trust
 
-	# Spec 0076: a site certificate is issued on its first request, and only for a name orvano says is a real site.
+	# Spec 0076 and 0083: a site or custom domain certificate is issued on its first request, and only for a name
+	# orvano says is a real site or an active custom domain.
 	on_demand_tls {
 		ask http://orvano:8080/sites/tls/ask
+	}
+}
+
+# How the sites wildcard gets its certificates (spec 0083): ORVANO_SITES_TLS picks one of these snippets. on_demand
+# (the default) issues one certificate per site name on its first request; a DNS provider issues one wildcard
+# certificate through a DNS challenge. Each token is read from Caddy's own environment when it is used, so it never
+# sits in the config Caddy's admin API shows. Use a token scoped to the one DNS zone, with DNS edit rights only.
+(sites_tls_on_demand) {
+	tls {
+		on_demand
+	}
+}
+
+(sites_tls_cloudflare) {
+	tls {
+		dns cloudflare {env.ORVANO_DNS_API_TOKEN}
+	}
+}
+
+# Route 53 reads AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_REGION itself.
+(sites_tls_route53) {
+	tls {
+		dns route53
+	}
+}
+
+(sites_tls_digitalocean) {
+	tls {
+		dns digitalocean {env.ORVANO_DNS_API_TOKEN}
+	}
+}
+
+(sites_tls_hetzner) {
+	tls {
+		dns hetzner {env.ORVANO_DNS_API_TOKEN}
+	}
+}
+
+(sites_tls_porkbun) {
+	tls {
+		dns porkbun {
+			api_key {env.ORVANO_DNS_API_KEY}
+			api_secret_key {env.ORVANO_DNS_API_SECRET}
+		}
 	}
 }
 
 # Caddy picks the certificate source: its local authority for localhost, Let's Encrypt for a real domain.
 {$ORVANO_DOMAIN:localhost} {
 	encode zstd gzip
-	# route keeps the order written: the site certificate check (spec 0076) is for Caddy alone, on the internal
-	# network, so the public address refuses it before anything reaches orvano.
+	# route keeps the order written: the certificate check (spec 0076) is for Caddy alone, on the internal network,
+	# so the public address refuses it before anything reaches orvano.
 	route {
 		respond /sites/tls/ask 404
-		reverse_proxy orvano:8080
+		reverse_proxy orvano:8080 {
+			# Spec 0083: only the custom domain block below may mark a request as a custom domain's.
+			header_up -Orvano-Custom-Domain
+		}
 	}
 
 	log {
@@ -26,17 +74,47 @@
 	}
 }
 
-# Static sites (spec 0076): every <site> and <deployment>--<site> name under the sites domain, each with its own
-# certificate issued on demand (Caddy's local authority for localhost). orvano picks the site from the Host header.
+# Static sites (spec 0076): every <site> and <deployment>--<site> name under the sites domain. orvano picks the site
+# from the Host header.
 *.{$ORVANO_SITES_DOMAIN:sites.localhost} {
-	tls {
-		on_demand
-	}
+	import sites_tls_{$ORVANO_SITES_TLS:on_demand}
 	encode zstd gzip
-	reverse_proxy orvano:8080
+	route {
+		respond /sites/tls/ask 404
+		reverse_proxy orvano:8080 {
+			header_up -Orvano-Custom-Domain
+		}
+	}
 
 	log {
 		output stdout
 		format json
 	}
+}
+
+# Custom domains (spec 0083): any other name, its certificate issued on demand once orvano says it is an active
+# custom domain. Every request is marked, so a custom host never reaches the console or the API, even after its
+# domain is gone while Caddy still holds its certificate.
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	route {
+		respond /sites/tls/ask 404
+		reverse_proxy orvano:8080 {
+			header_up Orvano-Custom-Domain 1
+		}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+# A block with no host gets no automatic redirect, so plain HTTP on a custom domain is sent to HTTPS here. Caddy
+# answers its own HTTP challenges before this.
+http:// {
+	redir https://{host}{uri} 308
 }
