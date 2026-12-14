@@ -101,7 +101,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 78 | Local MCP | M7 | done |
 | 79 | AI console pages | M7 | planned |
 | 80 | Gate: agent build test | M7 | planned |
-| 81 | Static sites & deployments | M8 | in-progress |
+| 81 | Static sites & deployments | M8 | done |
 | 82 | Next.js SSR sites | M8 | planned |
 | 83 | Custom domains & HTTPS | M8 | planned |
 | 84 | GitHub deploys & preview URLs | M8 | planned |
@@ -137,7 +137,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Realtime](realtime.md): features 49 to 53 · 5 of 5 done
 - [Functions](functions.md): features 54 to 58, 60, 61 · 7 of 7 done
 - [Webhooks](webhooks.md): features 62, 63 · 1 of 2 done
-- [Sites](sites.md): features 81 to 85 · 0 of 5 done
+- [Sites](sites.md): features 81 to 85 · 1 of 5 done
 - [Email](email.md): features 19, 64, 65, 102 · 4 of 4 done
 - [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 2 of 11 done
 - [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 5 of 6 done

@@ -1,7 +1,7 @@
 # 0076. Static sites and deployments: a Sites module that keeps every upload as an immutable deployment of content addressed files, serves `<site>.sites.<domain>` from `orvano` through a host branch outside `/v1`, and moves production as a pointer
 
 **Date**: 2026-12-14
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
