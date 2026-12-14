@@ -17,10 +17,10 @@ if [[ "${1:-}" == --all ]]; then
   exit 0
 fi
 
-# Shared inputs of the Node jobs: the workspace, its lockfile and the Node version.
+# Shared inputs of the Node jobs: the workspace, its lockfile, its dependency patches (spec 0085) and the Node version.
 node_root() {
   case "$1" in
-    package.json | pnpm-lock.yaml | pnpm-workspace.yaml | .nvmrc) return 0 ;;
+    package.json | pnpm-lock.yaml | pnpm-workspace.yaml | patches/* | .nvmrc) return 0 ;;
   esac
   return 1
 }
@@ -52,8 +52,8 @@ while IFS= read -r path; do
       ;;
   esac
 
-  # Markdown (AGENTS.md, READMEs, docs pages): only Prettier checks it, in console, website, sdks/ts and examples,
-  # and only the docs site builds and scans it. No other job reads a .md file.
+  # Markdown (AGENTS.md, READMEs, docs pages): Prettier checks it in console, website, sdks/ts and examples, and the
+  # docs site builds and scans it. The docs pages are also read by the .NET tests and embedded in the image.
   if [[ "$path" == *.md || "$path" == *.mdx ]]; then
     case "$path" in
       examples/flutter/*) ;;
@@ -65,6 +65,11 @@ while IFS= read -r path; do
     esac
     case "$path" in
       website/*) docs_e2e=true ;;
+    esac
+    # The CLI test reads every page's commands (spec 0085, AC-12), and the server's docs pack embeds the pages (spec
+    # 0069), so the .NET tests and the image need them.
+    case "$path" in
+      website/src/content/docs/*) dotnet=true images=true ;;
     esac
     # The published packages carry their README and CHANGELOG (the release check's publish dry runs).
     case "$path" in

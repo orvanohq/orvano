@@ -8,9 +8,10 @@
 FROM --platform=$BUILDPLATFORM node:26.13.0-slim AS console
 RUN npm install -g pnpm@12.23.0
 WORKDIR /src
-# Every workspace manifest, so the frozen lockfile matches. --ignore-scripts: the root prepare script
+# Every workspace manifest and the dependency patches (spec 0085), so the frozen lockfile matches. --ignore-scripts: the root prepare script
 # installs git hooks, and there is no .git here.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches/ patches/
 COPY console/package.json console/
 COPY website/package.json website/
 COPY sdks/ts/orvano/package.json sdks/ts/orvano/

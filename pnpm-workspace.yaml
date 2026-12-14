@@ -12,3 +12,6 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
   simple-git-hooks: false
+
+patchedDependencies:
+  starlight-llms-txt@0.12.0: patches/starlight-llms-txt@0.12.0.patch

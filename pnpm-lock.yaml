@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  starlight-llms-txt@0.12.0: 90a3d1fcb43a97c55b3f53813192dcc0231feea3430ebb525f169fc9e65123c0
+
 importers:
 
   .:
@@ -452,7 +455,7 @@ importers:
         version: 0.35.5(@types/node@26.6.11)
       starlight-llms-txt:
         specifier: 0.12.0
-        version: 0.12.0(@astrojs/markdown-satteri@0.4.10)(@astrojs/starlight@0.43.2(astro@7.4.13(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(typescript@5.9.3))(astro@7.4.13(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+        version: 0.12.0(patch_hash=90a3d1fcb43a97c55b3f53813192dcc0231feea3430ebb525f169fc9e65123c0)(@astrojs/markdown-satteri@0.4.10)(@astrojs/starlight@0.43.2(astro@7.4.13(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(typescript@5.9.3))(astro@7.4.13(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -11848,7 +11851,7 @@ snapshots:
 
   stable-hash@0.0.5: {}
 
-  starlight-llms-txt@0.12.0(@astrojs/markdown-satteri@0.4.10)(@astrojs/starlight@0.43.2(astro@7.4.13(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(typescript@5.9.3))(astro@7.4.13(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)):
+  starlight-llms-txt@0.12.0(patch_hash=90a3d1fcb43a97c55b3f53813192dcc0231feea3430ebb525f169fc9e65123c0)(@astrojs/markdown-satteri@0.4.10)(@astrojs/starlight@0.43.2(astro@7.4.13(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(typescript@5.9.3))(astro@7.4.13(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)):
     dependencies:
       '@astrojs/mdx': 8.1.6(@astrojs/markdown-satteri@0.4.10)(astro@7.4.13(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       '@astrojs/starlight': 0.43.2(astro@7.4.13(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(typescript@5.9.3)
