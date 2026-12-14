@@ -236,15 +236,15 @@ internal sealed class AuditWriter(ITenantContext tenant) : IAuditWriter
     public const string AnonymousActorType = "anonymous";
 
     private const string Sql = """
-        INSERT INTO core.audit_events (id, organization_id, project_id, actor_type, actor_id, actor_name, action, target_type, target_id, diff, ip, request_id, occurred_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        INSERT INTO core.audit_events (id, organization_id, project_id, actor_type, actor_id, actor_name, action, target_type, target_id, diff, ip, request_id, occurred_at, mcp_tool)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
         """;
 
     private const string ManySql = """
-        INSERT INTO core.audit_events (id, organization_id, project_id, actor_type, actor_id, actor_name, action, target_type, target_id, diff, ip, request_id, occurred_at)
-        SELECT a.id, a.organization_id, a.project_id, a.actor_type, a.actor_id, a.actor_name, a.action, a.target_type, a.target_id, a.diff, $11, $12, a.occurred_at
-        FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::uuid[], $6::text[], $7::text[], $8::text[], $9::text[], $10::jsonb[], $13::timestamptz[])
-          WITH ORDINALITY AS a(id, organization_id, project_id, actor_type, actor_id, actor_name, action, target_type, target_id, diff, occurred_at, n)
+        INSERT INTO core.audit_events (id, organization_id, project_id, actor_type, actor_id, actor_name, action, target_type, target_id, diff, ip, request_id, occurred_at, mcp_tool)
+        SELECT a.id, a.organization_id, a.project_id, a.actor_type, a.actor_id, a.actor_name, a.action, a.target_type, a.target_id, a.diff, $11, $12, a.occurred_at, a.mcp_tool
+        FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::uuid[], $6::text[], $7::text[], $8::text[], $9::text[], $10::jsonb[], $13::timestamptz[], $14::text[])
+          WITH ORDINALITY AS a(id, organization_id, project_id, actor_type, actor_id, actor_name, action, target_type, target_id, diff, occurred_at, mcp_tool, n)
         ORDER BY a.n
         """;
 
@@ -257,7 +257,7 @@ internal sealed class AuditWriter(ITenantContext tenant) : IAuditWriter
         WriterGuard.RequireName(entry.Action, nameof(entry));
 
         // Checked first: an anonymous row is written where no caller is set, and reading the actor would throw.
-        var (actorType, actorId, actorName) = ActorOf(entry);
+        var (actorType, actorId, actorName, mcpTool) = ActorOf(entry);
 
         await using var command = new NpgsqlCommand(Sql, connection, transaction);
         command.Parameters.Add(WriterGuard.Uuid(AuditEventId.New().Value));
@@ -273,6 +273,7 @@ internal sealed class AuditWriter(ITenantContext tenant) : IAuditWriter
         command.Parameters.Add(new NpgsqlParameter { Value = (object?)tenant.ClientIp ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Inet });
         command.Parameters.Add(WriterGuard.Uuid(tenant.RequestId?.Value));
         command.Parameters.Add(WriterGuard.Time(entry.OccurredAt));
+        command.Parameters.Add(WriterGuard.Text(mcpTool));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -310,12 +311,16 @@ internal sealed class AuditWriter(ITenantContext tenant) : IAuditWriter
             command.Parameters.Add(new NpgsqlParameter { Value = (object?)tenant.ClientIp ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Inet });
             command.Parameters.Add(WriterGuard.Uuid(tenant.RequestId?.Value));
             command.Parameters.Add(new NpgsqlParameter { Value = batch.Select(e => e.OccurredAt.UtcDateTime).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.TimestampTz });
+            command.Parameters.Add(Array(actors.Select(a => a.McpTool), NpgsqlDbType.Text));
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private (string Type, Guid? Id, string? Name) ActorOf(AuditEntry entry) =>
-        entry.Anonymous ? (AnonymousActorType, null, null) : (tenant.Actor.Type.ToName(), tenant.Actor.Id, tenant.Actor.Name);
+    // Spec 0080, AC-3: the MCP tool mark goes only on an agent's row, so ck_audit_events_mcp_tool never refuses a write.
+    private (string Type, Guid? Id, string? Name, string? McpTool) ActorOf(AuditEntry entry) =>
+        entry.Anonymous
+            ? (AnonymousActorType, null, null, null)
+            : (tenant.Actor.Type.ToName(), tenant.Actor.Id, tenant.Actor.Name, tenant.Actor.Type == ActorType.Agent ? tenant.McpTool : null);
 
     private static NpgsqlParameter Array<TValue>(IEnumerable<TValue> values, NpgsqlDbType type) =>
         new() { Value = values.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | type };

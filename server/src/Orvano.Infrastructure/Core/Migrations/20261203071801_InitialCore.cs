@@ -62,13 +62,15 @@ namespace Orvano.Infrastructure.Core.Migrations
                     diff = table.Column<string>(type: "jsonb", nullable: true),
                     ip = table.Column<IPAddress>(type: "inet", nullable: true),
                     request_id = table.Column<Guid>(type: "uuid", nullable: true),
-                    occurred_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    occurred_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    mcp_tool = table.Column<string>(type: "text", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_audit_events", x => x.id);
                     table.CheckConstraint("ck_audit_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
                     table.CheckConstraint("ck_audit_events_diff", "diff IS NULL OR (jsonb_typeof(diff) = 'object' AND diff ? 'before' AND diff ? 'after' AND diff - 'before' - 'after' = '{}'::jsonb AND jsonb_typeof(diff -> 'before') IN ('object', 'null') AND jsonb_typeof(diff -> 'after') IN ('object', 'null'))");
+                    table.CheckConstraint("ck_audit_events_mcp_tool", "mcp_tool IS NULL OR (actor_type = 'agent' AND char_length(mcp_tool) BETWEEN 1 AND 100)");
                 });
 
             migrationBuilder.CreateTable(
@@ -300,6 +302,14 @@ namespace Orvano.Infrastructure.Core.Migrations
                 table: "audit_events",
                 columns: new[] { "actor_type", "occurred_at", "id" },
                 descending: new[] { false, true, true });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_audit_events_agent_project",
+                schema: "core",
+                table: "audit_events",
+                columns: new[] { "project_id", "occurred_at", "id" },
+                descending: new[] { false, true, true },
+                filter: "actor_type = 'agent'");
 
             migrationBuilder.CreateIndex(
                 name: "ix_audit_events_occurred_at_id",

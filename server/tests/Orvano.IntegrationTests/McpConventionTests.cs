@@ -81,7 +81,10 @@ public sealed class McpConventionTests
         using var client = host.Client();
         var contract = await (await client.GetAsync(new Uri("/v1/contract/openapi", UriKind.Relative), Cancel)).Content.ReadAsStringAsync(Cancel);
         using var document = JsonDocument.Parse(contract);
-        Assert.DoesNotContain(document.RootElement.GetProperty("paths").EnumerateObject(), p => p.Name.Contains("mcp", StringComparison.Ordinal));
+        // `/v1/mcp_setup` (spec 0080) is an ordinary `/v1` read about the MCP server; the MCP route itself stays out.
+        Assert.DoesNotContain(document.RootElement.GetProperty("paths").EnumerateObject(),
+            p => p.Name == ApiPaths.Mcp || p.Name.StartsWith(ApiPaths.Mcp + "/", StringComparison.Ordinal));
+        Assert.Contains(document.RootElement.GetProperty("paths").EnumerateObject(), p => p.Name == "/v1/mcp_setup");
     }
 
     private sealed class RouteGroupBuilderProbe : IEndpointConventionBuilder

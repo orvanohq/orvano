@@ -56,6 +56,10 @@ namespace Orvano.Infrastructure.Core.Migrations
                         .HasColumnType("inet")
                         .HasColumnName("ip");
 
+                    b.Property<string>("McpTool")
+                        .HasColumnType("text")
+                        .HasColumnName("mcp_tool");
+
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
@@ -109,11 +113,18 @@ namespace Orvano.Infrastructure.Core.Migrations
                         .IsDescending(false, false, true, true)
                         .HasDatabaseName("ix_audit_events_target_occurred_at_id");
 
+                    b.HasIndex(new[] { "ProjectId", "OccurredAt", "Id" }, "ix_audit_events_agent_project")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_audit_events_agent_project")
+                        .HasFilter("actor_type = 'agent'");
+
                     b.ToTable("audit_events", "core", t =>
                         {
                             t.HasCheckConstraint("ck_audit_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
 
                             t.HasCheckConstraint("ck_audit_events_diff", "diff IS NULL OR (jsonb_typeof(diff) = 'object' AND diff ? 'before' AND diff ? 'after' AND diff - 'before' - 'after' = '{}'::jsonb AND jsonb_typeof(diff -> 'before') IN ('object', 'null') AND jsonb_typeof(diff -> 'after') IN ('object', 'null'))");
+
+                            t.HasCheckConstraint("ck_audit_events_mcp_tool", "mcp_tool IS NULL OR (actor_type = 'agent' AND char_length(mcp_tool) BETWEEN 1 AND 100)");
                         });
                 });
 
@@ -184,6 +195,10 @@ namespace Orvano.Infrastructure.Core.Migrations
                         .HasColumnType("text")
                         .HasColumnName("actor_type");
 
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
                     b.Property<short?>("CallDepth")
                         .HasColumnType("smallint")
                         .HasColumnName("call_depth");
@@ -191,10 +206,6 @@ namespace Orvano.Infrastructure.Core.Migrations
                     b.Property<Guid?>("CallRunId")
                         .HasColumnType("uuid")
                         .HasColumnName("call_run_id");
-
-                    b.Property<int>("Attempts")
-                        .HasColumnType("integer")
-                        .HasColumnName("attempts");
 
                     b.Property<string>("Error")
                         .IsRequired()

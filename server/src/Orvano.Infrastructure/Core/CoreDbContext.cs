@@ -161,6 +161,8 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
             {
                 table.HasCheckConstraint("ck_audit_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
                 table.HasCheckConstraint("ck_audit_events_diff", AuditDiffCheck);
+                // Spec 0080, AC-1: the MCP tool mark sits only on an agent's row.
+                table.HasCheckConstraint("ck_audit_events_mcp_tool", "mcp_tool IS NULL OR (actor_type = 'agent' AND char_length(mcp_tool) BETWEEN 1 AND 100)");
             });
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Id).ValueGeneratedNever();
@@ -175,6 +177,8 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
             entity.HasIndex(e => new { e.ActorType, e.OccurredAt, e.Id }).IsDescending(false, true, true).HasDatabaseName("ix_audit_events_actor_type_occurred_at_id");
             entity.HasIndex(e => new { e.TargetType, e.TargetId, e.OccurredAt, e.Id }).IsDescending(false, false, true, true).HasDatabaseName("ix_audit_events_target_occurred_at_id");
             entity.HasIndex(e => e.RequestId).HasDatabaseName("ix_audit_events_request_id").HasFilter("request_id IS NOT NULL");
+            // Spec 0080, AC-1 and AC-5: the project's agent activity, newest first.
+            entity.HasIndex(e => new { e.ProjectId, e.OccurredAt, e.Id }, "ix_audit_events_agent_project").IsDescending(false, true, true).HasDatabaseName("ix_audit_events_agent_project").HasFilter("actor_type = 'agent'");
         });
 
         // Spec 0009: one data key per project plus at most one instance row (project_id null). No project wall and no
@@ -271,6 +275,9 @@ internal sealed class AuditEventRecord
     public RequestId? RequestId { get; set; }
 
     public DateTimeOffset OccurredAt { get; set; }
+
+    /// <summary>The MCP tool whose in process call wrote the row (spec 0080), set only on an agent's row.</summary>
+    public string? McpTool { get; set; }
 }
 
 /// <summary>A row of <c>core.idempotency_keys</c> (spec 0006). Written with plain Npgsql by the idempotency store.</summary>

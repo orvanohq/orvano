@@ -21,7 +21,7 @@ internal sealed partial class AuditQuery(NpgsqlDataSource database, IOptions<Aud
 {
     private const string Columns = """
         SELECT id, occurred_at, actor_type, actor_id, actor_name, action, target_type, target_id,
-               organization_id, project_id, diff::text, host(ip), request_id
+               organization_id, project_id, diff::text, host(ip), request_id, mcp_tool
         FROM core.audit_events
         """;
 
@@ -90,6 +90,11 @@ internal sealed partial class AuditQuery(NpgsqlDataSource database, IOptions<Aud
         if (filters.OccurredUntil is { } until)
         {
             conditions.Add($"occurred_at < {Next(Time(until))}");
+        }
+
+        if (filters.ViaMcp is { } viaMcp)
+        {
+            conditions.Add(viaMcp ? "mcp_tool IS NOT NULL" : "mcp_tool IS NULL");
         }
 
         if (filters.RequestId is { } request)
@@ -176,7 +181,8 @@ internal sealed partial class AuditQuery(NpgsqlDataSource database, IOptions<Aud
             reader.IsDBNull(9) ? null : ProjectId.From(reader.GetGuid(9)),
             reader.IsDBNull(10) ? null : Diff(reader.GetString(10)),
             reader.IsDBNull(11) ? null : reader.GetString(11),
-            reader.IsDBNull(12) ? null : RequestId.From(reader.GetGuid(12)));
+            reader.IsDBNull(12) ? null : RequestId.From(reader.GetGuid(12)),
+            reader.IsDBNull(13) ? null : reader.GetString(13));
     }
 
     private static string FormatActor(AuditActorType type, Guid id) => type switch

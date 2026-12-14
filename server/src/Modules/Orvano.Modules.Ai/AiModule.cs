@@ -101,6 +101,7 @@ public static class AiModule
         ProjectOverviewEndpoint.Map(v1.MapGroup("/project").WithSurface(ApiSurface.Management).RequiresProject());
         Docs.DocsEndpoints.Map(v1.MapGroup("/docs").WithSurface(ApiSurface.Management).RequiresProject());
         AgentAuthorizationEndpoints.Map(v1.MapGroup("/agent_authorization").WithSurface(ApiSurface.Management));
+        McpSetupEndpoint.Map(v1);
         McpServerSetup.Map(root);
         OAuthEndpoints.Map(root);
         return v1;

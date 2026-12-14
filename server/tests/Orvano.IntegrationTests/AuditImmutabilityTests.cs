@@ -7,7 +7,7 @@ namespace Orvano.IntegrationTests;
 /// <summary>
 /// The audit log is append only (spec 0014, AC-1, AC-2, AC-15): the app login may only insert and read; every login,
 /// the owner included, is refused an update, a truncate and a delete without the trim gate; no row younger than 90 days
-/// ever leaves; a diff has exactly <c>before</c> and <c>after</c>; the seven indexes exist.
+/// ever leaves; a diff has exactly <c>before</c> and <c>after</c>; the indexes exist (seven, plus spec 0080's agent index).
 /// </summary>
 public sealed class AuditImmutabilityTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
@@ -101,19 +101,21 @@ public sealed class AuditImmutabilityTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
-    public async Task The_seven_indexes_and_the_guard_triggers_exist_after_startup()
+    public async Task The_indexes_and_the_guard_triggers_exist_after_startup()
     {
         var owner = await postgres.CreateDatabaseAsync();
         await using var host = await new OrvanoAppFactory(owner).StartAsync(Cancel);
 
         Assert.Equal(
             [
-                "ix_audit_events_action_occurred_at_id", "ix_audit_events_actor_id_occurred_at_id", "ix_audit_events_actor_type_occurred_at_id",
+                "ix_audit_events_action_occurred_at_id", "ix_audit_events_actor_id_occurred_at_id", "ix_audit_events_actor_type_occurred_at_id", "ix_audit_events_agent_project",
                 "ix_audit_events_occurred_at_id", "ix_audit_events_project_id_occurred_at_id", "ix_audit_events_request_id", "ix_audit_events_target_occurred_at_id",
             ],
             await ColumnAsync(owner, "SELECT indexname FROM pg_indexes WHERE schemaname = 'core' AND tablename = 'audit_events' AND indexname LIKE 'ix_%' ORDER BY 1", Cancel));
         Assert.Contains("COLLATE \"C\"", await ScalarAsync<string>(owner, "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_audit_events_action_occurred_at_id'", Cancel), StringComparison.Ordinal);
         Assert.Contains("occurred_at DESC, id DESC", await ScalarAsync<string>(owner, "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_audit_events_occurred_at_id'", Cancel), StringComparison.Ordinal);
+        var agentIndex = await ScalarAsync<string>(owner, "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_audit_events_agent_project'", Cancel);
+        Assert.Contains("(project_id, occurred_at DESC, id DESC) WHERE (actor_type = 'agent'::text)", agentIndex, StringComparison.Ordinal);
         Assert.Equal(
             ["audit_events_guard_delete", "audit_events_no_truncate", "audit_events_no_update"],
             await ColumnAsync(owner, "SELECT tgname FROM pg_trigger WHERE tgrelid = 'core.audit_events'::regclass AND NOT tgisinternal ORDER BY 1", Cancel));

@@ -74,6 +74,7 @@ export type AuditEvent = {
   diff: AuditDiff | null;
   ip: string | null;
   request_id: RequestId | null;
+  mcp_tool: string | null;
 };
 
 export type AuditEventId = `aud_${string}`;

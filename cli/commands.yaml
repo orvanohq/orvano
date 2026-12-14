@@ -17,6 +17,7 @@ groups:
   agent_token: { command: agent-tokens, description: "Agent tokens of the project in use." }
   approval: { command: approvals, description: "Changes agents asked for that wait for a person." }
   audit_events: { command: audit, description: "The audit log of the instance." }
+  agent_activity: { command: agent-activity, description: "What agents changed in the project in use." }
   member: { command: members, description: "Members of the instance." }
   invitation: { command: invitations, description: "Invitations to join the instance." }
 
@@ -75,6 +76,7 @@ groups:
   cli_login: {}
   setup: {}
   agent_authorization: {}
+  mcp_setup: {}
 
 operations:
   project.get_overview: { command: projects overview }
@@ -189,5 +191,6 @@ operations:
   agent_authorization.get: { none: "A person grants an agent access in the console at /console/authorize/." }
   agent_authorization.approve: { none: "A person grants an agent access in the console at /console/authorize/." }
   agent_authorization.deny: { none: "A person refuses an agent access in the console at /console/authorize/." }
+  mcp_setup.get: { none: "the console's Connect your AI card; orvano mcp and the docs set an editor up" }
   invitation.preview: { none: "It needs the invitation link's token; the invited person opens the link." }
   invitation.accept: { none: "It needs the invitation link's token and a browser session." }

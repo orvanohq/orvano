@@ -30,6 +30,12 @@ public interface ITenantContext
     /// event it writes; null for every other caller, job and consumer.
     /// </summary>
     CallChain? CallChain => null;
+
+    /// <summary>
+    /// The MCP tool whose in process call made this request (spec 0080, AC-2), which the audit writer stores on an agent's
+    /// row; null for every request that did not come through the MCP server, and for every job and consumer.
+    /// </summary>
+    string? McpTool => null;
 }
 
 /// <summary>The run and depth of a function key's call (spec 0064, AC-11). It never leaves the server.</summary>

@@ -212,6 +212,9 @@ public static class ContractCases
             ["agent_token.revoke_current"] = async (c, ct) => await AgentTokenCaseAsync(c, (_, _, _, token) => AgentTestSupport.AsAgent(HttpMethod.Delete, "/v1/agent_token", token), ct),
             ["agent_token.list_audit_events"] = async (c, ct) => await AgentTokenCaseAsync(c, (_, _, _, token) => AgentTestSupport.AsAgent(HttpMethod.Get, "/v1/agent_token/audit_events", token), ct),
             ["approval.list"] = async (c, ct) => await ApprovalCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/approvals?status=all", admin, project), ct),
+            // Spec 0080: the agent rows of a project, here the agent's own migration and its approval request.
+            ["agent_activity.list"] = async (c, ct) => await ApprovalCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/agent_activity?limit=2", admin, project), ct),
+            ["mcp_setup.get"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/mcp_setup", await c.AdminAsync(ct)), ct),
             ["approval.count_pending"] = async (c, ct) => await ApprovalCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/approvals/count", admin, project), ct),
             ["approval.get"] = async (c, ct) => await ApprovalCaseAsync(c, (admin, project, id) => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/approvals/{id}", admin, project), ct),
             ["approval.approve"] = async (c, ct) => await ApprovalCaseAsync(c, (admin, project, id) =>

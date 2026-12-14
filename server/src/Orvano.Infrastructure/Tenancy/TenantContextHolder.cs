@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Orvano.Contracts;
 using Orvano.Wire;
 using Orvano.Wire.Ids;
@@ -9,7 +10,7 @@ namespace Orvano.Infrastructure.Tenancy;
 /// The scoped <see cref="ITenantContext"/>. Set once per scope by whatever starts the work (a request middleware in later
 /// features, a job, a test); a second set throws, and reading <see cref="Actor"/> before it is set throws.
 /// </summary>
-public sealed class TenantContextHolder : ITenantContext
+public sealed partial class TenantContextHolder : ITenantContext
 {
     private Actor? _actor;
     private int _set;
@@ -17,6 +18,7 @@ public sealed class TenantContextHolder : ITenantContext
     private int _projectSet;
     private int _forwarded;
     private int _chainSet;
+    private int _mcpToolSet;
 
     /// <inheritdoc />
     public OrganizationId? OrganizationId { get; private set; }
@@ -36,6 +38,9 @@ public sealed class TenantContextHolder : ITenantContext
 
     /// <inheritdoc />
     public CallChain? CallChain { get; private set; }
+
+    /// <inheritdoc />
+    public string? McpTool { get; private set; }
 
     /// <summary>Whether the caller has been set in this scope.</summary>
     public bool IsSet => Volatile.Read(ref _set) == 1;
@@ -148,4 +153,27 @@ public sealed class TenantContextHolder : ITenantContext
 
         CallChain = chain;
     }
+
+    /// <summary>
+    /// Sets the MCP tool of an in process request (spec 0080, AC-2), once, from <c>McpToolCallFeature</c>. Only stage 2
+    /// calls it; nothing a client sends reaches it. Throws on an empty name and on a second call.
+    /// </summary>
+    public void SetMcpTool(string tool)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tool);
+        if (!McpToolPattern().IsMatch(tool))
+        {
+            throw new ArgumentException("An MCP tool mark is 1 to 100 characters of a to z, 0 to 9, '_', ':', '.' or '-', starting with a letter.", nameof(tool));
+        }
+
+        if (Interlocked.Exchange(ref _mcpToolSet, 1) == 1)
+        {
+            throw new InvalidOperationException("The MCP tool is already set for this scope.");
+        }
+
+        McpTool = tool;
+    }
+
+    [GeneratedRegex("^[a-z][a-z0-9_:.-]{0,99}$", RegexOptions.CultureInvariant)]
+    private static partial Regex McpToolPattern();
 }
