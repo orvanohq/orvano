@@ -13,6 +13,7 @@ using Orvano.Cli.Commands.Mcp;
 using Orvano.Cli.Commands.Realtime;
 using Orvano.Cli.Commands.Secrets;
 using Orvano.Cli.Commands.Sites;
+using Orvano.Cli.Commands.Skills;
 using Orvano.Cli.Commands.Storage;
 using Orvano.Cli.Commands.Types;
 using Orvano.Cli.Commands.Webhooks;
@@ -56,6 +57,7 @@ internal static class Cli
         root.Add(ApplyCommand.Create(host));
         root.Add(PullCommand.Create(host));
         root.Add(InitCommand.Create(host));
+        root.Add(SkillCommands.Create(host));
         CommandTree.Add(root, host, GeneratedOperations.All, GeneratedOperations.Groups);
         return root;
     }

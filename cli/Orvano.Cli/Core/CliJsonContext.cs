@@ -636,6 +636,12 @@ internal sealed record RowResult(
 
 internal sealed record RowCountResult(long Count);
 
+/// <summary>Spec 0078, AC-16: <c>orvano skills install|update --json</c>.</summary>
+internal sealed record SkillInstallJson(string Root, string Version, IReadOnlyList<string> Agents, IReadOnlyList<SkillFileJson> Files);
+
+/// <summary>One file of <see cref="SkillInstallJson"/>: <c>action</c> in lowercase, <c>reason</c> null unless kept or failed.</summary>
+internal sealed record SkillFileJson(string Path, string? Skill, string Action, string? Reason);
+
 /// <summary>
 /// Every type the CLI reads or writes as JSON, through source generation (Native AOT has no reflection based JSON).
 /// Names are <c>snake_case</c> like the API's.
@@ -658,6 +664,7 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(ApplyMigrationRequest))]
 [JsonSerializable(typeof(SchemaBody))]
 [JsonSerializable(typeof(DbTypes))]
+[JsonSerializable(typeof(SkillInstallJson))]
 [JsonSerializable(typeof(DryRunEnvelope))]
 [JsonSerializable(typeof(ApiProblem))]
 [JsonSerializable(typeof(CredentialsFile))]

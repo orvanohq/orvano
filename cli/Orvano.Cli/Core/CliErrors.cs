@@ -134,6 +134,10 @@ internal static class CliErrors
             $"Leave the project out, or name {tokenProject}: an agent token acts only in its own project.", ExitCodes.Usage);
 
     /// <summary>Spec 0036: a flag names something the command cannot use, such as <c>--out</c> naming a folder.</summary>
+    /// <summary>Spec 0078, AC-13: a file could not be written or deleted, or a folder stands where a file goes.</summary>
+    public static CliException WriteFailed(IEnumerable<string> paths) =>
+        new("cli.write_failed", $"Could not write {string.Join(", ", paths)}.", "Check the paths are files you can write, then run the command again.", ExitCodes.Failed);
+
     public static CliException InputInvalid(string detail, string hint) =>
         new("cli.input_invalid", detail, hint, ExitCodes.Invalid);
 
