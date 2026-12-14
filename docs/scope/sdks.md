@@ -77,10 +77,19 @@ Spec [0025](../specs/0025-flutter-sdk/index.md) · code in `sdks/dart/orvano_flu
 
 ## M6 (Phase 2: Core services)
 
-### 69. C# SDK
+### 69. C# SDK · in-progress
 `Orvano.Sdk` for server side C#, from the same generator and pattern as the other SDKs.
 **Done when:** the package covers the server key surface for every v1 service; `orvano types --lang cs` writes typed models; integration tests pass.
+Spec [0073](../specs/0073-csharp-sdk/index.md) · code in `sdks/csharp/`, `tools/Orvano.SdkGen/`, `server/src/Modules/Orvano.Modules.Database/Types/`
+- [x] Design it (spec): `/architect c# sdk`
 - [ ] Build it: `/develop c# sdk`
+  - [ ] The thread: package, seam, `cs-server` target, `OrvanoServer`, unit tests, one integration round trip (AC-1, AC-2, AC-3, AC-5, AC-6)
+  - [ ] Models in full, retries and errors (AC-4, AC-7, AC-8)
+  - [ ] `CsTypesWriter`, `lang=cs`, `orvano types --lang cs`, goldens (AC-10, AC-11, AC-12)
+  - [ ] The query builder and the full integration suite (AC-9, AC-13)
+  - [ ] Docs, AOT check, CI and release (AC-14 to AC-17)
+- [ ] Verify it: `/check verify c# sdk`
+- [ ] Test it: `/test c# sdk`
 
 ## Deferred
 - **Per SDK mirror repos**: read only copies, if SDK users ask for them

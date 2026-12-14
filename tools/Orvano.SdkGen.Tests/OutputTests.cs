@@ -51,6 +51,7 @@ public sealed partial class OutputTests
         Assert.Equal(Expected(Surface.Management), TsCodes(FixtureFile("ts-management", "errors.ts")));
         Assert.Equal(Expected(Surface.Client), DartCodes(FixtureFile("dart-client", "errors.dart")));
         Assert.Equal(Expected(Surface.Client, Surface.Server), DartCodes(FixtureFile("dart-server", "errors.dart")));
+        Assert.Equal(Expected(Surface.Client, Surface.Server), CsCodes(FixtureFile("cs-server", "Errors.g.cs")));
     }
 
     [Fact]
@@ -211,6 +212,12 @@ public sealed partial class OutputTests
 
     private static HashSet<string> TsCodes(string text) =>
         [.. TsCode().Matches(text).Select(m => m.Groups[1].Value)];
+
+    private static HashSet<string> CsCodes(string text) =>
+        [.. CsCode().Matches(text).Select(m => m.Groups[1].Value)];
+
+    [GeneratedRegex(@"^    public const string \w+ = ""([^""]+)"";$", RegexOptions.Multiline)]
+    private static partial Regex CsCode();
 
     private static HashSet<string> DartCodes(string text) =>
         [.. DartCode().Matches(text).Select(m => m.Groups[1].Value)];
