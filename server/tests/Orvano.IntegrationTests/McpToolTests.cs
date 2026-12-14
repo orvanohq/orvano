@@ -42,7 +42,7 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
 
         await using var read = await host.McpAsync(reader, Cancel);
         var listed = await read.ListToolsAsync(cancellationToken: Cancel);
-        Assert.Equal(["describe_schema", "generate_types", "get_doc", "get_project_overview", "list_pending_approvals", "query_rows", "search_docs"], listed.Select(t => t.Name));
+        Assert.Equal(["describe_schema", "generate_types", "get_doc", "get_project_overview", "get_skill", "list_pending_approvals", "query_rows", "search_docs"], listed.Select(t => t.Name));
         var apply = Assert.Single((await (await host.McpAsync(writer, Cancel)).ListToolsAsync(cancellationToken: Cancel)), t => t.Name == "apply_migration");
         Assert.True(apply.ProtocolTool.Annotations!.DestructiveHint);
         Assert.False(apply.ProtocolTool.Annotations.ReadOnlyHint);
