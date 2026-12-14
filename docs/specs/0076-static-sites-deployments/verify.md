@@ -21,7 +21,7 @@ The SPA used: `dist/index.html` (loads `/assets/style.css`, `/__orvano/env.js` a
 - [x] The same upload twice with one `Idempotency-Key` → one deployment; the second answer carries `Idempotency-Replayed: true` → AC-4
 - [x] `orvano sites delete docs-two --yes` → its address answers `404` at once and its folder is gone after `sites.delete_files` → AC-3, AC-12
 - [x] Restart `orvano`: production still serves (routes come from the database) → AC-10
-- [ ] Through Compose and Caddy (`deploy/smoke-test.sh`): not run here, since Docker Hub did not answer from this machine; CI's smoke job runs the site step → AC-14
+- [x] Through Compose and Caddy (`deploy/smoke-test.sh`, with a `DOCKER_CONFIG` that has no `credsStore`): a site deployed with `promote` serves its page, a deep link and `env.js` on `https://smoke.sites.localhost`, and `/sites/tls/ask` answers `404` from outside → AC-14
 
 ## Covered by tests, not by hand
 
