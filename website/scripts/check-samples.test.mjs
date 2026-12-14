@@ -60,6 +60,42 @@ describe("check-samples.mjs", () => {
   it("hints to move program code to samples/", () => {
     assert.match(check("ts-fence").stderr, /website\/samples\/<language>\//);
   });
+
+  // Spec 0085, AC-10, AC-11 and AC-13: inline json and yaml parse, and /v1 requests name real operations.
+  it("passes inline blocks that parse and requests the contract knows", () => {
+    // Multi document yaml, a query string, HTTP/1.1, a templated segment, a `…` segment, paths outside /v1/,
+    // a fence indented inside a list item and a jsonc block (never parsed).
+    const result = check("inline-good");
+    assert.equal(result.status, 0, result.stderr);
+  });
+
+  for (const [line, message] of [
+    [3, "json block does not parse: "],
+    [7, "yaml block does not parse: "],
+    [
+      12,
+      'request "PUT /v1/projects" matches no operation in contract/openapi.json',
+    ],
+    [
+      13,
+      'request "GET /v1/nope" matches no operation in contract/openapi.json',
+    ],
+    [
+      14,
+      'request "GET /v1/db/tables/posts/extra" matches no operation in contract/openapi.json',
+    ],
+  ]) {
+    it(`fails inline-bad at line ${line}: ${message.split(" ")[0]}`, () => {
+      const result = check("inline-bad");
+      assert.equal(result.status, 1);
+      assert.ok(
+        result.stderr.includes(
+          `inline-bad/src/content/docs/page.md:${line} ${message}`,
+        ),
+        result.stderr,
+      );
+    });
+  }
 });
 
 describe("samples:check (tsc)", () => {

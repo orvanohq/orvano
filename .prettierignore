@@ -40,3 +40,6 @@ website/src/content/docs/docs/cli/commands/
 # The C# docs samples' build output (spec 0073); the samples themselves are C#, which Prettier does not read.
 website/samples/csharp/bin/
 website/samples/csharp/obj/
+
+# The inline block check's fixtures (spec 0085): broken JSON and YAML on purpose, which Prettier would repair.
+website/scripts/fixtures/inline-bad/

@@ -58,6 +58,16 @@ public sealed class DocsCommandLineTests : IDisposable
         Assert.True(found >= 100, $"Only {found} orvano commands found in the docs; the extractor is likely broken.");
     }
 
+    // covers: AC-12
+    [Fact]
+    public void A_misspelled_command_does_not_parse()
+    {
+        using var output = new StringWriter();
+        var root = Cli.Build(_cli.Host(output, output));
+        var args = DocsCommands.Extract("```bash\norvano storage bukets list\n```\n").Single().Args.ToArray();
+        Assert.NotEmpty(root.Parse(args, new System.CommandLine.ParserConfiguration { ResponseFileTokenReplacer = null }).Errors);
+    }
+
     // covers: AC-13
     [Theory]
     [InlineData("orvano projects list", "projects|list")]
@@ -71,6 +81,10 @@ public sealed class DocsCommandLineTests : IDisposable
     [InlineData("orvano keys get <api_key_id>", "keys|get|x")]
     [InlineData("orvano keys get $KEY_ID", "keys|get|x")]
     [InlineData("orvano storage cp --data=$FILE a b", "storage|cp|--data=x|a|b")]
+    [InlineData("orvano functions get …", "functions|get|x")]
+    [InlineData("orvano functions get ...", "functions|get|x")]
+    [InlineData("orvano webhooks update hook --send ''", "webhooks|update|hook|--send|")]
+    [InlineData("orvano db rows insert posts --data @row.json", "db|rows|insert|posts|--data|@row.json")]
     [InlineData("orvano logs > out.txt 2>&1", "logs")]
     [InlineData("ORVANO_URL=https://orvano.example.com orvano whoami", "whoami")]
     [InlineData("npx orvano whoami", "")]
@@ -82,6 +96,26 @@ public sealed class DocsCommandLineTests : IDisposable
         var page = $"Text.\n\n```bash\n{line}\n```\n\n```json\n{{\"orvano\": 1}}\n```\n";
         var got = DocsCommands.Extract(page).Select(c => string.Join('|', c.Args));
         Assert.Equal(expected, string.Join(';', got));
+    }
+
+    // covers: AC-13
+    [Fact]
+    public void A_fence_indented_in_a_list_item_counts()
+    {
+        const string Page = "1. Sign in:\n\n   ```bash\n   orvano login\n   ```\n";
+        var got = DocsCommands.Extract(Page).Single();
+        Assert.Equal(4, got.Line);
+        Assert.Equal(["login"], got.Args);
+    }
+
+    // covers: AC-13
+    [Fact]
+    public void A_heredoc_body_is_skipped()
+    {
+        const string Page = "```bash\ncat > orvano.json <<'EOF'\norvano nope --at-all\nEOF\norvano whoami\n"
+            + "cat <<-END\n\torvano nope\n\tEND\norvano db rows insert posts --data - <<EOF\n{\"title\": \"orvano x\"}\nEOF\n```\n";
+        var got = DocsCommands.Extract(Page).Select(c => (c.Line, string.Join('|', c.Args))).ToList();
+        Assert.Equal([(5, "whoami"), (9, "db|rows|insert|posts|--data|-")], got);
     }
 
     // covers: AC-13
@@ -112,11 +146,16 @@ internal static partial class DocsCommands
     [GeneratedRegex(@"^<[^<>\s]+>$")]
     private static partial Regex Placeholder();
 
+    [GeneratedRegex(@"<<(?!<)(-?)\s*['""]?([A-Za-z_][A-Za-z0-9_]*)['""]?")]
+    private static partial Regex Heredoc();
+
     public static IEnumerable<Found> Extract(string page)
     {
         ArgumentNullException.ThrowIfNull(page);
         var lines = page.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         string? fence = null;
+        string? heredoc = null;
+        var heredocTabs = false;
         var shell = false;
         for (var i = 0; i < lines.Length; i++)
         {
@@ -128,11 +167,23 @@ internal static partial class DocsCommands
                     && trimmed.TrimEnd().All(c => c == fence[0]) && trimmed.StartsWith(fence, StringComparison.Ordinal))
                 {
                     fence = null;
+                    heredoc = null;
                     continue;
                 }
 
                 if (!shell)
                 {
+                    continue;
+                }
+
+                // A heredoc body is input to a command, not a command: skip it up to its terminator line.
+                if (heredoc is not null)
+                {
+                    if ((heredocTabs ? line.TrimStart('\t') : line).Trim() == heredoc)
+                    {
+                        heredoc = null;
+                    }
+
                     continue;
                 }
 
@@ -148,6 +199,13 @@ internal static partial class DocsCommands
                 if (text.StartsWith("$ ", StringComparison.Ordinal))
                 {
                     text = text[2..];
+                }
+
+                var opens = Heredoc().Match(text);
+                if (opens.Success)
+                {
+                    heredoc = opens.Groups[2].Value;
+                    heredocTabs = opens.Groups[1].Value == "-";
                 }
 
                 foreach (var command in Commands(text))
@@ -186,10 +244,10 @@ internal static partial class DocsCommands
         }
     }
 
-    // A placeholder (<name>) or a word that holds a variable stands for a value; a flag keeps its name.
+    // A placeholder (<name>, … or ...) or a word that holds a variable stands for a value; a flag keeps its name.
     private static string Value(string word)
     {
-        if (Placeholder().IsMatch(word))
+        if (Placeholder().IsMatch(word) || word is "…" or "...")
         {
             return "x";
         }
