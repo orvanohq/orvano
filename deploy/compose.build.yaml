@@ -1,6 +1,13 @@
 # Adds the build steps to compose.yaml, for contributors and CI (spec 0002). Nothing but build.
 # The built image keeps its name from compose.yaml: ghcr.io/orvanohq/<image>:<ORVANO_VERSION>.
 services:
+  caddy:
+    build:
+      context: ..
+      dockerfile: deploy/orvano-caddy.Dockerfile
+      args:
+        VERSION: ${ORVANO_VERSION}
+
   orvano:
     build:
       context: ..

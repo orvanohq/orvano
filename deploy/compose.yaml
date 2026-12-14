@@ -28,12 +28,23 @@ x-orvano: &orvano
 services:
   caddy:
     <<: *defaults
-    image: caddy:2.11
+    # Caddy with five DNS provider plugins (spec 0083), built from deploy/orvano-caddy.Dockerfile.
+    image: ghcr.io/orvanohq/orvano-caddy:${ORVANO_VERSION:?ORVANO_VERSION is required}
     environment:
       ORVANO_DOMAIN: ${ORVANO_DOMAIN:-localhost}
       # The domain static sites live under (spec 0076): <site>.<this> and <deployment>--<site>.<this>. Needs a wildcard
       # DNS record *.<this> pointing at this server. Keep it equal to the one orvano's Sites__BaseUrl names.
       ORVANO_SITES_DOMAIN: ${ORVANO_SITES_DOMAIN:-sites.${ORVANO_DOMAIN:-localhost}}
+      # How the sites wildcard gets its certificates (spec 0083): on_demand (one per site name, on its first visit) or a
+      # DNS provider for one wildcard certificate: cloudflare, route53, digitalocean, hetzner or porkbun. The provider's
+      # credentials below go to caddy only, never to orvano. https://orvano.dev/docs/self-hosting/
+      ORVANO_SITES_TLS: ${ORVANO_SITES_TLS:-on_demand}
+      ORVANO_DNS_API_TOKEN: ${ORVANO_DNS_API_TOKEN:-}
+      ORVANO_DNS_API_KEY: ${ORVANO_DNS_API_KEY:-}
+      ORVANO_DNS_API_SECRET: ${ORVANO_DNS_API_SECRET:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-}
     ports:
       - "80:80"
       - "443:443"
@@ -118,6 +129,9 @@ services:
       # mounted at the default; change both together. https://orvano.dev/docs/sites/static-sites/
       Sites__BaseUrl: https://${ORVANO_SITES_DOMAIN:-sites.${ORVANO_DOMAIN:-localhost}}
       Sites__RootPath: ${ORVANO_SITES_PATH:-/var/lib/orvano/sites}
+      # The resolvers custom domain checks ask for the TXT record (spec 0083). Public resolvers by default, so a
+      # tenant's name cannot probe a private zone. https://orvano.dev/docs/sites/custom-domains/
+      Sites__Domains__Dns__Servers: ${ORVANO_DOMAIN_DNS_SERVERS:-1.1.1.1,9.9.9.9}
     volumes:
       - orvano-storage:/var/lib/orvano/storage
       - orvano-functions:/var/lib/orvano/functions

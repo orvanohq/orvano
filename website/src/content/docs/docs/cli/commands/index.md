@@ -457,6 +457,90 @@ orvano docs search
 
 Calls `doc.search` (`GET /v1/docs/search`).
 
+## domains
+
+### orvano domains create
+
+Add a custom domain to the project, optionally attached to a site, a pinned site deployment or a function. The answer names the TXT record that proves you own it and the record that points it at this server; it routes once verified.
+
+```bash
+orvano domains create
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `--domain <string>` | Required. |
+| `--target <json\|@file\|->` | - |
+
+Calls `domain.create` (`POST /v1/domains`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
+
+### orvano domains delete
+
+Remove a custom domain from the project. It stops routing at once and the name is free for any project.
+
+```bash
+orvano domains delete <domain>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<domain>` | The domain. |
+
+Calls `domain.delete` (`DELETE /v1/domains/{domain}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
+
+### orvano domains get
+
+Get one of the project's custom domains by name, with its records, status and last check.
+
+```bash
+orvano domains get <domain>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<domain>` | The domain. |
+
+Calls `domain.get` (`GET /v1/domains/{domain}`).
+
+### orvano domains list
+
+List the project's custom domains, ordered by name.
+
+```bash
+orvano domains list
+```
+
+Calls `domain.list` (`GET /v1/domains`). A list: `--limit`, `--cursor` and `--all`.
+
+### orvano domains update
+
+Attach a custom domain to a site, a pinned site deployment or a function, or detach it with a null target.
+
+```bash
+orvano domains update <domain>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<domain>` | The domain. |
+| `--target <json\|@file\|->` | - |
+
+Calls `domain.update` (`PATCH /v1/domains/{domain}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
+
+### orvano domains verify
+
+Check the domain's TXT record now. A found record verifies the domain; the answer's verification.result says what the check found.
+
+```bash
+orvano domains verify <domain>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<domain>` | The domain. |
+
+Calls `domain.verify` (`POST /v1/domains/{domain}/verify`). `--dry-run` checks it and changes nothing.
+
 ## email
 
 ### orvano email account-messages list

@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Orvano.Infrastructure.Jobs;
+using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Sites.Domains;
 using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.AuthTestSupport;
@@ -116,6 +119,35 @@ internal static class DomainsTestSupport
             Cancel, ProjectId.Parse(project, null).Value);
         host.Services.GetRequiredService<VerifyRate>().Clear();
     }
+
+    /// <summary>Queues one <c>sites.domains.check</c> run and runs every due job twice (a check may queue a release).</summary>
+    public static async Task RunDomainChecksAsync(this OrvanoAppFactory host)
+    {
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var queue = scope.ServiceProvider.GetRequiredService<IJobQueue>();
+            await using var connection = await scope.ServiceProvider.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(Cancel);
+            await using var transaction = await connection.BeginTransactionAsync(Cancel);
+            await queue.EnqueueAsync(connection, transaction, DomainJobs.Check, new NoPayload(), null, Cancel);
+            await transaction.CommitAsync(Cancel);
+        }
+
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+    }
+
+    /// <summary>Relays the outbox and runs one consumer once (run it once before the events it must see: a new bookmark starts at the end).</summary>
+    public static async Task DeliverToConsumerAsync(this OrvanoAppFactory host, string consumer)
+    {
+        await host.Relay().RelayOnceAsync(Cancel);
+        await host.Consumers().RunConsumerOnceAsync(consumer, Cancel);
+    }
+
+    /// <summary>Runs every due job once (a release a verify queued, a detach).</summary>
+    public static Task RunDueJobsAsync(this OrvanoAppFactory host) => host.Jobs().RunJobsOnceAsync(Cancel);
+
+    /// <summary>Runs SQL on a project's domain rows as the owner (to move check times).</summary>
+    public static Task SetDomainAsync(string owner, string project, string domain, string set) =>
+        ExecuteAsync(owner, $"UPDATE sites.domains SET {set} WHERE project_id = $1 AND domain = $2", Cancel, ProjectId.Parse(project, null).Value, domain);
 
     /// <summary>The domain events of a project as <c>type</c>, in order.</summary>
     public static Task<List<string>> DomainOutboxAsync(string owner, string project) =>

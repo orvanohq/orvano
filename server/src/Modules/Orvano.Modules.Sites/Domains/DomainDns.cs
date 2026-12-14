@@ -42,14 +42,13 @@ internal sealed class DomainDns : IDomainDns, IDisposable
 
     private readonly SemaphoreSlim _slots;
     private readonly SiteDomainDnsOptions _options;
-    private readonly Lazy<Task<LookupClient?>> _client;
+    private LookupClient? _fixedClient;
 
     public DomainDns(IOptions<SitesOptions> options)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options.Value.Domains.Dns;
         _slots = new SemaphoreSlim(_options.MaxConcurrent, _options.MaxConcurrent);
-        _client = new Lazy<Task<LookupClient?>>(CreateClientAsync, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     public async Task<DnsAnswer> CheckAsync(string domain, string token, CancellationToken cancellationToken)
@@ -62,7 +61,7 @@ internal sealed class DomainDns : IDomainDns, IDisposable
 
         try
         {
-            var client = await _client.Value.ConfigureAwait(false);
+            var client = await ClientAsync(cancellationToken).ConfigureAwait(false);
             if (client is null)
             {
                 return DnsAnswer.Error;
@@ -137,14 +136,23 @@ internal sealed class DomainDns : IDomainDns, IDisposable
         return found ? DnsAnswer.Present : DnsAnswer.Missing;
     }
 
-    private async Task<LookupClient?> CreateClientAsync()
+    // Resolvers given as addresses (or none, the system's) make one client for the process. A resolver given by name is
+    // looked up through the system resolver at each check, as the spec says, so a lookup that fails once (the resolver's
+    // container not up yet) costs only that check, never every later one.
+    private async Task<LookupClient?> ClientAsync(CancellationToken cancellationToken)
     {
+        if (_fixedClient is { } fixedClient)
+        {
+            return fixedClient;
+        }
+
         if (!DnsServers.TryParse(_options.Servers, out var entries, out _))
         {
             return null;
         }
 
         var servers = new List<NameServer>();
+        var named = false;
         foreach (var (host, port) in entries)
         {
             if (IPAddress.TryParse(host, out var address))
@@ -153,13 +161,37 @@ internal sealed class DomainDns : IDomainDns, IDisposable
                 continue;
             }
 
-            // A resolver given by name is found once through the system resolver; never a tenant's name.
-            foreach (var resolved in await Dns.GetHostAddressesAsync(host).ConfigureAwait(false))
+            // Only the operator's resolver name is ever looked up here; never a tenant's name.
+            named = true;
+            try
             {
-                servers.Add(new NameServer(resolved, port));
+                foreach (var resolved in await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false))
+                {
+                    servers.Add(new NameServer(resolved, port));
+                }
+            }
+            catch (SocketException)
+            {
+                // This resolver is unknown right now; the others, if any, still answer.
             }
         }
 
+        if (named && servers.Count == 0)
+        {
+            return null;
+        }
+
+        var client = Build(servers);
+        if (!named)
+        {
+            _fixedClient = client;
+        }
+
+        return client;
+    }
+
+    private LookupClient Build(List<NameServer> servers)
+    {
         var options = servers.Count > 0 ? new LookupClientOptions([.. servers]) : new LookupClientOptions();
         options.UseCache = false;
         options.Recursion = true;

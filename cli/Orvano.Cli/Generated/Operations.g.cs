@@ -966,6 +966,157 @@ internal static class GeneratedOperations
         },
         new()
         {
+            Id = "domain.list",
+            Method = "GET",
+            Path = "/v1/domains",
+            Command = ["domains", "list"],
+            Summary = "List the project's custom domains, ordered by name.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = true,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = "data",
+            Columns = ["id", "domain", "url", "status", "active", "verified_at"],
+        },
+        new()
+        {
+            Id = "domain.create",
+            Method = "POST",
+            Path = "/v1/domains",
+            Command = ["domains", "create"],
+            Summary = "Add a custom domain to the project, optionally attached to a site, a pinned site deployment or a function. The answer names the TXT record that proves you own it and the record that points it at this server; it routes once verified.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            Body =
+            [
+                new("domain", "domain", FieldKind.String, [], true, ""),
+                new("target", "target", FieldKind.Json, [], false, ""),
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "domain.get",
+            Method = "GET",
+            Path = "/v1/domains/{domain}",
+            Command = ["domains", "get"],
+            Summary = "Get one of the project's custom domains by name, with its records, status and last check.",
+            Arguments =
+            [
+                new("domain", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "domain.update",
+            Method = "PATCH",
+            Path = "/v1/domains/{domain}",
+            Command = ["domains", "update"],
+            Summary = "Attach a custom domain to a site, a pinned site deployment or a function, or detach it with a null target.",
+            Arguments =
+            [
+                new("domain", false, ""),
+            ],
+            Query =
+            [
+            ],
+            Body =
+            [
+                new("target", "target", FieldKind.Json, [], false, ""),
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "domain.delete",
+            Method = "DELETE",
+            Path = "/v1/domains/{domain}",
+            Command = ["domains", "delete"],
+            Summary = "Remove a custom domain from the project. It stops routing at once and the name is free for any project.",
+            Arguments =
+            [
+                new("domain", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = true,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "domain.verify",
+            Method = "POST",
+            Path = "/v1/domains/{domain}/verify",
+            Command = ["domains", "verify"],
+            Summary = "Check the domain's TXT record now. A found record verifies the domain; the answer's verification.result says what the check found.",
+            Arguments =
+            [
+                new("domain", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
             Id = "account_email.list",
             Method = "GET",
             Path = "/v1/email/account_messages",
@@ -3681,6 +3832,7 @@ internal static class GeneratedOperations
         new("db schema", "The project's tables as the server sees them."),
         new("db tables", "One table of the project in use."),
         new("docs", "Read the Orvano docs."),
+        new("domains", "Custom domains of the project in use, for its sites and functions."),
         new("email", "Email of the project in use and the instance."),
         new("email account-messages", "Emails the instance sent to member accounts."),
         new("email auth-templates", "The emails the project sends for sign in."),
