@@ -134,7 +134,7 @@ One permission language across database, storage and functions, compiled to Post
 
 ### Config as code
 
-`orvano.json` at the app's repo root declares tables, buckets, functions, sites, webhooks, messaging topics and auth settings. Database changes are typed migration operations, planned and applied through the API; `orvano/migrations/` holds them as operation lists with their SQL preview beside, not hand written SQL (spec 0028). `orvano plan` shows a diff; `orvano apply` executes it. The console writes to the same model and can export it, so a project created by clicking can be pulled into Git.
+`orvano.json` at the app's repo root declares auth settings, platforms, buckets, room rules, email topics and templates, functions with their triggers, secret names and webhooks (sites with feature 81); its JSON Schema is at `https://orvano.dev/schema/orvano.json`, and no secret value is ever in it (spec 0075). Tables are the migration history: database changes are typed migration operations, planned and applied through the API, and `orvano/migrations/` holds them as operation lists, not hand written SQL (spec 0028). `orvano plan` shows a diff; `orvano apply` executes it through the ordinary endpoints, so every role, scope and approval check applies. `orvano pull` and `orvano db pull` write a project created by clicking into these files; the console's export follows the Vite console.
 
 ## Service designs
 
@@ -386,7 +386,8 @@ Status: **locked** for v1. `orvano` is a single native binary built with .NET 10
 | `orvano init [--template flutter\|next\|dart] [--agent]` | Link a folder to a project, write `orvano.json`, install skills and MCP config |
 | `orvano link` | Point the folder at another project (e.g. `myapp-prod`); writes `.orvano/link.json` (spec 0031) |
 | `orvano dev` | Run a full local Orvano in Docker with dev defaults: no HTTPS, a fake SMTP inbox at `/mail`, seeded admin |
-| `orvano plan` / `orvano apply` | Diff `orvano.json` and migrations against the linked project, then apply |
+| `orvano plan [--check] [--out <file>]` / `orvano apply [--plan <file>]` | Diff `orvano.json` and migrations against the linked project, then apply (spec 0075) |
+| `orvano pull` | Write the linked project's setup into `orvano.json` and its applied migrations into files |
 | `orvano db migrate new\|up\|status`, `orvano db pull` | Migration workflow; pull a dashboard-made schema into files |
 | `orvano db rows list\|get\|count\|insert\|update\|delete` | Read and change a table's rows as a project member |
 | `orvano types --lang dart\|ts [--out <file>]` | Generate typed models (stdout by default; `cs` comes later, spec 0036) |

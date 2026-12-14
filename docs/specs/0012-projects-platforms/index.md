@@ -21,6 +21,8 @@
 
 > Amended 2026-12-13 by [spec 0070](../0070-full-cli-command-set/index.md): the handoff row 67 is done. `orvano projects list|get|create|update|delete|overview` and `orvano platforms list|get|create|update|delete` are generated from the contract.
 
+> Amended 2026-12-14 by [spec 0075](../0075-config-as-code/index.md): platforms are in `orvano.json` (`platforms`, by type and identifier), planned and applied by `orvano plan` and `apply`; `orvano pull` writes them. The Settings page export waits for the Vite console (spec 0074).
+
 ## Summary
 
 This spec turns the project provisioner of spec 0005 into a real product surface: members create, list, open, rename and delete projects from the API and the console, and register the client apps (platforms) that may call each project. Deleting a project is final and happens in one database transaction, because that is the simplest thing that is always correct and the backup is the safety net. A project scoped request names its project in the `Orvano-Project` header, web platforms are exact origins (with any port allowed on `localhost`) that drive CORS (the browser rule for which sites may read an API's answers), and the Auth module makes each project's signing key when it hears `project.created`. For building, this means five project endpoints, five platform endpoints, two new tables, one new pipeline stage, and the first two real console pages after Members.

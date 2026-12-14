@@ -3,6 +3,8 @@
 **Date**: 2026-12-12
 **Status**: Accepted
 
+> Amended 2026-12-14 by [spec 0075](../0075-config-as-code/index.md): the feature 66 follow-up is done: each function's `triggers` are in `orvano.json`, keyed by kind with events, or cron with time zone.
+
 ## Summary
 
 A function can now run by itself: when an event of its project happens (`db.orders.created`, `user.created`, a file upload), or on a cron schedule (`0 9 * * *` in `Europe/Berlin`). Each function holds up to 10 triggers, each an event trigger (a list of the same event patterns webhooks use) or a cron trigger (a 5 field cron line and a time zone). An event trigger gets exactly the event object a webhook gets, for its own project only; a cron trigger gets a small JSON note. Both go through the one call path of spec 0062, so every run gets a short lived function key and leaves a run record with its outcome. To stop functions from feeding on each other's events forever, an event a function writes carries that call's depth, a trigger it fires runs one deeper, and the depth cap of spec 0062 (5) ends the chain; a function's own events never fire its own triggers.
@@ -254,7 +256,7 @@ Tracer bullet: one event trigger firing one call through every layer first, then
 
 - [ ] Feature 59: triggered runs carry `trigger_id`, triggers `event` and `cron`, caller `system`, a nullable `deployment_id` and three new outcomes; the run log shape is unchanged (note left for 59)
 - [ ] Feature 61: the triggers section in the console (list with `next_run_at`, `last_run` and `dropped_firings`, add, edit, on and off, delete)
-- [ ] Feature 66: triggers in config as code
+- [x] Feature 66: triggers in config as code (spec 0075)
 - [ ] Feature 76: an agent's trigger create or widening update waits for approval (an `IApprovalTarget` kind) instead of `403`
 - [ ] Opt in retries for a function's own failures, and ordered firings per trigger, if asked for
 - [ ] Carry the chain through jobs a function key queues (such as `storage.delete_row_files`), if a loop through one is ever seen

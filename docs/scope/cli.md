@@ -27,13 +27,13 @@ Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non
 The `storage` commands include signing a link (`bucket_file.sign_url`, spec 0043).
 Spec [0075](../specs/0075-config-as-code/index.md) · code in `server/src/Orvano.Wire/Config/` and `cli/Orvano.Cli/Commands/Config/`
 - [x] Design it (spec): `/architect config as code`
-- [ ] Build it: `/develop config as code`
-  - [ ] The thread: the schema reader, buckets in plan and apply against a real server (AC-1, AC-2, AC-4, AC-7, AC-13, AC-14)
-  - [ ] Migrations: `description`, pairing, the shared runner, `db pull` (AC-8, AC-15, AC-16, AC-23, AC-24)
-  - [ ] Every section, the checks, env secrets, function deploys, then `pull` and the export (AC-3, AC-5, AC-6, AC-9, AC-10, AC-17, AC-18, AC-20, AC-25)
-  - [ ] Plans and agents, then the MCP resource on the export (AC-11, AC-12, AC-19, AC-21, AC-22, AC-27)
-  - [ ] Close: the round trip, the secret leak test, docs, schema route, amendments (AC-26, AC-28, AC-29)
-- [ ] Verify it: `/check verify config as code`
+- [x] Build it: `/develop config as code`
+  - [x] The thread: the schema reader, buckets in plan and apply against a real server (AC-1, AC-2, AC-4, AC-7, AC-13, AC-14)
+  - [x] Migrations: `description`, pairing, the shared runner, `db pull` (AC-8, AC-15, AC-16, AC-23, AC-24)
+  - [x] Every section, the checks, env secrets, function deploys, then `pull` and the export (AC-3, AC-5, AC-6, AC-9, AC-10, AC-17, AC-18, AC-20, AC-25)
+  - [x] Plans and agents, then the MCP resource on the export (AC-11, AC-12, AC-19, AC-21, AC-22, AC-27)
+  - [x] Close: the round trip, the secret leak test, docs, schema route, amendments (AC-26, AC-28, AC-29)
+- [x] Verify it: `/check verify config as code`
 - [ ] Test it: `/test config as code`
 
 ### 67. Full CLI command set · done · Beta

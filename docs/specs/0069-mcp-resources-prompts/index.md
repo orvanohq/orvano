@@ -3,6 +3,8 @@
 **Date**: 2026-12-13
 **Status**: Accepted
 
+> Amended 2026-12-14 by [spec 0075](../0075-config-as-code/index.md): `orvano://project/config` answers `orvano.config/1`: `config` is `ConfigExport.Build` over the same in process reads, in `orvano.json`'s format, with `omitted` as before and webhook URLs still cut to their origin (spec 0075, AC-27). `McpProjectConfig` and `orvano.config/preview` are removed; the builder is `McpConfigDocument` in `Orvano.Wire/Mcp/`.
+
 ## Summary
 
 The MCP server (spec 0035, spec 0067) offers 53 tools and nothing else: an agent has no context it can read at a glance and no ready made starting point for common jobs. This spec adds the four resources the design spec names (`orvano://project/config`, `orvano://schema`, `orvano://docs/{slug}`, `orvano://events`), the four prompts (`scaffold_app`, `add_auth`, `design_schema`, `debug_request`) and two docs tools (`search_docs`, `get_doc`). Every resource reads only through in process `/v1` requests made as the agent, so the token's scopes, its issuer's live role and every other check of the API apply, exactly as for tools. Prompts read nothing: each is fixed text that walks the agent through a job and points at the tools and resources to use. The docs pages of `website/` are built into the server, turned into plain Markdown, and searched in memory, so a self hosted server answers docs questions offline and for its own version. The catalogs of resources and prompts live in `Orvano.Wire`, pure, so the local MCP of feature 78 can serve the same ones.
