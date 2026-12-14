@@ -1,7 +1,7 @@
 # 0071. Unified logs page: one console page that searches and follows a project's log stream over `log.list`, explains a request over `log.explain`, and shares the functions console's follower
 
 **Date**: 2026-12-14
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

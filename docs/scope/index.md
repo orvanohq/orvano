@@ -107,7 +107,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 84 | GitHub deploys & preview URLs | M8 | planned |
 | 85 | Sites console & agent tools | M8 | planned |
 | 86 | Project overview page | M9 | planned |
-| 87 | Unified logs page | M9 | in-progress |
+| 87 | Unified logs page | M9 | done |
 | 88 | Command palette | M9 | planned |
 | 89 | Console completeness pass | M9 | planned |
 | 90 | Docs site complete | M9 | planned |
@@ -141,7 +141,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 2 of 11 done
 - [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 5 of 6 done
 - [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 2 of 6 done
-- [Console](console.md): features 5, 86 to 89 · 1 of 5 done
+- [Console](console.md): features 5, 86 to 89 · 2 of 5 done
 - [Docs](docs.md): features 6, 90, 91, 92 · 1 of 4 done
 - [Operations & release](operations.md): features 40, 41, 93 to 101 · 1 of 11 done
 
