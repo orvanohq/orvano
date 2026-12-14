@@ -63,6 +63,15 @@ public sealed class LogsTests : IDisposable
         Assert.Equal("No log entries match.", _cli.Out.Trim());
     }
 
+    [Fact]
+    public async Task The_sites_service_is_a_filter()
+    {
+        _cli.Api.On(HttpMethod.Get, "/v1/logs?service=sites&order=desc&limit=100", 200, Page(null));
+
+        Assert.Equal(0, await _cli.RunAsync("logs", "--service", "sites"));
+        Assert.Equal("No log entries match.", _cli.Out.Trim());
+    }
+
     [Theory]
     [InlineData("--since", "yesterday")]
     [InlineData("--since", "2026-12-08T12:00:00")]
