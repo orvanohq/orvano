@@ -19,6 +19,19 @@ Spec [0003](../specs/0003-console-shell-design-foundation/index.md) · code in `
 
 ## M9 (Phase 3: Launch)
 
+### 103. Console on Vite · in-progress
+Move the console from the Next.js static export to a Vite single page app (it needs no server rendering and no SEO), and ship the console UX fixes the owner accepted from the 2026-12-14 research report: a labelled sidebar that folds to the icon rail on panel pages, a project switcher, secondary panels in their own shell column, one tab strip, one time format, shared loading, error and empty states, and the route announcer, focus and scroll handling Next.js gave for free. It runs before features 79, 86, 88 and 89. Alpha overall; the session gate, the CSRF header, `safeNext` and the entry pages (sign in, invite, device, authorize) get the Beta `/test` pass.
+**Done when:** `orvano` serves the Vite build at `/console` with every page reachable by address and reload; the dev server proxies the API; the sidebar, switcher, panels and announcer behave as the report recommends; the whole Playwright and axe suite passes on the new shell.
+- [x] Design it (spec): `/architect console on vite`
+- [ ] Build it: `/develop console on vite`
+  - [ ] Pull request 1, the migration: Vite, React Router, per page HTML, host `/assets/`, titles, announcer, focus, scroll, theme, lint, dev proxy, CI (AC-1 to AC-13)
+  - [ ] Pull request 2, the shell: labelled sidebar and rail, panel column and pickers, Settings pages, project switcher, hidden placeholders (AC-14 to AC-24)
+  - [ ] Pull request 3, shared patterns: one tab strip, one time format, shared states, page widths and dialog sizes (AC-25 to AC-28)
+  - [ ] Accessibility across all three (AC-29)
+- [ ] Verify it: `/check verify console on vite`
+- [ ] Test it: `/test console on vite` (Alpha, Beta for the session gate, CSRF, `safeNext` and the entry pages)
+Spec [0074](../specs/0074-console-on-vite/index.md)
+
 ### 86. Project overview page · needs a decision
 The first page of a project: how it is doing and how to connect to it.
 **Done when:** the overview shows requests, errors, users, storage and function runs from per project usage counts; quick start snippets for Flutter, Next.js and TypeScript are there; the projects list shows health and usage as in the `Projects` mockup.
@@ -53,3 +66,6 @@ The sweep that makes the dashboard complete: fill the gaps, then hold every page
 
 ## Deferred
 - **Orvano Assistant**: a chat panel grounded in the project's schema, logs and docs
+- **Self collapsing secondary panel**: the Tables, Buckets and Functions panels fold away on their own (from spec 0074)
+- **Cross project approvals on instance pages**: needs an instance level pending count (from spec 0074)
+- **Compact filter bars and long forms in sheets**: one 32 px toolbar with chips on Logs and Users; New table, Edit column and Add webhook in a right sheet (from spec 0074)
