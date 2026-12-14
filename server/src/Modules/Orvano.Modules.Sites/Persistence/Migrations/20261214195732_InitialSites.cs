@@ -23,6 +23,7 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     project_id = table.Column<Guid>(type: "uuid", nullable: false),
                     name = table.Column<string>(type: "text", nullable: false),
+                    framework = table.Column<string>(type: "text", nullable: false, defaultValue: "static"),
                     production_deployment_id = table.Column<Guid>(type: "uuid", nullable: true),
                     previous_production_deployment_id = table.Column<Guid>(type: "uuid", nullable: true),
                     env_production = table.Column<string>(type: "jsonb", nullable: false, defaultValueSql: "'{}'::jsonb"),
@@ -34,6 +35,7 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                 {
                     table.PrimaryKey("pk_sites", x => x.id);
                     table.CheckConstraint("ck_sites_env", "jsonb_typeof(env_production) = 'object' AND jsonb_typeof(env_preview) = 'object'");
+                    table.CheckConstraint("ck_sites_framework", "framework IN ('static', 'nextjs')");
                     table.CheckConstraint("ck_sites_name", "name ~ '^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$' AND position('--' in name) = 0");
                 });
 
@@ -76,13 +78,31 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                     fallback = table.Column<string>(type: "text", nullable: true),
                     actor_type = table.Column<string>(type: "text", nullable: false),
                     actor_id = table.Column<Guid>(type: "uuid", nullable: true),
-                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    kind = table.Column<string>(type: "text", nullable: false, defaultValue: "static"),
+                    status = table.Column<string>(type: "text", nullable: false, defaultValue: "ready"),
+                    failure_reason = table.Column<string>(type: "text", nullable: true),
+                    exit_code = table.Column<long>(type: "bigint", nullable: true),
+                    image_id = table.Column<string>(type: "text", nullable: true),
+                    base_image = table.Column<string>(type: "text", nullable: true),
+                    base_image_id = table.Column<string>(type: "text", nullable: true),
+                    source_sha256 = table.Column<string>(type: "text", nullable: true),
+                    log_lines = table.Column<int>(type: "integer", nullable: false, defaultValue: 0),
+                    log_bytes = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L),
+                    log_truncated = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
+                    promote_on_ready = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
+                    started_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    finished_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_deployments", x => x.id);
                     table.CheckConstraint("ck_deployments_archive_format", "archive_format IN ('zip', 'tar_gz')");
-                    table.CheckConstraint("ck_deployments_file_count", "file_count >= 1 AND total_bytes >= 0");
+                    table.CheckConstraint("ck_deployments_failure", "(status = 'failed') = (failure_reason IS NOT NULL) AND (exit_code IS NULL OR failure_reason = 'exit_code') AND (failure_reason IS NULL OR failure_reason IN ('exit_code', 'timeout', 'out_of_memory', 'disk_limit', 'start_failed', 'source_invalid', 'source_too_large', 'source_missing', 'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal'))");
+                    table.CheckConstraint("ck_deployments_file_count", "total_bytes >= 0 AND ((kind = 'static' AND file_count >= 1) OR (kind = 'nextjs' AND file_count = 0))");
+                    table.CheckConstraint("ck_deployments_kind", "kind IN ('static', 'nextjs')");
+                    table.CheckConstraint("ck_deployments_log", "log_lines >= 0 AND log_bytes >= 0");
+                    table.CheckConstraint("ck_deployments_status", "status IN ('queued', 'building', 'ready', 'failed', 'expired') AND (kind = 'nextjs' OR status = 'ready')");
                     table.ForeignKey(
                         name: "fk_deployments_sites_site_id",
                         column: x => x.site_id,
@@ -131,6 +151,33 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "build_logs",
+                schema: "sites",
+                columns: table => new
+                {
+                    deployment_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    seq = table.Column<int>(type: "integer", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    stream = table.Column<short>(type: "smallint", nullable: false),
+                    text = table.Column<string>(type: "text", nullable: false),
+                    at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_build_logs", x => new { x.deployment_id, x.seq });
+                    table.CheckConstraint("ck_build_logs_seq", "seq >= 1");
+                    table.CheckConstraint("ck_build_logs_stream", "stream IN (1, 2, 3)");
+                    table.CheckConstraint("ck_build_logs_text", "octet_length(text) <= 16384");
+                    table.ForeignKey(
+                        name: "fk_build_logs_deployments_deployment_id",
+                        column: x => x.deployment_id,
+                        principalSchema: "sites",
+                        principalTable: "deployments",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "deployment_files",
                 schema: "sites",
                 columns: table => new
@@ -162,16 +209,30 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                 column: "project_id");
 
             migrationBuilder.CreateIndex(
+                name: "ix_build_logs_project_id",
+                schema: "sites",
+                table: "build_logs",
+                column: "project_id");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_deployment_files_project_id",
                 schema: "sites",
                 table: "deployment_files",
                 column: "project_id");
 
             migrationBuilder.CreateIndex(
-                name: "ix_deployments_project_id",
+                name: "ix_deployments_active_project_id",
                 schema: "sites",
                 table: "deployments",
-                column: "project_id");
+                column: "project_id",
+                filter: "status IN ('queued', 'building')");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_deployments_active_status_created_at",
+                schema: "sites",
+                table: "deployments",
+                columns: new[] { "status", "created_at" },
+                filter: "status IN ('queued', 'building')");
 
             migrationBuilder.CreateIndex(
                 name: "ix_deployments_site_id_created_at",
@@ -233,6 +294,7 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
             migrationBuilder.EnableProjectWall("sites", "deployment_files");
             migrationBuilder.EnableProjectWall("sites", "blobs");
             migrationBuilder.EnableProjectWall("sites", "domains");
+            migrationBuilder.EnableProjectWall("sites", "build_logs");
 
             // Spec 0076, AC-8: a pointer names one of the site's own deployments, never another site's.
             migrationBuilder.Sql("""
@@ -244,12 +306,14 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
             // Spec 0076, AC-10: the host branch's one read across projects, by site name and an optional deployment. Runs as
             // its owner, which passes the wall; only the app login may run it. The production address (no deployment) gets the
             // production deployment and env_production; a preview address its own deployment of this site and env_preview.
+            // Spec 0082 adds the deployment's kind, status and image (the image never leaves orvano).
             migrationBuilder.Sql("""
                 CREATE FUNCTION sites.find_route(p_name text, p_deployment uuid)
-                  RETURNS TABLE (project_id uuid, site_id uuid, deployment_id uuid, fallback text, env jsonb)
+                  RETURNS TABLE (project_id uuid, site_id uuid, deployment_id uuid, fallback text, env jsonb, kind text, status text, image_id text)
                   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
                   SELECT s.project_id, s.id, d.id, d.fallback,
-                         CASE WHEN p_deployment IS NULL THEN s.env_production ELSE s.env_preview END
+                         CASE WHEN p_deployment IS NULL THEN s.env_production ELSE s.env_preview END,
+                         d.kind, d.status, d.image_id
                   FROM sites.sites s
                   JOIN sites.deployments d ON d.site_id = s.id AND d.id = coalesce(p_deployment, s.production_deployment_id)
                   WHERE s.name = p_name
@@ -325,9 +389,12 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
             migrationBuilder.Sql("ALTER TABLE sites.domains DROP CONSTRAINT fk_domains_site_deployment;");
             migrationBuilder.Sql("DROP FUNCTION sites.find_route(text, uuid);");
             migrationBuilder.Sql("ALTER TABLE sites.sites DROP CONSTRAINT fk_sites_production_deployment, DROP CONSTRAINT fk_sites_previous_production_deployment;");
-
             migrationBuilder.DropTable(
                 name: "blobs",
+                schema: "sites");
+
+            migrationBuilder.DropTable(
+                name: "build_logs",
                 schema: "sites");
 
             migrationBuilder.DropTable(

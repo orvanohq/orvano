@@ -16,7 +16,8 @@ namespace Orvano.Modules.Sites.Sites;
 /// <param name="EnvProduction">The variables pages read at the production address.</param>
 /// <param name="EnvPreview">The variables pages read at preview addresses.</param>
 /// <param name="CreatedAt">When it was created.</param>
-/// <param name="UpdatedAt">When its environments or pointers last changed.</param>
+/// <param name="UpdatedAt">When its environments, framework or pointers last changed.</param>
+/// <param name="Framework">How its next uploads are treated: <c>static</c> files, or a <c>nextjs</c> source built and run on the server.</param>
 internal sealed record Site(
     SiteId Id,
     string Name,
@@ -26,7 +27,8 @@ internal sealed record Site(
     SiteEnvVars EnvProduction,
     SiteEnvVars EnvPreview,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string Framework);
 
 /// <summary>The parsed <c>Sites:BaseUrl</c>, or null when it is empty.</summary>
 internal sealed class SiteAddresses(IOptions<SitesOptions> options)
@@ -39,20 +41,21 @@ internal sealed class SiteAddresses(IOptions<SitesOptions> options)
 
 /// <summary>A <c>sites.sites</c> row.</summary>
 internal sealed record SiteRow(SiteId Id, ProjectId ProjectId, string Name, SiteDeploymentId? Production, SiteDeploymentId? Previous,
-    IReadOnlyDictionary<string, string> EnvProduction, IReadOnlyDictionary<string, string> EnvPreview, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)
+    IReadOnlyDictionary<string, string> EnvProduction, IReadOnlyDictionary<string, string> EnvPreview, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    string Framework)
 {
     public Site ToWire(SitesBase? sites) =>
-        new(Id, Name, sites?.SiteUrl(Name), Production, Previous, new SiteEnvVars(EnvProduction), new SiteEnvVars(EnvPreview), CreatedAt, UpdatedAt);
+        new(Id, Name, sites?.SiteUrl(Name), Production, Previous, new SiteEnvVars(EnvProduction), new SiteEnvVars(EnvPreview), CreatedAt, UpdatedAt, Framework);
 
     /// <summary>The audited fields: environments as names only.</summary>
     public IReadOnlyList<(string Name, object? Value)> Fields() =>
-        [("name", Name), ("env_production", SiteEnv.Names(EnvProduction)), ("env_preview", SiteEnv.Names(EnvPreview))];
+        [("name", Name), ("env_production", SiteEnv.Names(EnvProduction)), ("env_preview", SiteEnv.Names(EnvPreview)), ("framework", Framework)];
 
     /// <summary>The audited pointer fields of a promote or rollback.</summary>
     public IReadOnlyList<(string Name, object? Value)> Pointers() =>
         [("production_deployment_id", Production?.ToString()), ("previous_production_deployment_id", Previous?.ToString())];
 
-    public SiteChanged Changed() => new(Id, Name, SiteEnv.Names(EnvProduction), SiteEnv.Names(EnvPreview));
+    public SiteChanged Changed() => new(Id, Name, SiteEnv.Names(EnvProduction), SiteEnv.Names(EnvPreview), Framework);
 
     public SitePointersMoved Moved() => new(Id, Name, Production, Previous);
 }
@@ -62,7 +65,7 @@ internal static class SiteStore
 {
     private const string Select = """
         SELECT s.id, s.project_id, s.name, s.production_deployment_id, s.previous_production_deployment_id, s.env_production::text, s.env_preview::text,
-               s.created_at, s.updated_at
+               s.created_at, s.updated_at, s.framework
           FROM sites.sites s
         """;
 
@@ -114,5 +117,6 @@ internal static class SiteStore
         SiteId.From(r.GetGuid(0)), ProjectId.From(r.GetGuid(1)), r.GetString(2),
         SitesSql.GuidOrNull(r, 3) is { } production ? SiteDeploymentId.From(production) : null,
         SitesSql.GuidOrNull(r, 4) is { } previous ? SiteDeploymentId.From(previous) : null,
-        SiteEnv.FromJson(r.GetString(5)), SiteEnv.FromJson(r.GetString(6)), r.GetFieldValue<DateTimeOffset>(7), r.GetFieldValue<DateTimeOffset>(8));
+        SiteEnv.FromJson(r.GetString(5)), SiteEnv.FromJson(r.GetString(6)), r.GetFieldValue<DateTimeOffset>(7), r.GetFieldValue<DateTimeOffset>(8),
+        r.GetString(9));
 }

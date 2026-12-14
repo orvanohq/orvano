@@ -59,6 +59,49 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Sites.Persistence.BuildLogRecord", b =>
+                {
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<short>("Stream")
+                        .HasColumnType("smallint")
+                        .HasColumnName("stream");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.HasKey("DeploymentId", "Seq")
+                        .HasName("pk_build_logs");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_build_logs_project_id");
+
+                    b.ToTable("build_logs", "sites", t =>
+                        {
+                            t.HasCheckConstraint("ck_build_logs_seq", "seq >= 1");
+
+                            t.HasCheckConstraint("ck_build_logs_stream", "stream IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("ck_build_logs_text", "octet_length(text) <= 16384");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Sites.Persistence.DeploymentFileRecord", b =>
                 {
                     b.Property<Guid>("DeploymentId")
@@ -116,9 +159,25 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("archive_format");
 
+                    b.Property<string>("BaseImage")
+                        .HasColumnType("text")
+                        .HasColumnName("base_image");
+
+                    b.Property<string>("BaseImageId")
+                        .HasColumnType("text")
+                        .HasColumnName("base_image_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<long?>("ExitCode")
+                        .HasColumnType("bigint")
+                        .HasColumnName("exit_code");
+
+                    b.Property<string>("FailureReason")
+                        .HasColumnType("text")
+                        .HasColumnName("failure_reason");
 
                     b.Property<string>("Fallback")
                         .HasColumnType("text")
@@ -128,13 +187,67 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("file_count");
 
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("ImageId")
+                        .HasColumnType("text")
+                        .HasColumnName("image_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("static")
+                        .HasColumnName("kind");
+
+                    b.Property<long>("LogBytes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("log_bytes");
+
+                    b.Property<int>("LogLines")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("log_lines");
+
+                    b.Property<bool>("LogTruncated")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("log_truncated");
+
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uuid")
                         .HasColumnName("project_id");
 
+                    b.Property<bool>("PromoteOnReady")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("promote_on_ready");
+
                     b.Property<Guid>("SiteId")
                         .HasColumnType("uuid")
                         .HasColumnName("site_id");
+
+                    b.Property<string>("SourceSha256")
+                        .HasColumnType("text")
+                        .HasColumnName("source_sha256");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("ready")
+                        .HasColumnName("status");
 
                     b.Property<long>("TotalBytes")
                         .HasColumnType("bigint")
@@ -144,11 +257,16 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .HasName("pk_deployments");
 
                     b.HasIndex("ProjectId")
-                        .HasDatabaseName("ix_deployments_project_id");
+                        .HasDatabaseName("ix_deployments_active_project_id")
+                        .HasFilter("status IN ('queued', 'building')");
 
                     b.HasIndex("SiteId", "Id")
                         .IsUnique()
                         .HasDatabaseName("ux_deployments_site_id_id");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("ix_deployments_active_status_created_at")
+                        .HasFilter("status IN ('queued', 'building')");
 
                     b.HasIndex("SiteId", "CreatedAt", "Id")
                         .IsDescending(false, true, true)
@@ -158,7 +276,15 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_deployments_archive_format", "archive_format IN ('zip', 'tar_gz')");
 
-                            t.HasCheckConstraint("ck_deployments_file_count", "file_count >= 1 AND total_bytes >= 0");
+                            t.HasCheckConstraint("ck_deployments_failure", "(status = 'failed') = (failure_reason IS NOT NULL) AND (exit_code IS NULL OR failure_reason = 'exit_code') AND (failure_reason IS NULL OR failure_reason IN ('exit_code', 'timeout', 'out_of_memory', 'disk_limit', 'start_failed', 'source_invalid', 'source_too_large', 'source_missing', 'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal'))");
+
+                            t.HasCheckConstraint("ck_deployments_file_count", "total_bytes >= 0 AND ((kind = 'static' AND file_count >= 1) OR (kind = 'nextjs' AND file_count = 0))");
+
+                            t.HasCheckConstraint("ck_deployments_kind", "kind IN ('static', 'nextjs')");
+
+                            t.HasCheckConstraint("ck_deployments_log", "log_lines >= 0 AND log_bytes >= 0");
+
+                            t.HasCheckConstraint("ck_deployments_status", "status IN ('queued', 'building', 'ready', 'failed', 'expired') AND (kind = 'nextjs' OR status = 'ready')");
                         });
                 });
 
@@ -287,6 +413,13 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .HasColumnName("env_production")
                         .HasDefaultValueSql("'{}'::jsonb");
 
+                    b.Property<string>("Framework")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("static")
+                        .HasColumnName("framework");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
@@ -322,6 +455,8 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_sites_env", "jsonb_typeof(env_production) = 'object' AND jsonb_typeof(env_preview) = 'object'");
 
+                            t.HasCheckConstraint("ck_sites_framework", "framework IN ('static', 'nextjs')");
+
                             t.HasCheckConstraint("ck_sites_name", "name ~ '^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$' AND position('--' in name) = 0");
                         });
                 });
@@ -334,6 +469,16 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_blobs_sites_site_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Sites.Persistence.BuildLogRecord", b =>
+                {
+                    b.HasOne("Orvano.Modules.Sites.Persistence.DeploymentRecord", null)
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_build_logs_deployments_deployment_id");
                 });
 
             modelBuilder.Entity("Orvano.Modules.Sites.Persistence.DeploymentFileRecord", b =>

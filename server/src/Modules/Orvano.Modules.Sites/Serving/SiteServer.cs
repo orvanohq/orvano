@@ -7,14 +7,10 @@ using Orvano.Infrastructure.Api.RateLimiting;
 using Orvano.Modules.Sites.Files;
 using Orvano.Modules.Sites.Sites;
 using Orvano.Wire.Ids;
+using Orvano.Wire.Sites;
 
 namespace Orvano.Modules.Sites.Serving;
 
-/// <summary>
-/// The Sites host branch's handler (spec 0076, AC-6, AC-9, AC-10 and AC-11): the only thing that answers on a site host.
-/// It reads no credential or cookie, sets no cookie, CSP or CORS header, counts each request in the <c>site_requests</c>
-/// tier, and serves the deployment's files, the env script and the plain text <c>404</c>.
-/// </summary>
 /// <summary>The <c>address</c> tag of a site request (spec 0083, "Observability").</summary>
 internal static class SiteAddressKind
 {
@@ -23,6 +19,13 @@ internal static class SiteAddressKind
     public const string Domain = "domain";
 }
 
+/// <summary>
+/// The Sites host branch's handler (spec 0076, AC-6, AC-9, AC-10 and AC-11): the only thing that answers on a site host.
+/// It reads no credential or cookie, sets no cookie, CSP or CORS header, counts each request in the <c>site_requests</c>
+/// tier, and serves the deployment's files, the env script and the plain text <c>404</c>. Spec 0082 (AC-8) sends a
+/// <c>nextjs</c> deployment's requests to <see cref="SsrForwarder"/> after the same steps;
+/// <see cref="ServeAsync(HttpContext, SiteLabel, string, ProjectId?)"/> is the one entry point for a resolved label.
+/// </summary>
 internal sealed partial class SiteServer(SiteAddresses addresses, RouteCache routes, ManifestCache manifests, SiteFiles files, SitesMetrics metrics,
     ILogger<SiteServer> logger)
 {
@@ -32,10 +35,12 @@ internal sealed partial class SiteServer(SiteAddresses addresses, RouteCache rou
 
     private const string ReservedPrefix = "/__orvano/";
 
+    private const string ReadyPrefix = "/_orvano/";
+
     private const string CacheControl = "public, max-age=0, must-revalidate";
 
-    /// <summary>Whether the request's host is a site address under the sites domain; the branch's matcher.</summary>
-    public bool Matches(HttpContext context) => addresses.Base?.Match(context.Request.Headers.Host) is not null;
+    /// <summary>The site address the request's host names under the sites domain, or null; the branch's matcher.</summary>
+    public SiteLabel? TryResolve(HttpContext context) => addresses.Base?.Match(context.Request.Headers.Host);
 
     /// <summary>Serves a request on a site address: its label comes from the host under the sites domain.</summary>
     public Task ServeAsync(HttpContext context) => ServeAsync(context, addresses.Base!.Match(context.Request.Headers.Host)!, SiteAddressKind.Site, null);
@@ -47,14 +52,9 @@ internal sealed partial class SiteServer(SiteAddresses addresses, RouteCache rou
     /// </summary>
     public async Task ServeAsync(HttpContext context, SiteLabel label, string address, ProjectId? project)
     {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(label);
         var response = context.Response;
-        response.Headers[HeaderNames.XContentTypeOptions] = "nosniff";
-        response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-        if (label.Deployment is not null)
-        {
-            response.Headers["X-Robots-Tag"] = "noindex";
-        }
-
         var environment = label.Deployment is null ? "production" : "preview";
         response.OnCompleted(() =>
         {
@@ -69,21 +69,47 @@ internal sealed partial class SiteServer(SiteAddresses addresses, RouteCache rou
         }
 
         var request = context.Request;
-        if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method))
+        var getOrHead = HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method);
+        var route = await routes.FindAsync(label, context.RequestAborted).ConfigureAwait(false);
+        if (route is not null && project is { } expected && route.ProjectId != expected)
         {
-            response.Headers.Allow = "GET, HEAD";
-            await PlainAsync(context, StatusCodes.Status405MethodNotAllowed, "Method not allowed").ConfigureAwait(false);
+            // A custom domain's site name taken over by another project between two host set reads (spec 0083, AC-9).
+            route = null;
+        }
+
+        var path = request.Path.Value ?? "/";
+        if (route is { IsNextJs: true })
+        {
+            if (path.StartsWith(ReservedPrefix, StringComparison.Ordinal) || path.StartsWith(ReadyPrefix, StringComparison.Ordinal))
+            {
+                OwnHeaders(response, label);
+                if (!getOrHead)
+                {
+                    await MethodNotAllowedAsync(context).ConfigureAwait(false);
+                    return;
+                }
+
+                await EnvAsync(context, route, path).ConfigureAwait(false);
+                return;
+            }
+
+            await ServerAsync(context, route, label).ConfigureAwait(false);
             return;
         }
 
-        var route = await routes.FindAsync(label, context.RequestAborted).ConfigureAwait(false);
-        if (route is null || (project is { } expected && route.ProjectId != expected))
+        OwnHeaders(response, label);
+        if (!getOrHead)
+        {
+            await MethodNotAllowedAsync(context).ConfigureAwait(false);
+            return;
+        }
+
+        if (route is null)
         {
             await PlainAsync(context, StatusCodes.Status404NotFound, "Not found").ConfigureAwait(false);
             return;
         }
 
-        var path = request.Path.Value ?? "/";
         if (path.StartsWith(ReservedPrefix, StringComparison.Ordinal))
         {
             await EnvAsync(context, route, path).ConfigureAwait(false);
@@ -106,6 +132,48 @@ internal sealed partial class SiteServer(SiteAddresses addresses, RouteCache rou
                 await PlainAsync(context, StatusCodes.Status404NotFound, "Not found").ConfigureAwait(false);
                 return;
         }
+    }
+
+    /// <summary>A <c>nextjs</c> deployment (AC-8): its build state first, then the forward.</summary>
+    private static async Task ServerAsync(HttpContext context, SiteRoute route, SiteLabel label)
+    {
+        var response = context.Response;
+        switch (route.Status)
+        {
+            case SiteDeploymentStates.Queued or SiteDeploymentStates.Building:
+                OwnHeaders(response, label);
+                response.Headers.RetryAfter = "10";
+                await SsrForwarder.PlainAsync(context, StatusCodes.Status503ServiceUnavailable, "This deployment is still building").ConfigureAwait(false);
+                return;
+            case SiteDeploymentStates.Expired:
+                OwnHeaders(response, label);
+                await SsrForwarder.PlainAsync(context, StatusCodes.Status410Gone, "This deployment was removed; deploy again").ConfigureAwait(false);
+                return;
+            case SiteDeploymentStates.Ready when route.ImageId is not null:
+                await context.RequestServices.GetRequiredService<SsrForwarder>().ForwardAsync(context, route, label).ConfigureAwait(false);
+                return;
+            default:
+                OwnHeaders(response, label);
+                await SsrForwarder.PlainAsync(context, StatusCodes.Status404NotFound, "Not found").ConfigureAwait(false);
+                return;
+        }
+    }
+
+    /// <summary>The headers every answer Orvano makes itself on a site host carries.</summary>
+    private static void OwnHeaders(HttpResponse response, SiteLabel label)
+    {
+        response.Headers[HeaderNames.XContentTypeOptions] = "nosniff";
+        response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+        if (label.Deployment is not null)
+        {
+            response.Headers["X-Robots-Tag"] = "noindex";
+        }
+    }
+
+    private static Task MethodNotAllowedAsync(HttpContext context)
+    {
+        context.Response.Headers.Allow = "GET, HEAD";
+        return PlainAsync(context, StatusCodes.Status405MethodNotAllowed, "Method not allowed");
     }
 
     private async Task FileAsync(HttpContext context, SiteRoute route, SiteLabel label, PathAnswer.File file)

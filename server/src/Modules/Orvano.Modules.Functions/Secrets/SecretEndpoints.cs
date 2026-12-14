@@ -83,6 +83,7 @@ internal static class SecretEndpoints
         IAuditWriter audit,
         IOptions<FunctionsOptions> options,
         TimeProvider time,
+        SealedSecretCache cache,
         CancellationToken cancellationToken)
     {
         // No problem here quotes the name's or the value's text: only the field and the bound.
@@ -156,6 +157,7 @@ internal static class SecretEndpoints
         await audit.WriteAsync(connection, raw, new AuditEntry(definition.Type, "secret", name,
             AuditDiff.Of(existing is null ? null : [("name", name)], [("name", name)]), tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        cache.Drop(projectId);
         return TypedResults.Ok(row.ToWire());
     }
 
@@ -187,6 +189,7 @@ internal static class SecretEndpoints
         IOutboxWriter outbox,
         IAuditWriter audit,
         TimeProvider time,
+        SealedSecretCache cache,
         CancellationToken cancellationToken)
     {
         var projectId = FunctionsSql.ProjectOf(tenant);
@@ -213,6 +216,7 @@ internal static class SecretEndpoints
         await audit.WriteAsync(connection, raw, new AuditEntry(SecretChanged.DeletedType, "secret", name, AuditDiff.Of([("name", name)], null), tenant.OrganizationId,
             projectId, now), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        cache.Drop(projectId);
         return ApiResults.NoContent();
     }
 }

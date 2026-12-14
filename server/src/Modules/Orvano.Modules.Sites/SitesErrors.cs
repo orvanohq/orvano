@@ -109,10 +109,20 @@ internal static class SitesErrors
         "Wait Retry-After seconds. DNS changes can take minutes to reach the resolvers; Orvano also checks a pending domain by itself.",
         DomainDocs);
 
+    public static readonly ErrorDefinition NotReady = new("site_deployment.not_ready", 409, "Deployment not ready",
+        "Only a ready deployment can go to production. A Next.js deployment that is still building, failed or expired cannot be promoted.",
+        "Wait for its build to be ready, deploy again, or promote a ready deployment.",
+        Docs);
+
+    public static readonly ErrorDefinition BuildLimitReached = new("site_deployment.build_limit_reached", 409, "Too many builds",
+        "The project already has the most Next.js builds queued or running this instance allows (Sites:Builds:MaxActivePerProject).",
+        "Wait for a build to finish, then upload again.",
+        Docs);
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
         DomainInvalid, DomainReserved, DomainAlreadyAdded, DomainLimitReached, DomainTargetNotFound, DomainNotFound, DomainVerifyTooSoon,
         SiteNotFound, NameTaken, NameReserved, LimitReached, EnvInvalid, NoPreviousDeployment, StorageLimitReached, DeploymentNotFound, ArchiveInvalid,
-        ArchiveTooLarge, FallbackNotFound, DeploymentLimitReached, UploadBusy,
+        ArchiveTooLarge, FallbackNotFound, DeploymentLimitReached, UploadBusy, NotReady, BuildLimitReached,
     ];
 }

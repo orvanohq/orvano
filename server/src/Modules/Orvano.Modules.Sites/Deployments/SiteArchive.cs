@@ -20,8 +20,9 @@ internal sealed class SiteStorageFullException(string message) : Exception(messa
 /// <summary>One file of a read archive: its final path (after the top folder strip), digest and size.</summary>
 internal sealed record ArchiveFile(string Path, byte[] Sha256, long Size);
 
-/// <summary>The caps one upload reads under (spec 0076, AC-4 and AC-5).</summary>
-internal sealed record ArchiveLimits(long MaxUploadBytes, long MaxSiteBytes, int MaxFiles, long MaxStoredBytesPerProject);
+/// <summary>The caps one upload reads under (spec 0076, AC-4 and AC-5; spec 0082, AC-2 for a source upload).</summary>
+internal sealed record ArchiveLimits(long MaxUploadBytes, long MaxSiteBytes, int MaxFiles, long MaxStoredBytesPerProject,
+    string SiteBytesSetting = "Sites:Uploads:MaxSiteMb", string FilesSetting = "Sites:Uploads:MaxFiles");
 
 /// <summary>
 /// Reads one deployment upload (spec 0076, AC-5 and AC-7) with the rules of <c>SourcePackage</c>: sniff the format, copy a
@@ -32,10 +33,15 @@ internal sealed record ArchiveLimits(long MaxUploadBytes, long MaxSiteBytes, int
 /// then moves into place as a blob unless the site holds that digest already. Every new blob passes the project's stored
 /// byte quota as it is written. A dry run hashes and counts but keeps nothing. On failure the caller calls
 /// <see cref="DeleteFresh"/> before it releases the site's file lock.
+/// In source mode (spec 0082, AC-2: a <c>nextjs</c> upload, <paramref name="source"/> set) the same rules apply but no
+/// blob is written: every folder and file goes into <paramref name="source"/>, file modes kept, and the root must hold
+/// <c>package.json</c>; the caller then finishes the tar with <see cref="Strip"/>.
 /// </summary>
 internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId siteId, IReadOnlySet<string> knownBlobs, long storedBefore,
-    ArchiveLimits limits, bool dryRun)
+    ArchiveLimits limits, bool dryRun, SourceTar? source = null)
 {
+    private const UnixFileMode ZipDefaultMode = SourceTar.FileMode;
+
     private const int UnixLinkType = 0xA000;
     private const int UnixTypeMask = 0xF000;
     private const string ReservedFolder = "__orvano";
@@ -51,6 +57,9 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
 
     /// <summary>The format: <c>zip</c> or <c>tar_gz</c>.</summary>
     public string Format { get; private set; } = "";
+
+    /// <summary>The single top folder and its <c>/</c> that every path loses, or null; set when the read ends.</summary>
+    public string? Strip { get; private set; }
 
     /// <summary>The bytes of the blobs this upload adds to the site (written, or that a dry run would write).</summary>
     public long NewBytes { get; private set; }
@@ -114,6 +123,7 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
         }
 
         var strip = !_rootHasFile && _topFolders.Count == 1 ? _topFolders.First() + "/" : null;
+        Strip = strip;
         var result = new List<ArchiveFile>(_files.Count);
         foreach (var file in _files)
         {
@@ -127,6 +137,11 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
         }
 
         result.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
+        if (source is not null && !result.Any(f => f.Path == "package.json"))
+        {
+            throw new SiteArchiveRefusedException("A Next.js upload holds package.json at its root (after its single top folder, if any, is stripped).");
+        }
+
         return result;
     }
 
@@ -194,7 +209,9 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
                             var data = entry.Open();
                             await using (data.ConfigureAwait(false))
                             {
-                                await AddFileAsync(entry.FullName, data, countInflated: true, cancellationToken).ConfigureAwait(false);
+                                var unixMode = (entry.ExternalAttributes >> 16) & 0x1FF;
+                                var mode = unixMode == 0 ? ZipDefaultMode : (UnixFileMode)unixMode;
+                                await AddFileAsync(entry.FullName, data, countInflated: true, mode, cancellationToken).ConfigureAwait(false);
                             }
                         }
                         catch (InvalidDataException)
@@ -236,7 +253,7 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
                                 break;
                             case TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile:
                                 CountEntry();
-                                await AddFileAsync(entry.Name, entry.DataStream ?? Stream.Null, countInflated: false, cancellationToken).ConfigureAwait(false);
+                                await AddFileAsync(entry.Name, entry.DataStream ?? Stream.Null, countInflated: false, entry.Mode, cancellationToken).ConfigureAwait(false);
                                 break;
                             case TarEntryType.SymbolicLink:
                                 throw new SiteArchiveRefusedException("The archive holds a symbolic link; only files and folders are allowed.");
@@ -273,7 +290,7 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
     {
         if (++_entries > limits.MaxFiles)
         {
-            throw new SiteArchiveTooLargeException($"The archive has more than {limits.MaxFiles} entries (Sites:Uploads:MaxFiles).");
+            throw new SiteArchiveTooLargeException($"The archive has more than {limits.MaxFiles} entries ({limits.FilesSetting}).");
         }
     }
 
@@ -284,9 +301,11 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
             return;
         }
 
+        IReadOnlyList<string> parents;
+        bool isNew;
         try
         {
-            _paths.AddFolder(path);
+            (parents, isNew) = _paths.AddFolder(path);
         }
         catch (SourcePathException e)
         {
@@ -294,9 +313,21 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
         }
 
         Track(path, folder: true);
+        if (source is not null)
+        {
+            foreach (var parent in parents)
+            {
+                source.AddFolder(parent);
+            }
+
+            if (isNew)
+            {
+                source.AddFolder(path);
+            }
+        }
     }
 
-    private async Task AddFileAsync(string name, Stream data, bool countInflated, CancellationToken cancellationToken)
+    private async Task AddFileAsync(string name, Stream data, bool countInflated, UnixFileMode mode, CancellationToken cancellationToken)
     {
         if (Clean(name) is not { } path)
         {
@@ -304,9 +335,10 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
             return;
         }
 
+        IReadOnlyList<string> parents;
         try
         {
-            _paths.AddFile(path);
+            parents = _paths.AddFile(path);
         }
         catch (SourcePathException e)
         {
@@ -314,6 +346,17 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
         }
 
         Track(path, folder: false);
+        if (source is not null)
+        {
+            foreach (var parent in parents)
+            {
+                source.AddFolder(parent);
+            }
+
+            await AddSourceFileAsync(source, path, mode, data, countInflated, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         string? tempPath = null;
         FileStream? temp = null;
         if (!dryRun)
@@ -385,6 +428,39 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
         }
     }
 
+    /// <summary>Source mode: the file goes through a private buffer file (a tar entry needs its length first) into the tar.</summary>
+    private async Task AddSourceFileAsync(SourceTar tar, string path, UnixFileMode mode, Stream data, bool countInflated, CancellationToken cancellationToken)
+    {
+        var (bufferPath, buffer) = files.CreateTemp("entry");
+        try
+        {
+            await using (buffer.ConfigureAwait(false))
+            {
+                var chunk = new byte[81920];
+                long size = 0;
+                int n;
+                while ((n = await data.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    size += n;
+                    if (countInflated)
+                    {
+                        TakeInflated(n);
+                    }
+
+                    await buffer.WriteAsync(chunk.AsMemory(0, n), cancellationToken).ConfigureAwait(false);
+                }
+
+                buffer.Position = 0;
+                await tar.AddFileAsync(path, mode, buffer, cancellationToken).ConfigureAwait(false);
+                _files.Add(new ArchiveFile(path, [], size));
+            }
+        }
+        finally
+        {
+            SiteFiles.TryDelete(bufferPath);
+        }
+    }
+
     private async Task Drain(Stream data, bool countInflated, CancellationToken cancellationToken)
     {
         var buffer = new byte[81920];
@@ -408,7 +484,7 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
     }
 
     private SiteArchiveTooLargeException SiteTooLarge() =>
-        new SiteArchiveTooLargeException($"The archive's files are over {limits.MaxSiteBytes / SiteUploadOptions.Mib} MiB unpacked (Sites:Uploads:MaxSiteMb).");
+        new SiteArchiveTooLargeException($"The archive's files are over {limits.MaxSiteBytes / SiteUploadOptions.Mib} MiB unpacked ({limits.SiteBytesSetting}).");
 
     private void Track(string path, bool folder)
     {

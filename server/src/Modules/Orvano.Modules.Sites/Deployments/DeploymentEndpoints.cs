@@ -17,7 +17,10 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Audit;
+using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Jobs;
+using Orvano.Modules.Sites.Builds;
 using Orvano.Modules.Sites.Files;
 using Orvano.Modules.Sites.Persistence;
 using Orvano.Modules.Sites.Serving;
@@ -61,12 +64,12 @@ internal static class DeploymentEndpoints
         deployments.MapPost("", CreateAsync)
             .RequiresRole(ApiRole.Developer)
             .WithName("site_deployment.create")
-            .WithSummary("Upload a built site as a zip or a gzipped tar in a multipart/form-data part named archive. It becomes a new deployment with its own preview address; with promote=true it also goes to production.")
+            .WithSummary("Upload a built site, or a Next.js site's source, as a zip or a gzipped tar in a multipart/form-data part named archive. It becomes a new deployment with its own preview address; a Next.js source is built first. With promote=true it also goes to production, a Next.js one when its build is ready.")
             .Accepts<SiteArchiveForm>(Multipart, AnyType)
             .WithStreamedBody(maxUploadBody)
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.SiteNotFound, SitesErrors.ArchiveInvalid,
                 SitesErrors.ArchiveTooLarge, SitesErrors.FallbackNotFound, SitesErrors.DeploymentLimitReached, SitesErrors.UploadBusy,
-                SitesErrors.StorageLimitReached, AccessErrors.CsrfFailed);
+                SitesErrors.StorageLimitReached, SitesErrors.BuildLimitReached, AccessErrors.CsrfFailed);
 
         deployments.MapGet("", ListAsync)
             .RequiresRole(ApiRole.Viewer)
@@ -80,15 +83,21 @@ internal static class DeploymentEndpoints
             .WithSummary("Get one deployment of a site: its preview address, files, fallback and whether it is in production.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.SiteNotFound, SitesErrors.DeploymentNotFound);
 
+        deployments.MapGet("/{deployment}/logs", BuildLogEndpoint.LogsAsync)
+            .RequiresRole(ApiRole.Viewer)
+            .WithName("site_deployment.logs")
+            .WithSummary("Read a Next.js deployment's build log lines after a sequence number; with wait, wait up to 25 seconds for new lines while it builds.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.SiteNotFound, SitesErrors.DeploymentNotFound);
+
         deployments.MapPost("/{deployment}/promote", PromoteAsync)
             .RequiresRole(ApiRole.Developer)
             .WithName("site_deployment.promote")
             .WithSummary("Point the site's production address at this deployment, at once. The deployment it replaces becomes the one a rollback returns to.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.SiteNotFound, SitesErrors.DeploymentNotFound,
-                AccessErrors.CsrfFailed);
+                SitesErrors.NotReady, AccessErrors.CsrfFailed);
     }
 
-    private static ProblemResult DeploymentNotFound(string deployment) =>
+    internal static ProblemResult DeploymentNotFound(string deployment) =>
         SitesErrors.DeploymentNotFound.Problem($"The site has no deployment '{deployment}'.");
 
     private static ProblemResult Busy(string detail) => SitesErrors.UploadBusy.Problem(detail).WithHeader(HeaderNames.RetryAfter, RetryAfterSeconds);
@@ -113,6 +122,8 @@ internal static class DeploymentEndpoints
         SiteAddresses addresses,
         RouteCache routes,
         SitesMetrics metrics,
+        IJobQueue queue,
+        RuntimeImages images,
         IOptions<SitesOptions> options,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -138,6 +149,20 @@ internal static class DeploymentEndpoints
             if (await DeploymentStore.CountAsync(connection, raw, site.Id, cancellationToken).ConfigureAwait(false) >= settings.Deployments.MaxPerSite)
             {
                 return LimitReached(settings);
+            }
+
+            // Spec 0082, AC-2: a Next.js upload takes no fallback and needs room for one more build, both before a byte of the body.
+            if (site.Framework == SiteFrameworks.NextJsName)
+            {
+                if (fallback is not null)
+                {
+                    return SourceUpload.FallbackRefused();
+                }
+
+                if (!await SourceUpload.HasRoomAsync(connection, raw, projectId, settings, cancellationToken).ConfigureAwait(false))
+                {
+                    return SourceUpload.LimitReached(settings);
+                }
             }
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -170,6 +195,20 @@ internal static class DeploymentEndpoints
         if (held is null)
         {
             return Busy($"Another upload of the site '{name}' is running; try again when it ends.");
+        }
+
+        if (site.Framework == SiteFrameworks.NextJsName)
+        {
+            try
+            {
+                return await SourceUpload.CreateAsync(context, new SourceUploadServices(db, tenant, projects, outbox, audit, dryRun, queue, files, addresses, images,
+                    metrics, settings, time), site, promote ?? false, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                metrics.Deployment("failed");
+                throw;
+            }
         }
 
         // The site's stored blobs and the project's usage, read once the file lock is held: no other writer changes them now.
@@ -224,7 +263,7 @@ internal static class DeploymentEndpoints
     }
 
     /// <summary>Reads the one <c>archive</c> part through <see cref="SiteArchive"/>.</summary>
-    private static async Task<(IReadOnlyList<ArchiveFile>? Files, ProblemResult? Problem)> ReadArchiveAsync(HttpContext context, SiteArchive archive,
+    internal static async Task<(IReadOnlyList<ArchiveFile>? Files, ProblemResult? Problem)> ReadArchiveAsync(HttpContext context, SiteArchive archive,
         SitesOptions settings, SitesMetrics metrics, CancellationToken requestAborted, CancellationToken deadline)
     {
         const string OnePart = "The upload is a multipart/form-data body with exactly one file part named archive.";
@@ -340,17 +379,18 @@ internal static class DeploymentEndpoints
 
         var actor = u.Tenant.Actor;
         var deployment = new DeploymentRow(SiteDeploymentId.New(), site.Id, archive.Format, archiveFiles.Count, archiveFiles.Sum(f => f.Size), fallback,
-            actor.Type, actor.Id, now);
+            actor.Type, actor.Id, now)
+        { ProjectId = projectId };
         await DeploymentStore.InsertAsync(connection, raw, projectId, deployment, archiveFiles, archive.NewBlobs, cancellationToken).ConfigureAwait(false);
         await u.Outbox.WriteAsync(connection, raw, SiteDeploymentCreated.Definition, u.Tenant.OrganizationId, projectId, null,
-            new SiteDeploymentCreated(deployment.Id, site.Id, site.Name, deployment.ArchiveFormat, deployment.FileCount, deployment.TotalBytes, deployment.Fallback),
+            deployment.Created(site.Name),
             now, cancellationToken).ConfigureAwait(false);
         await u.Audit.WriteAsync(connection, raw, new AuditEntry(SiteDeploymentCreated.Type, "site_deployment", deployment.Id.ToString(),
             AuditDiff.Of(null, [("site", site.Name), .. deployment.Fields()]), u.Tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
         if (promote)
         {
             var moved = site with { Production = deployment.Id, Previous = site.Production, UpdatedAt = now };
-            await SiteEndpoints.MovePointersAsync(connection, raw, u.Outbox, u.Audit, u.Tenant, site, moved, SitePointersMoved.Promoted, now, cancellationToken)
+            await SiteEndpoints.MovePointersAsync(connection, raw, u.Outbox, u.Audit, u.Tenant.OrganizationId, site, moved, SitePointersMoved.Promoted, now, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -368,7 +408,7 @@ internal static class DeploymentEndpoints
         return ApiResults.Created($"/v1/sites/{site.Name}/deployments/{deployment.Id}", deployment.ToWire(site.Name, u.Addresses.Base, promote));
     }
 
-    private static ProblemResult LimitReached(SitesOptions settings) =>
+    internal static ProblemResult LimitReached(SitesOptions settings) =>
         SitesErrors.DeploymentLimitReached.Problem(
             $"The site already holds {settings.Deployments.MaxPerSite} deployments, the most this instance allows (Sites:Deployments:MaxPerSite). Delete the site to start again.");
 
@@ -457,9 +497,15 @@ internal static class DeploymentEndpoints
             return SiteEndpoints.NotFound(name);
         }
 
-        if (await DeploymentStore.FindAsync(connection, raw, site.Id, id, cancellationToken).ConfigureAwait(false) is null)
+        if (await DeploymentStore.FindAsync(connection, raw, site.Id, id, cancellationToken, "FOR SHARE").ConfigureAwait(false) is not { } target)
         {
             return DeploymentNotFound(id.ToString());
+        }
+
+        if (target.Status != SiteDeploymentStates.Ready)
+        {
+            return SitesErrors.NotReady.Problem($"The deployment {id} is {target.Status}; only a ready deployment can go to production.",
+                "Wait for its build to be ready, deploy again, or promote a ready deployment.");
         }
 
         if (site.Production == id)
@@ -471,7 +517,7 @@ internal static class DeploymentEndpoints
         }
 
         var moved = site with { Production = id, Previous = site.Production, UpdatedAt = now };
-        await SiteEndpoints.MovePointersAsync(connection, raw, outbox, audit, tenant, site, moved, SitePointersMoved.Promoted, now, cancellationToken)
+        await SiteEndpoints.MovePointersAsync(connection, raw, outbox, audit, tenant.OrganizationId, site, moved, SitePointersMoved.Promoted, now, cancellationToken)
             .ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)

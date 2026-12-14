@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Pipeline;
@@ -113,15 +115,16 @@ internal sealed partial class DeleteFilesJob(SiteFiles files, SiteFileLock fileL
 /// for the next day), deletes blob files no <c>sites.blobs</c> row names that are older than a day; deletes folders of
 /// sites and projects that no longer exist, older than a day; and <c>tmp/</c> files older than a day.
 /// </summary>
-internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles files, SiteFileLock fileLock, IProjectDirectory projects, TimeProvider time,
-    Domains.DomainRoutes domainRoutes, IFunctionDirectory functionDirectory, IJobQueue queue, ILogger<SweepJob> logger) : IJobHandler<NoPayload>
+internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles files, SiteFileLock fileLock, IProjectDirectory projects, IOutboxWriter outbox,
+    IAuditWriter audit, IJobQueue queue, IOptions<SitesOptions> options, TimeProvider time, Domains.DomainRoutes domainRoutes,
+    IFunctionDirectory functionDirectory, ILogger<SweepJob> logger) : IJobHandler<NoPayload>
 {
     public static readonly TimeSpan MinAge = TimeSpan.FromDays(1);
 
     public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
     {
         var before = time.GetUtcNow() - MinAge;
-        var (blobs, folders, temps) = (0, 0, 0);
+        var (blobs, folders, temps, sources, stale) = (0, 0, 0, 0, 0);
         foreach (var temp in SafeFiles(files.Temp))
         {
             if (File.GetLastWriteTimeUtc(temp) < before.UtcDateTime)
@@ -150,7 +153,9 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
                 continue;
             }
 
+            stale += await FailStaleAsync(projectId, cancellationToken).ConfigureAwait(false);
             var sites = await SiteIdsAsync(projectId, cancellationToken).ConfigureAwait(false);
+            var active = await ActiveAsync(projectId, cancellationToken).ConfigureAwait(false);
             foreach (var siteFolder in SafeFolders(files.SitesFolder(projectId)))
             {
                 if (!Guid.TryParseExact(Path.GetFileName(siteFolder), "N", out var siteGuid))
@@ -176,6 +181,17 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
                     continue;
                 }
 
+                // Spec 0082: a source tar outlives its build only when a delete raced it.
+                foreach (var source in SafeFiles(files.SourcesFolder(projectId, siteId)))
+                {
+                    var id = Path.GetFileNameWithoutExtension(source);
+                    if ((!Guid.TryParseExact(id, "N", out var deployment) || !active.Contains(deployment)) && File.GetLastWriteTimeUtc(source) < before.UtcDateTime)
+                    {
+                        SiteFiles.TryDelete(source);
+                        sources++;
+                    }
+                }
+
                 var named = await BlobsAsync(projectId, siteId, cancellationToken).ConfigureAwait(false);
                 foreach (var blob in SafeFilesDeep(files.BlobsFolder(projectId, siteId)))
                 {
@@ -189,7 +205,7 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
             }
         }
 
-        LogSwept(logger, blobs, folders, temps);
+        LogSwept(logger, blobs, folders, temps, sources, stale);
         await DetachDanglingAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -228,6 +244,112 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
         }
     }
 
+    /// <summary>
+    /// Fails with <c>interrupted</c> every build of the project still active past <c>Sites:Builds:Timeout</c> plus
+    /// <c>QueueTimeout</c> plus an hour (its job is gone), under the site and deployment row locks, with its event and
+    /// audit row, its <c>system</c> log line and its image removal.
+    /// </summary>
+    private async Task<int> FailStaleAsync(ProjectId projectId, CancellationToken cancellationToken)
+    {
+        var project = await projects.FindAsync(projectId, cancellationToken).ConfigureAwait(false);
+        if (project is null)
+        {
+            return 0;
+        }
+
+        var builds = options.Value.Builds;
+        var now = time.GetUtcNow();
+        var cutoff = now - builds.Timeout - builds.QueueTimeout - TimeSpan.FromHours(1);
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (!await projects.HoldAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false))
+        {
+            return 0;
+        }
+
+        await SitesSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        var candidates = new List<(Guid Deployment, Guid Site, string Name)>();
+        await using (var find = SitesSql.Command("""
+            SELECT d.id, s.id, s.name FROM sites.deployments d JOIN sites.sites s ON s.id = d.site_id
+             WHERE d.project_id = $1 AND d.status IN ('queued', 'building') AND d.created_at < $2
+             ORDER BY s.id, d.id
+            """, connection, transaction, SitesSql.Uuid(projectId.Value), SitesSql.Time(cutoff)))
+        await using (var reader = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                candidates.Add((reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2)));
+            }
+        }
+
+        var failed = new List<SiteDeploymentId>();
+        foreach (var (deploymentGuid, siteGuid, name) in candidates)
+        {
+            await using (var lockSite = SitesSql.Command("SELECT 1 FROM sites.sites WHERE id = $1 FOR UPDATE", connection, transaction, SitesSql.Uuid(siteGuid)))
+            {
+                await lockSite.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var deployment = await Deployments.DeploymentStore.FindInProjectAsync(connection, transaction, projectId, SiteDeploymentId.From(deploymentGuid),
+                cancellationToken, "FOR UPDATE").ConfigureAwait(false);
+            if (deployment is not { IsActive: true })
+            {
+                continue;
+            }
+
+            deployment = await Builds.SiteBuildLogs.AppendAsync(connection, transaction, deployment,
+                [new Builds.PendingSiteLine(Wire.Functions.FunctionBuildLogSource.System, "build interrupted")], builds.MaxLogBytes, now, cancellationToken)
+                .ConfigureAwait(false);
+            await using (var update = SitesSql.Command("""
+                UPDATE sites.deployments SET status = 'failed', failure_reason = 'interrupted', finished_at = $2 WHERE id = $1 AND status IN ('queued', 'building')
+                """, connection, transaction, SitesSql.Uuid(deploymentGuid), SitesSql.Time(now)))
+            {
+                await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var before = deployment.Status;
+            var ended = deployment with
+            {
+                Status = Wire.Sites.SiteDeploymentStates.Failed,
+                FailureReason = Wire.Functions.FunctionBuildFailures.Interrupted,
+                FinishedAt = now,
+            };
+            await Builds.SiteBuildJob.WriteEventAsync(outbox, audit, connection, transaction, SiteDeploymentBuildChanged.BuildFailed, project.OrganizationId, ended,
+                name, before, now, cancellationToken).ConfigureAwait(false);
+            failed.Add(ended.Id);
+            files.DeleteSource(projectId, SiteId.From(siteGuid), ended.Id);
+        }
+
+        if (failed.Count > 0)
+        {
+            await queue.EnqueueAsync(connection, transaction, SitesJobs.DeleteImages, new DeleteSiteImages(projectId, failed),
+                new EnqueueOptions { OrganizationId = project.OrganizationId, ProjectId = projectId }, cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return failed.Count;
+    }
+
+    private async Task<HashSet<Guid>> ActiveAsync(ProjectId projectId, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await SitesSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        var ids = new HashSet<Guid>();
+        await using (var command = SitesSql.Command("SELECT id FROM sites.deployments WHERE project_id = $1 AND status IN ('queued', 'building')", connection,
+            transaction, SitesSql.Uuid(projectId.Value)))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                ids.Add(reader.GetGuid(0));
+            }
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return ids;
+    }
+
     private async Task<HashSet<Guid>> SiteIdsAsync(ProjectId projectId, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -264,6 +386,7 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
     private static IEnumerable<string> SafeFilesDeep(string folder) =>
         Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }) : [];
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Swept the sites folder: {Blobs} blobs, {Folders} folders, {Temps} temporary files")]
-    private static partial void LogSwept(ILogger logger, int blobs, int folders, int temps);
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Swept the sites folder: {Blobs} blobs, {Folders} folders, {Temps} temporary files, {Sources} source tars; {Stale} stale builds failed")]
+    private static partial void LogSwept(ILogger logger, int blobs, int folders, int temps, int sources, int stale);
 }
