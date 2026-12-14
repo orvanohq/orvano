@@ -21,6 +21,8 @@ export interface AttemptDirs {
   readonly home: string;
   readonly tmp: string;
   readonly bin: string;
+  /** The CLI's own config folder (ORVANO_CONFIG_DIR), so a saved login never reaches the real one. */
+  readonly config: string;
 }
 
 export function makeAttemptDirs(
@@ -36,6 +38,7 @@ export function makeAttemptDirs(
     home: join(root, "home"),
     tmp: join(root, "tmp"),
     bin: join(root, "bin"),
+    config: join(root, "config"),
   };
   for (const dir of Object.values(dirs)) {
     mkdirSync(dir, { recursive: true });

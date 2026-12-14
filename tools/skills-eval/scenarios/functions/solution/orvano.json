@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "functions": {
+    "greet": {
+      "runtime": "node22",
+      "invoke": ["users"]
+    }
+  }
+}

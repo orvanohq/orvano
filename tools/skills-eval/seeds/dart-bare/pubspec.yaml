@@ -1,0 +1,7 @@
+name: eval_app
+description: A bare Dart console app with no backend yet.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0

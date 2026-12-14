@@ -1,0 +1,10 @@
+{
+  "$comment": "The email skill: a topic, a template with a variable of its own and a backend command that sends it with the server key from the environment.",
+  "skill": "orvano-email",
+  "seed": "dart-bare",
+  "setup": { "users": ["a"] },
+  "env_file": { "ORVANO_SERVER_KEY": "server_key" },
+  "caps": { "turns": 60, "minutes": 20, "usd": 0.75 },
+  "build": ["dart pub get", "dart analyze --fatal-infos"],
+  "client_paths": ["bin/**", "lib/**"]
+}

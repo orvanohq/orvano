@@ -144,6 +144,9 @@ try
     // Spec 0081: the skills eval makes a project per attempt as the admin, so it gets its own too.
     var cliTokenEval = await provisioner.MintCliTokenAsync(stop.Token);
 
+    // Spec 0081: sites take a member's CLI login, so the eval's deploy-site scenario signs its CLI in with a sixth.
+    var cliTokenSite = await provisioner.MintCliTokenAsync(stop.Token);
+
     step = "issue the agent tokens";
     Console.WriteLine($"Step: {step}");
     var agentToken = await provisioner.IssueAgentTokenAsync(provisioned.Project, "SDK tests", ["database.read"], stop.Token);
@@ -167,6 +170,7 @@ try
         ["cli_token_config"] = cliTokenConfig,
         ["cli_token_init"] = cliTokenInit,
         ["cli_token_eval"] = cliTokenEval,
+        ["cli_token_site"] = cliTokenSite,
         ["agent_token"] = agentToken,
         ["agent_token_cli"] = agentTokenCli,
         ["agent_token_mcp"] = agentTokenMcp,
