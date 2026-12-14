@@ -38,12 +38,12 @@ The first page of a project: how it is doing and how to connect to it.
 **From spec 0071:** link the error counts to the Logs page with `level=error` (build the link with `filtersQuery` from `console/src/logs/filters.ts`, `range=24h` for a day).
 Spec [0084](../specs/0084-project-overview-page/index.md) · code in `server/src/Modules/Orvano.Modules.Usage/`, `console/src/overview/`, `console/src/projects/`
 - [x] Design it (spec): `/architect project overview page`
-- [ ] Build it: `/develop project overview page`
-  - [ ] The thread: the Usage module, request counts, the flush, `project_usage.get` and the Overview page with Requests and Errors linked to Logs (AC-1, AC-3, AC-4, AC-6, AC-10, AC-11, AC-12, AC-14, AC-21)
-  - [ ] Function runs, the measure job (users, storage, failing webhooks and domains) and health (AC-2, AC-5, AC-8, AC-15)
-  - [ ] `project_usage.list` and the Projects page cards (AC-7, AC-19)
-  - [ ] The chart, quick start snippets and Connect your AI (AC-13, AC-16, AC-17)
-  - [ ] Retention and cleanup, states, accessibility and docs (AC-9, AC-18, AC-20)
+- [x] Build it: `/develop project overview page`
+  - [x] The thread: the Usage module, request counts, the flush, `project_usage.get` and the Overview page with Requests and Errors linked to Logs (AC-1, AC-3, AC-4, AC-6, AC-10, AC-11, AC-12, AC-14, AC-21)
+  - [x] Function runs, the measure job (users, storage, failing webhooks and domains) and health (AC-2, AC-5, AC-8, AC-15)
+  - [x] `project_usage.list` and the Projects page cards (AC-7, AC-19)
+  - [x] The chart, quick start snippets and Connect your AI (AC-13, AC-16, AC-17)
+  - [x] Retention and cleanup, states, accessibility and docs (AC-9, AC-18, AC-20)
 - [ ] Verify it: `/check verify project overview page`
 
 ### 87. Unified logs page · done
