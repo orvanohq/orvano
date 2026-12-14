@@ -50,6 +50,11 @@ var orvano = builder.AddProject<Projects.Orvano_Host>("orvano")
     .WithEnvironment("Functions__SourcePath", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../../.orvano/functions")))
     .WithEnvironment("Functions__Runtimes__Registry", "orvano-dev");
 
+// Static sites (spec 0076): files beside the others, served at http://<site>.sites.localhost:<orvano port>, which every
+// browser resolves to this machine without a hosts entry.
+orvano.WithEnvironment("Sites__RootPath", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../../.orvano/sites")));
+orvano.WithEnvironment("Sites__BaseUrl", ReferenceExpression.Create($"http://sites.localhost:{orvano.GetEndpoint("http").Property(EndpointProperty.Port)}"));
+
 // Function code reaches orvano's API at http://orvano.internal/v1/ through the executor's egress proxy (spec 0062).
 executor.WithEnvironment("Executor__Egress__ApiUpstream", orvano.GetEndpoint("http"));
 

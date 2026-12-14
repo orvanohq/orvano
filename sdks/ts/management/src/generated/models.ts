@@ -48,6 +48,15 @@ export type ActiveFunctionDeployment = {
   activated_at: string | null;
 };
 
+export type ActorType =
+  | "system"
+  | "account"
+  | "user"
+  | "api_key"
+  | "agent"
+  | "anonymous"
+  | "function";
+
 export type AgentAuthorizationClient = {
   id: OAuthClientId;
   client_id: string;
@@ -468,6 +477,12 @@ export type CreateRoomRuleRequest = {
   send?: string[] | null;
 };
 
+export type CreateSiteRequest = {
+  name: string | null;
+  env_production?: SiteEnvVars | null;
+  env_preview?: SiteEnvVars | null;
+};
+
 export type CreateTemplateRequest = {
   key: string;
   name: string;
@@ -713,6 +728,11 @@ export type EmailTopic = {
 export type EmailTopicId = `tpc_${string}`;
 
 export type EmailVariables = Record<string, unknown>;
+
+export type EventActor = {
+  type: ActorType | (string & {});
+  id: string | null;
+};
 
 export type EventId = `evt_${string}`;
 
@@ -1575,6 +1595,42 @@ export type SigningKey = {
 
 export type SigningKeyId = `sgk_${string}`;
 
+export type Site = {
+  id: SiteId;
+  name: string;
+  url: string | null;
+  production_deployment_id: SiteDeploymentId | null;
+  previous_production_deployment_id: SiteDeploymentId | null;
+  env_production: SiteEnvVars;
+  env_preview: SiteEnvVars;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SiteArchiveForm = {
+  archive: Blob;
+};
+
+export type SiteDeployment = {
+  id: SiteDeploymentId;
+  site_id: SiteId;
+  site: string;
+  url: string | null;
+  production: boolean;
+  archive_format: string;
+  file_count: number;
+  total_bytes: number;
+  fallback: string | null;
+  created_by: EventActor;
+  created_at: string;
+};
+
+export type SiteDeploymentId = `sdp_${string}`;
+
+export type SiteEnvVars = Record<string, unknown>;
+
+export type SiteId = `sit_${string}`;
+
 export type SmtpSettings = {
   configured: boolean;
   host: string | null;
@@ -1761,6 +1817,11 @@ export type UpdateSignInMethodsRequest = {
   magic_link?: boolean | null;
   passcode?: boolean | null;
   sign_up?: boolean | null;
+};
+
+export type UpdateSiteRequest = {
+  env_production?: SiteEnvVars | null;
+  env_preview?: SiteEnvVars | null;
 };
 
 export type UpdateSmtpSettingsRequest = {

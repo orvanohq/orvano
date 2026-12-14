@@ -533,6 +533,18 @@ internal sealed record BuildResult(
     IReadOnlyList<string> Skipped,
     long SourceBytes);
 
+internal sealed record SiteDeploymentBody(string Id, string SiteId, string Site, string? Url, bool Production, string ArchiveFormat, int FileCount, long TotalBytes,
+    string? Fallback, DateTimeOffset CreatedAt);
+
+internal sealed record SiteDeployResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    SiteDeploymentBody? Deployment,
+    string? ProductionUrl,
+    IReadOnlyList<string> Files,
+    IReadOnlyList<string> Skipped,
+    long ArchiveBytes);
+
 internal sealed record BuildListResult(ProjectRef Project, string Function, IReadOnlyList<BuildBody> Data);
 
 internal sealed record BuildLogsResult(ProjectRef Project, string Build, IReadOnlyList<BuildLogLine> Lines, bool Done, bool Truncated);
@@ -696,6 +708,8 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(FunctionResult))]
 [JsonSerializable(typeof(FunctionListResult))]
 [JsonSerializable(typeof(FunctionDeleteResult))]
+[JsonSerializable(typeof(SiteDeploymentBody))]
+[JsonSerializable(typeof(SiteDeployResult))]
 [JsonSerializable(typeof(DeleteApprovalRequestBody))]
 [JsonSerializable(typeof(DeleteRequestAnswerBody))]
 [JsonSerializable(typeof(BuildResult))]

@@ -1485,6 +1485,136 @@ orvano realtime stats
 
 Calls `realtime_stats.get` (`GET /v1/realtime/stats`).
 
+## sites
+
+### orvano sites create
+
+Create a static site with a name, its host label, and optional production and preview environment variables. It serves nothing until a deployment is promoted.
+
+```bash
+orvano sites create
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `--name <string>` | Required. |
+| `--env-production <json\|@file\|->` | - |
+| `--env-preview <json\|@file\|->` | - |
+
+Calls `site.create` (`POST /v1/sites`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
+
+### orvano sites delete
+
+Delete a site with every deployment it has. Its addresses stop answering at once, and its name is free for any project.
+
+```bash
+orvano sites delete <site>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+
+Calls `site.delete` (`DELETE /v1/sites/{site}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
+
+### orvano sites deployments get
+
+Get one deployment of a site: its preview address, files, fallback and whether it is in production.
+
+```bash
+orvano sites deployments get <site> <deployment>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `<deployment>` | The deployment. |
+
+Calls `site_deployment.get` (`GET /v1/sites/{site}/deployments/{deployment}`).
+
+### orvano sites deployments list
+
+List a site's deployments, newest first.
+
+```bash
+orvano sites deployments list <site>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+
+Calls `site_deployment.list` (`GET /v1/sites/{site}/deployments`). A list: `--limit`, `--cursor` and `--all`.
+
+### orvano sites deployments promote
+
+Point the site's production address at this deployment, at once. The deployment it replaces becomes the one a rollback returns to.
+
+```bash
+orvano sites deployments promote <site> <deployment>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `<deployment>` | The deployment. |
+
+Calls `site_deployment.promote` (`POST /v1/sites/{site}/deployments/{deployment}/promote`). `--dry-run` checks it and changes nothing.
+
+### orvano sites get
+
+Get one of the project's sites by name, with its production deployment and environment variables.
+
+```bash
+orvano sites get <site>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+
+Calls `site.get` (`GET /v1/sites/{site}`).
+
+### orvano sites list
+
+List the project's sites, ordered by name.
+
+```bash
+orvano sites list
+```
+
+Calls `site.list` (`GET /v1/sites`). A list: `--limit`, `--cursor` and `--all`.
+
+### orvano sites rollback
+
+Point the site's production address back at its previous deployment, at once. A second rollback undoes the first.
+
+```bash
+orvano sites rollback <site>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+
+Calls `site.rollback` (`POST /v1/sites/{site}/rollback`). `--dry-run` checks it and changes nothing.
+
+### orvano sites update
+
+Replace a site's production or preview environment variables. Pages read the new values within seconds, with no new deployment.
+
+```bash
+orvano sites update <site>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `--env-production <json\|@file\|->` | - |
+| `--env-preview <json\|@file\|->` | - |
+
+Calls `site.update` (`PATCH /v1/sites/{site}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
+
 ## storage
 
 ### orvano storage buckets create
@@ -1903,6 +2033,7 @@ These operations are called by commands written by hand, documented on their own
 | `orvano secrets list` | `secret.list` |
 | `orvano secrets set` | `secret.set` |
 | `orvano secrets unset` | `secret.delete` |
+| `orvano sites deploy` | `site_deployment.create` |
 | `orvano storage cp` | `bucket_file.upload`, `bucket_file.download`, `bucket_file.replace`, `bucket_upload.get` |
 | `orvano storage ls` | `bucket_file.browse` |
 | `orvano storage rm` | `bucket_file.delete` |

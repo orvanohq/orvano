@@ -1,0 +1,139 @@
+---
+title: Static sites and deployments
+description: Host a static site or a single page app on your Orvano. Every upload is a deployment that never changes, with its own preview address; promote and rollback move production at once, and environment variables differ between production and previews.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A site is a name in a project, and its pages are whatever folder you upload: the output of `vite build`, `next build` with a static export, `astro build`, or plain HTML. Each upload becomes a **deployment** that never changes and is kept. The site's **production address** shows one of them, and promote and rollback only move that pointer, so they take effect at once.
+
+You need a member account with the developer role or higher in the project, and a server with a sites domain set up (see [Set up the sites domain](#set-up-the-sites-domain)).
+
+## Deploy from the CLI
+
+Make the site once, then deploy the built folder:
+
+```bash
+orvano sites create --name shop
+npm run build
+orvano sites deploy dist --site shop --spa --prod
+```
+
+`sites deploy` zips the folder (default the current one) and uploads it. It leaves out `.git/`, `.orvano/`, `node_modules/` and `.DS_Store` files, and skips symbolic links with a warning; it does not read `.gitignore`, so point it at the build output, not at your project. It prints the new deployment's ID and its preview address, plus the production address with `--prod`:
+
+```text
+Deployed sdp_01jf8x6y0r0m7s5k2b9c3d4e5f: 14 files.
+Preview: https://01jf8x6y0r0m7s5k2b9c3d4e5f--shop.sites.example.com
+Production: https://shop.sites.example.com
+```
+
+| Option              | What it does                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| `--site <name>`     | The site to deploy to. Required.                                                                |
+| `--prod`            | Sends the new deployment to production at once. Without it, only its preview address serves it. |
+| `--spa`             | The same as `--fallback index.html`: every route with no file gets your app's page.             |
+| `--fallback <file>` | The file to serve, with status `200`, for a route with no file, such as `200.html`.             |
+| `--dry-run`         | Zips and checks everything on the server, and deploys nothing.                                  |
+| `--json`            | Prints the result as JSON.                                                                      |
+
+The other commands are `orvano sites list`, `get`, `update`, `delete` and `rollback`, and `orvano sites deployments list`, `get` and `promote`. The [command reference](/docs/cli/commands/) lists their flags.
+
+## Deploy over HTTP
+
+Any HTTP client can deploy: send the archive, a `.zip` or a `.tar.gz` of the built folder, as one `multipart/form-data` part named `archive` to `POST /v1/sites/{site}/deployments`. Orvano tells the two formats apart by their first bytes. When the archive holds one folder and nothing else (you zipped `dist/` itself), that folder becomes the root.
+
+<Sample file="typescript/deploy-site.ts" />
+
+Query parameters: `promote=true` sends the deployment to production in the same step, and `fallback=<path>` names the fallback file. Send an `Idempotency-Key` header, so a retried upload answers the same deployment instead of making a second one. In this release the site operations take a member's console session or CLI login token (`orl_...`); API keys and agent tokens come in a later release.
+
+## Addresses
+
+With the sites domain `sites.example.com`:
+
+| Address                                                      | Serves                                                                       |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `https://shop.sites.example.com`                             | The site's production deployment, or `404` before the first promote.         |
+| `https://01jf8x6y0r0m7s5k2b9c3d4e5f--shop.sites.example.com` | That one deployment, for ever: its ID without `sdp_`, two hyphens, the name. |
+
+Every `Site` answer carries its `url` and every `SiteDeployment` its own preview `url`. Preview answers carry `X-Robots-Tag: noindex`, so search engines skip them.
+
+A site name is 1 to 30 lowercase letters, digits and hyphens, starts and ends with a letter or digit, and never holds `--`. It is the host name, so it is unique across the whole server, not just your project, and a few names are kept for the server's own use (`admin`, `api`, `app`, `assets`, `cdn`, `console`, `docs`, `ftp`, `localhost`, `mail`, `mcp`, `orvano`, `sites`, `smtp`, `static`, `status`, `www`). A name is free again the moment its site is deleted, and any project may then take it, address and all.
+
+## Promote and roll back
+
+```bash
+orvano sites deployments promote shop sdp_01jf8x6y0r0m7s5k2b9c3d4e5f
+orvano sites rollback shop
+```
+
+Promote points production at any deployment of the site and remembers the one it replaced. Rollback swaps the two, so a second rollback undoes the first; with nothing to go back to it answers `409` `site.no_previous_deployment`. Both are instant: no file moves. The server you call serves the new deployment on the next request; other servers of a cluster within 5 seconds (`Sites:Serve:RouteCacheSeconds`).
+
+## How paths are served
+
+For a request path, in order:
+
+1. `/` or a path ending in `/` serves that folder's `index.html`.
+2. The exact file, such as `/assets/app.js`.
+3. A folder with an `index.html`, such as `/about`: a `308` redirect to `/about/`.
+4. The same path plus `.html`, such as `/pricing` for `pricing.html`.
+5. A path whose last part has no dot, such as `/users/7`: the deployment's fallback file with status `200`, when it has one.
+6. Anything else: the deployment's root `404.html` with status `404`, or a short plain text `404`.
+
+Paths are case sensitive and match the archive exactly. Every file answer has a `Content-Type` from its extension, a strong `ETag` and `Cache-Control: public, max-age=0, must-revalidate`, so browsers check for a new version on each visit and get `304` when nothing changed; ranges work. Every answer carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`. Orvano adds no `Content-Security-Policy`, since your page runs its own scripts: set one in a `<meta>` tag.
+
+Only `GET` and `HEAD` are served. Each address counts against a per address limit of `Api:RateLimits:SiteRequests` (3,000 a minute); past it, `429` with `Retry-After`.
+
+## Environment variables
+
+A site has two sets of public variables, `env_production` and `env_preview`. The production address reads the first, every preview address the second, so one build tests against staging on its preview and talks to production once promoted, with no rebuild.
+
+```bash
+orvano sites update shop --data '{"env_production":{"API_URL":"https://api.example.com"},"env_preview":{"API_URL":"https://staging.example.com"}}'
+```
+
+Your page reads them at run time: load `/__orvano/env.js` with a `<script src="/__orvano/env.js"></script>` tag before your app, then read `window.__ORVANO_ENV__.API_URL`. Or fetch `/__orvano/env.json`. Both add `ORVANO_ENVIRONMENT`, `production` or `preview`:
+
+```json
+{
+  "API_URL": "https://api.example.com",
+  "ORVANO_ENVIRONMENT": "production"
+}
+```
+
+Names match `^[A-Z][A-Z0-9_]{0,63}$` and never start with `ORVANO_`; values are strings of at most 4 KiB, with at most 100 names and 32 KiB per set. A broken rule answers `422` `site.env_invalid` naming the rule and the name. A change reaches pages within 5 seconds and needs no new deployment.
+
+These values are **public**: anyone who opens the site can read them. Never put a secret, a server key or a password there; keep those in [function secrets](/docs/functions/deployments-and-secrets/). Paths under `/__orvano/` belong to Orvano, so an archive may not hold one.
+
+## Limits
+
+| Setting                                           | Default | What it caps                                  |
+| ------------------------------------------------- | ------- | --------------------------------------------- |
+| `Sites:MaxPerProject`                             | 20      | Sites per project.                            |
+| `Sites:Deployments:MaxPerSite`                    | 1,000   | Deployments kept per site.                    |
+| `Sites:Uploads:MaxUploadMb`                       | 100     | The archive's size.                           |
+| `Sites:Uploads:MaxSiteMb`                         | 512     | One deployment's files, unpacked.             |
+| `Sites:Uploads:MaxFiles`                          | 20,000  | Files in one deployment.                      |
+| `Sites:Uploads:MaxStoredMbPerProject`             | 5,120   | Bytes stored for all the project's sites.     |
+| `Sites:Uploads:MaxConcurrent` and `...PerProject` | 4 and 2 | Uploads at once on a server and in a project. |
+
+A file is stored once per site by its content, so redeploying a site where little changed stores little. Deployments are kept until their site is deleted; pruning old previews comes in a later release. An archive over a cap answers `413` `site_deployment.archive_too_large` naming the setting, a broken archive (a link, a path with `..`, a duplicate path) `422` `site_deployment.archive_invalid` naming the rule, and a full project `409` `site.storage_limit_reached`. Two uploads to one site at once: the second answers `429` `site_deployment.upload_busy`; try again in a few seconds.
+
+## Set up the sites domain
+
+With Docker Compose, sites live under `sites.<ORVANO_DOMAIN>` unless you set `ORVANO_SITES_DOMAIN` in `.env`. Add one wildcard DNS record pointing at the server:
+
+```text
+*.sites.example.com.  300  IN  A  203.0.113.10
+```
+
+Caddy gets each site's certificate from Let's Encrypt on the site's first visit, after it asks orvano whether the name is a real site, so nobody can make it request certificates for made up names. Preview addresses are not asked for by default (`Sites:Tls:AskPreviews`), because each one would take its own certificate and Let's Encrypt allows about 50 a week per domain: install a wildcard certificate for `*.sites.example.com` yourself, or turn the setting on knowing that limit. On `localhost`, Caddy's own authority signs every name.
+
+Site files live in the `orvano-sites` volume (`ORVANO_SITES_PATH`); back it up with the database. See [Install a release](/docs/start/install-a-release/) for the rest of the stack.
+
+## Isolation
+
+Site pages run on their own host names, apart from the console and the API: a request to a site address never reaches `/v1`, `/console`, `/mcp` or any other Orvano route, no credential is read there, and nothing there sets a cookie. The console's cookies are `__Host-` cookies, which a site page can neither read nor overwrite. Sites of different projects share the sites domain, so cookies your own apps set on a parent domain could be seen by other sites; for full cookie isolation, use a sites domain on its own registered domain, such as `example-sites.com`.
+
+## Not here yet
+
+Server rendered Next.js sites, custom domains, the console's sites pages, API keys, agent tokens and MCP tools for sites, and pruning of old deployments come in later releases.

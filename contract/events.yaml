@@ -2538,6 +2538,167 @@ events:
         - "project_id"
         - "retires_at"
       additionalProperties: false
+  - type: "site.created"
+    summary: "A site was created"
+    description: "Sent when a developer creates a site, with its name and the names of its environment variables. It has no deployment yet."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        env_production:
+          type: "array"
+          items:
+            type: "string"
+        env_preview:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "site_id"
+        - "name"
+        - "env_production"
+        - "env_preview"
+      additionalProperties: false
+  - type: "site.deleted"
+    summary: "A site was deleted"
+    description: "Sent when a site is deleted with every deployment it had. Its addresses stop answering at once and its files are removed soon after."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        deployments_deleted:
+          type: "integer"
+      required:
+        - "site_id"
+        - "name"
+        - "deployments_deleted"
+      additionalProperties: false
+  - type: "site.promoted"
+    summary: "A deployment went to production"
+    description: "Sent when a deployment of a site is promoted to its production address, by a promote or an upload with promote=true. The deployment it replaces becomes the one a rollback returns to."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        production_deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        previous_production_deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "site_id"
+        - "name"
+        - "production_deployment_id"
+        - "previous_production_deployment_id"
+      additionalProperties: false
+  - type: "site.rolled_back"
+    summary: "A site was rolled back"
+    description: "Sent when a site's production address goes back to its previous deployment; the two swap, so a second rollback undoes the first."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        production_deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        previous_production_deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "site_id"
+        - "name"
+        - "production_deployment_id"
+        - "previous_production_deployment_id"
+      additionalProperties: false
+  - type: "site.updated"
+    summary: "A site's environment variables changed"
+    description: "Sent when a site's production or preview environment variables change. The payload names the variables, never their values; pages read the new values within seconds."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        env_production:
+          type: "array"
+          items:
+            type: "string"
+        env_preview:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "site_id"
+        - "name"
+        - "env_production"
+        - "env_preview"
+      additionalProperties: false
+  - type: "site_deployment.created"
+    summary: "A site deployment was uploaded"
+    description: "Sent when an upload becomes a new deployment of a site. A deployment never changes; it is served at its own preview address until it is promoted."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        deployment_id:
+          type: "string"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        archive_format:
+          type: "string"
+        file_count:
+          type: "integer"
+        total_bytes:
+          type: "integer"
+        fallback:
+          type:
+            - "string"
+            - "null"
+      required:
+        - "deployment_id"
+        - "site_id"
+        - "site"
+        - "archive_format"
+        - "file_count"
+        - "total_bytes"
+        - "fallback"
+      additionalProperties: false
   - type: "smtp_settings.deleted"
     summary: "The SMTP settings were removed"
     description: "Sent when an admin removes the instance's SMTP settings and their saved password. Auth emails cannot be sent until settings are saved again."

@@ -3,7 +3,7 @@ using Orvano.Cli.Core;
 
 namespace Orvano.Cli.Commands.Functions;
 
-/// <summary>What <see cref="SourceZip.PackAsync"/> wrote: the zip on disk, the files in it and what it left out.</summary>
+/// <summary>What <c>SourceZip.PackAsync</c> wrote: the zip on disk, the files in it and what it left out.</summary>
 internal sealed record PackedSource(string Path, IReadOnlyList<string> Files, IReadOnlyList<string> Skipped, long Bytes) : IDisposable
 {
     public void Dispose()
@@ -20,6 +20,12 @@ internal sealed record PackedSource(string Path, IReadOnlyList<string> Files, IR
         }
     }
 }
+
+/// <summary>What <see cref="SourceZip.PackAsync(string, IReadOnlyList{string}, IReadOnlyList{string}, PackHints, CancellationToken)"/> says when a folder is missing or empty.</summary>
+/// <param name="NotAFolder">The hint when the folder does not exist.</param>
+/// <param name="Empty">The words after the folder when it has no files, such as <c>has no files to build</c>.</param>
+/// <param name="EmptyHint">The hint when it has no files.</param>
+internal sealed record PackHints(string NotAFolder, string Empty, string EmptyHint);
 
 /// <summary>
 /// Packs a function's folder into the zip <c>functions build</c> uploads (spec 0055, AC-15): every regular file, in
@@ -40,22 +46,35 @@ internal static class SourceZip
         _ => [".git", ".orvano"],
     };
 
-    public static async Task<PackedSource> PackAsync(string folder, string runtime, CancellationToken cancellationToken)
+    public static Task<PackedSource> PackAsync(string folder, string runtime, CancellationToken cancellationToken) =>
+        PackAsync(folder, Excluded(runtime), [], new PackHints(
+            "Pass the function's folder with --dir, or run orvano functions create first.",
+            "has no files to build",
+            "Put the function's source in the folder, or run orvano functions create to write a starter."), cancellationToken);
+
+    /// <summary>
+    /// Packs every regular file of <paramref name="folder"/> but the folders named in <paramref name="excludedFolders"/>
+    /// and the files named in <paramref name="excludedFiles"/> (at any depth), in ordinal path order with a fixed time.
+    /// <c>orvano sites deploy</c> (spec 0076, AC-15) shares it with <c>functions build</c>.
+    /// </summary>
+    public static async Task<PackedSource> PackAsync(string folder, IReadOnlyList<string> excludedFolders, IReadOnlyList<string> excludedFiles, PackHints hints,
+        CancellationToken cancellationToken)
     {
         if (!Directory.Exists(folder))
         {
-            throw CliErrors.InputInvalid($"{folder} is not a folder.", "Pass the function's folder with --dir, or run orvano functions create first.");
+            throw CliErrors.InputInvalid($"{folder} is not a folder.", hints.NotAFolder);
         }
 
-        var excluded = Excluded(runtime).ToHashSet(StringComparer.Ordinal);
+        var excluded = excludedFolders.ToHashSet(StringComparer.Ordinal);
+        var excludedNames = excludedFiles.ToHashSet(StringComparer.Ordinal);
         var files = new List<(string Relative, string Full)>();
         var skipped = new List<string>();
-        Walk(folder, "", excluded, files, skipped);
+        Walk(folder, "", excluded, excludedNames, files, skipped);
         files.Sort((a, b) => string.CompareOrdinal(a.Relative, b.Relative));
         skipped.Sort(StringComparer.Ordinal);
         if (files.Count == 0)
         {
-            throw CliErrors.InputInvalid($"{folder} has no files to build.", "Put the function's source in the folder, or run orvano functions create to write a starter.");
+            throw CliErrors.InputInvalid($"{folder} {hints.Empty}.", hints.EmptyHint);
         }
 
         var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"orvano-source-{Guid.NewGuid():N}.zip");
@@ -85,7 +104,7 @@ internal static class SourceZip
         }
     }
 
-    private static void Walk(string folder, string prefix, HashSet<string> excluded, List<(string, string)> files, List<string> skipped)
+    private static void Walk(string folder, string prefix, HashSet<string> excluded, HashSet<string> excludedNames, List<(string, string)> files, List<string> skipped)
     {
         foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
         {
@@ -100,9 +119,14 @@ internal static class SourceZip
             {
                 if (!excluded.Contains(entry.Name))
                 {
-                    Walk(entry.FullName, relative + "/", excluded, files, skipped);
+                    Walk(entry.FullName, relative + "/", excluded, excludedNames, files, skipped);
                 }
 
+                continue;
+            }
+
+            if (excludedNames.Contains(entry.Name))
+            {
                 continue;
             }
 

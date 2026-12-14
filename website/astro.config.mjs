@@ -112,6 +112,10 @@ export default defineConfig({
           ],
         },
         {
+          label: "Sites",
+          items: [{ slug: "docs/sites/static-sites" }],
+        },
+        {
           label: "Webhooks",
           items: [{ slug: "docs/webhooks" }],
         },

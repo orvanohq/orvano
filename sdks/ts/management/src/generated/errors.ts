@@ -469,6 +469,32 @@ export type OrvanoErrorCode =
   | "signing_key.limit_reached"
   /** Signing key not found */
   | "signing_key.not_found"
+  /** Environment variables not valid */
+  | "site.env_invalid"
+  /** Too many sites */
+  | "site.limit_reached"
+  /** Site name reserved */
+  | "site.name_reserved"
+  /** Site name taken */
+  | "site.name_taken"
+  /** Nothing to roll back to */
+  | "site.no_previous_deployment"
+  /** Site not found */
+  | "site.not_found"
+  /** Site storage full */
+  | "site.storage_limit_reached"
+  /** Archive not valid */
+  | "site_deployment.archive_invalid"
+  /** Archive too large */
+  | "site_deployment.archive_too_large"
+  /** Fallback file missing */
+  | "site_deployment.fallback_not_found"
+  /** Too many deployments */
+  | "site_deployment.limit_reached"
+  /** Deployment not found */
+  | "site_deployment.not_found"
+  /** Upload busy */
+  | "site_deployment.upload_busy"
   /** Bucket name taken */
   | "storage.bucket_exists"
   /** Too many buckets */
