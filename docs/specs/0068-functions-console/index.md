@@ -3,6 +3,8 @@
 **Date**: 2026-12-13
 **Status**: Accepted
 
+> Amended 2026-12-14 by [spec 0071](../0071-unified-logs-page/index.md): the follow loop of AC-10 and AC-18 moved to `src/logs/follow.ts` and takes a filter object (function, service, level, search), shared with the Logs page; the function Logs tab gains **Open in Logs**.
+
 ## Summary
 
 The console's Functions page becomes a working area. You see your project's functions in a list, create one, and open it to deploy a zip and watch its build log live, switch or delete deployments, read its run history with each run's output, follow its logs live, call it from an invoke panel, manage its event and cron triggers, link it to a GitHub repository, and change its runtime, run limits and invoke rule. A Secrets page beside the list sets and removes the project's function secrets by name; values are never shown. Every operation the pages need already exists (specs 0055, 0060, 0062, 0064, 0065, 0066), so this is a console only feature: no server, contract, event or error change.
@@ -154,5 +156,5 @@ Tracer Bullet: one thin path from the list to a live deployment first, then each
 
 ## Follow-up
 
-- Feature 87 (unified logs page) can reuse the follow loop in `src/functions/logs/follow.ts`; move it to a shared folder then.
+- Done by spec 0071: feature 87 (unified logs page) reuses the follow loop, moved to `src/logs/follow.ts`.
 - A branch picker would need a `github_branch.list` operation (spec 0066 has none); until then the branch is typed.

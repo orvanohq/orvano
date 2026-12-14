@@ -22,9 +22,10 @@ Spec [0003](../specs/0003-console-shell-design-foundation/index.md) · code in `
 ### 86. Project overview page · needs a decision
 The first page of a project: how it is doing and how to connect to it.
 **Done when:** the overview shows requests, errors, users, storage and function runs from per project usage counts; quick start snippets for Flutter, Next.js and TypeScript are there; the projects list shows health and usage as in the `Projects` mockup.
+**From spec 0071:** link the error counts to the Logs page with `level=error` (build the link with `filtersQuery` from `console/src/logs/filters.ts`, `range=24h` for a day).
 - [ ] Design it (spec): `/architect project overview page`
 
-### 87. Unified logs page · in-progress
+### 87. Unified logs page · done
 One place to search every log a project produces.
 **Done when:** one page searches logs across API, functions and sites, and filters by request id.
 **From spec 0065:** build the page over `log.list` (filters `since`, `until`, `service`, `level`, `request_id`, `function`, `q`; cursor paging both ways; `logs.range_too_wide`, `logs.search_too_broad`, `429` and `logs.busy` shown as hints); sites join the stream as a new `service`.
@@ -36,8 +37,8 @@ Spec [0071](../specs/0071-unified-logs-page/index.md) · code in `console/src/lo
   - [x] Hints and the request explain panel (AC-7, AC-8)
   - [x] Live mode, the entry sheet and Open in Logs (AC-5, AC-6, AC-10)
   - [x] Close: roles, accessibility, tests and the docs section (AC-11 to AC-14)
-- [ ] Verify it: `/check verify unified logs page`
-- [ ] Test it: `/test unified logs page` (Alpha)
+- [x] Verify it: `/check verify unified logs page`
+- [x] Test it: `/test unified logs page` (Alpha)
 
 ### 88. Command palette · needs a decision
 `⌘K` to reach any page or action from the keyboard.

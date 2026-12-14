@@ -7,6 +7,7 @@ Hosting for static sites and Next.js apps, with previews and custom domains. Par
 ### 81. Static sites & deployments · needs a decision
 The thinnest hosting thread: deploy a static site and move the production pointer.
 **Done when:** a static site or SPA (with an optional fallback route) deploys from the CLI or a zip upload and is served at its `*.sites.<domain>` address; every deploy is immutable and kept; production is a pointer, so promote and rollback are instant; environment variables can differ between production and preview.
+**From spec 0071:** when sites write to the tenant log stream as `service` `sites`, add `sites` to `logServices` (and its label to `serviceLabels`) in `console/src/logs/filters.ts`; the Logs page then searches and follows it with no other change.
 - [ ] Design it (spec): `/architect static sites & deployments`
 
 ### 82. Next.js SSR sites · needs a decision
