@@ -1,0 +1,11 @@
+#!/bin/sh
+# Starts a Next.js site's standalone server (spec 0082, AC-4) on $PORT, every address of the container. The preload
+# answers GET /_orvano/ready on Next's own server (spec 0053's in container contract) and passes the rest to Next.
+set -eu
+entry=$(cat /workspace/.orvano/entry 2>/dev/null || true)
+cd "/workspace/.orvano/app${entry:+/$entry}"
+mkdir -p /tmp/next-cache
+export HOSTNAME=0.0.0.0
+export NODE_ENV=production
+export NEXT_TELEMETRY_DISABLED=1
+exec node --require /opt/orvano/shim/next-ready.cjs server.js

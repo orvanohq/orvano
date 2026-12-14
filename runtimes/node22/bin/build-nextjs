@@ -1,0 +1,109 @@
+#!/bin/sh
+# The Next.js site build (spec 0082, AC-4). Runs in /workspace as uid 10001 inside the executor's build sandbox, with no
+# secret and no environment of ours. Installs with the package manager the lockfile names, runs the app's build, then
+# keeps only Next's standalone output (with .next/static and public/) in /workspace/.orvano/app and removes the rest, so
+# the committed image holds the standalone server and nothing of the source, the dependencies or the caches.
+set -eu
+cd /workspace
+
+export NEXT_TELEMETRY_DISABLED=1
+export npm_config_cache=/workspace/.orvano/cache/npm
+export npm_config_update_notifier=false
+export npm_config_fund=false
+export npm_config_audit=false
+export COREPACK_HOME=/workspace/.orvano/cache/corepack
+export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+export COREPACK_ENABLE_STRICT=0
+
+cleanup() {
+  rm -rf /workspace/.orvano/cache
+}
+trap cleanup EXIT
+
+# run <step> <command...>: prints the step, runs it, and stops the build naming the step when it fails.
+run() {
+  step=$1
+  shift
+  echo "orvano: $step"
+  if "$@"; then
+    return 0
+  else
+    code=$?
+    echo "orvano: $step failed with exit code $code"
+    exit "$code"
+  fi
+}
+
+fail() {
+  echo "orvano: $1"
+  exit 1
+}
+
+mkdir -p /workspace/.orvano/cache
+
+[ -f package.json ] || fail "no package.json at the root of the upload"
+node -e '
+const p = require("/workspace/package.json");
+process.exit((p.dependencies && p.dependencies.next) || (p.devDependencies && p.devDependencies.next) ? 0 : 1);
+' 2>/dev/null || fail "package.json names no next dependency"
+
+has_build=no
+if node -e 'process.exit(require("/workspace/package.json")?.scripts?.build ? 0 : 1)' 2>/dev/null; then
+  has_build=yes
+fi
+
+if [ -f package-lock.json ]; then
+  run "npm ci" npm ci --no-audit --no-fund
+  pm="npm"
+elif [ -f pnpm-lock.yaml ]; then
+  run "pnpm install" corepack pnpm install --frozen-lockfile
+  pm="corepack pnpm"
+elif [ -f yarn.lock ]; then
+  if [ -f .yarnrc.yml ]; then
+    run "yarn install" corepack yarn install --immutable
+  else
+    run "yarn install" corepack yarn install --frozen-lockfile
+  fi
+  pm="corepack yarn"
+else
+  run "npm install" npm install --no-audit --no-fund
+  pm="npm"
+fi
+
+if [ "$has_build" = yes ]; then
+  # shellcheck disable=SC2086
+  run "build" $pm run build
+else
+  run "next build" ./node_modules/.bin/next build
+fi
+
+[ -d .next/standalone ] || fail "no standalone output: set output: 'standalone' in next.config"
+servers=$(find .next/standalone -maxdepth 5 -name server.js -type f -not -path '*/node_modules/*')
+count=$(printf '%s\n' "$servers" | grep -c . || true)
+if [ "$count" -ne 1 ]; then
+  fail "no standalone output: set output: 'standalone' in next.config (found $count server.js files under .next/standalone)"
+fi
+
+entry=$(dirname "$servers")
+entry=${entry#.next/standalone}
+entry=${entry#/}
+
+echo "orvano: keep the standalone output"
+rm -rf /workspace/.orvano/app
+cp -a .next/standalone /workspace/.orvano/app
+app=/workspace/.orvano/app${entry:+/$entry}
+mkdir -p "$app/.next"
+rm -rf "$app/.next/static"
+cp -a .next/static "$app/.next/static"
+if [ -d public ]; then
+  rm -rf "$app/public"
+  cp -a public "$app/public"
+fi
+rm -rf "$app/.next/cache"
+ln -s /tmp/next-cache "$app/.next/cache"
+printf '%s\n' "$entry" > /workspace/.orvano/entry
+
+echo "orvano: remove the source and the dependencies"
+find /workspace -mindepth 1 -maxdepth 1 ! -name .orvano -exec rm -rf {} +
+find /workspace/.orvano -mindepth 1 -maxdepth 1 ! -name app ! -name entry ! -name cache -exec rm -rf {} +
+echo "orvano: build done"
