@@ -303,6 +303,48 @@ public sealed class FunctionBuildSecurityTests(SandboxEnvironment sandbox)
         }
     }
 
+    /// <summary>
+    /// Spec 0082, AC-14: with the default build hosts, a build's <c>CONNECT</c> to the two font hosts passes the policy,
+    /// and a host off the list still answers <c>403</c>.
+    /// </summary>
+    [Fact]
+    public async Task A_build_reaches_the_font_hosts_and_no_other_host_off_the_list()
+    {
+        await using var executor = await StartAsync(new() { ["Executor__Egress__BuildHosts"] = new ExecutorSettings().Egress.BuildHosts });
+        var client = sandbox.ClientFor(executor);
+        var project = ProjectId.New().ToString();
+        try
+        {
+            var fonts = """
+                const net = require('net');
+                const proxy = new URL(process.env.HTTP_PROXY);
+                const ask = (target, label) => new Promise(done => {
+                  const s = net.connect(+proxy.port, proxy.hostname, () => s.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`));
+                  s.once('data', d => { console.log(`${label}: ${d.toString().split('\r\n')[0]}`); s.destroy(); done(); });
+                  s.on('error', e => { console.log(`${label}: ${e.code}`); done(); });
+                });
+                (async () => {
+                  await ask('fonts.googleapis.com:443', 'googleapis');
+                  await ask('fonts.gstatic.com:443', 'gstatic');
+                  await ask('example.com:443', 'off the list');
+                  await ask('fonts.example.com:443', 'a lookalike');
+                })();
+                """;
+            var (result, lines) = await BuildAsync(client, project, "fonts", Source(fonts));
+            var log = string.Join('\n', lines.Select(l => l.Line));
+            Assert.True(result.Status == "succeeded", $"{result.Reason} {result.ExitCode}\n{log}");
+            Assert.Contains("googleapis: HTTP/1.1 200", log, StringComparison.Ordinal);
+            Assert.Contains("gstatic: HTTP/1.1 200", log, StringComparison.Ordinal);
+            Assert.Contains("off the list: HTTP/1.1 403", log, StringComparison.Ordinal);
+            Assert.Contains("a lookalike: HTTP/1.1 403", log, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await client.ForgetProjectAsync(project, CancellationToken.None);
+            await SandboxEnvironment.RemoveLeftoversAsync(SandboxEnvironment.ExtraInstance);
+        }
+    }
+
     private static SandboxBuildLimits Limits(int memoryMb = 1024, int timeoutMs = 300_000) => new(memoryMb, 1, timeoutMs);
 
     private static async Task<(SandboxBuildLine Result, List<SandboxBuildLine> Lines)> BuildAsync(ExecutorClient client, string project, string buildId, MemoryStream source,

@@ -12,6 +12,13 @@ public sealed class SettingsTests
     [Fact]
     public void The_defaults_with_a_token_pass() => Assert.Empty(ExecutorSettingsValidator.Check(Settings.Make()));
 
+    // Spec 0082, AC-14: the build allowlist is spec 0053's registries plus the two hosts next/font/google downloads
+    // from at build time; runs keep their own list.
+    [Fact]
+    public void The_build_hosts_default_to_the_registries_and_the_font_hosts() =>
+        Assert.Equal(["registry.npmjs.org", "pub.dev", "storage.googleapis.com", "api.nuget.org", "globalcdn.nuget.org", "fonts.googleapis.com", "fonts.gstatic.com"],
+            new ExecutorSettings().Egress.BuildHostList);
+
     [Fact]
     public void An_api_upstream_of_orvano_passes() =>
         Assert.Empty(ExecutorSettingsValidator.Check(Settings.Make(s => s.Egress.ApiUpstream = "http://orvano:8080")));
