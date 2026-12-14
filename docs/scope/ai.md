@@ -116,10 +116,18 @@ Spec [0072](../specs/0072-local-mcp/index.md). Decided: `orvano mcp` relays each
 - [x] Verify it: `/check verify local mcp` (the native binary against the SDK test server: 17 of 18 criteria live; AC-8 by its unit test, since a live run needs clock skew)
 - [x] Test it: `/test local mcp`
 
-### 79. AI console pages · needs a decision
+### 79. AI console pages · in-progress · Beta
 The console area where people see and manage what agents are doing.
 **Done when:** the AI area lists connected agents and tokens, shows an agent activity timeline and an MCP setup guide per editor; a "Connect your AI" card shows the setup command; everything an agent did carries its name and a "via MCP" tag.
-- [ ] Design it (spec): `/architect ai console pages`
+Spec [0080](../specs/0080-ai-console-pages/index.md). Decided: the AI item opens an area of four tabs (Agents, Activity, Approvals, Setup); the agent token list moves there from Settings; every audit row an agent's MCP call writes stores `mcp_tool` from the in process marker no client can send; two `management` reads join, `agent_activity.list` (viewers, the diff only for developers and up, no agent mark) and `mcp_setup.get`.
+- [x] Design it (spec): `/architect ai console pages`
+- [ ] Build it: `/develop ai console pages`
+  - [ ] The thread: the `mcp_tool` column, the tenant context and writer, `AuditEvent.mcp_tool`, `agent_activity.list`, the AI tabs with the tag (AC-1 to AC-5, AC-8, AC-12, AC-13)
+  - [ ] The server in full: filters, paging, the role based diff, `mcp_setup.get`, CLI homes, pinned lists, integration tests (AC-5 to AC-7, AC-19)
+  - [ ] Agents, the Connect your AI card and Setup (AC-9 to AC-11, AC-15)
+  - [ ] Activity in full, the Audit log tag, roles, accessibility, the Playwright and axe suite, docs (AC-12 to AC-18, AC-20)
+- [ ] Verify it: `/check verify ai console pages`
+- [ ] Test it: `/test ai console pages`
 
 ### 80. Gate: agent build test · needs a decision
 The gate that closes Phase 2: an agent builds the reference app on its own.
