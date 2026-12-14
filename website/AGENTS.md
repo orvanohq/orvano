@@ -112,6 +112,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0072 Local MCP](../docs/specs/0072-local-mcp/index.md): the `/docs/start/local-mcp/` page (per editor setup for `orvano mcp`) and `samples/typescript/local-mcp.ts` (the official TypeScript MCP client over stdio)
 - [0073 C# SDK](../docs/specs/0073-csharp-sdk/index.md): the `/docs/sdks/csharp/` page, the C# section of `/docs/database/typed-queries/` and `samples/csharp/`
 - [0075 Config as code](../docs/specs/0075-config-as-code/index.md): the `/docs/cli/config-as-code/` page, `samples/cli/config/orvano.json` and the `/schema/orvano.json` route
+- [0080 AI console pages](../docs/specs/0080-ai-console-pages/index.md): the `/docs/start/ai-console/` page and `samples/typescript/agent-activity.ts` (it runs `orvano agent-activity list --json --via mcp`)
 - [0076 Static sites and deployments](../docs/specs/0076-static-sites-deployments/index.md): the Sites sidebar group, the `/docs/sites/static-sites/` page, `samples/typescript/deploy-site.ts` (it calls the API with `fetch`, since `@orvano/management` is never published) and the wildcard DNS lines of `/docs/start/install-a-release/`
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
