@@ -99,6 +99,8 @@ try
         ["Auth__OAuth__Apple__DiscoveryUrl"] = oidc.DiscoveryUrl(OidcStub.Apple),
         ["Storage__RootPath"] = Path.Combine(dataPath, "storage"),
         ["Functions__SourcePath"] = Path.Combine(dataPath, "functions"),
+        // Spec 0076: the host makes and probes its sites folder at startup; the default under /var/lib is not writable here.
+        ["Sites__RootPath"] = Path.Combine(dataPath, "sites"),
     });
 
     step = "wait for /readyz";
@@ -185,7 +187,19 @@ catch (OperationCanceledException) when (stop.IsCancellationRequested)
 catch (Exception error)
 {
     Console.Error.WriteLine($"Failed at step '{step}': {error.Message}");
-    Console.Error.WriteLine($"The host's output is in {logFile}.");
+    Console.Error.WriteLine($"The host's output is in {logFile}. Its last lines:");
+    var setupToken = host?.SetupToken;
+    if (host is not null)
+    {
+        await host.DisposeAsync();
+        host = null;
+    }
+
+    foreach (var line in LastLines(logFile, 40))
+    {
+        Console.Error.WriteLine($"  {(string.IsNullOrEmpty(setupToken) ? line : line.Replace(setupToken, "[redacted]", StringComparison.Ordinal))}");
+    }
+
     return 1;
 }
 finally
@@ -204,5 +218,20 @@ finally
     if (Directory.Exists(dataPath))
     {
         Directory.Delete(dataPath, recursive: true);
+    }
+}
+
+// The end of the host's log, so a startup failure shows in a CI log that keeps only this program's output. The host gets
+// its setup token from a setting, so it never logs it (the caller masks it anyway); a missing file prints nothing.
+static IEnumerable<string> LastLines(string path, int count)
+{
+    try
+    {
+        var lines = File.ReadAllLines(path);
+        return lines.Skip(Math.Max(0, lines.Length - count));
+    }
+    catch (IOException)
+    {
+        return [];
     }
 }
