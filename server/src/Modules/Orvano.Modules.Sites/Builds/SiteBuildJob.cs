@@ -59,6 +59,7 @@ internal sealed partial class SiteBuildJob(
     IJobQueue queue,
     SiteFiles files,
     BuildLogSignals<SiteDeploymentId> signals,
+    ITenantLog tenantLog,
     SiteBuildGate gate,
     RouteCache routes,
     SitesMetrics metrics,
@@ -99,6 +100,8 @@ internal sealed partial class SiteBuildJob(
     private BuildLogSignals<SiteDeploymentId> Signals => signals;
 
     private TimeProvider Time => time;
+
+    private ITenantLog TenantLog => tenantLog;
 
     public async Task HandleAsync(JobContext<RunSiteBuild> job, CancellationToken cancellationToken)
     {
@@ -464,6 +467,9 @@ internal sealed partial class SiteBuildJob(
                 owner.Metrics.BuildEnded(ended.Status, ended.FailureReason,
                     ended.StartedAt is { } s && ended.FinishedAt is { } f ? (f - s).TotalMilliseconds : null);
                 LogEnded(owner.Logger, ProjectId, DeploymentId, ended.Status, ended.FailureReason);
+                owner.TenantLog.Write(TenantLogEntry.SiteBuildEnded(ProjectId, ended.FinishedAt ?? owner.Time.GetUtcNow(), Site, DeploymentId,
+                    ended.Status == SiteDeploymentStates.Ready ? null : ended.FailureReason ?? "failed",
+                    ended.StartedAt is { } started && ended.FinishedAt is { } finished ? (long)(finished - started).TotalMilliseconds : null));
             }
 
             if (ended is not null || Writer.Gone)

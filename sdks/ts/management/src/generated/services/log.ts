@@ -12,7 +12,11 @@ export type LogListParams = {
   /** Only entries at or before this time (RFC 3339 with an offset). Default: now. */
   until?: string;
   /** Only entries of this service. */
-  service?: "api" | "functions" | "logs";
+  service?:
+    | "api"
+    | "functions"
+    | "logs"
+    | "sites";
   /** Only entries at this level or above. */
   level?:
     | "debug"

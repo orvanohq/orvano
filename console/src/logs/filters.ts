@@ -3,13 +3,13 @@ import type { FunctionId, LogListParams, RequestId } from "@orvano/management";
 import { logLevels } from "./follow";
 
 /**
- * The services the Service filter offers, in order (spec 0071, AC-2). A later service (sites) joins by one entry here
- * and one label below, once the server writes it.
+ * The services the Service filter offers, in order (spec 0071, AC-2; spec 0082 adds sites).
  */
 export const logServices = [
   "api",
   "functions",
   "logs",
+  "sites",
 ] as const satisfies readonly NonNullable<LogListParams["service"]>[];
 
 export type LogService = (typeof logServices)[number];
@@ -19,6 +19,7 @@ export const serviceLabels: Record<string, string> = {
   api: "API",
   functions: "Functions",
   logs: "Log notices",
+  sites: "Sites",
 };
 
 /** The relative ranges the Time filter offers, and their length in milliseconds. */

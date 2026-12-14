@@ -37,7 +37,7 @@ internal static partial class LogsCommand
     public static Command Create(CliHost host)
     {
         var follow = new Option<bool>("--follow", "-f") { Description = "Keep printing new entries until you stop it with Ctrl+C." };
-        var service = new Option<string?>("--service") { Description = "Only this service: api, functions or logs." };
+        var service = new Option<string?>("--service") { Description = "Only this service: api, functions, logs or sites." };
         service.AcceptOnlyFromAmong("api", "functions", "logs");
         var level = new Option<string?>("--level") { Description = "Only this level and above: debug, info, warn or error." };
         level.AcceptOnlyFromAmong("debug", "info", "warn", "error");

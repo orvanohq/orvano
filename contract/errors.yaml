@@ -1937,6 +1937,13 @@ errors:
     default_hint: "Deploy only the build output, without source maps or media you can host elsewhere, or ask the operator to raise the limit."
     docs_path: "/docs/sites/static-sites/"
     type: "https://orvano.dev/errors/site_deployment.archive_too_large"
+  - code: "site_deployment.build_limit_reached"
+    status: 409
+    title: "Too many builds"
+    description: "The project already has the most Next.js builds queued or running this instance allows (Sites:Builds:MaxActivePerProject)."
+    default_hint: "Wait for a build to finish, then upload again."
+    docs_path: "/docs/sites/static-sites/"
+    type: "https://orvano.dev/errors/site_deployment.build_limit_reached"
   - code: "site_deployment.fallback_not_found"
     status: 422
     title: "Fallback file missing"
@@ -1958,6 +1965,13 @@ errors:
     default_hint: "List the site's deployments. A site deployment ID starts with sdp_."
     docs_path: "/docs/sites/static-sites/"
     type: "https://orvano.dev/errors/site_deployment.not_found"
+  - code: "site_deployment.not_ready"
+    status: 409
+    title: "Deployment not ready"
+    description: "Only a ready deployment can go to production. A Next.js deployment that is still building, failed or expired cannot be promoted."
+    default_hint: "Wait for its build to be ready, deploy again, or promote a ready deployment."
+    docs_path: "/docs/sites/static-sites/"
+    type: "https://orvano.dev/errors/site_deployment.not_ready"
   - code: "site_deployment.upload_busy"
     status: 429
     title: "Upload busy"

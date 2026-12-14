@@ -1,0 +1,235 @@
+using System.Net;
+using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Infrastructure.Executor;
+using Orvano.Modules.Sites.Serving;
+using Orvano.Wire.Errors;
+using Orvano.Wire.Ids;
+using Orvano.Wire.Sandbox;
+using static Orvano.IntegrationTests.AuthTestSupport;
+using static Orvano.IntegrationTests.FunctionsTestSupport;
+using static Orvano.IntegrationTests.ProjectTestSupport;
+using static Orvano.IntegrationTests.SitesTestSupport;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>Spec 0082 serving through a scripted executor: the forwarding rules, failures, env and secrets, and the site logs (AC-8, AC-10 to AC-12).</summary>
+public sealed class SiteSsrServingTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private static (SandboxSiteHead, byte[]) Answer(int status, params (string Name, string Value)[] headers) =>
+        (new SandboxSiteHead(status, [.. headers.Select(h => new SandboxHeader(h.Name, h.Value))], false, "r-0123456789ab"), "ok"u8.ToArray());
+
+    private async Task<(OrvanoAppFactory Host, string Owner, TestSession Admin, HttpClient Client, string Project, string Deployment)> ReadyAsync(
+        FakeExecutor executor, object? site = null)
+    {
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Shop", Cancel);
+        await client.CreateSiteAsync(admin, project, "shop", site ?? new { name = "shop", framework = "nextjs" });
+        var id = (await client.DeployAsync(admin, project, NextSource(), "shop", "?promote=true")).GetProperty("id").GetString()!;
+        await host.RunBuildsAsync();
+        return (host, owner, admin, client, project, id);
+    }
+
+    [Fact]
+    public async Task A_forward_sends_the_request_with_its_cookies_and_credentials_unread_and_only_three_forwarded_headers_of_its_own()
+    {
+        var executor = new FakeExecutor
+        {
+            SiteBehavior = (_, _) => Task.FromResult(Answer(201, ("Set-Cookie", "a=1; Path=/"), ("Set-Cookie", "__Host-orvano_session=x; Path=/; Secure"),
+                ("Set-Cookie", "b=1; Domain=test.localhost"), ("Set-Cookie", "c=1; Domain=shop.sites.test.localhost"), ("Alt-Svc", "h3=\":443\""),
+                ("Content-Security-Policy", "default-src 'self'"), ("Referrer-Policy", "no-referrer"))),
+        };
+        var (host, _, _, client, _, id) = await ReadyAsync(executor);
+        await using var _h = host;
+        using var _c = client;
+
+        using var request = OnSite(HttpMethod.Post, "shop", "/api/cart?x=1&y=%2F");
+        request.Headers.Add("Cookie", "session=abc");
+        request.Headers.Add("Authorization", "Bearer ork_planted");
+        request.Headers.Add("Connection", "X-Drop-Me");
+        request.Headers.Add("X-Drop-Me", "1");
+        request.Headers.Add("X-Forwarded-For", "6.6.6.6");
+        request.Headers.Add("Forwarded", "for=6.6.6.6");
+        request.Headers.Add("X-Custom", "kept");
+        request.Content = new StringContent("{\"qty\":2}", Encoding.UTF8, "application/json");
+        using var response = await client.SendAsync(request, Cancel);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(["a=1; Path=/", "c=1; Domain=shop.sites.test.localhost"], response.Headers.GetValues("Set-Cookie"));
+        Assert.False(response.Headers.Contains("Alt-Svc"));
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.Equal("default-src 'self'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.False(response.Headers.Contains("X-Robots-Tag"));
+
+        var (sent, body) = Assert.Single(executor.SiteRequests);
+        Assert.Equal("{\"qty\":2}", Encoding.UTF8.GetString(body));
+        Assert.Equal("POST", sent.Request.Method);
+        Assert.Equal("/api/cart", sent.Request.Path);
+        Assert.Equal("x=1&y=%2F", sent.Request.Query);
+        var names = sent.Request.Headers.Select(h => h.Name.ToLowerInvariant()).ToList();
+        Assert.Contains(sent.Request.Headers, h => h.Name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) && h.Value == "session=abc");
+        Assert.Contains(sent.Request.Headers, h => h.Name.Equals("Authorization", StringComparison.OrdinalIgnoreCase) && h.Value == "Bearer ork_planted");
+        Assert.Contains(sent.Request.Headers, h => h.Name.Equals("X-Custom", StringComparison.OrdinalIgnoreCase) && h.Value == "kept");
+        Assert.DoesNotContain("x-drop-me", names);
+        Assert.DoesNotContain("connection", names);
+        Assert.DoesNotContain("forwarded", names);
+        Assert.Equal("shop.sites.test.localhost", Assert.Single(sent.Request.Headers, h => h.Name == "X-Forwarded-Host").Value);
+        Assert.Equal("http", Assert.Single(sent.Request.Headers, h => h.Name == "X-Forwarded-Proto").Value);
+        // One address, the one stage 2 settled on: never the chain the client sent.
+        Assert.DoesNotContain(",", Assert.Single(sent.Request.Headers, h => h.Name == "X-Forwarded-For").Value, StringComparison.Ordinal);
+
+        // A preview address says noindex, and the warm key names it.
+        using var preview = await client.SiteGetAsync(PreviewLabel(id, "shop"));
+        Assert.Equal("noindex", Assert.Single(preview.Headers.GetValues("X-Robots-Tag")));
+        Assert.Equal($"{id}:preview", executor.SiteRequests.Last().Request.Key);
+    }
+
+    [Fact]
+    public async Task Refusals_and_executor_failures_answer_plain_text_with_the_right_status()
+    {
+        var failure = (Problem?)null;
+        var executor = new FakeExecutor
+        {
+            SiteBehavior = (_, _) => failure is { } p ? throw new ExecutorProblemException(p) : Task.FromResult(Answer(200)),
+        };
+        var (host, _, _, client, _, _) = await ReadyAsync(executor);
+        await using var _h = host;
+        using var _c = client;
+
+        async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path = "/", Action<HttpRequestMessage>? change = null)
+        {
+            var request = OnSite(method, "shop", path);
+            change?.Invoke(request);
+            return await client.SendAsync(request, Cancel);
+        }
+
+        var trace = await SendAsync(HttpMethod.Trace);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, trace.StatusCode);
+        Assert.Contains("POST", trace.Content.Headers.Allow);
+        Assert.Equal(HttpStatusCode.RequestUriTooLong, (await SendAsync(HttpMethod.Get, "/" + new string('a', 9000))).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestHeaderFieldsTooLarge,
+            (await SendAsync(HttpMethod.Get, change: r => r.Headers.Add("X-Big", new string('b', 40 * 1024)))).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await SendAsync(HttpMethod.Post, change: r =>
+        {
+            r.Content = new ByteArrayContent(new byte[11 * 1024 * 1024]);
+        })).StatusCode);
+        Assert.Empty(executor.SiteRequests);
+
+        foreach (var (code, status, retry) in new (string, HttpStatusCode, string?)[]
+        {
+            ("sandbox.busy", HttpStatusCode.ServiceUnavailable, "2"),
+            ("sandbox.docker_unavailable", HttpStatusCode.ServiceUnavailable, "10"),
+            ("sandbox.timeout", HttpStatusCode.GatewayTimeout, null),
+            ("sandbox.crashed", HttpStatusCode.BadGateway, null),
+            ("sandbox.out_of_memory", HttpStatusCode.BadGateway, null),
+            ("sandbox.start_failed", HttpStatusCode.BadGateway, null),
+        })
+        {
+            failure = new Problem("about:blank", "Problem", 503, code, "planted detail", "hint", "/docs", RequestId.New(), null);
+            using var answer = await SendAsync(HttpMethod.Get);
+            Assert.Equal(status, answer.StatusCode);
+            Assert.Equal("text/plain; charset=utf-8", answer.Content.Headers.ContentType!.ToString());
+            Assert.DoesNotContain("planted", await answer.Content.ReadAsStringAsync(Cancel), StringComparison.Ordinal);
+            Assert.Equal(retry, answer.Headers.RetryAfter?.ToString());
+        }
+    }
+
+    [Fact]
+    public async Task A_missing_image_is_forgotten_and_tried_once_more()
+    {
+        var calls = 0;
+        var executor = new FakeExecutor
+        {
+            SiteBehavior = (_, _) => ++calls == 1
+                ? throw new ExecutorProblemException(new Problem("about:blank", "Problem", 404, SandboxErrors.ImageNotFound.Code, "x", "h", "/d", RequestId.New(), null))
+                : Task.FromResult(Answer(200)),
+        };
+        var (host, _, _, client, _, _) = await ReadyAsync(executor);
+        await using var _h = host;
+        using var _c = client;
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SiteGetAsync("shop")).StatusCode);
+        Assert.Equal(2, executor.SiteRequests.Count);
+    }
+
+    [Fact]
+    public async Task The_env_holds_the_address_map_then_the_secrets_then_orvano_names_and_leaves_reserved_names_out_with_one_notice()
+    {
+        var executor = new FakeExecutor();
+        var (host, _, admin, client, project, id) = await ReadyAsync(executor, new
+        {
+            name = "shop",
+            framework = "nextjs",
+            env_production = Env(("API_BASE", "https://api.example.com"), ("SHARED", "from env"), ("NODE_OPTIONS", "--inspect")),
+            env_preview = Env(("API_BASE", "https://staging.example.com")),
+        });
+        await using var _h = host;
+        using var _c = client;
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/secrets", admin, project, new { name = "SHARED", value = "sk_test_secret" }), Cancel),
+            HttpStatusCode.OK, Cancel);
+
+        await client.SiteGetAsync("shop");
+        await client.SiteGetAsync("shop");
+        await client.SiteGetAsync(PreviewLabel(id, "shop"));
+        var requests = executor.SiteRequests.ToArray();
+        var production = requests[0].Request.Env!;
+        Assert.Equal("https://api.example.com", production["API_BASE"]);
+        Assert.Equal("sk_test_secret", production["SHARED"]);
+        Assert.False(production.ContainsKey("NODE_OPTIONS"));
+        Assert.Equal("production", production["ORVANO_ENVIRONMENT"]);
+        Assert.Equal("http://orvano.internal", production["ORVANO_API_URL"]);
+        var preview = requests[2].Request.Env!;
+        Assert.Equal("https://staging.example.com", preview["API_BASE"]);
+        Assert.Equal("preview", preview["ORVANO_ENVIRONMENT"]);
+        Assert.Equal(512, requests[0].Request.Limits.MemoryMb);
+
+        await host.FlushLogsAsync();
+        var notice = Assert.Single(await client.SearchLogsAsync(admin, project, "service=sites&level=warn"));
+        Assert.Contains("NODE_OPTIONS", notice.Text("message"), StringComparison.Ordinal);
+        Assert.DoesNotContain("--inspect", notice.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_pump_writes_instance_lines_lifecycle_and_drops_to_the_log_stream_and_drops_lines_of_deleted_deployments()
+    {
+        var executor = new FakeExecutor();
+        var (host, _, admin, client, project, id) = await ReadyAsync(executor);
+        await using var _h = host;
+        using var _c = client;
+        var at = DateTimeOffset.UtcNow;
+        executor.SiteLogs.Enqueue(new SandboxSiteLogs(
+        [
+            new(at, project, $"{id}:production", "r-0123456789ab", "started", "instance r-0123456789ab started in 812 ms"),
+            new(at.AddMilliseconds(1), project, $"{id}:production", "r-0123456789ab", "stdout", "rendered /products"),
+            new(at.AddMilliseconds(2), project, $"{id}:production", "r-0123456789ab", "stderr", "warning: slow"),
+            new(at.AddMilliseconds(3), project, $"{id}:preview", "r-0123456789ab", "stopped", "instance r-0123456789ab stopped: out_of_memory", "out_of_memory"),
+            new(at, project, $"sdp_{Guid.CreateVersion7():N}:production", "r-0123456789ab", "stdout", "a deleted deployment"),
+            new(at, project, "not a key", "r-0123456789ab", "stdout", "bad key"),
+        ], [new SandboxSiteLogDrop(project, 7)]));
+
+        Assert.False(await host.Services.GetRequiredService<SiteLogPump>().DrainOnceAsync(Cancel));
+        await host.FlushLogsAsync();
+        var entries = await client.SearchLogsAsync(admin, project, "service=sites&order=asc");
+        Assert.Equivalent(
+        new[]
+        {
+            "info build of deployment " + id,
+            "info instance r-0123456789ab started in 812 ms",
+            "info rendered /products",
+            "warn warning: slow",
+            "error instance r-0123456789ab stopped: out_of_memory",
+            "warn 7 lines of site output dropped",
+        }, entries.Select(e => e.Text("level") + " " + (e.Text("message")!.StartsWith("build of", StringComparison.Ordinal)
+            ? "build of deployment " + id : e.Text("message"))).ToArray());
+        var line = entries.Single(e => e.Text("message") == "rendered /products");
+        Assert.Equal("stdout", line.Text("stream"));
+        Assert.Equal("shop", line.GetProperty("fields").GetProperty("site").GetString());
+        Assert.Equal(id, line.GetProperty("fields").GetProperty("deployment").GetString());
+        Assert.Equal("production", line.GetProperty("fields").GetProperty("environment").GetString());
+        Assert.Equal("preview", entries.Single(e => e.Text("level") == "error").GetProperty("fields").GetProperty("environment").GetString());
+    }
+}

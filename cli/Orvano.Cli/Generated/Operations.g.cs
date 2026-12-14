@@ -3083,7 +3083,7 @@ internal static class GeneratedOperations
             Method = "POST",
             Path = "/v1/sites",
             Command = ["sites", "create"],
-            Summary = "Create a static site with a name, its host label, and optional production and preview environment variables. It serves nothing until a deployment is promoted.",
+            Summary = "Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.",
             Arguments =
             [
             ],
@@ -3095,6 +3095,7 @@ internal static class GeneratedOperations
                 new("name", "name", FieldKind.String, [], true, ""),
                 new("env_production", "env-production", FieldKind.Json, [], false, ""),
                 new("env_preview", "env-preview", FieldKind.Json, [], false, ""),
+                new("framework", "framework", FieldKind.String, [], false, ""),
             ],
             NeedsProject = true,
             DryRun = true,
@@ -3136,7 +3137,7 @@ internal static class GeneratedOperations
             Method = "PATCH",
             Path = "/v1/sites/{site}",
             Command = ["sites", "update"],
-            Summary = "Replace a site's production or preview environment variables. Pages read the new values within seconds, with no new deployment.",
+            Summary = "Replace a site's production or preview environment variables, or change its framework. Pages read the new values within seconds, with no new deployment; a new framework applies to the next upload.",
             Arguments =
             [
                 new("site", false, ""),
@@ -3148,6 +3149,7 @@ internal static class GeneratedOperations
             [
                 new("env_production", "env-production", FieldKind.Json, [], false, ""),
                 new("env_preview", "env-preview", FieldKind.Json, [], false, ""),
+                new("framework", "framework", FieldKind.String, [], false, ""),
             ],
             NeedsProject = true,
             DryRun = true,
@@ -3221,6 +3223,34 @@ internal static class GeneratedOperations
             ],
             Query =
             [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "site_deployment.logs",
+            Method = "GET",
+            Path = "/v1/sites/{site}/deployments/{deployment}/logs",
+            Command = ["sites", "deployments", "logs"],
+            Summary = "Read a Next.js deployment's build log lines after a sequence number; with wait, wait up to 25 seconds for new lines while it builds.",
+            Arguments =
+            [
+                new("site", false, ""),
+                new("deployment", false, ""),
+            ],
+            Query =
+            [
+                new("after", "after", FieldKind.Integer, [], false, "Return lines after this sequence number (0 or more, default 0): pass the last answer's next_after."),
+                new("limit", "limit", FieldKind.Integer, [], false, "The most lines to return: 1 to 1000, default 500."),
+                new("wait", "wait", FieldKind.Integer, [], false, "Seconds to wait for new lines while the build runs: 0 to 25, default 0."),
             ],
             NeedsProject = true,
             DryRun = false,

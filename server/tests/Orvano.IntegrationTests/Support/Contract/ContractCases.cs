@@ -626,6 +626,8 @@ public static class ContractCases
             ["site_deployment.list"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Get, "/blog/deployments?limit=5", admin, project), ct),
             ["site_deployment.get"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, deployment) => SitesTestSupport.Sites(HttpMethod.Get, $"/blog/deployments/{deployment}", admin,
                 project), ct),
+            ["site_deployment.logs"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, deployment) => SitesTestSupport.Sites(HttpMethod.Get,
+                $"/blog/deployments/{deployment}/logs?after=0&limit=10", admin, project), ct),
             ["site_deployment.promote"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, deployment) => SitesTestSupport.Sites(HttpMethod.Post,
                 $"/blog/deployments/{deployment}/promote", admin, project), ct, promote: false),
             // Spec 0083: custom domains, on a project with the site "blog" and the domain shop.example.test attached to it.
