@@ -47,6 +47,12 @@ You do these once, by hand. The workflow never does them.
     - in this repository's settings, add the variable `WINGET_FORK_OWNER` with that account's login, and add the secret `WINGET_TOKEN` to the `release` environment with the token.
 
     On the first pull request, a bot asks that account to agree to the Microsoft contributor license agreement: reply as it asks, signed in as that account. If the token expires, make a new one and replace the secret; `Publish` checks both values before it publishes anything and says which step to redo.
+12. **The public templates mirror** (spec 0079). `orvano init --template` writes templates built into the CLI, so nothing breaks while this is not set up: every release builds the mirror into its artifact (`templates/`) and logs "Templates mirror: dry run". To publish it:
+    1. In the `orvanohq` organization, create the public repository `templates` with the MIT `LICENSE` on the default branch `main`. Give it no branch protection, ruleset or DCO check that blocks a direct commit from the App, and protect its `v*` tags only against people, not the App.
+    2. In the settings of the release App of step 10, under Install App, add the `templates` repository to its installation on `orvanohq` (it keeps only Contents read and write).
+    3. In this repository's settings, under Variables, add `TEMPLATES_MIRROR` with the value `true`.
+
+    From then on, each `Publish` that moves the CLI channels (the same rule as the tap) makes a token for `templates` alone, replaces `main`'s files with the release's `templates/` folder in one commit and tags it `v<version>`. A rerun skips a tag that exists. To stop mirroring, delete the variable; the CLI does not need the repository.
 
 ## The first release bootstrap
 
@@ -120,7 +126,7 @@ Do this once, for the first release after spec 0077 merged, after steps 9 to 11 
    ```
 
 4. The run builds the images as a `sha-<commit>` candidate, smoke tests them on both processors, builds the CLI and packages, then waits at `Publish`. Read the run, then approve it in the `release` environment.
-5. `Publish` first checks the CLI channel setup (the App, the tap and bucket repos, the winget fork), then promotes the tested images by digest, publishes npm, pub.dev and NuGet, creates the GitHub Release with generated notes, writes the formula and the Scoop manifest, and opens the winget pull request. `Fresh server check` then downloads the bundle and runs it with no login, and runs the CLI from npm and Homebrew.
+5. `Publish` first checks the CLI channel setup (the App, the tap and bucket repos, the winget fork), then promotes the tested images by digest, publishes npm, pub.dev and NuGet, creates the GitHub Release with generated notes, writes the formula and the Scoop manifest, opens the winget pull request, and mirrors the templates when `TEMPLATES_MIRROR` is set (one time setup, step 12). `Fresh server check` then downloads the bundle and runs it with no login, and runs the CLI from npm and Homebrew.
    - The winget pull request waits for Microsoft's review. Watch it on `microsoft/winget-pkgs` and answer what its bots or reviewers ask.
 
 6. For each alpha, run the private alpha gate against it on a fresh server (`tools/alpha-gate/README.md`, spec 0040), and add what it finds to [Known gaps in the alpha](https://orvano.dev/docs/start/known-gaps/).
