@@ -16,7 +16,7 @@ import { estimatesOf, useTableStats } from "./stats";
 /**
  * The table panel of every Database page (spec 0034, AC-1; the `TableEditor` mockup's left column): the tables, New
  * table for developers, the Migrations link, the SQL console link for developers (spec 0039, AC-20), the schema
- * version and the note. Below `lg` it stacks above the content.
+ * version and the note. It sits in the shell's panel column, or below 1024px in the picker's sheet (spec 0074).
  */
 export function TablePanel({ project }: { project: string }) {
   const schema = useSchema(project);
@@ -31,10 +31,7 @@ export function TablePanel({ project }: { project: string }) {
   const estimates = estimatesOf(useTableStats(project).data);
 
   return (
-    <aside
-      aria-label="Tables"
-      className="flex flex-col gap-1 border-b border-border bg-surface px-2 py-4 lg:w-56 lg:shrink-0 lg:border-r lg:border-b-0"
-    >
+    <nav aria-label="Tables" className="flex flex-col gap-1 px-2 py-4">
       <div className="flex h-8 items-center gap-2 px-2">
         <h2 className="flex-1 text-caption font-medium text-ink-muted">
           Tables
@@ -62,7 +59,7 @@ export function TablePanel({ project }: { project: string }) {
       ) : tables.length === 0 ? (
         <p className="px-2 text-small text-ink-muted">No tables yet.</p>
       ) : (
-        <ul className="flex max-h-64 flex-col gap-0.5 overflow-y-auto lg:max-h-[calc(100svh-18rem)]">
+        <ul className="flex flex-col gap-0.5">
           {tables.map((table) => {
             const isCurrent = current === table.name && !onMigrations && !onSql;
             return (
@@ -74,7 +71,7 @@ export function TablePanel({ project }: { project: string }) {
                     "flex h-8 items-center rounded-md px-2 font-mono text-mono outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                     isCurrent
                       ? "bg-brand-subtle text-brand-ink"
-                      : "text-ink hover:bg-surface-subtle",
+                      : "text-ink hover:bg-surface",
                   )}
                 >
                   <span className="min-w-0 flex-1 truncate">{table.name}</span>
@@ -107,7 +104,7 @@ export function TablePanel({ project }: { project: string }) {
             "flex h-8 items-center gap-2 rounded-md px-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
             onMigrations
               ? "bg-brand-subtle text-brand-ink"
-              : "text-ink hover:bg-surface-subtle",
+              : "text-ink hover:bg-surface",
           )}
         >
           <History aria-hidden="true" className="size-4" />
@@ -121,7 +118,7 @@ export function TablePanel({ project }: { project: string }) {
               "flex h-8 items-center gap-2 rounded-md px-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
               onSql
                 ? "bg-brand-subtle text-brand-ink"
-                : "text-ink hover:bg-surface-subtle",
+                : "text-ink hover:bg-surface",
             )}
           >
             <SquareTerminal aria-hidden="true" className="size-4" />
@@ -147,6 +144,6 @@ export function TablePanel({ project }: { project: string }) {
           opener={newButton}
         />
       )}
-    </aside>
+    </nav>
   );
 }

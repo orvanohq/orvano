@@ -63,7 +63,7 @@ test.describe("projects page", () => {
     await expect(cards.first().getByRole("link")).toHaveText("recipes-prod");
     await expect(cards.first().getByRole("link")).toHaveAttribute(
       "href",
-      `/console/project/overview/?project=${sampleProject.id}`,
+      `/console/project/database/?project=${sampleProject.id}`,
     );
     await expect(cards.first().getByText(sampleProject.id)).toBeVisible();
     await expect(cards.first().getByText("Created Dec 1, 2026")).toBeVisible();
@@ -189,7 +189,7 @@ test.describe("projects page", () => {
     void api;
   });
 
-  test("New project creates the project and lands on its Overview", async ({
+  test("New project creates the project and lands on its Database page", async ({
     page,
     api,
   }) => {
@@ -204,7 +204,7 @@ test.describe("projects page", () => {
     await dialog.getByRole("button", { name: "Create project" }).click();
 
     await expect(page).toHaveURL(
-      new RegExp(`/console/project/overview/\\?project=${created.id}$`),
+      new RegExp(`/console/project/database/\\?project=${created.id}$`),
     );
     expect(api.sent("POST /v1/projects")[0].body).toEqual({
       name: "field-notes",

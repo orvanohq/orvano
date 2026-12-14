@@ -78,7 +78,7 @@ test.describe("the Migrations page (spec 0034, AC-14)", () => {
     );
     await expect(
       page
-        .getByRole("complementary", { name: "Tables" })
+        .getByRole("navigation", { name: "Tables" })
         .getByRole("link", { name: "Migrations" }),
     ).toHaveAttribute("aria-current", "page");
     const rows = page

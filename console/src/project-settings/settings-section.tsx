@@ -1,6 +1,17 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 
-/** One section of project Settings: an `h2`, a line on what it holds, and its content in a bordered panel. */
+import { PageHeader } from "@/components/page-header";
+
+/**
+ * True inside the project Settings frame, where each section is a page of its own (spec 0074, AC-23). Everywhere else a
+ * `SettingsSection` stays a section of the page it sits on.
+ */
+export const SectionIsPageContext = createContext(false);
+
+/**
+ * One settings section: an `h2`, a line on what it holds, and its content in a bordered panel. On a project Settings
+ * page it is the page itself: the title becomes the page `h1` (through `PageHeader`) above the bordered content.
+ */
 export function SettingsSection({
   id,
   title,
@@ -14,6 +25,25 @@ export function SettingsSection({
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const isPage = useContext(SectionIsPageContext);
+  if (isPage) {
+    return (
+      <section
+        aria-labelledby={id}
+        className="mx-auto flex w-full max-w-7xl flex-col gap-6"
+      >
+        <PageHeader
+          titleId={id}
+          title={title}
+          description={description}
+          actions={actions}
+        />
+        <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 sm:p-6">
+          {children}
+        </div>
+      </section>
+    );
+  }
   return (
     <section
       aria-labelledby={id}

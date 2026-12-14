@@ -30,11 +30,17 @@ test.describe("the bucket list (spec 0052, AC-7)", () => {
       page.getByRole("heading", { name: "No buckets yet" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("complementary", { name: "Buckets" }),
+      page.getByRole("navigation", { name: "Buckets" }),
     ).toContainText("No buckets yet.");
     await expect(
       page.getByRole("main").getByRole("button", { name: "New bucket" }),
-    ).toHaveCount(2);
+    ).toHaveCount(1);
+    // The panel's own button sits in its column, outside main (spec 0074, AC-21).
+    await expect(
+      page
+        .getByRole("navigation", { name: "Buckets" })
+        .getByRole("button", { name: "New bucket" }),
+    ).toHaveCount(1);
   });
 
   test("buckets show their access, limit, types and update, and link to the bucket", async ({
@@ -64,7 +70,7 @@ test.describe("the bucket list (spec 0052, AC-7)", () => {
     );
     await expect(
       page
-        .getByRole("complementary", { name: "Buckets" })
+        .getByRole("navigation", { name: "Buckets" })
         .getByRole("link", { name: "avatars Public" }),
     ).toBeVisible();
   });
@@ -100,7 +106,7 @@ test.describe("the bucket list (spec 0052, AC-7)", () => {
     });
     await page.goto(storagePath());
     await page
-      .getByRole("complementary", { name: "Buckets" })
+      .getByRole("navigation", { name: "Buckets" })
       .getByRole("button", { name: "Load more" })
       .click();
     await expect(page.getByRole("region", { name: "Buckets" })).toContainText(
@@ -134,7 +140,7 @@ test.describe("browsing a bucket (spec 0052, AC-9, AC-10)", () => {
     await expect(tabs.getByRole("link", { name: "Settings" })).toBeVisible();
     await expect(
       page
-        .getByRole("complementary", { name: "Buckets" })
+        .getByRole("navigation", { name: "Buckets" })
         .getByRole("link", { name: "photos" }),
     ).toHaveAttribute("aria-current", "page");
 
@@ -392,7 +398,7 @@ test.describe("new bucket (spec 0052, AC-8)", () => {
     await page.goto(storagePath());
     await hydrated(page);
     await page
-      .getByRole("complementary", { name: "Buckets" })
+      .getByRole("navigation", { name: "Buckets" })
       .getByRole("button", { name: "New bucket" })
       .click();
     const dialog = page.getByRole("dialog", { name: "New bucket" });
@@ -426,7 +432,7 @@ test.describe("new bucket (spec 0052, AC-8)", () => {
     await page.goto(storagePath());
     await hydrated(page);
     await page
-      .getByRole("complementary", { name: "Buckets" })
+      .getByRole("navigation", { name: "Buckets" })
       .getByRole("button", { name: "New bucket" })
       .click();
     const dialog = page.getByRole("dialog", { name: "New bucket" });
@@ -456,7 +462,7 @@ test.describe("new bucket (spec 0052, AC-8)", () => {
     await page.goto(storagePath());
     await hydrated(page);
     await page
-      .getByRole("complementary", { name: "Buckets" })
+      .getByRole("navigation", { name: "Buckets" })
       .getByRole("button", { name: "New bucket" })
       .click();
     const dialog = page.getByRole("dialog", { name: "New bucket" });

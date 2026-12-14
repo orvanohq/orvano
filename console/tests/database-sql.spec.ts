@@ -159,7 +159,7 @@ test.describe("the SQL console page (spec 0039, AC-20)", () => {
     ).toBeVisible();
     await expect(
       page
-        .getByRole("complementary", { name: "Tables" })
+        .getByRole("navigation", { name: "Tables" })
         .getByRole("link", { name: "SQL console" }),
     ).toHaveAttribute("aria-current", "page");
   });
@@ -169,7 +169,7 @@ test.describe("the SQL console page (spec 0039, AC-20)", () => {
     await page.goto(projectPath("/project/database/"));
     await hydrated(page);
     await page
-      .getByRole("complementary", { name: "Tables" })
+      .getByRole("navigation", { name: "Tables" })
       .getByRole("link", { name: "SQL console" })
       .click();
     await expect(page).toHaveURL(/\/project\/database\/sql\/\?project=/);
@@ -349,7 +349,7 @@ test.describe("running and results (spec 0039, AC-21)", () => {
     await typeAndRun(page, "SELECT pg_sleep(30)");
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
     await page
-      .getByRole("complementary", { name: "Tables" })
+      .getByRole("navigation", { name: "Tables" })
       .getByRole("link", { name: "Migrations" })
       .click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -546,7 +546,7 @@ test.describe("viewers (spec 0039, AC-23)", () => {
     await expect(runButton(page)).toHaveCount(0);
     await expect(
       page
-        .getByRole("complementary", { name: "Tables" })
+        .getByRole("navigation", { name: "Tables" })
         .getByRole("link", { name: "SQL console" }),
     ).toHaveCount(0);
     expect(api.sent(sqlKey)).toHaveLength(0);
@@ -558,7 +558,7 @@ test.describe("viewers (spec 0039, AC-23)", () => {
     await hydrated(page);
     await expect(
       page
-        .getByRole("complementary", { name: "Tables" })
+        .getByRole("navigation", { name: "Tables" })
         .getByRole("link", { name: "SQL console" }),
     ).toBeVisible();
   });

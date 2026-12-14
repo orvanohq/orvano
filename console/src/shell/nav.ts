@@ -1,10 +1,9 @@
 import {
-  ArrowLeft,
   Database,
   Folder,
+  Gauge,
   Globe,
   KeyRound,
-  LayoutDashboard,
   LayoutGrid,
   List,
   Mail,
@@ -39,6 +38,8 @@ export type NavItem = {
   milestone: string;
   /** The lowest role that sees the item in the rail and the drawer (spec 0011). Everyone when absent. */
   minRole?: MemberRole;
+  /** A placeholder page: listed by the dev server only (spec 0074, AC-19). */
+  stub?: boolean;
 };
 
 export const projectsItem = {
@@ -95,10 +96,11 @@ export const serviceNav = {
   overview: {
     label: "Overview",
     title: pages.overview.title,
-    icon: LayoutDashboard,
+    icon: Gauge,
     route: pages.overview.path,
     description: "How this project is doing, and how to connect to it.",
     milestone: "M9",
+    stub: true,
   },
   auth: {
     label: "Auth",
@@ -148,6 +150,7 @@ export const serviceNav = {
     route: pages.sites.path,
     description: "Deployments, previews and domains.",
     milestone: "M8",
+    stub: true,
   },
   webhooks: {
     label: "Webhooks",
@@ -167,9 +170,9 @@ export const serviceNav = {
       "Send email to your users and topics now or later, keep templates and topics, read the log and set the project's own SMTP server.",
     milestone: "M5",
   },
-  // Spec 0061: the AI rail item opens the Approvals page, its first real page ("AI" is the page's eyebrow).
+  // Spec 0061: the AI item opens the Approvals page, its first real page; spec 0074 (AC-18) names the item after it.
   ai: {
-    label: "AI",
+    label: "Approvals",
     title: pages.approvals.title,
     icon: Sparkles,
     route: pages.approvals.path,
@@ -196,6 +199,36 @@ export const serviceNav = {
 } as const satisfies Record<string, NavItem>;
 
 export const serviceNavItems: readonly NavItem[] = Object.values(serviceNav);
+
+/**
+ * The project sidebar's groups, in order, with a separator between groups (spec 0074, AC-18: after Overview, Sites and
+ * Email), and Settings alone at the bottom.
+ */
+export const serviceNavGroups: readonly (readonly NavItem[])[] = [
+  [serviceNav.overview],
+  [
+    serviceNav.auth,
+    serviceNav.database,
+    serviceNav.storage,
+    serviceNav.realtime,
+    serviceNav.functions,
+    serviceNav.sites,
+  ],
+  [serviceNav.webhooks, serviceNav.email],
+  [serviceNav.ai, serviceNav.logs],
+];
+export const serviceNavFooter: NavItem = serviceNav.settings;
+
+/** The instance sidebar: one group, with Instance settings at the bottom. */
+export const instanceNavGroups: readonly (readonly NavItem[])[] = [
+  [projectsItem, membersItem, auditLogItem],
+];
+export const instanceNavFooter: NavItem = instanceSettingsItem;
+
+/** Placeholder pages show only on the dev server (spec 0074, AC-19). */
+export function isListed(item: Pick<NavItem, "stub">): boolean {
+  return !item.stub || import.meta.env.DEV;
+}
 
 /** One sub page of a service, a tab under its page header (spec 0026). */
 export type SubNavItem = {
@@ -408,6 +441,52 @@ export const functionSecretsPage = {
   route: pages.functionSecrets.path,
 } as const satisfies SubNavItem;
 
+/** One page of the Settings panel (spec 0074, AC-23). */
+export type SettingsNavItem = SubNavItem & { minRole?: MemberRole };
+
+/** Project Settings, one page per section, in the panel's order; Delete project for admins only. */
+export const settingsNav = {
+  general: {
+    label: "General",
+    title: pages.settings.title,
+    route: pages.settings.path,
+  },
+  platforms: {
+    label: "Platforms",
+    title: pages.settingsPlatforms.title,
+    route: pages.settingsPlatforms.path,
+  },
+  apiKeys: {
+    label: "API keys",
+    title: pages.settingsApiKeys.title,
+    route: pages.settingsApiKeys.path,
+  },
+  agentTokens: {
+    label: "Agent tokens",
+    title: pages.settingsAgentTokens.title,
+    route: pages.settingsAgentTokens.path,
+  },
+  signingKeys: {
+    label: "Signing keys",
+    title: pages.settingsSigningKeys.title,
+    route: pages.settingsSigningKeys.path,
+  },
+  members: {
+    label: "Members",
+    title: pages.settingsMembers.title,
+    route: pages.settingsMembers.path,
+  },
+  delete: {
+    label: "Delete project",
+    title: pages.settingsDelete.title,
+    route: pages.settingsDelete.path,
+    minRole: "admin",
+  },
+} as const satisfies Record<string, SettingsNavItem>;
+
+export const settingsNavItems: readonly SettingsNavItem[] =
+  Object.values(settingsNav);
+
 /** The sub pages of each rail item that has them, by the item's route: its tabs, then pages opened from them. */
 const subNav: Record<string, readonly SubNavItem[]> = {
   [serviceNav.auth.route]: [...authNavItems, authUserPage],
@@ -415,14 +494,8 @@ const subNav: Record<string, readonly SubNavItem[]> = {
   [serviceNav.storage.route]: storageTabs,
   [serviceNav.functions.route]: [...functionTabs, functionSecretsPage],
   [serviceNav.email.route]: [...emailTabs, emailTemplatePage],
+  [serviceNav.settings.route]: settingsNavItems,
 };
-
-/** The service rail's link back to Projects. It is never the current item. */
-export const backToProjects = {
-  label: "Projects",
-  icon: ArrowLeft,
-  route: pages.projects.path,
-} as const;
 
 export const kitTitle = pages.kit.title;
 export const notFoundTitle = notFoundPage.title;

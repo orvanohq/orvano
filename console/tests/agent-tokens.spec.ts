@@ -17,7 +17,7 @@ import {
 } from "./fixtures";
 import { hydrated, projectPath } from "./helpers";
 
-const settings = projectPath("/project/settings/");
+const settings = projectPath("/project/settings/agent-tokens/");
 const token = "ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef";
 
 const live: AgentToken = {

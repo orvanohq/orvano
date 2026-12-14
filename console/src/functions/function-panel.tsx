@@ -25,10 +25,7 @@ export function FunctionPanel({ project }: { project: string }) {
   const list = loaded(functions.data?.pages);
 
   return (
-    <aside
-      aria-label="Functions"
-      className="flex flex-col gap-1 border-b border-border bg-surface px-2 py-4 lg:w-56 lg:shrink-0 lg:border-r lg:border-b-0"
-    >
+    <nav aria-label="Functions" className="flex flex-col gap-1 px-2 py-4">
       <div className="flex h-8 items-center gap-2 px-2">
         <h2 className="flex-1 text-caption font-medium text-ink-muted">
           Functions
@@ -56,7 +53,7 @@ export function FunctionPanel({ project }: { project: string }) {
       ) : list.length === 0 ? (
         <p className="px-2 text-small text-ink-muted">No functions yet.</p>
       ) : (
-        <ul className="flex max-h-64 flex-col gap-0.5 overflow-y-auto lg:max-h-[calc(100svh-14rem)]">
+        <ul className="flex flex-col gap-0.5">
           {list.map((fn) => {
             const isCurrent = current === fn.name;
             return (
@@ -72,7 +69,7 @@ export function FunctionPanel({ project }: { project: string }) {
                     "flex h-8 items-center gap-2 rounded-md px-2 font-mono text-mono outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                     isCurrent
                       ? "bg-brand-subtle text-brand-ink"
-                      : "text-ink hover:bg-surface-subtle",
+                      : "text-ink hover:bg-surface",
                   )}
                 >
                   <span className="min-w-0 flex-1 truncate">{fn.name}</span>
@@ -101,7 +98,7 @@ export function FunctionPanel({ project }: { project: string }) {
             "flex h-8 items-center gap-2 rounded-md px-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
             onSecrets
               ? "bg-brand-subtle text-brand-ink"
-              : "text-ink hover:bg-surface-subtle",
+              : "text-ink hover:bg-surface",
           )}
         >
           <KeyRound aria-hidden="true" className="size-4" />
@@ -116,6 +113,6 @@ export function FunctionPanel({ project }: { project: string }) {
           opener={newButton}
         />
       )}
-    </aside>
+    </nav>
   );
 }
