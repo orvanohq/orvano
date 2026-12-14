@@ -113,6 +113,73 @@ public sealed class DomainRoutingTests(PostgresFixture postgres) : IClassFixture
     }
 
     /// <summary>Sets the connection's remote address from a test header, before the app's own pipeline (the in memory server has none).</summary>
+    // covers: AC-9, AC-4
+    [Fact]
+    public async Task A_site_domain_follows_promote_and_a_pinned_one_stays_on_its_deployment_with_noindex()
+    {
+        var dns = new FakeDomainDns();
+        var (host, _, admin) = await StartWithDomainsAsync(postgres, dns);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Pins", Cancel);
+        await client.CreateSiteAsync(admin, project);
+        var v1 = (await client.DeployAsync(admin, project, SpaArchive("v1"), query: "?promote=true")).GetProperty("id").GetString()!;
+        var v2 = (await client.DeployAsync(admin, project, SpaArchive("v2"))).GetProperty("id").GetString()!;
+        foreach (var (domain, target) in new (string, object)[] { ("live.example.test", new { site = "blog" }), ("pinned.example.test", new { site = "blog", deployment_id = v1 }) })
+        {
+            dns.PublishFor(await client.AddDomainAsync(admin, project, domain, target));
+            await client.VerifyDomainAsync(admin, project, domain);
+        }
+
+        async Task<(string Body, bool NoIndex)> Get(string domain, string path = "/")
+        {
+            using var response = await client.SendAsync(OnDomain(HttpMethod.Get, domain, path), Cancel);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var noIndex = response.Headers.TryGetValues("X-Robots-Tag", out var robots) && robots.Single() == "noindex";
+            return (await response.Content.ReadAsStringAsync(Cancel), noIndex);
+        }
+
+        Assert.Equal(("<html>v1</html>", false), await Get("live.example.test"));
+        Assert.Equal(("<html>v1</html>", true), await Get("pinned.example.test"));
+        // Paths map the same as on the site address.
+        Assert.Equal(("<p>about</p>", false), await Get("live.example.test", "/about/"));
+
+        await client.PromoteAsync(admin, project, v2);
+        Assert.Equal(("<html>v2</html>", false), await Get("live.example.test"));
+        Assert.Equal(("<html>v1</html>", true), await Get("pinned.example.test"));
+    }
+
+    // covers: AC-8, AC-11 (a domain verified on another process gets its certificate on its first handshake)
+    [Fact]
+    public async Task A_domain_verified_on_another_process_is_asked_and_served_without_waiting_for_the_refresh()
+    {
+        var dns = new FakeDomainDns();
+        var (host, owner, admin) = await StartWithDomainsAsync(postgres, dns,
+            new Dictionary<string, string> { ["Sites:Domains:RefreshSeconds"] = "60" });
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Elsewhere", Cancel);
+        await client.CreateSiteAsync(admin, project);
+        await client.DeployAsync(admin, project, SpaArchive("elsewhere"), query: "?promote=true");
+        await client.AddDomainAsync(admin, project, "shop.example.test", new { site = "blog" });
+        Assert.Equal(HttpStatusCode.NotFound, await client.AskAsync("shop.example.test"));
+
+        // Another orvano process verified it: only the database knows, and the periodic refresh is a minute away.
+        await SetDomainAsync(owner, project, "shop.example.test", "status = 'verified', verified_at = now(), check_result = 'verified'");
+
+        // An ask miss reads the set again, at most once a second, so the answer turns within a few seconds.
+        var started = DateTimeOffset.UtcNow;
+        while (await client.AskAsync("shop.example.test") != HttpStatusCode.OK)
+        {
+            Assert.True(DateTimeOffset.UtcNow - started < TimeSpan.FromSeconds(5), "the ask never saw the domain verified elsewhere");
+            await Task.Delay(200, Cancel);
+        }
+
+        Assert.Equal((HttpStatusCode.OK, "<html>elsewhere</html>"), await client.DomainTextAsync("shop.example.test"));
+        // A name AC-1 refuses never reaches the set at all.
+        Assert.Equal(HttpStatusCode.NotFound, await client.AskAsync("not a name"));
+    }
+
     private sealed class RemoteAddressFilter : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
