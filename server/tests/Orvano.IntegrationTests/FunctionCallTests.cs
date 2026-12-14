@@ -278,7 +278,7 @@ public sealed class FunctionCallTests(PostgresFixture postgres) : IClassFixture<
         await ProblemAsync(await client.SendAsync(Call(HttpMethod.Get, project, "idle"), Cancel), HttpStatusCode.ServiceUnavailable, "function_call.not_deployed");
 
         await client.DeployedAsync(host, admin, project, ["any"]);
-        executor.InvokeBehavior = _ => throw new Orvano.Modules.Functions.Executor.ExecutorProblemException(new Orvano.Wire.Errors.Problem(
+        executor.InvokeBehavior = _ => throw new Orvano.Infrastructure.Executor.ExecutorProblemException(new Orvano.Wire.Errors.Problem(
             "https://orvano.dev/errors/sandbox.busy", "Executor busy", 503, "sandbox.busy", "busy", "", "", Orvano.Wire.Ids.RequestId.New(), null));
         var busy = await client.SendAsync(Call(HttpMethod.Get, project, "hello"), Cancel);
         await ProblemAsync(busy, HttpStatusCode.ServiceUnavailable, "function_call.busy");

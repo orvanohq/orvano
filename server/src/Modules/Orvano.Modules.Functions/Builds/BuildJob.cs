@@ -2,10 +2,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Executor;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Functions.Deployments;
-using Orvano.Modules.Functions.Executor;
 using Orvano.Modules.Functions.Persistence;
 using Orvano.Wire.Events;
 using Orvano.Wire.Functions;
@@ -51,7 +52,7 @@ internal sealed partial class BuildJob(
     IAuditWriter audit,
     IJobQueue queue,
     SourceFiles sources,
-    BuildLogSignals signals,
+    BuildLogSignals<BuildId> signals,
     BuildGate gate,
     FunctionsMetrics metrics,
     IOptions<FunctionsOptions> options,
@@ -74,7 +75,7 @@ internal sealed partial class BuildJob(
 
     private FunctionsDbContext Db => db;
 
-    private BuildLogSignals Signals => signals;
+    private BuildLogSignals<BuildId> Signals => signals;
 
     private SourceFiles Sources => sources;
 

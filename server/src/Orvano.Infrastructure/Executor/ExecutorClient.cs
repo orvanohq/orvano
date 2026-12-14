@@ -7,13 +7,13 @@ using Microsoft.Extensions.Options;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Sandbox;
 
-namespace Orvano.Modules.Functions.Executor;
+namespace Orvano.Infrastructure.Executor;
 
 /// <summary>
 /// How <c>orvano</c> calls the executor's control API (spec 0053, AC-12). Every call carries the executor token. The
-/// functions features (55 to 58) build, deploy and call through it; nothing else talks to the executor.
+/// Functions and Sites modules (spec 0082) build, deploy and call through it; nothing else talks to the executor.
 /// </summary>
-internal interface IExecutorClient
+public interface IExecutorClient
 {
     /// <summary>What the executor knows about Docker, the runtime and its containers.</summary>
     Task<SandboxStatus> GetStatusAsync(CancellationToken cancellationToken);
@@ -41,15 +41,17 @@ internal interface IExecutorClient
 }
 
 /// <summary>The executor could not be reached.</summary>
-internal sealed class ExecutorUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class ExecutorUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>The executor answered with a problem.</summary>
-internal sealed class ExecutorProblemException(Problem problem) : Exception($"{problem.Code}: {problem.Detail}")
+public sealed class ExecutorProblemException(Problem problem) : Exception($"{problem.Code}: {problem.Detail}")
 {
+    /// <summary>The executor's problem.</summary>
     public Problem Problem { get; } = problem;
 }
 
-internal sealed class ExecutorClient(HttpClient http, IOptions<ExecutorOptions> options) : IExecutorClient
+/// <summary>The typed client of the executor's control API.</summary>
+public sealed class ExecutorClient(HttpClient http, IOptions<ExecutorOptions> options) : IExecutorClient
 {
     /// <summary>Sets the base address and timeout of the named client this class uses.</summary>
     public static void Configure(HttpClient http, ExecutorOptions options)
@@ -58,6 +60,7 @@ internal sealed class ExecutorClient(HttpClient http, IOptions<ExecutorOptions> 
         http.Timeout = Timeout.InfiniteTimeSpan;
     }
 
+    /// <summary>The primary handler: no proxy, no redirect, no cookies.</summary>
     public static SocketsHttpHandler Handler() => new()
     {
         UseProxy = false,

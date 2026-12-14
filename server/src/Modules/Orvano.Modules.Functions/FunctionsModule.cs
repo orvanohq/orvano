@@ -6,15 +6,16 @@ using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Executor;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Functions.Builds;
 using Orvano.Modules.Functions.CallKeys;
 using Orvano.Modules.Functions.Calls;
 using Orvano.Modules.Functions.Cleanup;
 using Orvano.Modules.Functions.Deployments;
-using Orvano.Modules.Functions.Executor;
 using Orvano.Modules.Functions.Functions;
 using Orvano.Modules.Functions.GitHub;
 using Orvano.Modules.Functions.Invocations;
@@ -25,6 +26,7 @@ using Orvano.Modules.Functions.Secrets;
 using Orvano.Modules.Functions.Triggers;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
+using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Functions;
 
@@ -38,11 +40,7 @@ public static class FunctionsModule
     public static IServiceCollection AddFunctionsModule(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddOptions<ExecutorOptions>().BindConfiguration(ExecutorOptions.Section).ValidateOnStart();
-        services.AddSingleton<IValidateOptions<ExecutorOptions>, ExecutorOptionsValidator>();
-        services.AddHttpClient<IExecutorClient, ExecutorClient>((provider, http) =>
-                ExecutorClient.Configure(http, provider.GetRequiredService<IOptions<ExecutorOptions>>().Value))
-            .ConfigurePrimaryHttpMessageHandler(ExecutorClient.Handler);
+        services.AddOrvanoExecutorClient();
 
         services.AddOptions<FunctionsOptions>().BindConfiguration(FunctionsOptions.Section).ValidateOnStart();
         services.AddSingleton<IValidateOptions<FunctionsOptions>, FunctionsOptionsValidator>();
@@ -52,7 +50,7 @@ public static class FunctionsModule
         services.AddSingleton<FunctionsMetrics>();
         services.AddSingleton<SourceFiles>();
         services.AddSingleton<RuntimeImages>();
-        services.AddSingleton<BuildLogSignals>();
+        services.AddSingleton<BuildLogSignals<BuildId>>();
         services.AddSingleton<BuildGate>();
         services.AddScoped<FunctionInvoker>();
         services.AddSingleton<Orvano.Contracts.IFunctionStanding, FunctionStanding>();

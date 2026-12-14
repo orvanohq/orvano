@@ -1,6 +1,7 @@
 using System.Text;
 using Npgsql;
 using NpgsqlTypes;
+using Orvano.Infrastructure.Builds;
 using Orvano.Modules.Functions.Persistence;
 using Orvano.Wire.Functions;
 
@@ -82,4 +83,15 @@ internal static class BuildLogs
 
         return build with { LogLines = count, LogBytes = bytes, LogTruncated = truncated };
     }
+}
+
+/// <summary>The stored source of a build log line (spec 0055, AC-8).</summary>
+internal static class BuildLogSources
+{
+    public static FunctionBuildLogSource Of(string? stream) => stream switch
+    {
+        "stderr" => FunctionBuildLogSource.Stderr,
+        "system" => FunctionBuildLogSource.System,
+        _ => FunctionBuildLogSource.Stdout,
+    };
 }

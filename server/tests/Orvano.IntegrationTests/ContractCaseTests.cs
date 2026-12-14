@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Orvano.Modules.Functions.Executor;
+using Orvano.Infrastructure.Executor;
 
 namespace Orvano.IntegrationTests;
 

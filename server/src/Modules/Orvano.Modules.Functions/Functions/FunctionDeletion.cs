@@ -2,6 +2,7 @@ using System.Globalization;
 using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Audit;
+using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Scheduling;
@@ -25,7 +26,7 @@ internal sealed class FunctionDeletion(
     IJobQueue queue,
     IDryRunContext dryRun,
     SourceFiles sources,
-    BuildLogSignals signals,
+    BuildLogSignals<BuildId> signals,
     IScheduler scheduler,
     TimeProvider time)
 {

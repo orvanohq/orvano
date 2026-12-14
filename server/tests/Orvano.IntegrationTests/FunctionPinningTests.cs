@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Orvano.Modules.Functions.Executor;
+using Orvano.Infrastructure.Executor;
 using Orvano.Wire.Functions;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.FunctionsTestSupport;

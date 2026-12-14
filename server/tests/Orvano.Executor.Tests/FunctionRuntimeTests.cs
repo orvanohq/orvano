@@ -85,7 +85,7 @@ public sealed class FunctionRuntimeTests(SandboxEnvironment sandbox)
         }
     }
 
-    private static async Task<string> BuildAsync(Orvano.Modules.Functions.Executor.ExecutorClient client, string project, string buildId, FunctionRuntime runtime,
+    private static async Task<string> BuildAsync(Orvano.Infrastructure.Executor.ExecutorClient client, string project, string buildId, FunctionRuntime runtime,
         MemoryStream source)
     {
         var lines = new List<string>();
@@ -113,7 +113,7 @@ public sealed class FunctionRuntimeTests(SandboxEnvironment sandbox)
         return result.ImageId!;
     }
 
-    private async Task<(int Status, string Text, IReadOnlyList<SandboxLogLine> Logs)> CallAsync(Orvano.Modules.Functions.Executor.ExecutorClient client, string project, string image, string pathAndQuery)
+    private async Task<(int Status, string Text, IReadOnlyList<SandboxLogLine> Logs)> CallAsync(Orvano.Infrastructure.Executor.ExecutorClient client, string project, string image, string pathAndQuery)
     {
         var result = await client.InvokeAsync(sandbox.Invocation(pathAndQuery, projectId: project, imageId: image, key: image[7..19],
             limits: new SandboxLimits(512, 1, 30_000, 4)), Cancel);

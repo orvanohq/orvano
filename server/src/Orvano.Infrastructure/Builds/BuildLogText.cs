@@ -1,10 +1,9 @@
 using System.Text;
-using Orvano.Wire.Functions;
 
-namespace Orvano.Modules.Functions.Builds;
+namespace Orvano.Infrastructure.Builds;
 
-/// <summary>How a log line is stored (spec 0055, AC-8).</summary>
-internal static class BuildLogText
+/// <summary>How a build log line is stored (spec 0055, AC-8; shared with site builds, spec 0082).</summary>
+public static class BuildLogText
 {
     public const int MaxLineBytes = 16_384;
 
@@ -54,10 +53,4 @@ internal static class BuildLogText
         return builder.ToString();
     }
 
-    public static FunctionBuildLogSource Source(string? stream) => stream switch
-    {
-        "stderr" => FunctionBuildLogSource.Stderr,
-        "system" => FunctionBuildLogSource.System,
-        _ => FunctionBuildLogSource.Stdout,
-    };
 }
