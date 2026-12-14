@@ -108,6 +108,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0067 MCP full tool set](../docs/specs/0067-mcp-full-tool-set/index.md): the grouped tool tables on `/docs/start/mcp/`, the delete kinds on `/docs/start/approvals/` and `samples/typescript/mcp-explain-error.ts`
 - [0069 MCP resources and prompts](../docs/specs/0069-mcp-resources-prompts/index.md): the `/docs/start/mcp-resources-prompts/` page and `samples/typescript/mcp-resources-prompts.ts`; the server embeds every page and sample (the Ai module's docs pack), so a page may use no component but `<Sample>` and `<Starter>`, and a tag never spans lines (`DocsPackTests`)
 - [0071 Unified logs page](../docs/specs/0071-unified-logs-page/index.md): The Logs page section of `/docs/start/logs/` (no sample: the console calls only `log.list` and `log.explain`, which the page's API samples already show)
+- [0072 Local MCP](../docs/specs/0072-local-mcp/index.md): the `/docs/start/local-mcp/` page (per editor setup for `orvano mcp`) and `samples/typescript/local-mcp.ts` (the official TypeScript MCP client over stdio)
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

@@ -1,7 +1,7 @@
 # 0072. Local MCP: `orvano mcp` relays stdio to `/mcp` as a session agent token issued from the CLI login
 
 **Date**: 2026-12-14
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

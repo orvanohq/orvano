@@ -23,7 +23,7 @@ The `orvano` command line tool: one native binary compiled ahead of time (Native
 ```bash
 dotnet run --project cli/Orvano.Cli -- --version
 dotnet publish cli/Orvano.Cli -c Release -r <rid>   # needs clang (Linux), Xcode tools (macOS) or MSVC (Windows)
-dotnet test --project cli/Orvano.Cli.Tests   # unit tests; the integration class runs only when ORVANO_TEST_SERVER or .sdk-test-server.json exists
+dotnet test --project cli/Orvano.Cli.Tests   # unit tests; the integration classes run only when ORVANO_TEST_SERVER or .sdk-test-server.json exists
 ```
 
 ## Conventions
