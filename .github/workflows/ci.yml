@@ -497,6 +497,15 @@ jobs:
       - name: Analyze the docs samples
         working-directory: website/samples/flutter
         run: flutter analyze --fatal-infos
+      # The flutter template as orvano init writes it, on this checkout's packages (spec 0079, AC-26).
+      - name: Analyze and test the flutter template
+        run: |
+          templates/ci/render.sh flutter "$RUNNER_TEMP/flutter-template"
+          cd "$RUNNER_TEMP/flutter-template"
+          flutter pub get
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze --fatal-infos
+          flutter test
       - name: Build the sample APK
         working-directory: examples/flutter
         run: flutter build apk --debug
@@ -531,7 +540,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.sdk_integration == 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -589,6 +598,13 @@ jobs:
         env:
           ORVANO_TEST_SERVER: ${{ github.workspace }}/.sdk-test-server.json
         run: pnpm --filter @orvano/example-next test:e2e
+      # orvano init into fresh folders with its own cli_token_init: every editor, the rerun, a conflict, the dart
+      # template's first call and the next template's build on the local SDKs (spec 0079, AC-26).
+      - name: Init integration tests
+        if: ${{ !cancelled() }}
+        env:
+          ORVANO_TEST_SERVER: ${{ github.workspace }}/.sdk-test-server.json
+        run: dotnet test --project cli/Orvano.Cli.Tests --no-build -c Release -- --filter-class Orvano.Cli.Tests.Integration.InitIntegrationTests
       # orvano pull, plan and apply from one project to a fresh one, with its own cli_token_config (spec 0075).
       - name: Config as code integration tests
         if: ${{ !cancelled() }}

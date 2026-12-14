@@ -65,6 +65,10 @@ while IFS= read -r path; do
     case "$path" in
       sdks/csharp/*) csharp_sdk=true ;;
     esac
+    # The CLI embeds the AGENTS.md block's parts and checks them, and the release mirrors the templates (spec 0079).
+    case "$path" in
+      templates/agent/*) dotnet=true sdk_integration=true release=true ;;
+    esac
     continue
   fi
 
@@ -83,6 +87,8 @@ while IFS= read -r path; do
     # The runtime images (spec 0055): the unit tests read the Dockerfiles, the executor tests build each image and its
     # starter, and the CLI embeds the starters.
     runtimes/* | deploy/orvano-runtime-*.Dockerfile) dotnet=true ;;
+    # The project templates (spec 0079): the CLI embeds them and ProjectTemplatesTests compares them with the folder.
+    templates/*) dotnet=true ;;
     # The Ai module builds the docs pages and their samples into the server for its MCP resources and search (spec 0069).
     website/src/content/docs/* | website/samples/*) dotnet=true ;;
   esac
@@ -114,6 +120,8 @@ while IFS= read -r path; do
   # floor (spec 0025). The package depends on the Dart package.
   case "$path" in
     sdks/dart/* | examples/flutter/* | website/samples/flutter/* | .github/scripts/setup-flutter.sh) flutter=true ;;
+    # The flutter template is rendered and checked there (spec 0079).
+    templates/flutter/* | templates/ci/*) flutter=true ;;
   esac
 
   # SDK integration tests (Dart, TypeScript, C#, the Next.js sample and the CLI): the SDKs, the sample, the CLI, the
@@ -122,6 +130,8 @@ while IFS= read -r path; do
     examples/flutter/lib/orvano_types.dart) sdk_integration=true ;;
     examples/flutter/* | cli/npm/*) ;;
     sdks/dart/* | sdks/ts/* | sdks/csharp/* | examples/* | cli/* | server/* | contract/* | tools/Orvano.SdkTestServer/* | tools/Orvano.OidcStub/*) sdk_integration=true ;;
+    # InitIntegrationTests builds the next template and runs the dart one (spec 0079).
+    templates/*) sdk_integration=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then sdk_integration=true; fi
 
@@ -148,6 +158,8 @@ while IFS= read -r path; do
   # the CLI and version they build, with the CLI's npm launcher and its tests (spec 0077).
   case "$path" in
     .github/* | deploy/* | sdks/* | cli/* | runtimes/* | Directory.Build.props | tools/alpha-gate/*.sh) release=true ;;
+    # Each release mirrors the templates (spec 0079, release-templates.sh).
+    templates/*) release=true ;;
   esac
   if node_root "$path"; then release=true; fi
 done
