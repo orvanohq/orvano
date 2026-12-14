@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import type { ProjectId } from "@orvano/management";
 
@@ -46,7 +46,8 @@ export function usageKey(project: string, window: UsageWindow) {
 
 /**
  * `GET /v1/usage` (spec 0084, AC-6, AC-18): read again every 60 seconds while the tab is visible, and kept on screen
- * while another window loads, so the tiles never flash back to skeletons on a toggle.
+ * while another window of the same project loads, so the tiles never flash back to skeletons on a toggle. Another
+ * project never shows the last one's figures: it starts from the loading state.
  */
 export function useProjectUsageQuery(project: string, window: UsageWindow) {
   return useQuery({
@@ -58,7 +59,8 @@ export function useProjectUsageQuery(project: string, window: UsageWindow) {
       ),
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === project ? previous : undefined,
     retry: false,
   });
 }

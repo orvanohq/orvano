@@ -15,15 +15,15 @@ These steps run a real `orvano` from this checkout against Postgres 17 with no C
 ## Covered by tests, not by hand
 
 - Management requests not counted, a thrown `500` counted as an error, a `429` counted as a request, `/fn` counted: `UsageTests` → AC-1
-- Function runs and failures after the committed run row (a timeout counts a failure): `UsageTests` → AC-2. The trigger consumer's counts after its commit (`EventConsumerContext.AfterCommit`) have no test of their own
+- Function runs and failures after the committed run row (a timeout counts a failure): `UsageTests` → AC-2. `EventConsumerContext.AfterCommit` runs once per committed batch and never for one that rolled back: `EventConsumerTests` (the trigger consumer counts its refusals through it)
 - The key cap and its drop meter, the hour fixed at count time, put back after a failed flush, stale keys leaving the table: `UsageUnitTests` → AC-3, AC-4
-- Two flushes adding up, a deleted project's counts dropped and `usage.forget_project`: `UsageTests` → AC-4, AC-9
-- The measure job with users (total and active by `last_sign_in_at`), storage, a failing and a turned off webhook and a failing verified domain: `UsageTests` → AC-5. A throwing source keeping the old row has no test of its own
+- Two flushes adding up, a deleted project's counts dropped and `usage.forget_project`, one project's failing write holding up no other and its counts written whole later: `UsageTests` → AC-4, AC-9
+- The measure job with users (total and active by `last_sign_in_at`), storage, a failing and a turned off webhook and a failing verified domain: `UsageTests` → AC-5. A throwing source keeps the last row, and one project's write failing leaves the others measured: `UsageTests` → AC-5
 - Health: 200 requests with 12 errors is `attention` with `error_rate`, issue order, the thresholds: `UsageUnitTests`, `UsageTests` → AC-8
 - The list's validation (101 IDs, repeats, a malformed or empty value), a viewer may call it, an agent token gets `403`: `UsageTests`, `UsageUnitTests`, `AgentTokenScenarioTests` → AC-7
 - The trim: `UsageTests` → AC-9
 - Contract, SDKs, CLI, MCP tool, schedules, consumers, grants, meters: the pinned tests, `ContractCases`, `McpConventionTests`, `ReaderTests` → AC-10
-- Failing webhooks and domains lines with their links, the Logs links with `service=api&level=error&range=24h` (and `service=functions`), the 7 day link wording, partial days in the hidden table, `Not counted yet`, the empty chart, keeping the figures during a window change, Try again, the quick start tab kept in `localStorage`, the docs install text check, the Projects cards' health, `—`, "Usage unavailable" and one `project_usage.list` call, axe in both themes: `console/tests/overview.spec.ts` → AC-11 to AC-20
+- Another project on the open Overview starts from loading, never with the last project's figures; the chart's bars are one tab stop with arrow keys; failing webhooks and domains lines with their links, the Logs links with `service=api&level=error&range=24h` (and `service=functions`), the 7 day link wording, partial days in the hidden table, `Not counted yet`, the empty chart, keeping the figures during a window change, Try again, the quick start tab kept in `localStorage`, the docs install text check, the Projects cards' health, `—`, "Usage unavailable" and one `project_usage.list` call, axe in both themes: `console/tests/overview.spec.ts` → AC-11 to AC-20
 - No event or audit row for usage writes: `AuditCoverage` on every test host → AC-21
 
 ## Build notes (where the build differs from the spec's text)

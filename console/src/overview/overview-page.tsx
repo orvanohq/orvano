@@ -57,8 +57,8 @@ function Overview() {
   const router = useRouter();
   const pathname = usePathname();
   const announce = useAnnounce();
-  const { window, dropped } = readWindow(params);
-  const usage = useProjectUsageQuery(project, window);
+  const { window: range, dropped } = readWindow(params);
+  const usage = useProjectUsageQuery(project, range);
   const onCopied = (outcome: CopyOutcome) =>
     announce?.(copyOutcomeText[outcome]);
   const name = details.data?.name ?? item.title;
@@ -93,7 +93,7 @@ function Overview() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ToggleGroup
           label="Window"
-          value={window}
+          value={range}
           options={windows.map((value) => ({
             value,
             label: windowLabels[value],
@@ -123,8 +123,8 @@ function Overview() {
         <LoadError error={usage.error} retry={() => void usage.refetch()} />
       ) : (
         <>
-          <UsageTiles usage={usage.data} window={window} project={project} />
-          <UsageChart hours={usage.data.hours} window={window} />
+          <UsageTiles usage={usage.data} window={range} project={project} />
+          <UsageChart hours={usage.data.hours} window={range} />
         </>
       )}
       <QuickStartSection project={project} onCopied={onCopied} />

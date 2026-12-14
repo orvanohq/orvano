@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -196,6 +197,72 @@ public sealed class UsageTests(PostgresFixture postgres) : IClassFixture<Postgre
         var week = await UsageAsync(client, admin, project, "?window=7d");
         Assert.Equal(2L, week.GetProperty("users").GetProperty("active").GetInt64());
         Assert.Equal(168, week.GetProperty("hours").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task One_project_failing_its_write_holds_up_no_other_and_keeps_its_counts_and_its_last_measure() // covers: AC-4, AC-5
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var stuck = Id(await client.CreateProjectIdAsync(admin, "Stuck", Cancel));
+        var fine = Id(await client.CreateProjectIdAsync(admin, "Fine", Cancel));
+        await FlushAsync(host);
+
+        // The hold throws for one project only, as a timeout or a lost connection would.
+        var directory = new FailingHold(host.Services.GetRequiredService<IProjectDirectory>()) { Failing = stuck };
+        var flusher = ActivatorUtilities.CreateInstance<UsageFlusher>(host.Services, directory);
+        var counter = host.Services.GetRequiredService<IUsageCounter>();
+        var now = DateTimeOffset.UtcNow;
+        counter.Request(stuck, 200, now);
+        counter.Request(stuck, 503, now);
+        counter.Request(fine, 200, now);
+
+        Assert.Equal(1, await flusher.FlushNowAsync(Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT coalesce(sum(requests), 0)::bigint FROM usage.hours WHERE project_id = $1", Cancel, fine.Value));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM usage.hours WHERE project_id = $1", Cancel, stuck.Value));
+
+        // Once the hold works again, the counts that waited are written whole.
+        directory.Failing = null;
+        Assert.Equal(1, await flusher.FlushNowAsync(Cancel));
+        Assert.Equal((2L, 1L), (await ScalarAsync<long>(owner, "SELECT sum(requests)::bigint FROM usage.hours WHERE project_id = $1", Cancel, stuck.Value),
+            await ScalarAsync<long>(owner, "SELECT sum(errors)::bigint FROM usage.hours WHERE project_id = $1", Cancel, stuck.Value)));
+
+        // Measure: a write failing for one project leaves the run going, and a source that throws keeps the last row.
+        var measure = ActivatorUtilities.CreateInstance<MeasureJob>(host.Services, directory);
+        await measure.MeasureAsync(stuck, Cancel);
+        var measuredAt = await ScalarAsync<DateTime>(owner, "SELECT measured_at FROM usage.gauges WHERE project_id = $1", Cancel, stuck.Value);
+
+        directory.Failing = stuck;
+        await measure.HandleAsync(new JobContext<NoPayload>(JobId.New(), new NoPayload(), 1, null, null, DateTimeOffset.UtcNow), Cancel);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM usage.gauges WHERE project_id = $1", Cancel, fine.Value));
+        Assert.Equal(measuredAt, await ScalarAsync<DateTime>(owner, "SELECT measured_at FROM usage.gauges WHERE project_id = $1", Cancel, stuck.Value));
+
+        directory.Failing = null;
+        var throwing = ActivatorUtilities.CreateInstance<MeasureJob>(host.Services, (IFailingDomains)new ThrowingDomains());
+        await throwing.MeasureAsync(stuck, Cancel);
+        Assert.Equal(measuredAt, await ScalarAsync<DateTime>(owner, "SELECT measured_at FROM usage.gauges WHERE project_id = $1", Cancel, stuck.Value));
+    }
+
+    private sealed class FailingHold(IProjectDirectory inner) : IProjectDirectory
+    {
+        public ProjectId? Failing { get; set; }
+
+        public Task<ProjectSummary?> FindAsync(ProjectId projectId, CancellationToken cancellationToken) => inner.FindAsync(projectId, cancellationToken);
+
+        public Task<IReadOnlyList<ProjectSummary>> ListAsync(CancellationToken cancellationToken) => inner.ListAsync(cancellationToken);
+
+        public Task<bool> HoldAsync(DbConnection connection, DbTransaction transaction, ProjectId projectId, CancellationToken cancellationToken) =>
+            projectId == Failing ? throw new TimeoutException("planted") : inner.HoldAsync(connection, transaction, projectId, cancellationToken);
+
+        public bool IsRegisteredWebOrigin(ProjectId projectId, string origin) => inner.IsRegisteredWebOrigin(projectId, origin);
+
+        public bool IsRegisteredAppScheme(ProjectId projectId, string scheme) => inner.IsRegisteredAppScheme(projectId, scheme);
+    }
+
+    private sealed class ThrowingDomains : IFailingDomains
+    {
+        public Task<int> CountAsync(ProjectId projectId, CancellationToken cancellationToken) => throw new InvalidOperationException("planted");
     }
 
     [Fact]

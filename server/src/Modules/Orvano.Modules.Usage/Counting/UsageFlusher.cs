@@ -88,22 +88,28 @@ internal sealed partial class UsageFlusher(
                         metrics.Flushed("gone");
                     }
                 }
-                catch (Exception exception) when (exception is NpgsqlException or TimeoutException or InvalidOperationException or OperationCanceledException)
+                catch (OperationCanceledException)
                 {
-                    // This project's counts and every one not written yet go back for the next flush.
+                    // Cut short: this project's counts and every one not written yet go back.
                     foreach (var rest in groups.Skip(i).SelectMany(g => g))
                     {
                         buffer.PutBack(rest.Key, rest.Value);
                     }
 
                     metrics.Flushed("failed");
-                    LogFlushFailed(logger, groups[i].Key, exception.GetType().Name);
-                    if (exception is OperationCanceledException)
+                    throw;
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    // Only this project's counts go back; the projects after it are still written,
+                    // so one project that keeps failing never holds up the rest.
+                    foreach (var row in rows)
                     {
-                        throw;
+                        buffer.PutBack(row.Key, row.Value);
                     }
 
-                    return written;
+                    metrics.Flushed("failed");
+                    LogFlushFailed(logger, groups[i].Key, exception.GetType().Name);
                 }
             }
 
@@ -123,7 +129,15 @@ internal sealed partial class UsageFlusher(
             while (!stoppingToken.IsCancellationRequested)
             {
                 await Task.Delay(options.Value.FlushInterval, time, stoppingToken).ConfigureAwait(false);
-                await FlushNowAsync(stoppingToken).ConfigureAwait(false);
+                try
+                {
+                    await FlushNowAsync(stoppingToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+                {
+                    // A failure outside one project's write never stops the host; the next interval tries again.
+                    LogLoopFailed(logger, exception.GetType().Name);
+                }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -155,12 +169,17 @@ internal sealed partial class UsageFlusher(
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        // Never cancel the commit itself: a cancel that lands after the server committed would put back counts
+        // already written, and the next flush would add them twice.
+        await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         return true;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A usage flush failed for project {ProjectId} ({Error}): its counts wait for the next flush")]
     private static partial void LogFlushFailed(ILogger logger, ProjectId projectId, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A usage flush round failed ({Error}); the next one tries again")]
+    private static partial void LogLoopFailed(ILogger logger, string error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The shutdown usage flush ran out of time with {Count} keys waiting")]
     private static partial void LogShutdownFlushCut(ILogger logger, int count);

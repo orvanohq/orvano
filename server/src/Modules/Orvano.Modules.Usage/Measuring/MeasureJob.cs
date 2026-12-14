@@ -45,7 +45,17 @@ internal sealed partial class MeasureJob(
         foreach (var project in await projects.ListAsync(cancellationToken).ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await MeasureAsync(project.Id, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await MeasureAsync(project.Id, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+            {
+                // One project's write failing (its hold, a timeout) never stops the run: the rest are still measured,
+                // and this project keeps its previous row until the next run.
+                metrics.Measured("failed");
+                LogWriteFailed(logger, project.Id, exception.GetType().Name);
+            }
         }
     }
 
@@ -102,6 +112,9 @@ internal sealed partial class MeasureJob(
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         metrics.Measured("ok");
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Writing project {ProjectId}'s usage measure failed ({Error}): its previous usage row stays")]
+    private static partial void LogWriteFailed(ILogger logger, ProjectId projectId, string error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Measuring project {ProjectId} failed at {Source} ({Error}): its previous usage row stays")]
     private static partial void LogSourceFailed(ILogger logger, ProjectId projectId, string source, string error);

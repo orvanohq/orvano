@@ -47,7 +47,7 @@ internal sealed class UsageBuffer : IUsageCounter
     /// <summary>
     /// Takes every key's counts out (each counter goes to 0 with <see cref="Interlocked.Exchange(ref long, long)"/>) and
     /// removes the keys whose hour ended over an hour before <paramref name="now"/>, so the table holds only the hours
-    /// still being counted. A count that lands on a removed key starts a new one.
+    /// still being counted. A count that lands on a removed key moves to a new one, so none is lost.
     /// </summary>
     public List<KeyValuePair<UsageKey, UsageCounts>> Take(DateTimeOffset now)
     {
@@ -55,9 +55,11 @@ internal sealed class UsageBuffer : IUsageCounter
         var stale = UsageSql.HourOf(now).AddHours(-1);
         foreach (var (key, counter) in _counts)
         {
-            if (key.Hour < stale)
+            if (key.Hour < stale && _counts.TryRemove(new KeyValuePair<UsageKey, Counter>(key, counter)))
             {
-                _counts.TryRemove(new KeyValuePair<UsageKey, Counter>(key, counter));
+                // Retire it before taking its counts: a count that lands on it after this take sees the flag and
+                // moves itself to a new key, so nothing is left on a counter no one reads again.
+                counter.Retire();
             }
 
             var counts = counter.Take();
@@ -87,6 +89,16 @@ internal sealed class UsageBuffer : IUsageCounter
         }
 
         counter.Add(counts);
+        if (counter.IsRetired)
+        {
+            // Take removed this key while the count was landing. Whatever the take missed is still on the counter:
+            // take it back out (each count leaves exactly once, through Interlocked.Exchange) and add it to a live key.
+            var missed = counter.Take();
+            if (!missed.IsEmpty)
+            {
+                Add(key, missed);
+            }
+        }
     }
 
     private sealed class Counter
@@ -95,6 +107,11 @@ internal sealed class UsageBuffer : IUsageCounter
         private long _errors;
         private long _functionRuns;
         private long _functionFailures;
+        private int _retired;
+
+        public bool IsRetired => Volatile.Read(ref _retired) == 1;
+
+        public void Retire() => Interlocked.Exchange(ref _retired, 1);
 
         public void Add(UsageCounts counts)
         {

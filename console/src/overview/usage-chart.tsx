@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 
 import type { UsageHour } from "@orvano/management";
 
@@ -18,7 +18,8 @@ function spoken(bar: UsageBar): string {
 /**
  * "Requests and errors" (spec 0084, AC-13): a hand drawn SVG bar chart, errors drawn from each bar's base (they are part
  * of the requests, never stacked on top), a linear scale from 0 to the largest bar, token colours only. Hover or focus on
- * a bar shows its time and both counts; a visually hidden table holds the same rows for screen readers.
+ * a bar shows its time and both counts; a visually hidden table holds the same rows for screen readers. The bars are one
+ * tab stop (the newest bar first): the arrow keys, Home and End move between them.
  */
 export function UsageChart({
   hours,
@@ -30,7 +31,30 @@ export function UsageChart({
   const id = useId();
   const now = useNow();
   const [active, setActive] = useState<number | null>(null);
+  const [current, setCurrent] = useState<number | null>(null);
+  const barRefs = useRef<(SVGGElement | null)[]>([]);
   const bars = usageBars(hours, window, now);
+  const focusable = Math.min(current ?? bars.length - 1, bars.length - 1);
+
+  function move(event: KeyboardEvent<SVGGElement>, index: number) {
+    const next =
+      event.key === "ArrowRight" || event.key === "ArrowUp"
+        ? index + 1
+        : event.key === "ArrowLeft" || event.key === "ArrowDown"
+          ? index - 1
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? bars.length - 1
+              : null;
+    if (next === null) {
+      return;
+    }
+    event.preventDefault();
+    const target = Math.max(0, Math.min(bars.length - 1, next));
+    setCurrent(target);
+    barRefs.current[target]?.focus();
+  }
   const max = Math.max(0, ...bars.map((bar) => bar.requests));
   const shown = active === null ? null : bars[active];
   const unit = window === "24h" ? "hour" : "day";
@@ -92,12 +116,19 @@ export function UsageChart({
                 return (
                   <g
                     key={bar.key}
-                    tabIndex={0}
+                    ref={(element) => {
+                      barRefs.current[index] = element;
+                    }}
+                    tabIndex={index === focusable ? 0 : -1}
                     role="img"
                     aria-label={spoken(bar)}
                     className="cursor-default outline-none"
                     onMouseEnter={() => setActive(index)}
-                    onFocus={() => setActive(index)}
+                    onFocus={() => {
+                      setActive(index);
+                      setCurrent(index);
+                    }}
+                    onKeyDown={(event) => move(event, index)}
                     onBlur={() => setActive(null)}
                   >
                     <rect

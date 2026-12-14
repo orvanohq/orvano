@@ -43,6 +43,7 @@ public sealed class EventConsumerTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(ConsumerRound.Failed, await factory.Consumers().RunConsumerOnceAsync(First, Cancel));
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs", Cancel));
         Assert.Equal("0|2|0", await ScalarAsync<string>(owner, "SELECT position || '|' || single_until || '|' || attempts FROM core.event_cursors WHERE consumer = $1", Cancel, First));
+        Assert.False(probe.CountedAfterCommit.ContainsKey(First));
 
         probe.FailWhen = null;
         Assert.Equal(ConsumerRound.Handled, await factory.Consumers().RunConsumerOnceAsync(First, Cancel));
@@ -50,6 +51,8 @@ public sealed class EventConsumerTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(ConsumerRound.Idle, await factory.Consumers().RunConsumerOnceAsync(First, Cancel));
 
         Assert.Equal([1L, 2L], probe.Positions(First));
+        // An after commit action runs once per committed batch, never for the batch that rolled back (spec 0084, AC-2).
+        Assert.Equal(2, probe.CountedAfterCommit[First]);
         Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs", Cancel));
         Assert.Equal("2|", await ScalarAsync<string>(owner, "SELECT position || '|' || coalesce(single_until::text, '') FROM core.event_cursors WHERE consumer = $1", Cancel, First));
     }
