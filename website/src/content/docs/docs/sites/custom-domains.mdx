@@ -19,7 +19,7 @@ Or over HTTP, `POST /v1/domains` with `domain` and an optional `target`:
 
 <Sample file="typescript/add-domain.ts" />
 
-The answer names the records to make, and so does `orvano domains get --domain shop.example.com`:
+The answer names the records to make, and so does `orvano domains get shop.example.com`:
 
 | Record                               | Type    | Value                                            | Why                                   |
 | ------------------------------------ | ------- | ------------------------------------------------ | ------------------------------------- |
@@ -35,7 +35,7 @@ A domain is written in lowercase with no trailing dot; Unicode names are stored 
 Make the TXT record, then ask Orvano to check it:
 
 ```bash
-orvano domains verify --domain shop.example.com
+orvano domains verify shop.example.com
 ```
 
 `verification.result` says what the check found:
@@ -60,7 +60,7 @@ A domain points at one thing, or nothing:
 | `{"function": "api"}`                          | The function, at the domain's root (see below).                              |
 | `null`                                         | Nothing: the domain answers `404`.                                           |
 
-Change it with `orvano domains update --domain shop.example.com --target '{"site":"shop"}'` (`PATCH /v1/domains/{domain}`), or send `"target": null` to detach it. A domain is `active` when it is verified and has a target; only an active domain is served and gets a certificate. Deleting a site or a function detaches its domains, and `orvano domains delete` removes a domain at once.
+Change it with `orvano domains update shop.example.com --target '{"site":"shop"}'` (`PATCH /v1/domains/{domain}`), or send `"target": null` to detach it. A domain is `active` when it is verified and has a target; only an active domain is served and gets a certificate. Deleting a site or a function detaches its domains, and `orvano domains delete` removes a domain at once.
 
 On a custom domain only the site or function answers: no API, console, MCP or health route of Orvano's is reachable there, and Orvano reads and sets no cookie of its own. A page on your domain also cannot call the console's API with a member's session.
 
