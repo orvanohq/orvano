@@ -867,6 +867,78 @@ internal static class GeneratedOperations
         },
         new()
         {
+            Id = "doc.list",
+            Method = "GET",
+            Path = "/v1/docs",
+            Command = ["docs", "list"],
+            Summary = "List the docs pages built into this server, with their slugs, titles and resource URIs.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = "data",
+            Columns = ["slug", "title", "description", "uri", "url"],
+        },
+        new()
+        {
+            Id = "doc.get",
+            Method = "GET",
+            Path = "/v1/docs/page",
+            Command = ["docs", "get"],
+            Summary = "Read one docs page as Markdown, by its slug.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+                new("slug", "slug", FieldKind.String, [], true, "The page's slug, such as start/mcp or database/permissions."),
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "doc.search",
+            Method = "GET",
+            Path = "/v1/docs/search",
+            Command = ["docs", "search"],
+            Summary = "Search the docs built into this server: the best pages for a few words, each with its best section and a snippet.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+                new("q", "q", FieldKind.String, [], true, "A few words to search for, such as \"upload a large file\" or an error code: 1 to 200 characters."),
+                new("limit", "limit", FieldKind.Integer, [], false, "The most pages to answer: 1 to 10, default 5."),
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
             Id = "account_email.list",
             Method = "GET",
             Path = "/v1/email/account_messages",
@@ -3305,6 +3377,7 @@ internal static class GeneratedOperations
         new("auth signing-keys", "The keys that sign the project's user tokens."),
         new("db schema", "The project's tables as the server sees them."),
         new("db tables", "One table of the project in use."),
+        new("docs", "Read the Orvano docs."),
         new("email", "Email of the project in use and the instance."),
         new("email account-messages", "Emails the instance sent to member accounts."),
         new("email auth-templates", "The emails the project sends for sign in."),

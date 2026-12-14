@@ -65,6 +65,8 @@ groups:
   realtime_stats: {}
   realtime_inspector: { command: realtime inspector, description: "Watch the project's events live, past every rule." }
 
+  doc: { command: docs, description: "Read the Orvano docs." }
+
   secret: {}
   account: {}
   cli_login: {}
