@@ -56,6 +56,16 @@ internal static class MarkdownCliTarget
             usage.Append(" <").Append(argument.Name).Append('>');
         }
 
+        // A required query flag is required by the parser too, so the usage line shows it (spec 0085, AC-12).
+        foreach (var field in command.Query.Where(f => f.Required))
+        {
+            usage.Append(" --").Append(field.Flag);
+            if (field.Kind != CliFieldKind.Boolean)
+            {
+                usage.Append(" <").Append(field.Kind.ToString().ToLowerInvariant()).Append('>');
+            }
+        }
+
         var rows = new List<object>();
         foreach (var argument in command.Arguments)
         {
