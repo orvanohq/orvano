@@ -189,7 +189,7 @@ public sealed class CommandTests : IDisposable
         var result = Run("--target", "go-client");
 
         Assert.Equal(2, result.Exit);
-        Assert.Contains("Unknown target go-client. Targets: ts-client, ts-server, ts-management, dart-client, dart-server, cli, cli-docs.", result.Err, StringComparison.Ordinal);
+        Assert.Contains("Unknown target go-client. Targets: ts-client, ts-server, ts-management, dart-client, dart-server, cli, cs-server, cli-docs.", result.Err, StringComparison.Ordinal);
     }
 
     [Fact]

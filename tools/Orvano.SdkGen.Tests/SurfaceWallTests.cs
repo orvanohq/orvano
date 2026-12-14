@@ -41,6 +41,11 @@ public sealed partial class SurfaceWallTests
         }
 
         Assert.All(models["ts-management"].Operations, o => Assert.Equal(Surface.Management, o.Surface));
+
+        // The C# package holds both groups in one (spec 0073): server operations on client ones, nothing imported.
+        Assert.All(models["cs-server"].Operations, o => Assert.Equal(Surface.Server, o.Surface));
+        Assert.All(models["cs-server"].BaseServices.SelectMany(s => s.Operations), o => Assert.Equal(Surface.Client, o.Surface));
+        Assert.Empty(models["cs-server"].ImportedModels);
     }
 
     [Theory]
@@ -53,7 +58,7 @@ public sealed partial class SurfaceWallTests
         var serverOnly = ServerOnly(contract);
 
         Assert.NotEmpty(managementOnly);
-        foreach (var id in new[] { "ts-client", "ts-server", "dart-client", "dart-server" })
+        foreach (var id in new[] { "ts-client", "ts-server", "dart-client", "dart-server", "cs-server" })
         {
             Assert.Empty(models[id].Models.Intersect(managementOnly));
         }
@@ -79,9 +84,10 @@ public sealed partial class SurfaceWallTests
         var contract = Read(fixture);
         var management = contract.Operations.Where(o => o.Surface == Surface.Management).ToList();
         var published = contract.Operations.Where(o => o.Surface != Surface.Management).ToList();
-        var files = PackageFiles(fixture, "sdks/ts/orvano", "sdks/dart/orvano").ToList();
+        var files = PackageFiles(fixture, "sdks/ts/orvano", "sdks/dart/orvano").Concat(CSharpFiles(fixture)).ToList();
 
         Assert.NotEmpty(files);
+        Assert.Contains(files, f => f.Path.EndsWith(".cs", StringComparison.Ordinal));
         AssertWall(files, management, published, ManagementOnly(contract));
     }
 
@@ -132,7 +138,17 @@ public sealed partial class SurfaceWallTests
                 Assert.False(paths.Contains(NormalPath(literal)), $"{path} holds the path {literal}.");
             }
 
-            var code = Identifiers(text);
+            // C# can name a type only when the package declares it, and only the generated files declare models, so the
+            // hand written C# files are checked for IDs and paths only. In the generated ones a property may share a
+            // model's name (Bucket on an upload): member declarations, accesses and assignments are blanked first.
+            if (path.EndsWith(".cs", StringComparison.Ordinal) && !path.Contains("/Generated/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var code = Identifiers(path.EndsWith(".cs", StringComparison.Ordinal)
+                ? MemberNames().Replace(MemberAccess().Replace(text, "._"), "$1_$2")
+                : text);
             foreach (var type in types)
             {
                 Assert.False(code.Contains(type), $"{path} names the type {type}.");
@@ -231,11 +247,34 @@ public sealed partial class SurfaceWallTests
         }
     }
 
+    /// <summary>
+    /// The C# package's files (spec 0073): for the fixture the test project (its output and the tests on it), for the
+    /// real contract the package itself, generated and hand written.
+    /// </summary>
+    private static IEnumerable<(string Path, string Text)> CSharpFiles(bool fixture)
+    {
+        var folder = Path.Combine(Root, fixture ? "sdks/csharp/Orvano.Sdk.Tests" : "sdks/csharp/Orvano.Sdk");
+        foreach (var file in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(Root, file).Replace('\\', '/');
+            if (!relative.Contains("/bin/", StringComparison.Ordinal) && !relative.Contains("/obj/", StringComparison.Ordinal))
+            {
+                yield return (relative, File.ReadAllText(file));
+            }
+        }
+    }
+
     /// <summary>A path with every <c>{name}</c> or <c>${expression}</c> part as <c>{}</c>.</summary>
     private static string NormalPath(string path) => Parameter().Replace(path, "{}");
 
     [GeneratedRegex(@"\$?\{[^{}]*(\([^()]*\))?[^{}]*\}")]
     private static partial Regex Parameter();
+
+    [GeneratedRegex(@"(\bpublic\s+(?:required\s+|static\s+|override\s+)*[\w<>?,.\[\] ]+?\s)\w+(\s*(?:\{|=>|$))", RegexOptions.Multiline)]
+    private static partial Regex MemberNames();
+
+    [GeneratedRegex(@"\.\w+")]
+    private static partial Regex MemberAccess();
 
     [GeneratedRegex(@"[A-Za-z_$][A-Za-z0-9_$]*")]
     private static partial Regex Identifier();

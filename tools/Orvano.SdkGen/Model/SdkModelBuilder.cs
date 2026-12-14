@@ -61,13 +61,16 @@ internal sealed class SdkModelBuilder
         var result = new Dictionary<string, TargetModel>(StringComparer.Ordinal);
         foreach (var spec in TargetTable.All)
         {
-            var model = spec.Surface switch
-            {
-                Surface.Client => Target(spec, client, [], clientReach, [], [.. client, .. server], platformCodes),
-                Surface.Server => Target(spec, server, client, [.. serverReach.Where(s => !clientReach.Contains(s))],
-                    [.. serverReach.Where(clientReach.Contains)], [], platformCodes),
-                _ => Target(spec, management, [], managementReach, [], [.. management], platformCodes),
-            };
+            var model = spec.Language == Language.CSharpSdk
+                // One C# package holds both groups (spec 0073, AC-2): it emits what either reaches and imports nothing.
+                ? Target(spec, server, client, [.. clientReach.Union(serverReach)], [], [], platformCodes)
+                : spec.Surface switch
+                {
+                    Surface.Client => Target(spec, client, [], clientReach, [], [.. client, .. server], platformCodes),
+                    Surface.Server => Target(spec, server, client, [.. serverReach.Where(s => !clientReach.Contains(s))],
+                        [.. serverReach.Where(clientReach.Contains)], [], platformCodes),
+                    _ => Target(spec, management, [], managementReach, [], [.. management], platformCodes),
+                };
             result.Add(spec.Id, model);
         }
 

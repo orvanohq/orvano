@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The C# SDK (spec 0073): MIT, .NET 10, safe for trimming and Native AOT. It references no project of this repo:
+       Generated/ is written by tools/Orvano.SdkGen from contract/, the rest is the hand written core. -->
+  <PropertyGroup>
+    <RootNamespace>Orvano.Sdk</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
+    <PackageId>Orvano.Sdk</PackageId>
+    <Description>The Orvano SDK for server side .NET: every client and server operation a server key or an agent token can call, typed queries on your tables, retries and typed errors.</Description>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>orvano;backend;baas;sdk</PackageTags>
+    <PackageProjectUrl>https://github.com/orvanohq/orvano</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/orvanohq/orvano</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <!-- The User-Agent names the version exactly as the release sets it. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- A public package: every public type and member carries XML docs (Directory.Build.props turns this off elsewhere). -->
+    <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="LICENSE" Pack="true" PackagePath="" />
+    <None Include="README.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Orvano.Sdk.Tests" />
+  </ItemGroup>
+
+</Project>

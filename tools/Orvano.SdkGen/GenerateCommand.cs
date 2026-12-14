@@ -141,6 +141,11 @@ internal static class GenerateCommand
                     all.AddRange(targetProblems);
                     sets.Add(files);
                     break;
+                case Language.CSharpSdk:
+                    var (csFiles, csProblems) = CSharpSdkTarget.Render(models[spec.Id], fixture, openApiFile);
+                    all.AddRange(csProblems);
+                    sets.Add(csFiles);
+                    break;
                 case Language.CSharp when cli is not null:
                     sets.Add(CSharpCliTarget.Render(spec, cli, fixture));
                     break;
