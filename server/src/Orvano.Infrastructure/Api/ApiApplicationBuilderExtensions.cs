@@ -29,6 +29,25 @@ public static class ApiApplicationBuilderExtensions
         var stages = app.ApplicationServices.GetServices<ApiStageRegistration>().OrderBy(s => s.Order).ToList();
 
         app.UseForwardedHeaders();                          // 1
+
+        // Spec 0076: a host a module claims (the sites domain) leaves here, with stages 2 to 4 and its own handler only.
+        foreach (var branch in app.ApplicationServices.GetServices<HostBranchRegistration>())
+        {
+            app.MapWhen(branch.Matches, hosted =>
+            {
+                var marker = new HostBranchRequest(branch.Name);
+                hosted.Use((context, next) =>
+                {
+                    context.Features.Set(marker);
+                    return next(context);
+                });
+                hosted.UseMiddleware<RequestContextMiddleware>();   // 2
+                hosted.UseExceptionHandler();                       // 3
+                hosted.UseMiddleware<StatusProblemsMiddleware>();   // 4
+                branch.Configure(hosted);
+            });
+        }
+
         UseStages(app, stages, inProcess: false);
 
         // Spec 0035: the same stages again, from stage 2 on, for requests the MCP server runs inside the process. Built on

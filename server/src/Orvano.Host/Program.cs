@@ -18,6 +18,7 @@ using Orvano.Modules.GitHub;
 using Orvano.Modules.Logs;
 using Orvano.Modules.Projects;
 using Orvano.Modules.Realtime;
+using Orvano.Modules.Sites;
 using Orvano.Modules.Storage;
 using Orvano.Modules.Webhooks;
 
@@ -105,6 +106,9 @@ builder.Services.AddFunctionsModule();
 
 // The GitHub App, its webhook and the source fetch (spec 0066). After Functions, whose push target it routes to.
 builder.Services.AddGitHubModule();
+
+// Static sites and deployments, served on the sites domain by a host branch (spec 0076).
+builder.Services.AddSitesModule();
 builder.Services.AddConsoleFilesOptions();
 
 if (contract.Options is not null)
@@ -140,6 +144,7 @@ v1.MapWebhooksEndpoints();
 v1.MapLogsEndpoints();
 v1.MapFunctionsEndpoints(app);
 v1.MapGitHubEndpoints(app);
+v1.MapSitesEndpoints(app);
 
 if (contract.Options is { } export)
 {

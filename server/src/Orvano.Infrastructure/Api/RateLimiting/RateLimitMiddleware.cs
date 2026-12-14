@@ -45,6 +45,12 @@ internal sealed class ApiRateLimiter : IDisposable
             return ("files:" + CallerKeys.ForAddress(tenant.ClientIp), Tiers.Files);
         }
 
+        // Spec 0076, AC-11: a site request (and the TLS ask) counts per address in its own partition.
+        if (context.Features.Get<SiteRequestRateLimit>() is not null)
+        {
+            return ("sites:" + CallerKeys.ForAddress(tenant.ClientIp), Tiers.SiteRequests);
+        }
+
         if (!tenant.IsSet)
         {
             // Spec 0062, AC-4: a guest calling a function counts per address in its own partition.
@@ -70,6 +76,7 @@ internal sealed class ApiRateLimiter : IDisposable
         Tiers.User => settings.User,
         Tiers.Files => settings.FileUrls,
         Tiers.FunctionGuests => settings.FunctionGuests,
+        Tiers.SiteRequests => settings.SiteRequests,
         _ => settings.Server,
     };
 
@@ -87,6 +94,7 @@ internal sealed class ApiRateLimiter : IDisposable
         public const string Forward = "forward";
         public const string Files = "files";
         public const string FunctionGuests = "function_guests";
+        public const string SiteRequests = "site_requests";
     }
 }
 
@@ -96,6 +104,9 @@ internal sealed class ApiRateLimiter : IDisposable
 /// </summary>
 /// <summary>Marks a <c>/fn</c> request (spec 0062, AC-4), so a guest counts in the <c>function_guests</c> tier.</summary>
 public sealed record FunctionCallRateLimit;
+
+/// <summary>Marks a site request or a TLS ask (spec 0076, AC-11), so it counts per address in the <c>site_requests</c> tier.</summary>
+public sealed record SiteRequestRateLimit;
 
 /// <summary>
 /// The shared rate limit for a route outside <c>/v1</c> that runs its own steps (spec 0062, AC-4): the same limiter, partitions,

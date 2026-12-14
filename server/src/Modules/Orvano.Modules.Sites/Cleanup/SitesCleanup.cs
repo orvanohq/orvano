@@ -1,0 +1,227 @@
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+using Orvano.Contracts;
+using Orvano.Infrastructure.Events;
+using Orvano.Infrastructure.Jobs;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Sites.Files;
+using Orvano.Modules.Sites.Persistence;
+using Orvano.Wire;
+using Orvano.Wire.Events;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Modules.Sites.Cleanup;
+
+/// <summary>The <c>sites_projects</c> consumer (spec 0076, AC-12): a deleted project's sites are forgotten by a job.</summary>
+internal sealed class SitesProjectsConsumer(IJobQueue queue) : IEventConsumer
+{
+    public string Name => "sites_projects";
+
+    public IReadOnlyCollection<EventDefinition>? Types { get; } = [ProjectDeleted.Definition];
+
+    public async Task HandleAsync(IReadOnlyList<RecordedEvent> events, EventConsumerContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(context);
+        foreach (var recorded in events)
+        {
+            if (recorded.Event.Type != ProjectDeleted.Type)
+            {
+                continue;
+            }
+
+            var deleted = recorded.Event.Payload.Deserialize(OrvanoJsonContext.Default.ProjectDeleted)
+                ?? throw new InvalidOperationException($"The event {recorded.Event.Id} has no project.deleted payload.");
+            await queue.EnqueueAsync(context.Connection, context.Transaction, SitesJobs.ForgetProject, new SitesProjectRef(deleted.ProjectId),
+                new EnqueueOptions { DedupeKey = $"sites.forget_project:{deleted.ProjectId}", OrganizationId = deleted.OrganizationId, ProjectId = deleted.ProjectId },
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+}
+
+/// <summary><c>sites.forget_project</c>: deletes a deleted project's rows in <c>sites</c> and its folder.</summary>
+internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, SiteFiles files, ILogger<ForgetProjectJob> logger) : IJobHandler<SitesProjectRef>
+{
+    public async Task HandleAsync(JobContext<SitesProjectRef> job, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var projectId = job.Payload.ProjectId;
+        int sites;
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
+        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await SitesSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+
+            // Deployments, their files and the blobs go with their sites.
+            await using (var delete = SitesSql.Command("DELETE FROM sites.sites WHERE project_id = $1", connection, transaction, SitesSql.Uuid(projectId.Value)))
+            {
+                sites = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        files.DeleteProject(projectId);
+        LogForgot(logger, projectId, sites);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Forgot the sites of project {ProjectId}: {Sites} sites")]
+    private static partial void LogForgot(ILogger logger, ProjectId projectId, int sites);
+}
+
+/// <summary>
+/// <c>sites.delete_files</c>: after a site delete, waits up to 30 seconds for the site's file lock (an upload may still
+/// run), then deletes the site's folder. A lock it cannot get tries again later; after the last try it logs the site ID.
+/// </summary>
+internal sealed partial class DeleteFilesJob(SiteFiles files, SiteFileLock fileLock, TimeProvider time, ILogger<DeleteFilesJob> logger)
+    : IJobHandler<DeleteSiteFiles>
+{
+    public static readonly TimeSpan LockWait = TimeSpan.FromSeconds(30);
+
+    public async Task HandleAsync(JobContext<DeleteSiteFiles> job, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var payload = job.Payload;
+        await using var held = await fileLock.TakeAsync(payload.SiteId, LockWait, time, cancellationToken).ConfigureAwait(false);
+        if (held is null)
+        {
+            if (job.Attempt >= SitesJobs.DeleteFiles.Options.MaxAttempts)
+            {
+                LogGaveUp(logger, payload.SiteId);
+                return;
+            }
+
+            throw new JobRetryException(TimeSpan.FromMinutes(1));
+        }
+
+        files.DeleteSite(payload.ProjectId, payload.SiteId);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Gave up deleting the files of site {SiteId}: its file lock stayed held; the daily sweep removes them")]
+    private static partial void LogGaveUp(ILogger logger, SiteId siteId);
+}
+
+/// <summary>
+/// The daily <c>sites.sweep</c> (spec 0076, AC-12): under each site's file lock taken without waiting (a busy site waits
+/// for the next day), deletes blob files no <c>sites.blobs</c> row names that are older than a day; deletes folders of
+/// sites and projects that no longer exist, older than a day; and <c>tmp/</c> files older than a day.
+/// </summary>
+internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles files, SiteFileLock fileLock, IProjectDirectory projects, TimeProvider time,
+    ILogger<SweepJob> logger) : IJobHandler<NoPayload>
+{
+    public static readonly TimeSpan MinAge = TimeSpan.FromDays(1);
+
+    public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
+    {
+        var before = time.GetUtcNow() - MinAge;
+        var (blobs, folders, temps) = (0, 0, 0);
+        foreach (var temp in SafeFiles(files.Temp))
+        {
+            if (File.GetLastWriteTimeUtc(temp) < before.UtcDateTime)
+            {
+                SiteFiles.TryDelete(temp);
+                temps++;
+            }
+        }
+
+        foreach (var projectFolder in SafeFolders(files.ProjectsRoot))
+        {
+            if (!Guid.TryParseExact(Path.GetFileName(projectFolder), "N", out var projectGuid))
+            {
+                continue;
+            }
+
+            var projectId = ProjectId.From(projectGuid);
+            if (await projects.FindAsync(projectId, cancellationToken).ConfigureAwait(false) is null)
+            {
+                if (Directory.GetLastWriteTimeUtc(projectFolder) < before.UtcDateTime)
+                {
+                    SiteFiles.DeleteFolder(projectFolder);
+                    folders++;
+                }
+
+                continue;
+            }
+
+            var sites = await SiteIdsAsync(projectId, cancellationToken).ConfigureAwait(false);
+            foreach (var siteFolder in SafeFolders(files.SitesFolder(projectId)))
+            {
+                if (!Guid.TryParseExact(Path.GetFileName(siteFolder), "N", out var siteGuid))
+                {
+                    continue;
+                }
+
+                var siteId = SiteId.From(siteGuid);
+                await using var held = await fileLock.TryTakeAsync(siteId, cancellationToken).ConfigureAwait(false);
+                if (held is null)
+                {
+                    continue;
+                }
+
+                if (!sites.Contains(siteGuid))
+                {
+                    if (Directory.GetLastWriteTimeUtc(siteFolder) < before.UtcDateTime)
+                    {
+                        SiteFiles.DeleteFolder(siteFolder);
+                        folders++;
+                    }
+
+                    continue;
+                }
+
+                var named = await BlobsAsync(projectId, siteId, cancellationToken).ConfigureAwait(false);
+                foreach (var blob in SafeFilesDeep(files.BlobsFolder(projectId, siteId)))
+                {
+                    var name = Path.GetFileName(blob);
+                    if (!named.Contains(name) && File.GetLastWriteTimeUtc(blob) < before.UtcDateTime)
+                    {
+                        SiteFiles.TryDelete(blob);
+                        blobs++;
+                    }
+                }
+            }
+        }
+
+        LogSwept(logger, blobs, folders, temps);
+    }
+
+    private async Task<HashSet<Guid>> SiteIdsAsync(ProjectId projectId, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await SitesSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        var ids = new HashSet<Guid>();
+        await using (var command = SitesSql.Command("SELECT id FROM sites.sites WHERE project_id = $1", connection, transaction, SitesSql.Uuid(projectId.Value)))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                ids.Add(reader.GetGuid(0));
+            }
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return ids;
+    }
+
+    private async Task<HashSet<string>> BlobsAsync(ProjectId projectId, SiteId siteId, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await SitesSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        var named = await Deployments.DeploymentStore.BlobsAsync(connection, transaction, siteId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return named;
+    }
+
+    private static IEnumerable<string> SafeFolders(string folder) => Directory.Exists(folder) ? Directory.EnumerateDirectories(folder) : [];
+
+    private static IEnumerable<string> SafeFiles(string folder) => Directory.Exists(folder) ? Directory.EnumerateFiles(folder) : [];
+
+    private static IEnumerable<string> SafeFilesDeep(string folder) =>
+        Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }) : [];
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Swept the sites folder: {Blobs} blobs, {Folders} folders, {Temps} temporary files")]
+    private static partial void LogSwept(ILogger logger, int blobs, int folders, int temps);
+}

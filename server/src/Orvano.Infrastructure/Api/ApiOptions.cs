@@ -64,6 +64,9 @@ public sealed class RateLimitOptions
 
     /// <summary>Guest calls on <c>/fn</c> per window, counted by address apart from the anonymous budget (spec 0062, AC-4).</summary>
     public int FunctionGuests { get; set; } = 600;
+
+    /// <summary>Site requests and TLS asks per window, counted by address apart from the anonymous budget (spec 0076, AC-11).</summary>
+    public int SiteRequests { get; set; } = 3000;
 }
 
 /// <summary>The <c>Api:Idempotency</c> settings.</summary>
@@ -108,6 +111,7 @@ internal sealed class ApiOptionsValidator : IValidateOptions<ApiOptions>
         Range(errors, "Api:RateLimits:Anonymous", limits.Anonymous, 1, 1_000_000);
         Range(errors, "Api:RateLimits:FileUrls", limits.FileUrls, 1, 1_000_000);
         Range(errors, "Api:RateLimits:FunctionGuests", limits.FunctionGuests, 1, 1_000_000);
+        Range(errors, "Api:RateLimits:SiteRequests", limits.SiteRequests, 1, 1_000_000);
         Range(errors, "Api:RateLimits:User", limits.User, 1, 1_000_000);
         Range(errors, "Api:RateLimits:Server", limits.Server, 1, 1_000_000);
 

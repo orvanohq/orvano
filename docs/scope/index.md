@@ -101,7 +101,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 78 | Local MCP | M7 | done |
 | 79 | AI console pages | M7 | planned |
 | 80 | Gate: agent build test | M7 | planned |
-| 81 | Static sites & deployments | M8 | planned |
+| 81 | Static sites & deployments | M8 | in-progress |
 | 82 | Next.js SSR sites | M8 | planned |
 | 83 | Custom domains & HTTPS | M8 | planned |
 | 84 | GitHub deploys & preview URLs | M8 | planned |

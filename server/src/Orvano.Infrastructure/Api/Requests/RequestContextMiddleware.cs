@@ -44,7 +44,8 @@ internal sealed class RequestContextMiddleware(RequestDelegate next, IOptions<Ap
             {
                 response.Headers[ApiHeaders.TusResumable] = ApiHeaders.TusProtocolVersion;
             }
-            if (!ApiPaths.IsConsole(context.Request.Path))
+            // Spec 0076: a host branch (tenant pages) sets its own headers.
+            if (!ApiPaths.IsConsole(context.Request.Path) && context.Features.Get<HostBranchRequest>() is null)
             {
                 SecurityHeaders.Apply(context, hsts);
             }
