@@ -50,6 +50,7 @@ Deploy on push, and give every branch and pull request its own address.
 ### 85. Sites console & agent tools · needs a decision
 The console pages for sites, plus the CLI commands and MCP tools that waited for this milestone.
 **Done when:** the console covers deployments, preview links, build logs, domains, environment variables, promote and rollback; `orvano sites deploy|list|promote|rollback` and the MCP tools `deploy_site` and `get_deployment_status` work.
+**From spec 0084:** point the Overview's failing domains issue (`console/src/overview/health.ts`, today a docs link) at the console domains page.
 - [ ] Design it (spec): `/architect sites console & agent tools`
 
 ## Deferred

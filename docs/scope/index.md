@@ -106,7 +106,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 83 | Custom domains & HTTPS | M8 | done |
 | 84 | GitHub deploys & preview URLs | M8 | planned |
 | 85 | Sites console & agent tools | M8 | planned |
-| 86 | Project overview page | M9 | planned |
+| 86 | Project overview page | M9 | in-progress |
 | 87 | Unified logs page | M9 | done |
 | 88 | Command palette | M9 | planned |
 | 89 | Console completeness pass | M9 | planned |
@@ -183,6 +183,7 @@ Out of scope for v1, kept so the plan stays honest. Each area file lists its own
 - **Full marketing site**: more than the one landing page
 - **Audit log proof against the database owner**: hashed checkpoints copied off the server, with a verify command (from spec 0014)
 - **SDK and CLI mirror repos**: read only copies per package
+- **Site traffic and bytes in project usage**: requests served on a site host and the bytes of site deployments and function sources in the Overview figures (from spec 0084)
 
 ## Legend
 
