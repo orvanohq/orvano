@@ -106,6 +106,12 @@ internal static class FilePlan
         var rules = new SourcePaths(10_000);
         foreach (var path in paths)
         {
+            // AddFile takes a path Clean already accepted; a path Clean changes or refuses is not a template path.
+            if (SourcePaths.Clean(path) != path)
+            {
+                throw CliErrors.UnsafePath(path);
+            }
+
             try
             {
                 rules.CountEntry();
