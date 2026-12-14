@@ -100,7 +100,6 @@ export const serviceNav = {
     route: pages.overview.path,
     description: "How this project is doing, and how to connect to it.",
     milestone: "M9",
-    stub: true,
   },
   auth: {
     label: "Auth",

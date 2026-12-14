@@ -136,3 +136,28 @@ export function formatUtc(value: TimeValue): string {
     ? ""
     : `${date.toISOString().slice(0, 19).replace("T", " ")} UTC`;
 }
+
+const hourLabel = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const dayLabel = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  day: "numeric",
+});
+const dayName = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  month: "short",
+  day: "numeric",
+});
+
+/**
+ * A chart's axis and day texts (spec 0084, AC-13), the second exception to `<When>`: an hour bar's short label
+ * ("14:00"), a day bar's ("Mon 14") and a day's name ("Monday, Dec 14"), in the browser's zone.
+ */
+export const chartTime = {
+  hour: (value: TimeValue) => hourLabel.format(toDate(value)),
+  day: (value: TimeValue) => dayLabel.format(toDate(value)),
+  dayName: (value: TimeValue) => dayName.format(toDate(value)),
+};

@@ -41,9 +41,7 @@ const components: Record<PageKey, LazyPage> = {
   kit: () => import("@/kit/kit").then((m) => m.Kit),
 
   overview: () =>
-    import("@/shell/stub-page").then(({ stubFor }) =>
-      stubFor(serviceNav.overview),
-    ),
+    import("@/overview/overview-page").then((m) => m.OverviewPage),
   authUsers: () => import("@/users/users-page").then((m) => m.UsersPage),
   authSignInMethods: () =>
     import("@/sign-in-methods/sign-in-methods-page").then(
