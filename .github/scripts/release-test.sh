@@ -202,6 +202,10 @@ if "$scripts/release-bundle.sh" '0.3' "$work/bundle2" >/dev/null 2>&1; then bad 
 
 
 # --- The templates mirror (spec 0079, AC-25) ---
+# Every template file is in Git: a file an ignore rule hides (a template's bin/, say) is in the folder here but missing
+# from every checkout, so CI would build and mirror templates without it.
+expect_eq "template files git ignores" "" \
+  "$(git -C "$root" ls-files --others --ignored --exclude-standard -- templates | grep -v -e '/\.DS_Store$' -e '/node_modules/' -e '/\.dart_tool/' -e '/\.next/' -e '/build/' || true)"
 tm_sh="$scripts/release-templates.sh"
 if "$tm_sh" build 0.3.0-alpha.1 "$work/templates" >/dev/null; then
   ok

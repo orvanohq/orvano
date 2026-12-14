@@ -4,6 +4,8 @@
 bin/
 # The npm launcher's bin folder is source (spec 0077).
 !cli/npm/bin/
+# The dart template's bin folder is source (spec 0079).
+!templates/dart/bin/
 obj/
 *.user
 *.suo
