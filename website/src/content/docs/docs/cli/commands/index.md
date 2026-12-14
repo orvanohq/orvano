@@ -423,7 +423,7 @@ Calls `table.plan_rules` (`POST /v1/db/tables/{table}/rules`). `--data <json|@fi
 Read one docs page as Markdown, by its slug.
 
 ```bash
-orvano docs get
+orvano docs get --slug <string>
 ```
 
 | Argument or flag | What |
@@ -447,7 +447,7 @@ Calls `doc.list` (`GET /v1/docs`).
 Search the docs built into this server: the best pages for a few words, each with its best section and a snippet.
 
 ```bash
-orvano docs search
+orvano docs search --q <string>
 ```
 
 | Argument or flag | What |
@@ -1552,7 +1552,7 @@ Calls `realtime_inspector.open` (`POST /v1/realtime/inspector`). `--dry-run` che
 Read the events after an inspector cursor, oldest first, with the cursor for the next read. caught\_up false means read again at once; gap true means events were skipped because the cursor was too old or trimmed. Filter by one realtime channel (db.{table}, db.{table}.{row id}, storage.{bucket} or account) and by event types.
 
 ```bash
-orvano realtime inspector read
+orvano realtime inspector read --cursor <string>
 ```
 
 | Argument or flag | What |
