@@ -149,8 +149,15 @@ test.describe("overview page", () => {
     await expect(table.getByRole("row").last()).toContainText("18,004");
     await expect(table.getByRole("row").last()).toContainText("110");
 
+    // One tab stop, the newest bar; the arrow keys move between bars.
+    await expect(bars.locator('[tabindex="0"]')).toHaveCount(1);
     await bars.getByRole("img").last().focus();
     await expect(page.getByText("18,004 requests, 110 errors")).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(bars.getByRole("img").nth(22)).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(bars.getByRole("img").first()).toBeFocused();
+    await expect(bars.locator('[tabindex="0"]')).toHaveCount(1);
   });
 
   test("the 7 day window lives in the address and names its partial days", async ({
@@ -206,6 +213,68 @@ test.describe("overview page", () => {
     await expect(
       page.getByRole("table", { name: /by day, last 7 days/ }),
     ).toBeAttached();
+  });
+
+  test("another project starts from loading, never with the last project's figures", async ({
+    page,
+    api,
+  }) => {
+    const staging: Project = {
+      ...sampleProject,
+      id: "prj_01jf8k2m4q00000000000000st",
+      name: "recipes-staging",
+    };
+    api.set("GET /v1/projects", {
+      status: 200,
+      body: listPage([sampleProject, staging]),
+    });
+    api.set(`GET /v1/projects/${staging.id}`, { status: 200, body: staging });
+    answerUsage(api);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      (url) => url.pathname === "/v1/usage",
+      async (route) => {
+        if (route.request().headers()["orvano-project"] === staging.id) {
+          await held;
+        }
+        await route.fallback();
+      },
+    );
+    // Staging is already known (its Database page was open), so the switch keeps the Overview mounted.
+    await page.clock.setFixedTime(new Date("2026-12-14T10:30:00Z"));
+    await page.goto(path(`/project/database/?project=${staging.id}`));
+    await hydrated(page);
+    await page
+      .getByRole("button", { name: "recipes-staging, switch project" })
+      .click();
+    await page.getByRole("combobox", { name: "Search projects" }).fill("prod");
+    await page.keyboard.press("Enter");
+    await page
+      .getByRole("navigation", { name: "Project" })
+      .getByRole("link", { name: "Overview" })
+      .click();
+    await expect(page.getByRole("group", { name: "Requests" })).toContainText(
+      "18.2K",
+    );
+
+    await page
+      .getByRole("button", { name: "recipes-prod, switch project" })
+      .click();
+    await page.getByRole("combobox", { name: "Search projects" }).fill("stag");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(
+      new RegExp(`/console/project/overview/\\?project=${staging.id}$`),
+    );
+    await expect(
+      page.getByRole("heading", { level: 1, name: "recipes-staging" }),
+    ).toBeVisible();
+    await expect(page.getByText("Loading the usage")).toBeVisible();
+    await expect(page.getByRole("group", { name: "Requests" })).toHaveCount(0);
+    release();
+    await expect(page.getByRole("group", { name: "Requests" })).toContainText(
+      "18.2K",
+    );
   });
 
   test("an unknown window is dropped with a notice", async ({ page, api }) => {

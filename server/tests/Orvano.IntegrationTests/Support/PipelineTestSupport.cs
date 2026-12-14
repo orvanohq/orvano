@@ -64,6 +64,9 @@ public sealed class PipelineProbe
 
     public ConcurrentDictionary<string, int> Calls { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Events each consumer counted through <c>EventConsumerContext.AfterCommit</c>: only batches that committed (spec 0084).</summary>
+    public ConcurrentDictionary<string, int> CountedAfterCommit { get; } = new(StringComparer.Ordinal);
+
     /// <summary>When it returns true for a consumer and an event, that consumer's handler throws.</summary>
     public Func<string, RecordedEvent, bool>? FailWhen { get; set; }
 
@@ -127,6 +130,7 @@ internal abstract class ProbeConsumerBase(PipelineProbe probe, IJobQueue queue) 
     public async Task HandleAsync(IReadOnlyList<RecordedEvent> events, EventConsumerContext context, CancellationToken cancellationToken)
     {
         probe.Calls.AddOrUpdate(Name, 1, (_, n) => n + 1);
+        context.AfterCommit(() => probe.CountedAfterCommit.AddOrUpdate(Name, events.Count, (_, n) => n + events.Count));
         if (Name == ProbeConsumer.ConsumerName && probe.EnqueueWork)
         {
             foreach (var e in events)

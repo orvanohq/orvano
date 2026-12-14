@@ -66,14 +66,31 @@ export function usageBars(
       });
     }
   }
+  // A day is partial when the hour just before its first bucket, or just after its last, is still on the same local
+  // date: this holds in zones with half or quarter hour offsets, where no bucket starts at local midnight.
+  const hourMs = 3_600_000;
   const first = days[0];
-  const lastHour = hours.at(-1);
-  if (first && first.start.getHours() !== 0) {
+  if (
+    first &&
+    sameLocalDate(new Date(first.start.getTime() - hourMs), first.start)
+  ) {
     first.partial = true;
   }
   const lastDay = days.at(-1);
-  if (lastDay && lastHour && new Date(lastHour.at).getHours() !== 23) {
-    lastDay.partial = true;
+  const lastHour = hours.at(-1);
+  if (lastDay && lastHour) {
+    const lastStart = new Date(lastHour.at);
+    if (sameLocalDate(new Date(lastStart.getTime() + hourMs), lastStart)) {
+      lastDay.partial = true;
+    }
   }
   return days;
+}
+
+function sameLocalDate(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
 }
