@@ -486,7 +486,7 @@ test.describe("approvals page (spec 0061, AC-18)", () => {
   }
 });
 
-test.describe("approvals badge and rail (spec 0061, AC-19)", () => {
+test.describe("approvals badge and sidebar item (spec 0061, AC-19)", () => {
   test("the top bar links the pending count to the page, and hides at zero", async ({
     page,
     api,
@@ -495,8 +495,16 @@ test.describe("approvals badge and rail (spec 0061, AC-19)", () => {
     await page.goto(projectPath("/project/webhooks/"));
     await hydrated(page);
 
-    const badge = page.getByRole("link", { name: "2 pending approvals" });
+    const badge = page
+      .getByRole("banner")
+      .getByRole("link", { name: "2 pending approvals" });
     await expect(badge).toBeVisible();
+    // The expanded sidebar names the count on its Approvals item too (spec 0074, AC-18).
+    await expect(
+      page
+        .getByRole("navigation", { name: "Project" })
+        .getByRole("link", { name: /^Approvals\W+2 pending approvals$/ }),
+    ).toBeVisible();
     await badge.click();
     await expect(page).toHaveURL(
       /\/console\/project\/ai\/approvals\/\?project=prj_/,
@@ -509,7 +517,9 @@ test.describe("approvals badge and rail (spec 0061, AC-19)", () => {
     await page.reload();
     await hydrated(page);
     await expect(
-      page.getByRole("link", { name: "1 pending approval", exact: true }),
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "1 pending approval", exact: true }),
     ).toBeVisible();
 
     api.set("GET /v1/approvals/count", ok({ pending: 0 }));
@@ -523,7 +533,7 @@ test.describe("approvals badge and rail (spec 0061, AC-19)", () => {
     ).toHaveCount(0);
   });
 
-  test("outside a project there is no badge, and the AI rail item opens the page", async ({
+  test("outside a project there is no badge, and the Approvals item opens the page", async ({
     page,
     api,
   }) => {
@@ -539,7 +549,7 @@ test.describe("approvals badge and rail (spec 0061, AC-19)", () => {
     await hydrated(page);
     await page
       .getByRole("navigation", { name: "Project" })
-      .getByRole("link", { name: "AI", exact: true })
+      .getByRole("link", { name: /^Approvals/ })
       .click();
     await expect(page).toHaveURL(
       /\/console\/project\/ai\/approvals\/\?project=prj_/,

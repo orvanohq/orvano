@@ -3,10 +3,11 @@ import type { Project } from "@orvano/management";
 
 import { CopyButton } from "@/components/copy-button";
 import { formatDate } from "@/members/members";
+import { pages } from "@/router/pages";
 import { projectHref } from "@/shell/project-id";
 
 /**
- * One project on the Projects page (spec 0012, AC-15): the name as the card's one link to Overview, the full ID in
+ * One project on the Projects page (spec 0012, AC-15): the name as the card's one link to its Database page (spec 0074, AC-19), the full ID in
  * mono with a copy button outside the link, and the date it was created. No usage numbers or health badge yet.
  */
 export function ProjectCard({ project }: { project: Project }) {
@@ -14,7 +15,7 @@ export function ProjectCard({ project }: { project: Project }) {
     <li className="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-surface p-4">
       <h2 className="min-w-0 text-h3 text-ink">
         <Link
-          href={projectHref("/project/overview/", project.id)}
+          href={projectHref(pages.database.path, project.id)}
           className="block truncate rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           {project.name}

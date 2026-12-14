@@ -13,7 +13,13 @@ import { UploadTray } from "@/storage/uploads/upload-tray";
 
 import { ErrorPage } from "./error-page";
 import { PageEffects } from "./page-effects";
-import { notFoundPage, pages, type PageEntry, type PageKey } from "./pages";
+import {
+  notFoundPage,
+  pages,
+  type PageEntry,
+  type PageKey,
+  type PagePanel,
+} from "./pages";
 
 /** Loads a page's component when its route is first reached (spec 0074, "Code splitting"). */
 type LazyPage = () => Promise<ComponentType>;
@@ -35,11 +41,8 @@ const components: Record<PageKey, LazyPage> = {
   kit: () => import("@/kit/kit").then((m) => m.Kit),
 
   overview: () =>
-    import("@/shell/stub-page").then(
-      ({ StubPage }) =>
-        function OverviewPage() {
-          return <StubPage item={serviceNav.overview} />;
-        },
+    import("@/shell/stub-page").then(({ stubFor }) =>
+      stubFor(serviceNav.overview),
     ),
   authUsers: () => import("@/users/users-page").then((m) => m.UsersPage),
   authSignInMethods: () =>
@@ -86,11 +89,8 @@ const components: Record<PageKey, LazyPage> = {
   functionSecrets: () =>
     import("@/functions/secrets/secrets-page").then((m) => m.SecretsPage),
   sites: () =>
-    import("@/shell/stub-page").then(
-      ({ StubPage }) =>
-        function SitesPage() {
-          return <StubPage item={serviceNav.sites} />;
-        },
+    import("@/shell/stub-page").then(({ stubFor }) =>
+      stubFor(serviceNav.sites),
     ),
   webhooks: () =>
     import("@/webhooks/webhooks-page").then((m) => m.WebhooksPage),
@@ -140,7 +140,21 @@ const components: Record<PageKey, LazyPage> = {
     import("@/ai/approvals/approvals-page").then((m) => m.ApprovalsPage),
   logs: () => import("@/logs/logs-page").then((m) => m.LogsPage),
   settings: () =>
-    import("@/project-settings/settings-page").then((m) => m.SettingsPage),
+    import("@/project-settings/settings-pages").then((m) => m.GeneralPage),
+  settingsPlatforms: () =>
+    import("@/project-settings/settings-pages").then((m) => m.PlatformsPage),
+  settingsApiKeys: () =>
+    import("@/project-settings/settings-pages").then((m) => m.ApiKeysPage),
+  settingsAgentTokens: () =>
+    import("@/project-settings/settings-pages").then((m) => m.AgentTokensPage),
+  settingsSigningKeys: () =>
+    import("@/project-settings/settings-pages").then((m) => m.SigningKeysPage),
+  settingsMembers: () =>
+    import("@/project-settings/settings-pages").then(
+      (m) => m.ProjectMembersPage,
+    ),
+  settingsDelete: () =>
+    import("@/project-settings/settings-pages").then((m) => m.DeletePage),
 
   setup: () => import("@/auth/entry/setup-page").then((m) => m.SetupPage),
   signIn: () => import("@/auth/entry/sign-in-page").then((m) => m.SignInPage),
@@ -251,11 +265,22 @@ const functionsLayout = () =>
     },
   }));
 
+const settingsLayout = () =>
+  import("@/project-settings/settings-frame").then(({ SettingsFrame }) => ({
+    Component: function SettingsLayout() {
+      return (
+        <SettingsFrame>
+          <Outlet />
+        </SettingsFrame>
+      );
+    },
+  }));
+
 const isProject = (page: PageEntry) =>
   page.frame === "console" && page.rail === "service";
-const inArea =
-  (area: "database" | "storage" | "functions") => (page: PageEntry) =>
-    isProject(page) && page.area === area;
+/** The panel areas each have a frame route that draws their secondary panel (spec 0074, AC-21). */
+const inPanel = (panel: PagePanel) => (page: PageEntry) =>
+  isProject(page) && page.panel === panel;
 
 /**
  * The route tree (spec 0074, "Files and folders"), generated from `pages.ts`: no path is written here. Layout routes
@@ -278,21 +303,22 @@ export const routes: RouteObject[] = [
           {
             Component: ProjectLayout,
             children: [
-              ...routesWhere(
-                (page) =>
-                  isProject(page) &&
-                  page.area !== "database" &&
-                  page.area !== "storage" &&
-                  page.area !== "functions",
-              ),
+              ...routesWhere((page) => isProject(page) && !page.panel),
               {
                 lazy: databaseLayout,
-                children: routesWhere(inArea("database")),
+                children: routesWhere(inPanel("database")),
               },
-              { lazy: storageLayout, children: routesWhere(inArea("storage")) },
+              {
+                lazy: storageLayout,
+                children: routesWhere(inPanel("storage")),
+              },
               {
                 lazy: functionsLayout,
-                children: routesWhere(inArea("functions")),
+                children: routesWhere(inPanel("functions")),
+              },
+              {
+                lazy: settingsLayout,
+                children: routesWhere(inPanel("settings")),
               },
             ],
           },

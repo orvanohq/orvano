@@ -21,7 +21,7 @@ import {
 } from "./fixtures";
 import { hydrated, projectPath } from "./helpers";
 
-const settings = projectPath("/project/settings/");
+const settings = projectPath("/project/settings/api-keys/");
 const secret = "ork_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef";
 
 const live: ApiKey = {
@@ -66,17 +66,18 @@ function section(page: Page) {
 }
 
 test.describe("project settings, api keys", () => {
-  test("the section sits between Platforms and Agent tokens", async ({
+  test("its page sits between Platforms and Agent tokens in the Settings panel", async ({
     page,
   }) => {
     await page.goto(settings);
     await expect(section(page)).toBeVisible();
-    const titles = await page
-      .locator("main section > * h2, main section h2")
+    const items = await page
+      .getByRole("navigation", { name: "Settings" })
+      .getByRole("link")
       .allTextContents();
-    const at = titles.indexOf("API keys");
-    expect(titles[at - 1]).toBe("Platforms");
-    expect(titles[at + 1]).toBe("Agent tokens");
+    const at = items.indexOf("API keys");
+    expect(items[at - 1]).toBe("Platforms");
+    expect(items[at + 1]).toBe("Agent tokens");
   });
 
   test("lists keys with the project header, the masked key, two scopes and the rest", async ({

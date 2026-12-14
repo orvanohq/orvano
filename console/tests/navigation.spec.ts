@@ -13,7 +13,7 @@ declare global {
  * Rail clicks are client side navigations: a marker on window survives, and no request fails. A missing or
  * misserved route data file would otherwise fall back silently to full page reloads.
  */
-test("rail navigation stays in the app with no failed requests", async ({
+test("sidebar navigation stays in the app with no failed requests", async ({
   page,
 }) => {
   const failures: string[] = [];
@@ -23,25 +23,27 @@ test("rail navigation stays in the app with no failed requests", async ({
     }
   });
 
-  await page.goto(projectPath("/project/overview/"));
+  await page.goto(projectPath("/project/auth/"));
   await hydrated(page);
   await page.evaluate(() => {
     window.__orvanoMarker = "still here";
   });
 
   const rail = page.getByRole("navigation", { name: "Project" });
-  for (const label of [
-    "Database",
-    "Storage",
-    "Functions",
-    "Logs",
-    "Settings",
-  ]) {
+  for (const [label, heading] of [
+    ["Database", "Database"],
+    ["Storage", "Storage"],
+    ["Functions", "Functions"],
+    ["Logs", "Logs"],
+    // Settings opens its first page, General (spec 0074, AC-23).
+    ["Settings", "General"],
+  ] as const) {
     await rail.getByRole("link", { name: label }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(label);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
     await expect(page).toHaveURL(/\?project=prj_01jf8k2m4q0000000000000000$/);
   }
-  await rail.getByRole("link", { name: "Projects" }).click();
+  // The sidebar has no Projects item in a project (spec 0074, AC-20): the mark and the switcher lead there.
+  await page.getByRole("banner").getByRole("link", { name: "Orvano" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Projects");
 
   expect(await page.evaluate(() => window.__orvanoMarker)).toBe("still here");

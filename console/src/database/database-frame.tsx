@@ -1,9 +1,10 @@
 import { CheckCircle2, Loader2, X } from "lucide-react";
-import { Link } from "@/router/navigation";
+import { Link, useSearchParams } from "@/router/navigation";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useGuardedProjectId } from "@/shell/project-guard";
+import { SecondaryPanel } from "@/shell/secondary-panel";
 
 import { migrationsHref } from "./routes";
 import {
@@ -13,19 +14,21 @@ import {
 import { TablePanel } from "./table-panel";
 
 /**
- * The Database area's frame (spec 0034, AC-1): the table panel flush with the rail, the change flow every page shares,
- * and above the page the notice of the last apply and the alert of a change planned from a menu.
+ * The Database area's frame (spec 0034, AC-1): the Tables panel (in the shell's panel column, or the picker below
+ * 1024px, spec 0074), the change flow every page shares, and above the page the notice of the last apply and the alert
+ * of a change planned from a menu.
  */
 export function DatabaseFrame({ children }: { children: ReactNode }) {
   const project = useGuardedProjectId();
+  const table = useSearchParams().get("table");
   return (
     <MigrationFlowProvider project={project}>
-      <div className="-m-6 flex min-h-[calc(100svh-3rem)] flex-col lg:flex-row">
-        <TablePanel project={project} />
-        <div className="flex min-w-0 flex-1 flex-col gap-4 p-6">
-          <FlowMessages project={project} />
-          {children}
-        </div>
+      <div className="flex min-w-0 flex-col gap-4">
+        <SecondaryPanel noun="Table" plural="Tables" current={table}>
+          <TablePanel project={project} />
+        </SecondaryPanel>
+        <FlowMessages project={project} />
+        {children}
       </div>
     </MigrationFlowProvider>
   );

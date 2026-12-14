@@ -1,6 +1,7 @@
 import { useMemo, type ComponentProps } from "react";
 import {
   Link as RouterLink,
+  Navigate,
   useLocation,
   useMatches,
   useNavigate,
@@ -116,6 +117,11 @@ export function Link({ href, scroll, ...props }: LinkProps) {
       {...props}
     />
   );
+}
+
+/** Replaces the address with `href` (a path without `/console`) when it renders, with no history entry of its own. */
+export function Redirect({ href }: { href: string }) {
+  return <Navigate to={href} replace />;
 }
 
 /** The page list entry of the page being shown (the deepest route with one), or the not found page. */

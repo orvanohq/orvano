@@ -59,12 +59,20 @@ export function DeleteSection({ project }: { project: Project }) {
       id={`${id}-title`}
       title="Delete project"
       description="Removes the project's data, platforms, database roles and keys for good."
-      actions={
-        <Button variant="destructive" onClick={() => setOpen(true)}>
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-body text-ink">
+          Deleting <span className="font-medium">{project.name}</span> cannot be
+          undone; only a backup of the whole instance brings it back.
+        </p>
+        <Button
+          variant="destructive"
+          className="self-start sm:self-auto"
+          onClick={() => setOpen(true)}
+        >
           Delete project
         </Button>
-      }
-    >
+      </div>
       <Dialog open={open} onOpenChange={change}>
         <DialogContent>
           <DialogHeader>

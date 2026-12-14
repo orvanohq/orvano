@@ -13,7 +13,7 @@ import {
 } from "./fixtures";
 import { hydrated, projectPath } from "./helpers";
 
-const settings = projectPath("/project/settings/");
+const settings = projectPath("/project/settings/signing-keys/");
 
 const jwk = (kid: string) => ({
   kty: "EC",
@@ -60,17 +60,18 @@ function section(page: Page) {
 }
 
 test.describe("project settings, signing keys", () => {
-  test("the section sits between Agent tokens and Members", async ({
+  test("its page sits between Agent tokens and Members in the Settings panel", async ({
     page,
   }) => {
     await page.goto(settings);
     await expect(section(page)).toBeVisible();
-    const titles = await page
-      .locator("main section > * h2, main section h2")
+    const items = await page
+      .getByRole("navigation", { name: "Settings" })
+      .getByRole("link")
       .allTextContents();
-    const at = titles.indexOf("Signing keys");
-    expect(titles[at - 1]).toBe("Agent tokens");
-    expect(titles[at + 1]).toBe("Members");
+    const at = items.indexOf("Signing keys");
+    expect(items[at - 1]).toBe("Agent tokens");
+    expect(items[at + 1]).toBe("Members");
   });
 
   test("lists current and retiring keys with the project header", async ({

@@ -73,11 +73,21 @@ test.describe("the session gate on the Vite console (spec 0074, AC-13)", () => {
     api.set(`DELETE /v1/projects/${sampleProject.id}`, { status: 204 });
     await page.goto(projectPath("/project/settings/"));
     await hydrated(page);
+    // After the rename the project reads back with its new name.
+    api.set(`GET /v1/projects/${sampleProject.id}`, {
+      status: 200,
+      body: { ...sampleProject, name: "recipes-live" },
+    });
     const general = page.getByRole("region", { name: "General" });
     await general.getByLabel("Name").fill("recipes-live");
     await general.getByRole("button", { name: "Save" }).click();
     await expect(general.getByText("Saved.")).toBeVisible();
 
+    // Delete project is its own Settings page (spec 0074, AC-23); the panel link keeps the renamed project in memory.
+    await page
+      .getByRole("navigation", { name: "Settings" })
+      .getByRole("link", { name: "Delete project" })
+      .click();
     await page
       .getByRole("region", { name: "Delete project" })
       .getByRole("button", { name: "Delete project" })

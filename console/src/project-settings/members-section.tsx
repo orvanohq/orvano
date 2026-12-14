@@ -28,7 +28,7 @@ export function MembersSection() {
   return (
     <SettingsSection
       id={`${id}-title`}
-      title="Members"
+      title="Project members"
       description={
         <>
           Members belong to the whole instance.{" "}

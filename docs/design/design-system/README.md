@@ -43,7 +43,7 @@ Do not invent new hues. If a chart needs a series palette, use `brand` first, th
 
 ## Layout
 
-- **App shell:** a 56px left rail of service icons with labels on hover (Overview, Auth, Database, Storage, Realtime, Functions, Sites, Webhooks, Email, AI, Logs, Settings). A 48px top bar holds the instance → project switcher on the left and, on the right, the approvals badge, the `⌘K` command palette trigger, the theme toggle and the user menu.
+- **App shell (spec 0074):** a left sidebar built on the shadcn Sidebar. At 1280px and wider, plain pages dock it expanded at 240px (icon, label, Settings at the bottom, separators between groups) and panel pages (Database, Storage, Functions, Settings) dock it as the 56px rail of icons with tooltips; the choice is remembered per page kind in `localStorage["orvano:sidebar"]`. From 768 to 1279px it is always the rail, and below 768px it is hidden; there the toggle opens the labelled list in a 240px sheet. Panel pages add a 224px secondary panel column (`bg-surface-subtle`) beside `main` from 1024px, and a picker button that opens it in a sheet below. A 48px top bar holds the sidebar toggle (`⌘B` or `Ctrl+B`), the mark, the instance address and, in a project, the project switcher on the left and, on the right, the approvals badge, the theme toggle and the user menu.
 - **Page:** `space-6` gutters, max content width 1280px for forms and settings; tables and editors go full width.
 - **Page header:** `h1` title, one-line description in `ink-muted`, primary action at the right.
 - **Tables:** 36px rows, `caption` headers on `surface-subtle`, `border` row dividers, sticky header, right-aligned numbers, mono IDs. Row click opens a side sheet (480px), not a new page.
@@ -63,7 +63,7 @@ The dashboard is built on shadcn/ui (Radix + Tailwind). Map shadcn's CSS variabl
 
 ## Iconography
 
-- **Lucide** icons at 16px (inline) and 20px (rail), 1.5px stroke, `currentColor`. Never filled icons or emoji.
+- **Lucide** icons at 16px (inline) and 20px (sidebar), 1.5px stroke, `currentColor`. Never filled icons or emoji.
 - Service icons: Auth `key-round`, Database `database`, Storage `folder`, Realtime `radio`, Functions `square-function`, Sites `globe`, Webhooks `webhook`, Email `mail`, AI `sparkles`, Logs `scroll-text`, Settings `settings`.
 
 ## Logo

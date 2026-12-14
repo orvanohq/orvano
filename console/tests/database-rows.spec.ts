@@ -31,7 +31,7 @@ test.describe("navigation and estimates (spec 0037, AC-1, AC-2)", () => {
     answerRecipes(api);
     await page.goto(projectPath("/project/database/"));
     await hydrated(page);
-    const panel = page.getByRole("complementary", { name: "Tables" });
+    const panel = page.getByRole("navigation", { name: "Tables" });
     const authors = panel.getByRole("link", { name: /^authors/ });
     await expect(authors).toContainText("8,931");
     await expect(authors).toContainText("about 8,931 rows");
@@ -74,7 +74,7 @@ test.describe("navigation and estimates (spec 0037, AC-1, AC-2)", () => {
     api.set(statsKey, problem(500, "internal.error", "Boom."));
     await page.goto(projectPath("/project/database/"));
     await hydrated(page);
-    const panel = page.getByRole("complementary", { name: "Tables" });
+    const panel = page.getByRole("navigation", { name: "Tables" });
     await expect(panel.getByRole("link", { name: "authors" })).toHaveText(
       "authors",
     );

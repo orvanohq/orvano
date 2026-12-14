@@ -25,7 +25,7 @@ Move the console from the Next.js static export to a Vite single page app (it ne
 - [x] Design it (spec): `/architect console on vite`
 - [ ] Build it: `/develop console on vite` · code: `console/src/router/`
   - [x] Pull request 1, the migration: Vite, React Router, per page HTML, host `/assets/`, titles, announcer, focus, scroll, theme, lint, dev proxy, CI (AC-1 to AC-13)
-  - [ ] Pull request 2, the shell: labelled sidebar and rail, panel column and pickers, Settings pages, project switcher, hidden placeholders (AC-14 to AC-24)
+  - [x] Pull request 2, the shell: labelled sidebar and rail, panel column and pickers, Settings pages, project switcher, hidden placeholders (AC-14 to AC-24)
   - [ ] Pull request 3, shared patterns: one tab strip, one time format, shared states, page widths and dialog sizes (AC-25 to AC-28)
   - [ ] Accessibility across all three (AC-29)
 - [ ] Verify it: `/check verify console on vite`

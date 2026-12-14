@@ -15,6 +15,9 @@ import {
 import { hydrated, projectPath } from "./helpers";
 
 const settings = projectPath("/project/settings/");
+const platformsPage = projectPath("/project/settings/platforms/");
+const membersPage = projectPath("/project/settings/members/");
+const deletePage = projectPath("/project/settings/delete/");
 const projectUrl = `GET /v1/projects/${sampleProject.id}`;
 
 async function axe(page: Page) {
@@ -143,7 +146,7 @@ test.describe("project settings, platforms", () => {
       status: 200,
       body: listPage([web, plain]),
     });
-    await page.goto(settings);
+    await page.goto(platformsPage);
     const platforms = page.getByRole("region", { name: "Platforms" });
     await expect(platforms.getByRole("row")).toHaveCount(3);
     const staging = platforms.getByRole("row", { name: /Staging/ });
@@ -159,7 +162,7 @@ test.describe("project settings, platforms", () => {
   });
 
   test("the empty state says what to register", async ({ page }) => {
-    await page.goto(settings);
+    await page.goto(platformsPage);
     await expect(
       page.getByText(
         "No platforms yet. Register your app's address so its pages can call this project.",
@@ -172,7 +175,7 @@ test.describe("project settings, platforms", () => {
     api,
   }) => {
     api.set("POST /v1/platforms", { status: 201, body: web });
-    await page.goto(settings);
+    await page.goto(platformsPage);
     await hydrated(page);
     await page.getByRole("button", { name: "Add platform" }).click();
     const dialog = page.getByRole("dialog", { name: "Add platform" });
@@ -224,7 +227,7 @@ test.describe("project settings, platforms", () => {
         ],
       }),
     );
-    await page.goto(settings);
+    await page.goto(platformsPage);
     await hydrated(page);
     await page.getByRole("button", { name: "Add platform" }).click();
     const dialog = page.getByRole("dialog", { name: "Add platform" });
@@ -245,7 +248,7 @@ test.describe("project settings, platforms", () => {
       status: 200,
       body: { ...web, name: "Web" },
     });
-    await page.goto(settings);
+    await page.goto(platformsPage);
     await hydrated(page);
     await page.getByRole("button", { name: "Edit Web app" }).click();
     const dialog = page.getByRole("dialog", { name: "Edit platform" });
@@ -262,7 +265,7 @@ test.describe("project settings, platforms", () => {
   test("removes a platform after a confirm", async ({ page, api }) => {
     api.set("GET /v1/platforms", { status: 200, body: listPage([web]) });
     api.set(`DELETE /v1/platforms/${web.id}`, { status: 204 });
-    await page.goto(settings);
+    await page.goto(platformsPage);
     await hydrated(page);
     await page.getByRole("button", { name: "Remove Web app" }).click();
     api.set("GET /v1/platforms", { status: 200, body: listPage([]) });
@@ -282,7 +285,7 @@ test.describe("project settings, platforms", () => {
       body: { ...signedIn, role: "viewer" },
     });
     api.set("GET /v1/platforms", { status: 200, body: listPage([web]) });
-    await page.goto(settings);
+    await page.goto(platformsPage);
     await expect(page.getByText("Web app")).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Add platform" }),
@@ -297,8 +300,8 @@ test.describe("project settings, members", () => {
   test("lists the members read only with a link to Members", async ({
     page,
   }) => {
-    await page.goto(settings);
-    const members = page.getByRole("region", { name: "Members" });
+    await page.goto(membersPage);
+    const members = page.getByRole("region", { name: "Project members" });
     await expect(members.getByText(adminMember.name!)).toBeVisible();
     await expect(members.getByText("Admin")).toBeVisible();
     await expect(members.getByRole("combobox")).toHaveCount(0);
@@ -314,7 +317,7 @@ test.describe("project settings, delete", () => {
     api,
   }) => {
     api.set(`DELETE /v1/projects/${sampleProject.id}`, { status: 204 });
-    await page.goto(settings);
+    await page.goto(deletePage);
     await hydrated(page);
     await page
       .getByRole("region", { name: "Delete project" })
@@ -345,7 +348,7 @@ test.describe("project settings, delete", () => {
       `DELETE /v1/projects/${sampleProject.id}`,
       problem(409, "project.busy", "Busy."),
     );
-    await page.goto(settings);
+    await page.goto(deletePage);
     await hydrated(page);
     await page
       .getByRole("region", { name: "Delete project" })
@@ -389,7 +392,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     page,
   }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    await page.goto(settings);
+    await page.goto(deletePage);
     await hydrated(page);
     await axe(page);
     await page
@@ -409,7 +412,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       body: listPage([web, plain]),
     });
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    await page.goto(settings);
+    await page.goto(platformsPage);
     await hydrated(page);
     await axe(page);
     await page.getByRole("button", { name: "Add platform" }).click();

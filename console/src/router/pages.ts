@@ -37,7 +37,7 @@ export type PageEntry = {
   rail: PageRail;
   /** Project pages only: the area whose landing page the project switcher opens. */
   area?: PageArea;
-  /** Pages that sit beside a secondary panel, so the sidebar folds to the rail. */
+  /** Pages that sit beside a secondary panel, so the sidebar folds to the rail and the panel column shows. */
   panel?: PagePanel;
   /** A placeholder page: shown by the dev server only (spec 0074, AC-19). */
   stub?: boolean;
@@ -74,6 +74,7 @@ const entry = (path: `/${string}/`, title: string): PageEntry => ({
 const database = { panel: "database" } as const;
 const storage = { panel: "storage" } as const;
 const functions = { panel: "functions" } as const;
+const settings = { panel: "settings" } as const;
 
 export const pages = {
   // Instance pages (spec 0003).
@@ -208,7 +209,44 @@ export const pages = {
   emailTemplate: project("/project/email/template/", "Email template", "email"),
   approvals: project("/project/ai/approvals/", "Approvals", "ai"),
   logs: project("/project/logs/", "Logs", "logs"),
-  settings: project("/project/settings/", "Settings", "settings"),
+  // Spec 0074, AC-23: project Settings is a panel area with one page per section.
+  settings: project("/project/settings/", "Settings", "settings", settings),
+  settingsPlatforms: project(
+    "/project/settings/platforms/",
+    "Platforms",
+    "settings",
+    settings,
+  ),
+  settingsApiKeys: project(
+    "/project/settings/api-keys/",
+    "API keys",
+    "settings",
+    settings,
+  ),
+  settingsAgentTokens: project(
+    "/project/settings/agent-tokens/",
+    "Agent tokens",
+    "settings",
+    settings,
+  ),
+  settingsSigningKeys: project(
+    "/project/settings/signing-keys/",
+    "Signing keys",
+    "settings",
+    settings,
+  ),
+  settingsMembers: project(
+    "/project/settings/members/",
+    "Project members",
+    "settings",
+    settings,
+  ),
+  settingsDelete: project(
+    "/project/settings/delete/",
+    "Delete project",
+    "settings",
+    settings,
+  ),
 
   // Entry pages (spec 0010): their own frame, no navigation.
   setup: entry("/setup/", "Set up Orvano"),

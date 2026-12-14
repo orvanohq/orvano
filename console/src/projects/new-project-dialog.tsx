@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "@/router/navigation";
-import { useId, useState } from "react";
+import { useId, useState, type RefObject } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { OrvanoApiError } from "orvano";
@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { pages } from "@/router/pages";
 import { projectHref } from "@/shell/project-id";
 
 import { createProject, nameSchema, projectKey, projectsKey } from "./projects";
@@ -34,16 +35,20 @@ type Values = z.infer<typeof schema>;
 
 /**
  * "New project" (spec 0012, "Projects page"): one name. On `201` it closes, caches the new project, refreshes the
- * list and opens the project's Overview. A taken name and field errors show on the field.
+ * list and opens the project's Database page (spec 0074, AC-19). A taken name and field errors show on the field.
  */
 export function NewProjectDialog({
   open,
   onOpenChange,
+  opener,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Opened from state, not a trigger: closing without creating returns focus here (WCAG 2.4.3). */
+  opener?: RefObject<HTMLElement | null>;
 }) {
   const id = useId();
+  const [created, setCreated] = useState(false);
   const router = useRouter();
   const client = useQueryClient();
   const [message, setMessage] = useState<FormMessage | null>(null);
@@ -71,8 +76,9 @@ export function NewProjectDialog({
       client.setQueryData(projectKey(project.id), project);
       void client.invalidateQueries({ queryKey: projectsKey });
       form.reset();
+      setCreated(true);
       onOpenChange(false);
-      router.push(projectHref("/project/overview/", project.id));
+      router.push(projectHref(pages.database.path, project.id));
     } catch (error) {
       if (
         error instanceof OrvanoApiError &&
@@ -92,7 +98,18 @@ export function NewProjectDialog({
 
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          // After a create the new page's heading takes focus (spec 0074, AC-6).
+          if (created) {
+            event.preventDefault();
+            setCreated(false);
+          } else if (opener?.current) {
+            event.preventDefault();
+            opener.current.focus();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>New project</DialogTitle>
           <DialogDescription>

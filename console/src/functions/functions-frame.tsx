@@ -1,16 +1,21 @@
 import type { ReactNode } from "react";
 
+import { useSearchParams } from "@/router/navigation";
 import { useGuardedProjectId } from "@/shell/project-guard";
+import { SecondaryPanel } from "@/shell/secondary-panel";
 
 import { FunctionPanel } from "./function-panel";
 
-/** The Functions area's frame (spec 0068, AC-1): the Functions panel flush with the rail, then the page. */
+/** The Functions area's frame (spec 0068, AC-1): the Functions panel (the shell's panel column, spec 0074), then the page. */
 export function FunctionsFrame({ children }: { children: ReactNode }) {
   const project = useGuardedProjectId();
+  const fn = useSearchParams().get("function");
   return (
-    <div className="-m-6 flex min-h-[calc(100svh-3rem)] flex-col lg:flex-row">
-      <FunctionPanel project={project} />
-      <div className="flex min-w-0 flex-1 flex-col gap-4 p-6">{children}</div>
+    <div className="flex min-w-0 flex-col gap-4">
+      <SecondaryPanel noun="Function" plural="Functions" current={fn}>
+        <FunctionPanel project={project} />
+      </SecondaryPanel>
+      {children}
     </div>
   );
 }

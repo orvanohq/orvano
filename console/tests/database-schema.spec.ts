@@ -47,7 +47,7 @@ test.describe("the Database area (spec 0034, AC-1, AC-2)", () => {
     await expect(rows.nth(2).getByRole("cell").nth(2)).toHaveText("5");
     await expect(rows.nth(2).getByRole("cell").nth(3)).toHaveText("2");
 
-    const panel = page.getByRole("complementary", { name: "Tables" });
+    const panel = page.getByRole("navigation", { name: "Tables" });
     await expect(panel.getByText("Schema version 4")).toBeVisible();
     await expect(
       panel.getByText(
@@ -72,7 +72,7 @@ test.describe("the Database area (spec 0034, AC-1, AC-2)", () => {
       .click();
     await expect(page).toHaveURL(/\/database\/\?project=.*&table=posts$/);
     await expect(page).toHaveTitle("Database · Orvano");
-    const panel = page.getByRole("complementary", { name: "Tables" });
+    const panel = page.getByRole("navigation", { name: "Tables" });
     await expect(panel.getByRole("link", { name: "posts" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -114,10 +114,16 @@ test.describe("the Database area (spec 0034, AC-1, AC-2)", () => {
     await expect(page.getByText("No tables yet").first()).toBeVisible();
     await expect(
       page.getByRole("main").getByRole("button", { name: "New table" }),
-    ).toHaveCount(2);
+    ).toHaveCount(1);
+    // The panel's own button sits in its column, outside main (spec 0074, AC-21).
     await expect(
       page
-        .getByRole("complementary", { name: "Tables" })
+        .getByRole("navigation", { name: "Tables" })
+        .getByRole("button", { name: "New table" }),
+    ).toHaveCount(1);
+    await expect(
+      page
+        .getByRole("navigation", { name: "Tables" })
         .getByText("No migrations yet"),
     ).toBeVisible();
   });
@@ -548,7 +554,7 @@ test.describe("tables (AC-6) and plan errors (AC-13)", () => {
     await page.goto(tablePath("schema", "posts"));
     await hydrated(page);
     await page
-      .getByRole("complementary", { name: "Tables" })
+      .getByRole("navigation", { name: "Tables" })
       .getByRole("button", { name: "New table" })
       .click();
     const dialog = page.getByRole("dialog", { name: "New table" });
@@ -597,7 +603,7 @@ test.describe("tables (AC-6) and plan errors (AC-13)", () => {
     await page.goto(landing);
     await hydrated(page);
     await page
-      .getByRole("complementary", { name: "Tables" })
+      .getByRole("navigation", { name: "Tables" })
       .getByRole("button", { name: "New table" })
       .click();
     const dialog = page.getByRole("dialog", { name: "New table" });

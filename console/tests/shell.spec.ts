@@ -9,25 +9,30 @@ import {
   serviceNavItems,
 } from "./helpers";
 
-test.describe("instance rail", () => {
-  test("lists the four instance pages and marks the current one", async ({
+test.describe("instance sidebar", () => {
+  test("lists the four instance pages, expanded with their labels, and marks the current one", async ({
     page,
   }) => {
     await page.goto(path("/members/"));
-    const rail = page.getByRole("navigation", { name: "Instance" });
-    const links = rail.getByRole("link");
+    const nav = page.getByRole("navigation", { name: "Instance" });
+    const links = nav.getByRole("link");
     await expect(links).toHaveCount(4);
     for (const [index, item] of instanceNav.entries()) {
       await expect(links.nth(index)).toHaveAccessibleName(item.label);
+      // Expanded, the visible text is the name: no aria-label (spec 0074, AC-18).
+      await expect(links.nth(index)).not.toHaveAttribute("aria-label");
     }
-    await expect(rail.getByRole("link", { name: "Members" })).toHaveAttribute(
+    await expect(nav.getByRole("link", { name: "Members" })).toHaveAttribute(
       "aria-current",
       "page",
     );
     await expect(
-      rail.getByRole("link", { name: "Projects" }),
+      nav.getByRole("link", { name: "Projects" }),
     ).not.toHaveAttribute("aria-current");
-    expect((await rail.boundingBox())?.width).toBe(56);
+    // 1280px wide: a plain page docks the sidebar expanded at 240px (AC-14).
+    expect(
+      (await page.locator('[data-slot="sidebar"]').boundingBox())?.width,
+    ).toBe(240);
   });
 
   test("Projects is current only on the projects page", async ({ page }) => {
@@ -39,53 +44,57 @@ test.describe("instance rail", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
-  test("shows a tooltip with the label on focus", async ({ page }) => {
-    await page.goto(path("/"));
-    await hydrated(page);
-    await page
-      .getByRole("navigation", { name: "Instance" })
-      .getByRole("link", { name: "Audit log" })
-      .focus();
-    await expect(page.getByRole("tooltip")).toHaveText("Audit log");
-  });
-});
-
-test.describe("service rail", () => {
-  test("lists the back link and the twelve services in order, carrying the project", async ({
+  test("as the rail, each item has a tooltip with its label on focus", async ({
     page,
   }) => {
     await page.goto(projectPath("/project/database/"));
     await hydrated(page);
-    const rail = page.getByRole("navigation", { name: "Project" });
-    const links = rail.getByRole("link");
-    await expect(links).toHaveCount(13);
-    await expect(links.first()).toHaveAccessibleName("Projects");
-    await expect(links.first()).not.toHaveAttribute("aria-current");
-    for (const [index, item] of serviceNavItems.entries()) {
-      const link = links.nth(index + 1);
+    const link = page
+      .getByRole("navigation", { name: "Project" })
+      .getByRole("link", { name: "Logs" });
+    await expect(link).toHaveAttribute("aria-label", "Logs");
+    await link.focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Logs");
+  });
+});
+
+test.describe("project sidebar", () => {
+  test("lists the built services in order with Settings last, carrying the project, and no Projects item", async ({
+    page,
+  }) => {
+    await page.goto(projectPath("/project/logs/"));
+    await hydrated(page);
+    const nav = page.getByRole("navigation", { name: "Project" });
+    const links = nav.getByRole("link");
+    // A release build leaves the placeholders (Overview, Sites) out (spec 0074, AC-19).
+    const listed = serviceNavItems.filter((item) => !item.stub);
+    await expect(links).toHaveCount(listed.length);
+    for (const [index, item] of listed.entries()) {
+      const link = links.nth(index);
       await expect(link).toHaveAccessibleName(item.label);
       await expect(link).toHaveAttribute(
         "href",
         `/console${item.route}?project=${projectId}`,
       );
     }
-    await expect(rail.getByRole("link", { name: "Database" })).toHaveAttribute(
+    await expect(links.last()).toHaveAccessibleName("Settings");
+    await expect(nav.getByRole("link", { name: "Projects" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Logs" })).toHaveAttribute(
       "aria-current",
       "page",
     );
   });
 
-  test("the top bar shows the mark, the instance address and the project's name", async ({
+  test("the top bar shows the mark, the instance address and the project switcher", async ({
     page,
   }) => {
     await page.goto(projectPath("/project/storage/"));
-    const header = page.getByRole("banner");
+    const header = page.getByRole("banner").first();
     await expect(header.getByRole("link", { name: "Orvano" })).toBeVisible();
     await expect(header.getByText("localhost:3100")).toBeVisible();
-    await expect(header.getByText("recipes-prod")).toHaveAttribute(
-      "title",
-      projectId,
-    );
+    await expect(
+      header.getByRole("button", { name: "recipes-prod, switch project" }),
+    ).toHaveAttribute("title", projectId);
     expect((await header.boundingBox())?.height).toBe(48);
   });
 });
@@ -115,75 +124,45 @@ test.describe("project guard", () => {
   test("never shows project content for an invalid id", async ({ page }) => {
     await page.goto(`${path("/project/database/")}?project=nope`);
     await expect(page).toHaveURL(/\/console\/$/);
-    await expect(page.getByText("Database isn't built yet")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Database" })).toHaveCount(
+      0,
+    );
   });
 });
 
-test.describe("stub pages and titles", () => {
-  // Members (spec 0011), Projects (spec 0012), the Audit log (spec 0014) and Instance settings (spec 0017) are real
-  // pages; their own spec files cover them.
-  for (const item of instanceNav.filter(
-    (i) =>
-      i.route !== "/members/" &&
-      i.route !== "/" &&
-      i.route !== "/audit-log/" &&
-      i.route !== "/settings/",
-  )) {
-    test(`${item.title} (instance)`, async ({ page }) => {
-      await page.goto(path(item.route));
-      await expect(page).toHaveTitle(`${item.title} · Orvano`);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        item.title,
-      );
-      await expect(page.getByText(item.description)).toBeVisible();
-      await expect(page.getByRole("heading", { level: 2 })).toHaveText(
-        `${item.title} isn't built yet`,
-      );
-      await expect(
-        page.getByText(`This page arrives in milestone ${item.milestone}.`),
-      ).toBeVisible();
-    });
-  }
-
-  // Settings is a real page since spec 0012 (tests/project-settings.spec.ts) and Auth since spec 0017; its landing
-  // tab is Users since spec 0027 (tests/users.spec.ts). Database is real since spec 0034 (tests/database-*.spec.ts),
-  // Realtime since spec 0044 (tests/realtime.spec.ts), Storage since spec 0052 (tests/storage*.spec.ts), Email since
-  // spec 0054 (tests/email.spec.ts), Webhooks since spec 0057 (tests/webhooks.spec.ts), AI since spec 0061
-  // (tests/approvals.spec.ts), Functions since spec 0068 (tests/functions.spec.ts), Logs since spec 0071
-  // (tests/logs.spec.ts).
-  for (const item of serviceNavItems.filter(
-    (i) =>
-      i.route !== "/project/settings/" &&
-      i.route !== "/project/auth/" &&
-      i.route !== "/project/database/" &&
-      i.route !== "/project/realtime/" &&
-      i.route !== "/project/storage/" &&
-      i.route !== "/project/email/" &&
-      i.route !== "/project/webhooks/" &&
-      i.route !== "/project/ai/approvals/" &&
-      i.route !== "/project/functions/" &&
-      i.route !== "/project/logs/",
-  )) {
-    test(`${item.title} (project)`, async ({ page }) => {
+test.describe("placeholder pages and titles", () => {
+  // Every instance page and every built project page has its own spec file. The placeholders (Overview and Sites) are
+  // shown by the dev server only; a release build sends their addresses to the project's Database page (spec 0074, AC-19).
+  for (const item of serviceNavItems.filter((i) => i.stub)) {
+    test(`${item.title} goes to the project's Database page without a history entry`, async ({
+      page,
+    }) => {
+      await page.goto(path("/members/"));
+      await hydrated(page);
       await page.goto(projectPath(item.route));
-      await expect(page).toHaveTitle(`${item.title} · Orvano`);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        item.title,
+      await expect(page).toHaveURL(
+        new RegExp(`/console/project/database/\\?project=${projectId}$`),
       );
-      await expect(page.getByText(item.description)).toBeVisible();
-      await expect(page.getByRole("heading", { level: 2 })).toHaveText(
-        `${item.title} isn't built yet`,
-      );
-      await expect(
-        page.getByText(`This page arrives in milestone ${item.milestone}.`),
-      ).toBeVisible();
+      await expect(page).toHaveTitle("Database · Orvano");
+      await page.goBack();
+      await expect(page).toHaveURL(/\/console\/members\/$/);
     });
   }
 
-  test("the kit page has its title and no rail", async ({ page }) => {
+  test("a placeholder with a bad project still goes to Projects", async ({
+    page,
+  }) => {
+    await page.goto(`${path("/project/overview/")}?project=nope`);
+    await expect(page).toHaveURL(/\/console\/$/);
+  });
+
+  test("the kit page has its title, no navigation and no sidebar toggle", async ({
+    page,
+  }) => {
     await page.goto(path("/kit/"));
     await expect(page).toHaveTitle("Base components · Orvano");
     await expect(page.getByRole("navigation")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Sidebar" })).toHaveCount(0);
   });
 });
 
@@ -198,6 +177,7 @@ test.describe("not found", () => {
       "Page not found",
     );
     await expect(page.getByRole("navigation")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Sidebar" })).toHaveCount(0);
     await hydrated(page);
     await page
       .getByRole("main")

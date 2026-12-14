@@ -1,52 +1,60 @@
-import { Link } from "@/router/navigation";
-import { Menu } from "lucide-react";
-import { useState } from "react";
-import { cn } from "cn";
+import { useEffect, useRef } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
 } from "@/components/ui/sheet";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { pageKey, usePathname, useSearch } from "@/router/navigation";
 
-import { backToProjects } from "./nav";
-import { NavLinks, type NavLinkProps } from "./nav-links";
-import { useRail } from "./use-rail";
+import { SidebarNav, type NavKind } from "./nav-links";
+import { setSheetOpen } from "./sidebar-state";
+
+/** The sheet's navigation landmark, named by the toggle's `aria-controls` while it is open. */
+export const sheetNavId = "console-nav-sheet";
 
 /**
- * Below 768px the rail becomes this drawer: a labelled menu button in the top bar opens the same items as a
- * 240px sheet from the left, with labels visible. Radix keeps focus inside and returns it to the button.
+ * The labelled list as a 240px sheet from the left (spec 0074, "Sidebar"): the sidebar toggle opens it from 768 to
+ * 1279px, where the docked sidebar is the rail, and below 768px, where it is the only navigation. It is modal, so the
+ * docked navigation of the same name is hidden from assistive technology while it is open, and it is unmounted closed.
  */
-export function NavDrawer() {
-  const { pathname, kind, items } = useRail();
-  const [open, setOpen] = useState(false);
-  if (kind === "none") {
-    return null;
-  }
+/** The top bar's sidebar toggle, which opens the sheet and takes focus back when it closes. */
+export const sidebarToggleId = "sidebar-toggle";
 
-  const close = () => setOpen(false);
-  const DrawerItem = (props: NavLinkProps) => (
-    <DrawerLink {...props} onSelect={close} />
-  );
+export function NavDrawer({ kind, open }: { kind: NavKind; open: boolean }) {
+  const chose = useRef(false);
+  const location = pageKey(usePathname(), useSearch());
+
+  // Any move closes it, Back and Forward included.
+  useEffect(() => {
+    setSheetOpen(false);
+  }, [location]);
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Open navigation"
-          className="-ml-1 md:hidden"
-        >
-          <Menu aria-hidden="true" />
-        </Button>
-      </SheetTrigger>
-      <SheetContent side="left" className="gap-0 bg-surface-subtle">
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        chose.current = false;
+        setSheetOpen(next);
+      }}
+    >
+      <SheetContent
+        side="left"
+        className="gap-0 bg-sidebar p-0"
+        onCloseAutoFocus={(event) => {
+          // After a link the page effects move focus to the new page's heading. Otherwise focus goes back to the
+          // sidebar toggle that opened it: the sheet has no SheetTrigger, so Radix would leave it on the body.
+          event.preventDefault();
+          if (chose.current) {
+            chose.current = false;
+            return;
+          }
+          document.getElementById(sidebarToggleId)?.focus();
+        }}
+      >
         <SheetHeader className="border-b border-border px-4 py-3">
           <SheetTitle>Navigation</SheetTitle>
           <SheetDescription className="sr-only">
@@ -55,53 +63,17 @@ export function NavDrawer() {
               : "Go to a page in this instance"}
           </SheetDescription>
         </SheetHeader>
-        <nav
-          aria-label={kind === "service" ? "Project" : "Instance"}
-          className="flex flex-col gap-1 p-2"
-        >
-          {kind === "service" && (
-            <>
-              <DrawerLink
-                item={backToProjects}
-                href={backToProjects.route}
-                current={false}
-                onSelect={close}
-              />
-              <Separator className="my-1" />
-            </>
-          )}
-          <NavLinks
-            items={items}
-            pathname={pathname}
-            carryProject={kind === "service"}
-            Item={DrawerItem}
+        <SidebarProvider open className="min-h-0 flex-1 flex-col">
+          <SidebarNav
+            kind={kind}
+            id={sheetNavId}
+            onSelect={() => {
+              chose.current = true;
+              setSheetOpen(false);
+            }}
           />
-        </nav>
+        </SidebarProvider>
       </SheetContent>
     </Sheet>
-  );
-}
-
-function DrawerLink({
-  item,
-  href,
-  current,
-  onSelect,
-}: NavLinkProps & { onSelect: () => void }) {
-  const Icon = item.icon;
-  return (
-    <Link
-      href={href}
-      onClick={onSelect}
-      aria-current={current ? "page" : undefined}
-      className={cn(
-        "flex h-10 items-center gap-3 rounded-md px-3 text-sm text-ink-muted transition-colors outline-none hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-ring",
-        current &&
-          "bg-brand-subtle font-medium text-brand-ink hover:bg-brand-subtle hover:text-brand-ink",
-      )}
-    >
-      <Icon aria-hidden="true" className="size-5" strokeWidth={1.5} />
-      {item.label}
-    </Link>
   );
 }
