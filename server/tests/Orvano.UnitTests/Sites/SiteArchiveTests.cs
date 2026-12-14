@@ -164,6 +164,21 @@ public sealed class SiteArchiveTests : IDisposable
     }
 
     [Fact]
+    public async Task The_appledouble_files_of_macos_tar_are_dropped_and_do_not_block_the_strip()
+    {
+        var (_, files) = await ReadAsync(TarGz(w =>
+        {
+            w.WriteEntry(File("._out", "apple"));
+            w.WriteEntry(new PaxTarEntry(TarEntryType.Directory, "out/"));
+            w.WriteEntry(File("out/._index.html", "apple"));
+            w.WriteEntry(File("out/index.html", "x"));
+            w.WriteEntry(File("out/assets/._a.js", "apple"));
+            w.WriteEntry(File("out/assets/a.js", "y"));
+        }));
+        Assert.Equal(["assets/a.js", "index.html"], files.Select(f => f.Path));
+    }
+
+    [Fact]
     public async Task A_root_file_keeps_the_folders()
     {
         var (_, files) = await ReadAsync(Zip(("index.html", "x"), ("dist/a.js", "y")));

@@ -40,7 +40,7 @@ The other commands are `orvano sites list`, `get`, `update`, `delete` and `rollb
 
 ## Deploy over HTTP
 
-Any HTTP client can deploy: send the archive, a `.zip` or a `.tar.gz` of the built folder, as one `multipart/form-data` part named `archive` to `POST /v1/sites/{site}/deployments`. Orvano tells the two formats apart by their first bytes. When the archive holds one folder and nothing else (you zipped `dist/` itself), that folder becomes the root.
+Any HTTP client can deploy: send the archive, a `.zip` or a `.tar.gz` of the built folder, as one `multipart/form-data` part named `archive` to `POST /v1/sites/{site}/deployments`. Orvano tells the two formats apart by their first bytes. When the archive holds one folder and nothing else (you zipped `dist/` itself), that folder becomes the root. macOS leftovers are dropped first: `__MACOSX/`, `.DS_Store` and the `._*` files macOS `tar` writes beside each file.
 
 <Sample file="typescript/deploy-site.ts" />
 
