@@ -13,7 +13,8 @@
 #       Windows: unpacks this machine's zip and runs orvano.exe from the Scoop extract_dir and the winget
 #       RelativeFilePath.
 #
-# Needs bash, jq, node and npm; brew and python3 for brew; unzip for zip.
+# Needs bash, node and npm (no jq: not every runner image has it); brew, curl and python3 for brew; unzip or
+# PowerShell for zip.
 set -euo pipefail
 
 fail() { printf 'release-cli-check: %s\n' "$*" >&2; exit 1; }
@@ -50,10 +51,11 @@ check_npm() {
   project="$work/project"
   mkdir -p "$project" "$work/cache"
   # file: paths with forward slashes work on every system, including Git Bash paths on Windows.
-  jq -n --arg main "file:$(native "$main")" --arg platform "$platform" --arg tgz "file:$(native "$tgz")" \
-    '{ name: "orvano-cli-check", private: true,
-       dependencies: { "@orvano/cli": $main, ($platform): $tgz },
-       overrides: { ($platform): $tgz } }' >"$project/package.json"
+  MAIN="file:$(native "$main")" PLATFORM="$platform" TGZ="file:$(native "$tgz")" node -e '
+    const { MAIN, PLATFORM, TGZ } = process.env;
+    const manifest = { name: "orvano-cli-check", private: true,
+      dependencies: { "@orvano/cli": MAIN, [PLATFORM]: TGZ }, overrides: { [PLATFORM]: TGZ } };
+    process.stdout.write(JSON.stringify(manifest, null, 2) + "\n");' >"$project/package.json"
   (cd "$project" && npm install --offline --cache "$(native "$work/cache")" --no-audit --no-fund --loglevel=warn)
 
   resolved="$(cd "$project" && node -p "require('node:fs').realpathSync(require.resolve('$platform/package.json'))")"
@@ -122,11 +124,15 @@ check_zip() {
   [[ -f "$zip" && -f "$scoop" && -f "$installer" ]] || fail "the artifact misses the zip, the Scoop manifest or the winget installer"
   unpacked="$work/unpacked"
   mkdir -p "$unpacked"
-  unzip -q "$zip" -d "$unpacked"
-
-  if [[ "$rid" == win-x64 ]]; then extract="$(jq -r '.architecture["64bit"].extract_dir' "$scoop")"; else
-    extract="$(jq -r '.architecture.arm64.extract_dir' "$scoop")"
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q "$zip" -d "$unpacked"
+  else
+    pwsh -NoProfile -Command "Expand-Archive -LiteralPath '$(native "$zip")' -DestinationPath '$(native "$unpacked")'"
   fi
+
+  extract="$(KEY="$([[ "$rid" == win-x64 ]] && echo 64bit || echo arm64)" node -p \
+    'require(process.argv[1]).architecture[process.env.KEY].extract_dir' "$(native "$scoop")")"
+  [[ "$extract" == "orvano-cli-$version-$rid" ]] || fail "the Scoop extract_dir is $extract, expected orvano-cli-$version-$rid"
   expect_version "Scoop's $extract/orvano.exe --version" "$("$unpacked/$extract/orvano.exe" --version)"
 
   relative="$(grep -F "RelativeFilePath: orvano-cli-$version-$rid\\" "$installer" | sed 's/^ *- RelativeFilePath: //')"
