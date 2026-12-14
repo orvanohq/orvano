@@ -633,5 +633,42 @@ rm "$state/repos/orvano-bot__winget-pkgs.json"
 refuse "preflight without the fork" "WINGET_TOKEN cannot read orvano-bot/winget-pkgs" run_preflight
 refuse "push bad mode" "usage" push nothing
 
+# Credentials (spec 0077, AC-14): no token reaches a request path or body, the script's output or the step summary,
+# in any mode, on success or on failure.
+reset_gh
+: >"$work/summary"
+echo '{}' >"$state/repos/orvanohq__homebrew-tap.json"
+echo '{}' >"$state/repos/orvanohq__scoop-bucket.json"
+echo "$good_fork" >"$state/repos/orvano-bot__winget-pkgs.json"
+echo '{"default_branch":"master"}' >"$state/repos/microsoft__winget-pkgs.json"
+outputs="$(run_preflight; push tap; push bucket; push winget GH_TOKEN=ghp_winget_token)" && ok || bad "credential run: $outputs"
+echo "PUT repos/orvanohq/homebrew-tap/contents/Formula/orvano.rb" >"$state/fail"
+outputs+="$(push tap GH_TOKEN=ghs_app_token_value; run_preflight WINGET_FORK_OWNER=x)"
+rm "$state/fail"
+for token in ghs_app_token_value ghp_winget_token; do
+  grep -qF "$token" <(jq -r '.path, .body' "$state/log") && bad "$token reached a path or body" || ok
+  grep -qF "$token" <<<"$outputs" && bad "$token reached the output" || ok
+  grep -qF "$token" "$work/summary" && bad "$token reached the step summary" || ok
+done
+
+# The workflow reads the two CLI secrets only in Publish, the one job behind the release environment, and the
+# CLI channel checks before it read no secret and write nothing (spec 0077, AC-14; spec 0029, AC-18).
+workflow="$root/.github/workflows/release.yml"
+jobs_reading() { # secret name: the jobs whose lines name it
+  awk -v name="secrets.$1" '/^jobs:/ { in_jobs = 1; next } in_jobs && /^  [a-z][a-z0-9-]*:$/ { job = substr($1, 1, length($1) - 1) }
+    in_jobs && index($0, name) { print job }' "$workflow" | sort -u
+}
+for secret in RELEASE_APP_PRIVATE_KEY WINGET_TOKEN; do
+  expect_eq "only publish reads $secret" "publish" "$(jobs_reading "$secret")"
+done
+expect_eq "the secrets the workflow reads" "secrets.RELEASE_APP_PRIVATE_KEY
+secrets.WINGET_TOKEN" "$(grep -o 'secrets\.[A-Za-z_]*' "$workflow" | sort -u)"
+job_block() { awk -v job="  $1:" '$0 == job { on = 1; print; next } on && /^  [a-z][a-z0-9-]*:$/ { exit } on' "$workflow"; }
+grep -qx '    environment: release' < <(job_block publish) && ok || bad "publish is not behind the release environment"
+channels_job="$(job_block cli-channels)"
+grep -qx '      contents: read' <<<"$channels_job" && ok || bad "cli-channels may write"
+grep -q 'secrets\.\|environment:' <<<"$channels_job" && bad "cli-channels reads a secret or an environment" || ok
+grep -q 'persist-credentials: false' <<<"$channels_job" && ok || bad "cli-channels keeps the checkout credentials"
+
 printf '%d passed, %d failed\n' "$passed" "$failed"
 ((failed == 0))
