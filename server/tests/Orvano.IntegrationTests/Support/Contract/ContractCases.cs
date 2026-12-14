@@ -594,11 +594,11 @@ public static class ContractCases
             // Spec 0066: the GitHub App and push deploys, against the loopback GitHub stub.
             // Spec 0076: sites, on a site "blog" with one deployment (promoted unless the case needs it not to be).
             ["site.create"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Post, "", admin, project,
-                new { name = "shop", env_production = new { API_URL = "https://api.example.com" } }), ct),
+                new { name = "shop", env_production = new Dictionary<string, string> { ["API_URL"] = "https://api.example.com" } }), ct),
             ["site.list"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Get, "?limit=5", admin, project), ct),
             ["site.get"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Get, "/blog", admin, project), ct),
             ["site.update"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Patch, "/blog", admin, project,
-                new { env_preview = new { API_URL = "https://staging.example.com" } }), ct),
+                new { env_preview = new Dictionary<string, string> { ["API_URL"] = "https://staging.example.com" } }), ct),
             ["site.delete"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Delete, "/blog", admin, project), ct),
             ["site.rollback"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Post, "/blog/rollback", admin, project), ct,
                 twice: true),

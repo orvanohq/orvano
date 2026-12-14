@@ -236,3 +236,15 @@ Tracer bullet first, then thicken:
 - Feature 85: agent marks, the `sites.read` and `sites.write` scopes, the MCP tools, the `site_delete` approval kind, the console, and pruning of old preview deployments.
 - An S3 backend for site blobs, and a shared route cache for several `orvano` processes (with Valkey).
 - `site.*` events as deliverable webhook and trigger events, after their payloads pass spec 0057's review table.
+
+## Amendments
+
+- 2026-12-14, during the build: a second upload of a site while its file lock is held answers `429` `site_deployment.upload_busy` with `Retry-After: 5`, the same as a full slot, not `409` (AC-4): both mean "try again shortly", and one status keeps the retry rule in the CLI and SDKs simple.
+- 2026-12-14, during the build: an upload that passes `Sites:Uploads:Timeout` answers `422` `site_deployment.archive_invalid` naming the setting (AC-4 named no answer).
+- 2026-12-14, during the build: the TLS ask endpoint takes no rate limit, as AC-13 says; AC-11's "and each TLS ask" is dropped (Caddy calls it from one address).
+- 2026-12-14, during the build: only `SiteDeployment` lives in `Orvano.Wire/Sites/` (its `created_by` is the shared `EventActor`) and the event payloads in `Orvano.Wire/Events/SiteEvents.cs`; `Site`, `CreateSiteRequest` and `UpdateSiteRequest` are module internal, and the two env maps are `SiteEnvVars`, exported as free form string maps (`[FreeFormObject]`). There is no `SiteActor`.
+- 2026-12-14, during the build: `sites.deployments.actor_id` is a `uuid`, null for the `system` actor (the data model said `text`, required).
+- 2026-12-14, during the build: the Sites host branch is always registered through `AddApiHostBranch`; with `Sites:BaseUrl` empty its matcher answers false for every request, which has the effect AC-6 asks for ("the branch is not added") without a second wiring path.
+- 2026-12-14, during the build: a pax global extended header (`git archive` writes one) is skipped, since it describes no file; every other tar entry type but a file or folder is still refused (AC-5).
+- 2026-12-14, during the build: the smoke test reads the site through Caddy with `curl --cacert <Caddy's root> --connect-to <name>.sites.localhost:443:127.0.0.1:<port>`, like its other Caddy checks, instead of `-k --resolve` (AC-14): it checks the certificate Caddy issued on demand too.
+- 2026-12-14, during the build: the docs sample `deploy-site.ts` calls the API with `fetch` and a CLI login token (`orl_`), since `@orvano/management` is never published and a `management` operation takes no API key.

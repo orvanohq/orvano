@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Realtime\Orvano.Modules.Realtime.csproj" />
     <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Webhooks\Orvano.Modules.Webhooks.csproj" />
     <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Functions\Orvano.Modules.Functions.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Sites\Orvano.Modules.Sites.csproj" />
     <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Logs\Orvano.Modules.Logs.csproj" />
     <ProjectReference Include="..\..\src\Modules\Orvano.Modules.GitHub\Orvano.Modules.GitHub.csproj" />
   </ItemGroup>

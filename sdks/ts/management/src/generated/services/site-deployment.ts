@@ -3,7 +3,7 @@
 import { walkPages } from "orvano";
 import type { CallOptions, Page, Transport, WriteOptions } from "orvano";
 
-import type { DryRunResult, ProjectId, Site, SiteArchiveForm, SiteDeployment } from "../models.ts";
+import type { DryRunResult, ProjectId, Site, SiteArchiveForm, SiteDeployment, SiteDeploymentId } from "../models.ts";
 
 /** Query parameters of `site_deployment.list`. */
 export type SiteDeploymentListParams = {
@@ -117,7 +117,7 @@ export class SiteDeploymentService {
    */
   get(
     site: string,
-    deployment: string,
+    deployment: SiteDeploymentId,
     options: CallOptions & { project: ProjectId },
   ): Promise<SiteDeployment> {
     return this.#transport.request<SiteDeployment>(
@@ -144,7 +144,7 @@ export class SiteDeploymentService {
    */
   promote(
     site: string,
-    deployment: string,
+    deployment: SiteDeploymentId,
     options: WriteOptions & { project: ProjectId },
   ): Promise<Site> {
     return this.#transport.request<Site>(
@@ -213,7 +213,7 @@ export class SiteDeploymentDryRun {
    */
   promote(
     site: string,
-    deployment: string,
+    deployment: SiteDeploymentId,
     options: CallOptions & { project: ProjectId },
   ): Promise<DryRunResult<Site>> {
     return this.#transport.request<DryRunResult<Site>>(

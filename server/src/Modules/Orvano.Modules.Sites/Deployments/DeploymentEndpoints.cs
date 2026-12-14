@@ -409,7 +409,7 @@ internal static class DeploymentEndpoints
 
     private static async Task<Results<Ok<SiteDeployment>, ProblemResult>> GetAsync(
         [FromRoute(Name = "site")] string name,
-        [FromRoute(Name = "deployment")] string deploymentText,
+        [FromRoute(Name = "deployment")] SiteDeploymentId id,
         SitesDbContext db,
         ITenantContext tenant,
         SiteAddresses addresses,
@@ -424,10 +424,9 @@ internal static class DeploymentEndpoints
             return SiteEndpoints.NotFound(name);
         }
 
-        if (!SiteDeploymentId.TryParse(deploymentText, null, out var id)
-            || await DeploymentStore.FindAsync(connection, raw, site.Id, id, cancellationToken).ConfigureAwait(false) is not { } row)
+        if (await DeploymentStore.FindAsync(connection, raw, site.Id, id, cancellationToken).ConfigureAwait(false) is not { } row)
         {
-            return DeploymentNotFound(deploymentText);
+            return DeploymentNotFound(id.ToString());
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -436,7 +435,7 @@ internal static class DeploymentEndpoints
 
     private static async Task<Results<Ok<Site>, ProblemResult>> PromoteAsync(
         [FromRoute(Name = "site")] string name,
-        [FromRoute(Name = "deployment")] string deploymentText,
+        [FromRoute(Name = "deployment")] SiteDeploymentId id,
         SitesDbContext db,
         ITenantContext tenant,
         IOutboxWriter outbox,
@@ -458,10 +457,9 @@ internal static class DeploymentEndpoints
             return SiteEndpoints.NotFound(name);
         }
 
-        if (!SiteDeploymentId.TryParse(deploymentText, null, out var id)
-            || await DeploymentStore.FindAsync(connection, raw, site.Id, id, cancellationToken).ConfigureAwait(false) is null)
+        if (await DeploymentStore.FindAsync(connection, raw, site.Id, id, cancellationToken).ConfigureAwait(false) is null)
         {
-            return DeploymentNotFound(deploymentText);
+            return DeploymentNotFound(id.ToString());
         }
 
         if (site.Production == id)
