@@ -42,16 +42,17 @@ import {
 } from "./provision.ts";
 import { Redactor } from "./redact.ts";
 import {
+  type AttemptResult,
+  bareSeedProblems,
   leakScan,
   noKeyNotice,
+  type Reason,
+  type RunResult,
+  type ScenarioResult,
   scenarioStatus,
   summaryMarkdown,
   transcriptMarkdown,
   writeRedacted,
-  type AttemptResult,
-  type Reason,
-  type RunResult,
-  type ScenarioResult,
 } from "./report.ts";
 import {
   coverageProblems,
@@ -719,15 +720,13 @@ export async function main(args: readonly string[]): Promise<number> {
     console.log(`\n${readFileSync(join(options.out, "summary.md"), "utf8")}`);
     console.log(`Results: ${options.out}`);
     if (options.agent === "none") {
-      const passed = run.scenarios
-        .filter((s) => s.status === "passed")
-        .map((s) => s.name);
+      const problems = bareSeedProblems(run.scenarios);
       console.log(
-        passed.length === 0
-          ? "Self test (no agent): no scenario passed, as it must."
-          : `Self test (no agent) FAILED: these passed with no agent: ${passed.join(", ")}`,
+        problems.length === 0
+          ? "Self test (no agent): every scenario failed its own check or build, as it must."
+          : `Self test (no agent) FAILED: these did not fail a step of their own on the bare seed: ${problems.join(", ")}`,
       );
-      return passed.length === 0 ? 0 : 1;
+      return problems.length === 0 ? 0 : 1;
     }
     return run.scenarios.every((s) => s.status === "passed") ? 0 : 1;
   };

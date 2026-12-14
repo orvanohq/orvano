@@ -1,0 +1,9 @@
+{
+  "$comment": "The Flutter auth skill: sign in, sign up and a signed in screen on orvano_flutter. The runner has no phone or emulator, so the app is checked by analyze, its tests and what lib/ uses.",
+  "skill": "orvano-auth-flutter",
+  "seed": "flutter-bare",
+  "caps": { "turns": 70, "minutes": 25, "usd": 0.9 },
+  "build": ["flutter pub get", "flutter analyze --fatal-infos", "flutter test"],
+  "build_minutes": 15,
+  "client_paths": ["lib/**"]
+}
