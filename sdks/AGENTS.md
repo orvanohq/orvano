@@ -2,13 +2,14 @@
 
 ## Overview
 
-The Orvano SDK packages, MIT licensed. A release tag publishes `orvano` to npm and `orvano` and `orvano_flutter` to pub.dev, all with the release's version (spec 0029); `@orvano/management` is never published. Each package is a hand written core folder (the seam) plus generated folders written by `tools/Orvano.SdkGen` from `contract/` (feature 17, [spec 0015](../docs/specs/0015-sdk-generator/index.md)). The TypeScript core that sends requests and keeps sessions is in `ts/orvano/src/core/` (feature 21, spec 0019); the Dart core is in `dart/orvano/lib/src/client/` (feature 22, spec 0020). Each package's README maps its folders.
+The Orvano SDK packages, MIT licensed. A release tag publishes `orvano` to npm, `orvano` and `orvano_flutter` to pub.dev and `Orvano.Sdk` to NuGet, all with the release's version (spec 0029); `@orvano/management` is never published. Each package is a hand written core folder (the seam) plus generated folders written by `tools/Orvano.SdkGen` from `contract/` (feature 17, [spec 0015](../docs/specs/0015-sdk-generator/index.md)). The TypeScript core that sends requests and keeps sessions is in `ts/orvano/src/core/` (feature 21, spec 0019); the Dart core is in `dart/orvano/lib/src/client/` (feature 22, spec 0020). Each package's README maps its folders.
 
 | Package | Path | What it is |
 |---|---|---|
 | `orvano` (npm) | `ts/orvano/` | `orvano` exports the seam and the client services, `orvano/server` the seam and the server services; `orvano/next`, `orvano/next/proxy` and `orvano/next/client` are the Next.js helpers (spec 0023); `orvano/react` holds the realtime hooks (spec 0048) |
 | `@orvano/management` (npm, private) | `ts/management/` | The `management` operations, for the console only; never published, so no app bundle holds admin methods. It imports the seam from `orvano` |
 | `orvano` (pub) | `dart/orvano/` | `package:orvano/orvano.dart` (seam and client services) and `package:orvano/server.dart` (seam and server services) |
+| `Orvano.Sdk` (NuGet) | `csharp/Orvano.Sdk/` | The server SDK for .NET 10 (spec 0073): `OrvanoServer` with a server key or agent token, the client and server services, `Db.From` and `Db.Table`; Native AOT and trim safe, no package dependency, no realtime client yet |
 | `orvano_flutter` (pub) | `dart/orvano_flutter/` | `OrvanoFlutter` for iOS and Android on top of `orvano` (spec 0025): secure session storage, native Google and Apple sign in, the browser flow to an app scheme, links, `AuthStateBuilder` and `OrvanoProvider`; it re-exports `orvano.dart`, never `server.dart` |
 
 ## Commands
@@ -24,6 +25,9 @@ pnpm --filter orvano test:integration   # against the shared SDK test server (sp
 cd sdks/dart/orvano && dart pub get && dart analyze --fatal-infos && dart test
 cd sdks/dart/orvano && dart test -P integration   # against the shared SDK test server (spec 0020); fails with the start command when .sdk-test-server.json is missing
 cd sdks/dart/orvano_flutter && flutter pub get && flutter analyze --fatal-infos && flutter test   # the Flutter package (spec 0025)
+dotnet test --project sdks/csharp/Orvano.Sdk.Tests   # the C# SDK through a fake HttpMessageHandler (spec 0073)
+dotnet test --project sdks/csharp/Orvano.Sdk.IntegrationTests   # against the shared SDK test server; skips without .sdk-test-server.json, fails when ORVANO_TEST_SERVER names a missing file
+dotnet pack sdks/csharp/Orvano.Sdk -c Release   # the NuGet package: README, LICENSE, the DLL and its XML docs, no dependency
 ```
 
 ## Conventions
@@ -55,6 +59,9 @@ cd sdks/dart/orvano_flutter && flutter pub get && flutter analyze --fatal-infos 
 - `orvano_flutter`'s floor is Flutter 3.44 (`flutter: ">=3.44.0"`). CI runs the `flutter` job ("Flutter SDK analyze, test and build": format, analyze and test the package, analyze the sample and `website/samples/flutter/`, build the sample's debug APK) and the `flutter-floor` job ("Flutter SDK on Flutter 3.44"); `ci-changes.sh` sets `flutter` for `sdks/dart/`, `examples/flutter/` and `website/samples/flutter/`.
 - Flutter package tests run with no device: the fakes in `test/support/fakes.dart` (a fake server `http.Client`, secure storage, Google, Apple and the browser) stand in through `PluginSeams` and the platform interfaces.
 - The committed manifests stay unpublishable: `version` `0.0.0`, `private: true` (npm) and `publish_to: none` (pub), and `orvano_flutter` depends on `orvano` by path. `.github/scripts/release-stamp.sh` sets the version, `orvanoSdkVersion`, `orvano: ^<version>` and a `CHANGELOG.md` entry on copies at release time and fails when a line it expects is missing, so a change to those lines goes with a change to the script. The `release-check` CI job runs `npm publish --dry-run` and `dart pub publish --dry-run` on the stamped copies (spec 0029).
+- The C# package (spec 0073): `csharp/Orvano.Sdk/Core/` is the seam (`ApiCall`, `ITransport`, `OrvanoForm`, `OrvanoJson`, `Page<T>`, `OrvanoUpload`), `Client/` the entry point, options, `HttpTransport` (requests, retries, timeouts, the same rules as the Dart core), `Validation` and the exceptions, `Db/` the row queries (`OrvanoDb`, `RowQuery`, `TableQuery`, `OrvanoTable`, `OrvanoFileLink`), and `Generated/` comes only from the `cs-server` target. It references no repo project and no package (`ReferenceRules`); only `Orvano.Sdk.Tests`, `Orvano.Sdk.IntegrationTests` and `website/samples/csharp/` may reference it. The key or token goes only into each request's `Authorization` header, never into a message, `ToString()` or a shared `HttpClient` (`SecretTests`).
+- The C# types golden (`csharp/Orvano.Sdk.Tests/Types/OrvanoTypes.cs`) and `Orvano.Sdk.IntegrationTests/Integration/OrvanoTypes.cs` come from the server's `CsTypesWriter`, never by hand; `CommittedTypesTests` checks the committed integration file with no server, and the live test compares the notes table.
+- The `csharp-sdk` CI job ("C# SDK pack and AOT check") packs the SDK, checks its files and that the DLL holds no runner path (`PathMap`), and publishes `website/samples/csharp` with Native AOT under warnings as errors; `ci-changes.sh` sets `csharp_sdk` for `sdks/csharp/`, `website/samples/csharp/`, `contract/` and the .NET roots, and `sdk_integration` for `sdks/csharp/`. The C# integration step runs before the CLI's, which logs the test server's CLI login out.
 - The `orvano` image copies `sdks/ts` because the console imports `@orvano/management` (`deploy/orvano.Dockerfile`).
 
 ## Agent skills
@@ -77,6 +84,7 @@ Declined: the Dart MCP server (`dart mcp-server`)
 - [0036 Typed models and SDK queries](../docs/specs/0036-typed-models-sdk-queries/index.md): `db.from` and `db.table`, the goldens
 - [0048 Realtime in the SDKs](../docs/specs/0048-realtime-sdks/index.md): `realtime` on every client, `orvano/react`, the Flutter lifecycle
 - [0051 File column link](../docs/specs/0051-file-column-link/index.md): `OrvanoFileLink` in both SDKs and the generated row types
-- [0029 Release pipeline](../docs/specs/0029-release-pipeline/index.md): publishing to npm and pub.dev, the stamped versions
+- [0029 Release pipeline](../docs/specs/0029-release-pipeline/index.md): publishing to npm, pub.dev and NuGet, the stamped versions
+- [0073 C# SDK](../docs/specs/0073-csharp-sdk/index.md): `Orvano.Sdk`, the `cs-server` target, `orvano types --lang cs`
 
 _Drafted by /sync from the introducing change, worth a quick human pass._

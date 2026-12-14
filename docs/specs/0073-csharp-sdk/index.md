@@ -1,7 +1,7 @@
 # 0073. C# SDK: `Orvano.Sdk`, a server key client generated from the contract, with typed queries and `orvano types --lang cs`
 
 **Date**: 2026-12-13
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
