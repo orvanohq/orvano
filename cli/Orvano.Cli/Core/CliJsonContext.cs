@@ -537,7 +537,10 @@ internal sealed record BuildResult(
     long SourceBytes);
 
 internal sealed record SiteDeploymentBody(string Id, string SiteId, string Site, string? Url, bool Production, string ArchiveFormat, int FileCount, long TotalBytes,
-    string? Fallback, DateTimeOffset CreatedAt);
+    string? Fallback, DateTimeOffset CreatedAt, string? Kind = null, string? Status = null, BuildFailureBody? Failure = null);
+
+/// <summary>The fields of <c>site.get</c> that <c>orvano sites deploy</c> reads (spec 0082).</summary>
+internal sealed record SiteInfoBody(string Name, string? Framework);
 
 internal sealed record SiteDeployResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
@@ -720,6 +723,7 @@ internal sealed record SkillFileJson(string Path, string? Skill, string Action, 
 [JsonSerializable(typeof(FunctionListResult))]
 [JsonSerializable(typeof(FunctionDeleteResult))]
 [JsonSerializable(typeof(SiteDeploymentBody))]
+[JsonSerializable(typeof(SiteInfoBody))]
 [JsonSerializable(typeof(SiteDeployResult))]
 [JsonSerializable(typeof(DeleteApprovalRequestBody))]
 [JsonSerializable(typeof(DeleteRequestAnswerBody))]
