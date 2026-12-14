@@ -32,6 +32,8 @@ import {
 import { LoadError } from "@/components/states/load-error";
 import { TableSkeleton } from "@/components/states/loading";
 
+import { SettingsSection } from "@/project-settings/settings-section";
+
 import { AgentTokenDialog } from "./agent-token-dialog";
 import {
   activityHref,
@@ -40,23 +42,21 @@ import {
   maskedToken,
   revokeAgentToken,
   revokeReasons,
+  tokenSource,
   useAgentTokensQuery,
   type TokenFilter,
 } from "./agent-tokens";
-import { SettingsSection } from "./settings-section";
 import { When } from "@/components/when";
 
 /**
- * Agent tokens (spec 0033, AC-22): the project's tokens for coding agents, newest first, with a switch that also
- * shows revoked and expired ones. A developer or admin issues and revokes; an admin also gets "View activity", the
- * audit log filtered to one token; a viewer sees the table only. A token is shown once, by the issue dialog, and
- * never here.
+ * Connected agents (spec 0033, AC-22; moved to the AI area by spec 0080, AC-9): the project's agent tokens, newest
+ * first, with a switch that also shows revoked and expired ones, and where each came from. A developer or admin issues
+ * and revokes; every role gets each token's Activity link. A token is shown once, by the issue dialog, and never here.
  */
-export function AgentTokensSection({ project }: { project: string }) {
+export function AgentTokensTable({ project }: { project: string }) {
   const id = useId();
   const role = useRole();
   const canChange = hasRole(role, "developer");
-  const isAdmin = hasRole(role, "admin");
   const [filter, setFilter] = useState<TokenFilter>("live");
   const tokens = useAgentTokensQuery(project, filter);
   const client = useQueryClient();
@@ -87,11 +87,10 @@ export function AgentTokensSection({ project }: { project: string }) {
   };
 
   const rows = tokens.data?.pages.flatMap((page) => page.data) ?? [];
-  const actions = canChange || isAdmin;
   return (
     <SettingsSection
       id={`${id}-title`}
-      title="Agent tokens"
+      title="Connected agents"
       description="Short lived tokens for coding agents. An agent gets only the scopes you choose, never more than your own role, and every change it makes is in the audit log under its name."
       actions={
         canChange && (
@@ -124,15 +123,15 @@ export function AgentTokensSection({ project }: { project: string }) {
         <LoadError error={tokens.error} retry={() => void tokens.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">
-          No agent tokens yet. Issue one for a coding agent instead of giving it
-          an API key.
+          No agents yet. Connect your editor with the command above, or issue a
+          token by hand.
         </p>
       ) : (
         <div className="flex flex-col gap-3">
-          <TableScroll label="Agent tokens">
+          <TableScroll label="Connected agents">
             <Table>
               <caption className="sr-only">
-                Agent tokens of this project
+                Agents connected to this project
               </caption>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -144,21 +143,18 @@ export function AgentTokensSection({ project }: { project: string }) {
                   <TableHead scope="col">Created</TableHead>
                   <TableHead scope="col">Last used</TableHead>
                   <TableHead scope="col">Expires</TableHead>
-                  {actions && (
-                    <TableHead scope="col">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  )}
+                  <TableHead scope="col">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((token) => (
                   <TokenRow
                     key={token.id}
+                    project={project}
                     token={token}
-                    actions={actions}
                     canChange={canChange}
-                    isAdmin={isAdmin}
                     onRevoke={(button) => {
                       opener.current = button;
                       setRevoking(token);
@@ -216,16 +212,14 @@ export function AgentTokensSection({ project }: { project: string }) {
 }
 
 function TokenRow({
+  project,
   token,
-  actions,
   canChange,
-  isAdmin,
   onRevoke,
 }: {
+  project: string;
   token: AgentToken;
-  actions: boolean;
   canChange: boolean;
-  isAdmin: boolean;
   onRevoke: (button: HTMLElement) => void;
 }) {
   const live = token.status === "live";
@@ -294,44 +288,44 @@ function TokenRow({
       <TableCell className="text-ink-muted">
         <When value={token.expires_at} />
       </TableCell>
-      {actions && (
-        <TableCell>
-          <span className="flex items-center justify-end gap-1">
-            {isAdmin && (
-              <Button variant="ghost" size="sm" asChild>
-                <Link href={activityHref(token)}>
-                  View activity
-                  <span className="sr-only"> of {token.name}</span>
-                </Link>
-              </Button>
-            )}
-            {canChange && live && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Revoke ${token.name}`}
-                onClick={(event) => onRevoke(event.currentTarget)}
-              >
-                <Trash2 aria-hidden="true" />
-              </Button>
-            )}
-          </span>
-        </TableCell>
-      )}
+      <TableCell>
+        <span className="flex items-center justify-end gap-1">
+          <Button variant="ghost" size="sm" asChild>
+            <Link href={activityHref(project, token)}>
+              Activity
+              <span className="sr-only"> of {token.name}</span>
+            </Link>
+          </Button>
+          {canChange && live && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Revoke ${token.name}`}
+              onClick={(event) => onRevoke(event.currentTarget)}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          )}
+        </span>
+      </TableCell>
     </TableRow>
   );
 }
 
 /**
- * Where a token came from (spec 0063, AC-23): "Console or CLI" for one a person issued, "OAuth: <client name>" for
- * one an MCP client got by signing in, with its `client_id` in a tooltip on a focusable trigger, and a note when the
- * client row is gone. The name is the app's own: plain text.
+ * Where a token came from (spec 0063, AC-23; spec 0080, AC-9): "OAuth: <client name>" for one an MCP client got by
+ * signing in, with its `client_id` in a tooltip on a focusable trigger and a note when the client row is gone;
+ * "Local: <editor>" for an `orvano mcp` session; else "Console or CLI". The names are plain text.
  */
 function TokenSource({ token }: { token: AgentToken }) {
-  const client = token.oauth_client;
-  if (client === null) {
+  const source = tokenSource(token);
+  if (source.kind === "person") {
     return <>Console or CLI</>;
   }
+  if (source.kind === "local") {
+    return <>Local: {source.editor}</>;
+  }
+  const client = source.client;
   const label = client.name ?? "a removed client";
   const clientId = client.client_id ?? client.id;
   return (

@@ -15,8 +15,6 @@ import {
 } from "@/members/action-alert";
 import { LoadError } from "@/components/states/load-error";
 import { TableSkeleton } from "@/components/states/loading";
-import { serviceNav } from "@/shell/nav";
-import { useGuardedProjectId } from "@/shell/project-guard";
 
 import { ApprovalCard } from "./approval-card";
 import {
@@ -27,16 +25,27 @@ import {
   useApprovalsQuery,
 } from "./approvals";
 import { RecentDecisions } from "./recent-decisions";
+import { AiHeader } from "@/ai/ai-header";
 import { Page } from "@/components/page";
+import { useGuardedProjectId } from "@/shell/project-guard";
 
-const item = serviceNav.ai;
-
-/**
- * `/console/project/ai/approvals/` (spec 0061, AC-18): the pending approvals as cards, then "Recent decisions". The
- * guard has already loaded the project. Developers and admins decide; viewers read.
- */
+/** `/console/project/ai/approvals/` (spec 0080, AC-8): the AI header and strip, then the Approvals tab. */
 export function ApprovalsPage() {
   const project = useGuardedProjectId();
+  return (
+    <Page width="full">
+      <AiHeader project={project} />
+      <ApprovalsTab project={project} />
+    </Page>
+  );
+}
+
+/**
+ * The AI area's Approvals tab, `/console/project/ai/approvals/` (spec 0061, AC-18; spec 0080, AC-8): the pending
+ * approvals as cards under the `h2` "Pending approvals", then "Recent decisions". Developers and admins decide; viewers
+ * read. A decision moves focus to the `h2`.
+ */
+export function ApprovalsTab({ project }: { project: string }) {
   const canDecide = hasRole(useRole(), "developer");
   const client = useQueryClient();
   const pending = useApprovalsQuery(project, "pending");
@@ -94,18 +103,20 @@ export function ApprovalsPage() {
   const orphaned = Object.entries(problems).filter(([id]) => !shown.has(id));
 
   return (
-    <Page width="full">
-      <header className="flex flex-col gap-1">
-        <p className="text-xs font-medium text-ink-muted">AI</p>
-        <h1
+    <>
+      <div className="flex flex-col gap-1">
+        <h2
           ref={heading}
           tabIndex={-1}
-          className="text-h1 text-ink outline-none"
+          className="text-h2 text-ink outline-none"
         >
-          {item.title}
-        </h1>
-        <p className="text-body text-ink-muted">{item.description}</p>
-      </header>
+          Pending approvals
+        </h2>
+        <p className="text-body text-ink-muted">
+          Changes agents asked for that drop data, delete something or change
+          permission rules wait here until a person approves them.
+        </p>
+      </div>
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
@@ -169,6 +180,6 @@ export function ApprovalsPage() {
         </div>
       )}
       <RecentDecisions project={project} />
-    </Page>
+    </>
   );
 }

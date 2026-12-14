@@ -92,7 +92,7 @@ test.describe("at 1440px", () => {
     expect(await width(page)).toBe(240);
   });
 
-  test("expanded, Approvals shows the pending count, named in words", async ({
+  test("expanded, the AI item shows the pending count, named in words", async ({
     page,
     api,
   }) => {
@@ -105,7 +105,7 @@ test.describe("at 1440px", () => {
     await expect(
       page
         .getByRole("navigation", { name: "Project" })
-        .getByRole("link", { name: /^Approvals\W+2 pending approvals$/ }),
+        .getByRole("link", { name: /^AI\W+2 pending approvals$/ }),
     ).toBeVisible();
   });
 });

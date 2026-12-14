@@ -47,8 +47,8 @@ import {
   AgentScopeFieldset,
   DryRunField,
   LifetimeFieldset,
-} from "@/project-settings/agent-token-fields";
-import { agentScopes } from "@/project-settings/agent-tokens";
+} from "@/ai/agents/agent-token-fields";
+import { agentScopes } from "@/ai/agents/agent-tokens";
 import { nameSchema, useAllProjects } from "@/projects/projects";
 
 import {

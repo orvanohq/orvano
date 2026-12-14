@@ -66,7 +66,7 @@ function section(page: Page) {
 }
 
 test.describe("project settings, api keys", () => {
-  test("its page sits between Platforms and Agent tokens in the Settings panel", async ({
+  test("its page sits between Platforms and Signing keys in the Settings panel", async ({
     page,
   }) => {
     await page.goto(settings);
@@ -77,7 +77,7 @@ test.describe("project settings, api keys", () => {
       .allTextContents();
     const at = items.indexOf("API keys");
     expect(items[at - 1]).toBe("Platforms");
-    expect(items[at + 1]).toBe("Agent tokens");
+    expect(items[at + 1]).toBe("Signing keys");
   });
 
   test("lists keys with the project header, the masked key, two scopes and the rest", async ({

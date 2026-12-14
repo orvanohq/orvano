@@ -170,14 +170,14 @@ export const serviceNav = {
       "Send email to your users and topics now or later, keep templates and topics, read the log and set the project's own SMTP server.",
     milestone: "M5",
   },
-  // Spec 0061: the AI item opens the Approvals page, its first real page; spec 0074 (AC-18) names the item after it.
+  // Spec 0080, AC-8: the AI item opens the AI area's Agents tab and stays current on its four tabs.
   ai: {
-    label: "Approvals",
-    title: pages.approvals.title,
+    label: "AI",
+    title: pages.ai.title,
     icon: Sparkles,
-    route: pages.approvals.path,
+    route: pages.ai.path,
     description:
-      "Destructive changes requested by AI agents wait here until a person approves them.",
+      "Agents connected to this project, what they changed, their approvals and how to connect one.",
     milestone: "M7",
   },
   logs: {
@@ -434,6 +434,36 @@ export const functionsNav = {
 /** The tabs of one function, in order (spec 0068, AC-3). */
 export const functionTabs: readonly SubNavItem[] = Object.values(functionsNav);
 
+/**
+ * The AI area's tabs (spec 0080, AC-8): Agents on the landing route, then Activity, Approvals and Setup. The rail's AI
+ * item stays current on each.
+ */
+export const aiNav = {
+  agents: {
+    label: "Agents",
+    title: pages.ai.title,
+    route: pages.ai.path,
+  },
+  activity: {
+    label: "Activity",
+    title: pages.aiActivity.title,
+    route: pages.aiActivity.path,
+  },
+  approvals: {
+    label: "Approvals",
+    title: pages.approvals.title,
+    route: pages.approvals.path,
+  },
+  setup: {
+    label: "Setup",
+    title: pages.aiSetup.title,
+    route: pages.aiSetup.path,
+  },
+} as const satisfies Record<string, SubNavItem>;
+
+/** The AI tabs, in order (spec 0080, AC-8). */
+export const aiTabs: readonly SubNavItem[] = Object.values(aiNav);
+
 /** The project's function secrets (spec 0068, AC-15): under Functions, linked from the Functions panel, not a tab. */
 export const functionSecretsPage = {
   label: "Secrets",
@@ -460,11 +490,6 @@ export const settingsNav = {
     label: "API keys",
     title: pages.settingsApiKeys.title,
     route: pages.settingsApiKeys.path,
-  },
-  agentTokens: {
-    label: "Agent tokens",
-    title: pages.settingsAgentTokens.title,
-    route: pages.settingsAgentTokens.path,
   },
   signingKeys: {
     label: "Signing keys",
@@ -494,6 +519,7 @@ const subNav: Record<string, readonly SubNavItem[]> = {
   [serviceNav.storage.route]: storageTabs,
   [serviceNav.functions.route]: [...functionTabs, functionSecretsPage],
   [serviceNav.email.route]: [...emailTabs, emailTemplatePage],
+  [serviceNav.ai.route]: aiTabs,
   [serviceNav.settings.route]: settingsNavItems,
 };
 

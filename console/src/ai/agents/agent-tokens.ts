@@ -106,7 +106,30 @@ export const revokeReasons: Record<string, string> = {
   oauth_code_reused: "Ended because its sign in code was used twice",
 };
 
-/** The audit log filtered to one agent's actions (admins only, spec 0014). */
-export function activityHref(token: AgentToken): string {
-  return `/audit-log/?${new URLSearchParams({ actor_type: "agent", actor_id: token.id }).toString()}`;
+/** The AI area's Activity tab filtered to one agent token (spec 0080, AC-9), for every role. */
+export function activityHref(project: string, token: AgentToken): string {
+  return `/project/ai/activity/?${new URLSearchParams({ project, agent: token.id }).toString()}`;
+}
+
+/** The name ending `orvano mcp` gives every session token it issues (spec 0072). */
+export const localSuffix = " (orvano mcp)";
+
+/**
+ * Where a token came from (spec 0063, AC-23; spec 0080, AC-9), in this order: an OAuth client it signed in through,
+ * a local `orvano mcp` session (the editor is the name without its ending), else a person issued it.
+ */
+export type TokenSource =
+  | { kind: "oauth"; client: NonNullable<AgentToken["oauth_client"]> }
+  | { kind: "local"; editor: string }
+  | { kind: "person" };
+
+export function tokenSource(token: AgentToken): TokenSource {
+  if (token.oauth_client !== null) {
+    return { kind: "oauth", client: token.oauth_client };
+  }
+  if (token.name.endsWith(localSuffix)) {
+    const editor = token.name.slice(0, -localSuffix.length).trim();
+    return { kind: "local", editor: editor === "" ? "orvano mcp" : editor };
+  }
+  return { kind: "person" };
 }

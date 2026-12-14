@@ -136,8 +136,12 @@ const components: Record<PageKey, LazyPage> = {
           return <EmailPage tab="template" />;
         },
     ),
+  ai: () => import("@/ai/agents/agents-page").then((m) => m.AgentsPage),
+  aiActivity: () =>
+    import("@/ai/activity/activity-page").then((m) => m.ActivityPage),
   approvals: () =>
     import("@/ai/approvals/approvals-page").then((m) => m.ApprovalsPage),
+  aiSetup: () => import("@/ai/setup/setup-page").then((m) => m.SetupPage),
   logs: () => import("@/logs/logs-page").then((m) => m.LogsPage),
   settings: () =>
     import("@/project-settings/settings-pages").then((m) => m.GeneralPage),

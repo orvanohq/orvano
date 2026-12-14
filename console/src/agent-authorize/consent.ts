@@ -8,7 +8,7 @@ import { OrvanoApiError } from "orvano";
 
 import type { FormMessage } from "@/auth/form-problems";
 import { management } from "@/lib/api/transport";
-import { agentScopes, type AgentScope } from "@/project-settings/agent-tokens";
+import { agentScopes, type AgentScope } from "@/ai/agents/agent-tokens";
 
 /** The request waiting in this browser, read through its cookie (spec 0063, AC-10). Never cached across pages. */
 export function useAgentAuthorization(enabled: boolean) {

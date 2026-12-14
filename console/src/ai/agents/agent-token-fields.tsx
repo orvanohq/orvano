@@ -12,7 +12,7 @@ import {
   lifetimeChoices,
   type AgentScope,
 } from "./agent-tokens";
-import { scopeGroups } from "./api-keys";
+import { scopeGroups } from "@/project-settings/api-keys";
 
 /**
  * The agent token scopes (spec 0033, AC-22; shared with the OAuth consent page, spec 0063): the sixteen service scopes

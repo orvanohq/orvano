@@ -32,6 +32,7 @@ function event(n: number, extra: Partial<AuditEvent> = {}): AuditEvent {
     diff: { before: { name: "Store" }, after: { name: "Shop" } },
     ip: "203.0.113.7",
     request_id: "req_01jf8k2m4q0000000000000000",
+    mcp_tool: null,
     ...extra,
   };
 }

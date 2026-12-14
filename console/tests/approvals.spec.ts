@@ -134,14 +134,15 @@ test.describe("approvals page (spec 0061, AC-18)", () => {
     await hydrated(page);
 
     await expect(page).toHaveTitle("Approvals · Orvano");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Approvals",
-    );
-    await expect(page.getByText("AI", { exact: true }).first()).toBeVisible();
+    // Spec 0080, AC-8: the AI area's header, the strip with Approvals current, and the tab's own h2.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("AI");
     await expect(
-      page.getByText(
-        "Destructive changes requested by AI agents wait here until a person approves them.",
-      ),
+      page
+        .getByRole("navigation", { name: "AI pages" })
+        .getByRole("link", { name: "Approvals" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Pending approvals" }),
     ).toBeVisible();
 
     const drop = card(page, "Drop column legacy_slug from recipes");
@@ -251,8 +252,10 @@ test.describe("approvals page (spec 0061, AC-18)", () => {
     await expect(
       page.getByRole("status").filter({ hasText: "Approved." }),
     ).toHaveText(`Approved. ${one.title} ran.`);
-    // The card is gone, so focus goes to the page heading.
-    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    // The card is gone, so focus goes to the tab's heading (an h2 under the AI header since spec 0080).
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Pending approvals" }),
+    ).toBeFocused();
   });
 
   test("a delete kind shows its preview as plain lines and approves like a migration (spec 0067)", async ({
@@ -502,19 +505,19 @@ test.describe("approvals badge and sidebar item (spec 0061, AC-19)", () => {
       .getByRole("banner")
       .getByRole("link", { name: "2 pending approvals" });
     await expect(badge).toBeVisible();
-    // The expanded sidebar names the count on its Approvals item too (spec 0074, AC-18).
+    // The expanded sidebar names the count on its AI item too (spec 0074, AC-18; labelled AI by spec 0080).
     await expect(
       page
         .getByRole("navigation", { name: "Project" })
-        .getByRole("link", { name: /^Approvals\W+2 pending approvals$/ }),
+        .getByRole("link", { name: /^AI\W+2 pending approvals$/ }),
     ).toBeVisible();
     await badge.click();
     await expect(page).toHaveURL(
       /\/console\/project\/ai\/approvals\/\?project=prj_/,
     );
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Approvals",
-    );
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Pending approvals" }),
+    ).toBeVisible();
 
     api.set("GET /v1/approvals/count", ok({ pending: 1 }));
     await page.reload();
@@ -528,15 +531,15 @@ test.describe("approvals badge and sidebar item (spec 0061, AC-19)", () => {
     api.set("GET /v1/approvals/count", ok({ pending: 0 }));
     await page.reload();
     await hydrated(page);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Approvals",
-    );
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Pending approvals" }),
+    ).toBeVisible();
     await expect(
       page.getByRole("link", { name: /pending approval/ }),
     ).toHaveCount(0);
   });
 
-  test("outside a project there is no badge, and the Approvals item opens the page", async ({
+  test("outside a project there is no badge, and the AI item opens the Agents tab", async ({
     page,
     api,
   }) => {
@@ -552,10 +555,8 @@ test.describe("approvals badge and sidebar item (spec 0061, AC-19)", () => {
     await hydrated(page);
     await page
       .getByRole("navigation", { name: "Project" })
-      .getByRole("link", { name: /^Approvals/ })
+      .getByRole("link", { name: /^AI/ })
       .click();
-    await expect(page).toHaveURL(
-      /\/console\/project\/ai\/approvals\/\?project=prj_/,
-    );
+    await expect(page).toHaveURL(/\/console\/project\/ai\/\?project=prj_/);
   });
 });
