@@ -155,6 +155,7 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(SitePointersMoved))]
 [JsonSerializable(typeof(SiteDeploymentCreated))]
 [JsonSerializable(typeof(DomainChanged))]
+[JsonSerializable(typeof(SiteDeploymentBuildChanged))]
 [JsonSerializable(typeof(SiteDeployment))]
 [JsonSerializable(typeof(Page<SiteDeployment>))]
 [JsonSerializable(typeof(FunctionDeleted))]

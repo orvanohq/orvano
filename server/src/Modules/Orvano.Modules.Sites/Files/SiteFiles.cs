@@ -9,6 +9,7 @@ namespace Orvano.Modules.Sites.Files;
 
 /// <summary>
 /// The site files on disk (spec 0076, AC-7): <c>&lt;RootPath&gt;/projects/&lt;project&gt;/sites/&lt;site&gt;/blobs/&lt;xx&gt;/&lt;sha256&gt;</c>,
+/// from spec 0082 <c>.../sites/&lt;site&gt;/sources/&lt;deployment&gt;.tar</c> (a build's source until the build is final),
 /// folders mode 700 and files mode 600, and <c>&lt;RootPath&gt;/tmp/</c> for files being written and archive scratch copies.
 /// The only builder of these paths, and only from typed IDs and a checked lowercase hex digest: no path from a request or
 /// an archive ever names a file here.
@@ -36,6 +37,42 @@ internal sealed class SiteFiles(IOptions<SitesOptions> options)
     public string SiteFolder(ProjectId projectId, SiteId siteId) => Path.Combine(SitesFolder(projectId), siteId.Value.ToString("N"));
 
     public string BlobsFolder(ProjectId projectId, SiteId siteId) => Path.Combine(SiteFolder(projectId, siteId), "blobs");
+
+    /// <summary>The folder of the site's stored build sources (spec 0082, AC-2).</summary>
+    public string SourcesFolder(ProjectId projectId, SiteId siteId) => Path.Combine(SiteFolder(projectId, siteId), "sources");
+
+    /// <summary>The stored source tar of one <c>nextjs</c> deployment, until its build is final.</summary>
+    public string SourcePath(ProjectId projectId, SiteId siteId, SiteDeploymentId deploymentId) =>
+        Path.Combine(SourcesFolder(projectId, siteId), deploymentId.Value.ToString("N") + ".tar");
+
+    /// <summary>Moves a written temporary file into place as a deployment's source tar.</summary>
+    public void PlaceSource(string tempPath, ProjectId projectId, SiteId siteId, SiteDeploymentId deploymentId)
+    {
+        var path = SourcePath(projectId, siteId, deploymentId);
+        CreateFolder(Path.GetDirectoryName(path)!);
+        File.Move(tempPath, path, overwrite: true);
+    }
+
+    /// <summary>Opens a deployment's source tar to read, or null when it is not on disk.</summary>
+    public FileStream? OpenSource(ProjectId projectId, SiteId siteId, SiteDeploymentId deploymentId)
+    {
+        try
+        {
+            return new FileStream(SourcePath(projectId, siteId, deploymentId), new FileStreamOptions
+            {
+                Mode = FileMode.Open,
+                Access = FileAccess.Read,
+                Share = FileShare.Read | FileShare.Delete,
+                Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
+            });
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    public void DeleteSource(ProjectId projectId, SiteId siteId, SiteDeploymentId deploymentId) => TryDelete(SourcePath(projectId, siteId, deploymentId));
 
     /// <summary>The path of one blob; throws on anything but 32 bytes.</summary>
     public string BlobPath(ProjectId projectId, SiteId siteId, ReadOnlySpan<byte> sha256)

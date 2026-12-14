@@ -32,6 +32,17 @@ internal static class SitesSql
     public static Task LockQuotaAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, CancellationToken cancellationToken) =>
         LockAsync(connection, transaction, $"orvano.sites.quota:{projectId}", cancellationToken);
 
+    /// <summary>The per project lock every count and change of active Next.js builds takes (spec 0082, AC-2 and AC-3).</summary>
+    public static Task LockBuildsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, CancellationToken cancellationToken) =>
+        LockAsync(connection, transaction, $"orvano.sites.builds:{projectId}", cancellationToken);
+
+    public static NpgsqlParameter Bool(bool value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Boolean };
+
+    public static NpgsqlParameter LongOrNull(long? value) => new() { Value = value is { } v ? v : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Bigint };
+
+    public static NpgsqlParameter TimeOrNull(DateTimeOffset? value) =>
+        new() { Value = value is { } v ? v : DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz };
+
     public static NpgsqlCommand Command(string sql, NpgsqlConnection connection, NpgsqlTransaction? transaction, params NpgsqlParameter[] parameters)
     {
         var command = new NpgsqlCommand(sql, connection, transaction);
@@ -48,9 +59,6 @@ internal static class SitesSql
     public static NpgsqlParameter Json(string value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Jsonb };
 
     public static NpgsqlParameter Time(DateTimeOffset value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.TimestampTz };
-
-    public static NpgsqlParameter TimeOrNull(DateTimeOffset? value) =>
-        new() { Value = value is { } v ? v : DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz };
 
     /// <summary>The per project lock domain adds take before they count (spec 0083, AC-2).</summary>
     public static Task LockDomainsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, CancellationToken cancellationToken) =>

@@ -5,8 +5,9 @@ using Orvano.Infrastructure.Database;
 namespace Orvano.Modules.Sites.Persistence;
 
 /// <summary>
-/// The <c>sites</c> schema (spec 0076, "Data model"): <c>sites</c>, <c>deployments</c>, <c>deployment_files</c>,
-/// <c>blobs</c> and, from spec 0083, <c>domains</c>, every table behind the project wall. The module reads and writes them with plain Npgsql
+/// The <c>sites</c> schema (spec 0076, "Data model"; spec 0082 adds <c>framework</c>, the build fields and
+/// <c>build_logs</c>, spec 0083 <c>domains</c>): <c>sites</c>, <c>deployments</c>, <c>deployment_files</c>, <c>blobs</c>,
+/// <c>build_logs</c> and <c>domains</c>, every table behind the project wall. The module reads and writes them with plain Npgsql
 /// (<see cref="SitesSql"/>); this context describes the tables for the one baseline migration, whose hand written part
 /// adds the wall, the pointers' composite foreign keys and <c>sites.find_route</c>.
 /// </summary>
@@ -48,6 +49,8 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
 
     public DbSet<DomainRecord> Domains => Set<DomainRecord>();
 
+    public DbSet<BuildLogRecord> BuildLogs => Set<BuildLogRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -58,10 +61,12 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
             {
                 table.HasCheckConstraint("ck_sites_name", "name ~ '^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$' AND position('--' in name) = 0");
                 table.HasCheckConstraint("ck_sites_env", "jsonb_typeof(env_production) = 'object' AND jsonb_typeof(env_preview) = 'object'");
+                table.HasCheckConstraint("ck_sites_framework", "framework IN ('static', 'nextjs')");
             });
             entity.HasKey(s => s.Id);
             entity.Property(s => s.Id).ValueGeneratedNever();
             entity.Property(s => s.Name).IsRequired();
+            entity.Property(s => s.Framework).IsRequired().HasDefaultValue("static");
             entity.Property(s => s.EnvProduction).HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'{}'::jsonb");
             entity.Property(s => s.EnvPreview).HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'{}'::jsonb");
             entity.HasIndex(s => s.Name).IsUnique().HasDatabaseName(NameIndex);
@@ -73,16 +78,48 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
             entity.ToTable("deployments", table =>
             {
                 table.HasCheckConstraint("ck_deployments_archive_format", "archive_format IN ('zip', 'tar_gz')");
-                table.HasCheckConstraint("ck_deployments_file_count", "file_count >= 1 AND total_bytes >= 0");
+                table.HasCheckConstraint("ck_deployments_file_count",
+                    "total_bytes >= 0 AND ((kind = 'static' AND file_count >= 1) OR (kind = 'nextjs' AND file_count = 0))");
+                table.HasCheckConstraint("ck_deployments_kind", "kind IN ('static', 'nextjs')");
+                table.HasCheckConstraint("ck_deployments_status",
+                    "status IN ('queued', 'building', 'ready', 'failed', 'expired') AND (kind = 'nextjs' OR status = 'ready')");
+                table.HasCheckConstraint("ck_deployments_failure",
+                    "(status = 'failed') = (failure_reason IS NOT NULL) AND (exit_code IS NULL OR failure_reason = 'exit_code') AND (failure_reason IS NULL OR failure_reason IN "
+                    + "('exit_code', 'timeout', 'out_of_memory', 'disk_limit', 'start_failed', 'source_invalid', 'source_too_large', 'source_missing', "
+                    + "'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal'))");
+                table.HasCheckConstraint("ck_deployments_log", "log_lines >= 0 AND log_bytes >= 0");
             });
             entity.HasKey(d => d.Id);
             entity.Property(d => d.Id).ValueGeneratedNever();
             entity.Property(d => d.ArchiveFormat).IsRequired();
+            entity.Property(d => d.Kind).IsRequired().HasDefaultValue("static");
+            entity.Property(d => d.Status).IsRequired().HasDefaultValue("ready");
+            entity.Property(d => d.LogLines).HasDefaultValue(0);
+            entity.Property(d => d.LogBytes).HasDefaultValue(0L);
+            entity.Property(d => d.LogTruncated).HasDefaultValue(false);
+            entity.Property(d => d.PromoteOnReady).HasDefaultValue(false);
             entity.Property(d => d.ActorType).IsRequired();
             entity.HasOne<SiteRecord>().WithMany().HasForeignKey(d => d.SiteId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(d => d.ProjectId).HasDatabaseName("ix_deployments_project_id");
             entity.HasIndex(d => new { d.SiteId, d.CreatedAt, d.Id }).IsDescending(false, true, true).HasDatabaseName("ix_deployments_site_id_created_at");
             entity.HasIndex(d => new { d.SiteId, d.Id }).IsUnique().HasDatabaseName("ux_deployments_site_id_id");
+            entity.HasIndex(d => d.ProjectId).HasDatabaseName("ix_deployments_active_project_id").HasFilter("status IN ('queued', 'building')");
+            entity.HasIndex(d => new { d.Status, d.CreatedAt }).HasDatabaseName("ix_deployments_active_status_created_at")
+                .HasFilter("status IN ('queued', 'building')");
+        });
+
+        modelBuilder.Entity<BuildLogRecord>(entity =>
+        {
+            entity.ToTable("build_logs", table =>
+            {
+                table.HasCheckConstraint("ck_build_logs_seq", "seq >= 1");
+                table.HasCheckConstraint("ck_build_logs_stream", "stream IN (1, 2, 3)");
+                table.HasCheckConstraint("ck_build_logs_text", "octet_length(text) <= 16384");
+            });
+            entity.HasKey(l => new { l.DeploymentId, l.Seq });
+            entity.Property(l => l.Text).IsRequired();
+            entity.HasOne<DeploymentRecord>().WithMany().HasForeignKey(l => l.DeploymentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(l => l.ProjectId).HasDatabaseName("ix_build_logs_project_id");
         });
 
         modelBuilder.Entity<DeploymentFileRecord>(entity =>
@@ -181,6 +218,8 @@ internal sealed class SiteRecord
 
     public string Name { get; set; } = "";
 
+    public string Framework { get; set; } = "static";
+
     public Guid? ProductionDeploymentId { get; set; }
 
     public Guid? PreviousProductionDeploymentId { get; set; }
@@ -216,6 +255,50 @@ internal sealed class DeploymentRecord
     public Guid? ActorId { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    public string Kind { get; set; } = "static";
+
+    public string Status { get; set; } = "ready";
+
+    public string? FailureReason { get; set; }
+
+    public long? ExitCode { get; set; }
+
+    public string? ImageId { get; set; }
+
+    public string? BaseImage { get; set; }
+
+    public string? BaseImageId { get; set; }
+
+    public string? SourceSha256 { get; set; }
+
+    public int LogLines { get; set; }
+
+    public long LogBytes { get; set; }
+
+    public bool LogTruncated { get; set; }
+
+    public bool PromoteOnReady { get; set; }
+
+    public DateTimeOffset? StartedAt { get; set; }
+
+    public DateTimeOffset? FinishedAt { get; set; }
+}
+
+/// <summary>A <c>sites.build_logs</c> row: one line of a <c>nextjs</c> deployment's build (spec 0082, AC-7).</summary>
+internal sealed class BuildLogRecord
+{
+    public Guid DeploymentId { get; set; }
+
+    public int Seq { get; set; }
+
+    public Guid ProjectId { get; set; }
+
+    public short Stream { get; set; }
+
+    public string Text { get; set; } = "";
+
+    public DateTimeOffset At { get; set; }
 }
 
 /// <summary>A <c>sites.deployment_files</c> row: one path of a deployment and its blob.</summary>

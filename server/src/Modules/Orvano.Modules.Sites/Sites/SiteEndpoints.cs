@@ -24,6 +24,7 @@ using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
 using Orvano.Wire.Paging;
+using Orvano.Wire.Sites;
 
 namespace Orvano.Modules.Sites.Sites;
 
@@ -42,6 +43,9 @@ internal sealed class CreateSiteRequest
 
     /// <summary>The variables pages read at every preview address. Default empty. Values are public: never put a secret here.</summary>
     public SiteEnvVars? EnvPreview { get; init; }
+
+    /// <summary><c>static</c> (the default) to serve uploaded files, or <c>nextjs</c> to build an uploaded Next.js source and render it on the server.</summary>
+    public string? Framework { get; init; }
 }
 
 /// <summary>A change to a site's environments. Each given environment replaces that environment's whole map.</summary>
@@ -52,6 +56,9 @@ internal sealed class UpdateSiteRequest
 
     /// <summary>The whole new preview environment; <c>{}</c> empties it.</summary>
     public Optional<SiteEnvVars?> EnvPreview { get; init; }
+
+    /// <summary><c>static</c> or <c>nextjs</c>: how the site's next uploads are treated. Deployments made before keep their own kind.</summary>
+    public Optional<string?> Framework { get; init; }
 }
 
 /// <summary>The <c>/v1/sites</c> endpoints (spec 0076, AC-2, AC-3 and AC-8), all <c>management</c> in the caller's project.</summary>
@@ -62,7 +69,7 @@ internal static class SiteEndpoints
         sites.MapPost("", CreateAsync)
             .RequiresRole(ApiRole.Developer)
             .WithName("site.create")
-            .WithSummary("Create a static site with a name, its host label, and optional production and preview environment variables. It serves nothing until a deployment is promoted.")
+            .WithSummary("Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.NameTaken, SitesErrors.NameReserved, SitesErrors.LimitReached,
                 SitesErrors.EnvInvalid, AccessErrors.CsrfFailed);
 
@@ -81,7 +88,7 @@ internal static class SiteEndpoints
         sites.MapPatch("/{site}", UpdateAsync)
             .RequiresRole(ApiRole.Developer)
             .WithName("site.update")
-            .WithSummary("Replace a site's production or preview environment variables. Pages read the new values within seconds, with no new deployment.")
+            .WithSummary("Replace a site's production or preview environment variables, or change its framework. Pages read the new values within seconds, with no new deployment; a new framework applies to the next upload.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.SiteNotFound, SitesErrors.EnvInvalid, AccessErrors.CsrfFailed);
 
         sites.MapDelete("/{site}", DeleteAsync)
@@ -99,6 +106,9 @@ internal static class SiteEndpoints
     }
 
     public static ProblemResult NotFound(string name) => SitesErrors.SiteNotFound.Problem($"The project has no site named '{name}'.");
+
+    private static ProblemResult FrameworkInvalid() =>
+        PlatformErrors.ValidationFailed.Problem(new FieldError("body", "framework", "invalid_value", "framework is static or nextjs."));
 
     /// <summary>Checks a request's environments: type errors as <c>request.validation_failed</c>, rule breaks as <c>site.env_invalid</c>.</summary>
     private static ProblemResult? CheckEnv(SitesOptions options, out SortedDictionary<string, string>? production, out SortedDictionary<string, string>? preview,
@@ -150,6 +160,11 @@ internal static class SiteEndpoints
             return envProblem;
         }
 
+        if (request.Framework is not null && SiteFrameworks.Find(request.Framework) is null)
+        {
+            return FrameworkInvalid();
+        }
+
         var name = request.Name!;
         if (SiteNames.IsReserved(name))
         {
@@ -158,7 +173,8 @@ internal static class SiteEndpoints
 
         var projectId = SitesSql.ProjectOf(tenant);
         var now = time.GetUtcNow();
-        var site = new SiteRow(SiteId.New(), projectId, name, null, null, production ?? SiteEnv.Empty, preview ?? SiteEnv.Empty, now, now);
+        var site = new SiteRow(SiteId.New(), projectId, name, null, null, production ?? SiteEnv.Empty, preview ?? SiteEnv.Empty, now, now,
+            request.Framework ?? SiteFrameworks.StaticName);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = SitesSql.Raw(db, transaction);
         if (!await projects.HoldAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false))
@@ -181,10 +197,10 @@ internal static class SiteEndpoints
             await using var savepoint = SitesSql.Command("SAVEPOINT site_insert", connection, raw);
             await savepoint.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             await using var insert = SitesSql.Command("""
-                INSERT INTO sites.sites (id, project_id, name, env_production, env_preview, created_at, updated_at)
-                VALUES ($1, $2, $3, $4, $5, $6, $6)
+                INSERT INTO sites.sites (id, project_id, name, env_production, env_preview, created_at, updated_at, framework)
+                VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
                 """, connection, raw, SitesSql.Uuid(site.Id.Value), SitesSql.Uuid(projectId.Value), SitesSql.Text(name),
-                SitesSql.Json(SiteEnv.ToJson(site.EnvProduction)), SitesSql.Json(SiteEnv.ToJson(site.EnvPreview)), SitesSql.Time(now));
+                SitesSql.Json(SiteEnv.ToJson(site.EnvProduction)), SitesSql.Json(SiteEnv.ToJson(site.EnvPreview)), SitesSql.Time(now), SitesSql.Text(site.Framework));
             await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException exception) when (SitesSql.IsUniqueViolation(exception, SitesDbContext.NameIndex))
@@ -261,6 +277,11 @@ internal static class SiteEndpoints
             return envProblem;
         }
 
+        if (request.Framework.HasValue && SiteFrameworks.Find(request.Framework.Value) is null)
+        {
+            return FrameworkInvalid();
+        }
+
         var projectId = SitesSql.ProjectOf(tenant);
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -271,8 +292,13 @@ internal static class SiteEndpoints
             return NotFound(name);
         }
 
-        var updated = site with { EnvProduction = production ?? site.EnvProduction, EnvPreview = preview ?? site.EnvPreview };
-        if (SameEnv(updated.EnvProduction, site.EnvProduction) && SameEnv(updated.EnvPreview, site.EnvPreview))
+        var updated = site with
+        {
+            EnvProduction = production ?? site.EnvProduction,
+            EnvPreview = preview ?? site.EnvPreview,
+            Framework = request.Framework.HasValue ? request.Framework.Value! : site.Framework,
+        };
+        if (SameEnv(updated.EnvProduction, site.EnvProduction) && SameEnv(updated.EnvPreview, site.EnvPreview) && updated.Framework == site.Framework)
         {
             // Nothing changes: no event, no audit row, and the answer is the site as it is.
             await idempotency.MarkCommittedAsync(connection, raw, cancellationToken).ConfigureAwait(false);
@@ -281,9 +307,9 @@ internal static class SiteEndpoints
         }
 
         updated = updated with { UpdatedAt = now };
-        await using (var update = SitesSql.Command("UPDATE sites.sites SET env_production = $2, env_preview = $3, updated_at = $4 WHERE id = $1", connection, raw,
-            SitesSql.Uuid(site.Id.Value), SitesSql.Json(SiteEnv.ToJson(updated.EnvProduction)), SitesSql.Json(SiteEnv.ToJson(updated.EnvPreview)),
-            SitesSql.Time(now)))
+        await using (var update = SitesSql.Command("UPDATE sites.sites SET env_production = $2, env_preview = $3, updated_at = $4, framework = $5 WHERE id = $1",
+            connection, raw, SitesSql.Uuid(site.Id.Value), SitesSql.Json(SiteEnv.ToJson(updated.EnvProduction)), SitesSql.Json(SiteEnv.ToJson(updated.EnvPreview)),
+            SitesSql.Time(now), SitesSql.Text(updated.Framework)))
         {
             await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -335,9 +361,28 @@ internal static class SiteEndpoints
             deployments = (long)(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0L);
         }
 
+        // Spec 0082, AC-6: every image of the site's Next.js deployments goes, 30 seconds later so a build that lost the race goes too.
+        var images = new List<SiteDeploymentId>();
+        await using (var built = SitesSql.Command("SELECT id FROM sites.deployments WHERE site_id = $1 AND kind = 'nextjs'", connection, raw,
+            SitesSql.Uuid(site.Id.Value)))
+        await using (var reader = await built.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                images.Add(SiteDeploymentId.From(reader.GetGuid(0)));
+            }
+        }
+
         await using (var delete = SitesSql.Command("DELETE FROM sites.sites WHERE id = $1", connection, raw, SitesSql.Uuid(site.Id.Value)))
         {
             await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (images.Count > 0)
+        {
+            await queue.EnqueueAsync(connection, raw, SitesJobs.DeleteImages, new DeleteSiteImages(projectId, images),
+                new EnqueueOptions { OrganizationId = tenant.OrganizationId, ProjectId = projectId, RunAt = now + SitesJobs.ImageRemovalDelay },
+                cancellationToken).ConfigureAwait(false);
         }
 
         await queue.EnqueueAsync(connection, raw, SitesJobs.DeleteFiles, new DeleteSiteFiles(projectId, site.Id),
@@ -394,7 +439,7 @@ internal static class SiteEndpoints
         }
 
         var moved = site with { Production = site.Previous, Previous = site.Production, UpdatedAt = now };
-        await MovePointersAsync(connection, raw, outbox, audit, tenant, site, moved, SitePointersMoved.RolledBack, now, cancellationToken).ConfigureAwait(false);
+        await MovePointersAsync(connection, raw, outbox, audit, tenant.OrganizationId, site, moved, SitePointersMoved.RolledBack, now, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
@@ -405,7 +450,7 @@ internal static class SiteEndpoints
     }
 
     /// <summary>Writes a site's new pointers with the event and audit row of a promote or rollback, in the caller's transaction (AC-8).</summary>
-    internal static async Task MovePointersAsync(NpgsqlConnection connection, NpgsqlTransaction raw, IOutboxWriter outbox, IAuditWriter audit, ITenantContext tenant,
+    internal static async Task MovePointersAsync(NpgsqlConnection connection, NpgsqlTransaction raw, IOutboxWriter outbox, IAuditWriter audit, OrganizationId? organizationId,
         SiteRow before, SiteRow after, EventDefinition<SitePointersMoved> definition, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using (var update = SitesSql.Command("""
@@ -416,9 +461,9 @@ internal static class SiteEndpoints
             await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await outbox.WriteAsync(connection, raw, definition, tenant.OrganizationId, before.ProjectId, null, after.Moved(), now, cancellationToken).ConfigureAwait(false);
+        await outbox.WriteAsync(connection, raw, definition, organizationId, before.ProjectId, null, after.Moved(), now, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, raw, new AuditEntry(definition.Type, "site", before.Id.ToString(), AuditDiff.Of(before.Pointers(), after.Pointers()),
-            tenant.OrganizationId, before.ProjectId, now), cancellationToken).ConfigureAwait(false);
+            organizationId, before.ProjectId, now), cancellationToken).ConfigureAwait(false);
     }
 
     private static bool SameEnv(IReadOnlyDictionary<string, string> a, IReadOnlyDictionary<string, string> b) =>

@@ -53,6 +53,25 @@ internal static class SitesTestSupport
     /// <summary>The preview label of a deployment ID (<c>sdp_...</c>) on a site.</summary>
     public static string PreviewLabel(string deploymentId, string site = "blog") => deploymentId["sdp_".Length..] + "--" + site;
 
+    /// <summary>A small Next.js source (spec 0082): <c>app/package.json</c> naming <c>next</c>, a config and a page, in one top folder.</summary>
+    public static byte[] NextSource(string marker = "v1") => Zip(
+        ("app/package.json", """{"name":"shop","scripts":{"build":"next build"},"dependencies":{"next":"16.0.0","react":"19.0.0","react-dom":"19.0.0"}}"""),
+        ("app/next.config.mjs", "export default { output: 'standalone' };"),
+        ("app/app/page.js", $"export default function Page() {{ return <p>{marker}</p>; }}"));
+
+    /// <summary>Creates a <c>nextjs</c> site and answers its body.</summary>
+    public static Task<JsonElement> CreateNextSiteAsync(this HttpClient client, TestSession session, string project, string name = "shop") =>
+        client.CreateSiteAsync(session, project, name, new { name, framework = "nextjs" });
+
+    /// <summary>Reads a deployment through the API.</summary>
+    public static async Task<JsonElement> SiteDeploymentAsync(this HttpClient client, TestSession session, string project, string deployment, string site = "shop") =>
+        await JsonAsync(await client.SendAsync(Sites(HttpMethod.Get, $"/{site}/deployments/{deployment}", session, project), Cancel), HttpStatusCode.OK, Cancel);
+
+    /// <summary>Reads a deployment's build log through the API.</summary>
+    public static async Task<JsonElement> SiteLogsAsync(this HttpClient client, TestSession session, string project, string deployment, string query = "",
+        string site = "shop") =>
+        await JsonAsync(await client.SendAsync(Sites(HttpMethod.Get, $"/{site}/deployments/{deployment}/logs{query}", session, project), Cancel), HttpStatusCode.OK, Cancel);
+
     /// <summary>A small SPA: <c>dist/index.html</c>, <c>dist/app.js</c> and <c>dist/about/index.html</c> in one top folder.</summary>
     public static byte[] SpaArchive(string marker = "v1") => Zip(
         ("dist/index.html", $"<html>{marker}</html>"),

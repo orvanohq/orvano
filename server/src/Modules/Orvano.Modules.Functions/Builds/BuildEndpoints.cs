@@ -23,7 +23,6 @@ using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Functions.Functions;
 using Orvano.Modules.Functions.Persistence;
-using Orvano.Modules.Functions.Runtimes;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;

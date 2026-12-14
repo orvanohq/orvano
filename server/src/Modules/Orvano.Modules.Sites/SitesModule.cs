@@ -6,9 +6,12 @@ using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Executor;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Sites.Builds;
 using Orvano.Modules.Sites.Cleanup;
 using Orvano.Modules.Sites.Deployments;
 using Orvano.Modules.Sites.Domains;
@@ -18,6 +21,7 @@ using Orvano.Modules.Sites.Serving;
 using Orvano.Modules.Sites.Sites;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
+using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Sites;
 
@@ -45,9 +49,11 @@ public static class SitesModule
         services.AddSingleton<UploadGate>();
         services.AddSingleton<RouteCache>();
         services.AddSingleton<ManifestCache>();
+        services.AddSingleton<SsrAddressGate>();
+        services.AddScoped<SsrForwarder>();
         services.AddSingleton<SiteServer>();
         services.AddApiHostBranch("sites",
-            context => context.RequestServices.GetRequiredService<SiteServer>().Matches(context),
+            context => context.RequestServices.GetRequiredService<SiteServer>().TryResolve(context) is not null,
             branch => branch.Run(context => context.RequestServices.GetRequiredService<SiteServer>().ServeAsync(context)));
 
         // Spec 0083: custom domains. The Functions module's function_domains branch answers an active function domain.
@@ -70,14 +76,21 @@ public static class SitesModule
         services.AddSchedule(DomainJobs.Check.Kind, DomainJobs.CheckCron, DomainJobs.Check, NoPayload.Value);
         services.AddJob<DomainRelease, DomainReleaseJob>(DomainJobs.Release);
         services.AddJob<DetachFunction, DetachFunctionJob>(DomainJobs.DetachFunction);
+        services.AddOrvanoExecutorClient();
+        services.AddOrvanoRuntimeImages();
+        services.AddSingleton<BuildLogSignals<SiteDeploymentId>>();
+        services.AddSingleton<SiteBuildGate>();
         services.AddEventConsumer<SitesProjectsConsumer>();
         services.AddJob<SitesProjectRef, ForgetProjectJob>(SitesJobs.ForgetProject);
         services.AddJob<DeleteSiteFiles, DeleteFilesJob>(SitesJobs.DeleteFiles);
         services.AddJob<NoPayload, SweepJob>(SitesJobs.Sweep);
+        services.AddJob<RunSiteBuild, SiteBuildJob>(SitesJobs.RunBuild);
+        services.AddJob<DeleteSiteImages, DeleteSiteImagesJob>(SitesJobs.DeleteImages);
         services.AddSchedule(SitesJobs.Sweep.Kind, SitesJobs.SweepCron, SitesJobs.Sweep, NoPayload.Value);
         services.AddErrors([.. SitesErrors.All]);
         services.AddEvents(SiteChanged.Created, SiteChanged.Updated, SiteDeleted.Definition, SitePointersMoved.Promoted, SitePointersMoved.RolledBack,
-            SiteDeploymentCreated.Definition, DomainChanged.Created, DomainChanged.Updated, DomainChanged.Verified, DomainChanged.Unverified,
+            SiteDeploymentCreated.Definition, SiteDeploymentBuildChanged.BuildStarted, SiteDeploymentBuildChanged.Ready, SiteDeploymentBuildChanged.BuildFailed,
+            SiteDeploymentBuildChanged.Expired, DomainChanged.Created, DomainChanged.Updated, DomainChanged.Verified, DomainChanged.Unverified,
             DomainChanged.Deleted);
         return services;
     }

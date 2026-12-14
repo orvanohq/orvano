@@ -28,6 +28,10 @@ internal sealed class SitesOptions
 
     public SiteTlsOptions Tls { get; set; } = new();
 
+    public SiteBuildOptions Builds { get; set; } = new();
+
+    public SiteSsrOptions Ssr { get; set; } = new();
+
     public SiteDomainOptions Domains { get; set; } = new();
 }
 
@@ -87,6 +91,75 @@ internal sealed class SiteDomainDnsOptions
 
     /// <summary>Queries at once on this process: 1 to 256, default 8.</summary>
     public int MaxConcurrent { get; set; } = 8;
+}
+
+/// <summary>The <c>Sites:Builds</c> settings (spec 0082, "Configuration required").</summary>
+internal sealed class SiteBuildOptions
+{
+    /// <summary>Queued and building Next.js deployments per project: 1 to 100, default 3.</summary>
+    public int MaxActivePerProject { get; set; } = 3;
+
+    /// <summary>The inflated bytes of one source upload in MiB: 1 to 4,096, default 256.</summary>
+    public int MaxSourceMb { get; set; } = 256;
+
+    /// <summary>Entries of one source upload: 1 to 1,000,000, default 50,000.</summary>
+    public int MaxSourceEntries { get; set; } = 50_000;
+
+    /// <summary>A build's memory in MiB: 64 to 4,096, default 2,048.</summary>
+    public int MemoryMb { get; set; } = 2048;
+
+    /// <summary>A build's CPUs: 0.1 to 4, default 2.</summary>
+    public double Cpus { get; set; } = 2;
+
+    /// <summary>A build's time limit: 1 to 30 minutes, default 15.</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>How long a build may wait for the sandbox: 1 minute to 24 hours, default 30 minutes.</summary>
+    public TimeSpan QueueTimeout { get; set; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>A build log's bytes: 64 KiB to 50 MiB, default 5 MiB.</summary>
+    public long MaxLogBytes { get; set; } = 5 * SiteUploadOptions.Mib;
+
+    /// <summary>Log readers waiting at once per project: 1 to 1,000, default 20.</summary>
+    public int MaxLogWaitersPerProject { get; set; } = 20;
+
+    /// <summary>Ready Next.js images kept per site besides its pointers: 1 to 1,000, default 10.</summary>
+    public int KeepImages { get; set; } = 10;
+
+    public long MaxSourceBytes => MaxSourceMb * SiteUploadOptions.Mib;
+}
+
+/// <summary>The <c>Sites:Ssr</c> settings (spec 0082, "Configuration required").</summary>
+internal sealed class SiteSsrOptions
+{
+    /// <summary>An instance's memory in MiB: 64 to 2,048, default 512.</summary>
+    public int MemoryMb { get; set; } = 512;
+
+    /// <summary>An instance's CPUs: 0.1 to 2, default 1.</summary>
+    public double Cpus { get; set; } = 1;
+
+    /// <summary>Instances per deployment address: 1 to 10, default 3.</summary>
+    public int Instances { get; set; } = 3;
+
+    /// <summary>Requests one instance serves at once: 1 to 256, default 32.</summary>
+    public int RequestsPerInstance { get; set; } = 32;
+
+    /// <summary>Seconds until the answer's head: 1 to 300, default 30.</summary>
+    public int TimeoutSeconds { get; set; } = 30;
+
+    /// <summary>Seconds a whole answer may take: <see cref="TimeoutSeconds"/> to 3,600, default 300.</summary>
+    public int MaxDurationSeconds { get; set; } = 300;
+
+    /// <summary>A request body's MiB: 1 to 100, default 10.</summary>
+    public int MaxRequestBodyMb { get; set; } = 10;
+
+    /// <summary>Forwarded requests of one client address at once on this process: 1 to 10,000, default 20.</summary>
+    public int MaxConcurrentPerAddress { get; set; } = 20;
+
+    /// <summary>The Orvano API origin an instance reads as <c>ORVANO_API_URL</c>; empty sets none. Default <c>http://orvano.internal</c>.</summary>
+    public string? ApiUrl { get; set; } = "http://orvano.internal";
+
+    public long MaxRequestBodyBytes => MaxRequestBodyMb * SiteUploadOptions.Mib;
 }
 
 /// <summary>The <c>Sites:Deployments</c> settings.</summary>
@@ -207,8 +280,51 @@ internal sealed class SitesOptionsValidator(IOptions<PublicUrlOptions> publicUrl
         Range(errors, "Sites:Serve:RouteCacheSeconds", options.Serve.RouteCacheSeconds, 0, 60);
         Range(errors, "Sites:Serve:RouteCacheEntries", options.Serve.RouteCacheEntries, 100, 1_000_000);
         Range(errors, "Sites:Serve:ManifestCacheFiles", options.Serve.ManifestCacheFiles, uploads.MaxFiles, 10_000_000);
+        var builds = options.Builds;
+        Range(errors, "Sites:Builds:MaxActivePerProject", builds.MaxActivePerProject, 1, 100);
+        Range(errors, "Sites:Builds:MaxSourceMb", builds.MaxSourceMb, 1, 4_096);
+        Range(errors, "Sites:Builds:MaxSourceEntries", builds.MaxSourceEntries, 1, 1_000_000);
+        Range(errors, "Sites:Builds:MemoryMb", builds.MemoryMb, 64, 4_096);
+        if (builds.Cpus is < 0.1 or > 4)
+        {
+            errors.Add("The setting Sites:Builds:Cpus must be between 0.1 and 4.");
+        }
+
+        Span(errors, "Sites:Builds:Timeout", builds.Timeout, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(30));
+        Span(errors, "Sites:Builds:QueueTimeout", builds.QueueTimeout, TimeSpan.FromMinutes(1), TimeSpan.FromHours(24));
+        Range(errors, "Sites:Builds:MaxLogBytes", builds.MaxLogBytes, 64 * 1024, 50 * SiteUploadOptions.Mib);
+        Range(errors, "Sites:Builds:MaxLogWaitersPerProject", builds.MaxLogWaitersPerProject, 1, 1_000);
+        Range(errors, "Sites:Builds:KeepImages", builds.KeepImages, 1, 1_000);
+        var ssr = options.Ssr;
+        Range(errors, "Sites:Ssr:MemoryMb", ssr.MemoryMb, 64, 2_048);
+        if (ssr.Cpus is < 0.1 or > 2)
+        {
+            errors.Add("The setting Sites:Ssr:Cpus must be between 0.1 and 2.");
+        }
+
+        Range(errors, "Sites:Ssr:Instances", ssr.Instances, 1, 10);
+        Range(errors, "Sites:Ssr:RequestsPerInstance", ssr.RequestsPerInstance, 1, 256);
+        Range(errors, "Sites:Ssr:TimeoutSeconds", ssr.TimeoutSeconds, 1, 300);
+        Range(errors, "Sites:Ssr:MaxDurationSeconds", ssr.MaxDurationSeconds, ssr.TimeoutSeconds, 3_600);
+        Range(errors, "Sites:Ssr:MaxRequestBodyMb", ssr.MaxRequestBodyMb, 1, 100);
+        Range(errors, "Sites:Ssr:MaxConcurrentPerAddress", ssr.MaxConcurrentPerAddress, 1, 10_000);
+        if (!string.IsNullOrEmpty(ssr.ApiUrl)
+            && (!Uri.TryCreate(ssr.ApiUrl, UriKind.Absolute, out var apiUrl) || apiUrl.Scheme is not ("http" or "https") || apiUrl.PathAndQuery != "/"
+                || apiUrl.UserInfo.Length > 0 || ssr.ApiUrl.EndsWith('/')))
+        {
+            errors.Add("The setting Sites:Ssr:ApiUrl must be empty or an http or https origin such as http://orvano.internal, with no path.");
+        }
+
         ValidateDomains(errors, options.Domains);
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+
+    private static void Span(List<string> errors, string setting, TimeSpan value, TimeSpan min, TimeSpan max)
+    {
+        if (value < min || value > max)
+        {
+            errors.Add($"The setting {setting} must be between {min} and {max}.");
+        }
     }
 
     private static void ValidateDomains(List<string> errors, SiteDomainOptions domains)

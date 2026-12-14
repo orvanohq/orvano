@@ -96,30 +96,12 @@ internal sealed partial class FunctionInvoker(
     public async Task<IReadOnlyDictionary<string, string>?> OpenSecretsAsync(ProjectId projectId, InvocationTarget target, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
-        List<(string Name, byte[] Sealed)> sealedSecrets;
-        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        var sealedSecrets = await SecretOpener.ReadAsync(db, projectId, cancellationToken).ConfigureAwait(false);
+        var (secrets, failure) = await SecretOpener.OpenAsync(protector, projectId, sealedSecrets, cancellationToken).ConfigureAwait(false);
+        if (failure is { } reason)
         {
-            var (connection, raw) = FunctionsSql.Raw(db, transaction);
-            await FunctionsSql.UseProjectAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false);
-            sealedSecrets = await SecretStore.ReadAllAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        var secrets = new Dictionary<string, string>(sealedSecrets.Count, StringComparer.Ordinal);
-        var scope = SecretScope.ForProject(projectId);
-        foreach (var (name, sealedValue) in sealedSecrets)
-        {
-            try
-            {
-                var value = await protector.UnprotectAsync(scope, SecretStore.Purpose, sealedValue, name, cancellationToken).ConfigureAwait(false);
-                secrets[name] = value.Reveal();
-            }
-            catch (SecretProtectionException exception)
-            {
-                // Every secret or none: the call is refused, never sent with some missing.
-                LogSecretsUnavailable(logger, projectId, target.FunctionId, target.DeploymentId, exception.Reason.ToString());
-                return null;
-            }
+            // Every secret or none: the call is refused, never sent with some missing.
+            LogSecretsUnavailable(logger, projectId, target.FunctionId, target.DeploymentId, reason.ToString());
         }
 
         return secrets;

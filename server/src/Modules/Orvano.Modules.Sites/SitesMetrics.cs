@@ -13,6 +13,11 @@ internal sealed class SitesMetrics
     private readonly Counter<long> _routeMisses;
     private readonly Counter<long> _domainChecks;
     private readonly Counter<long> _tlsAsks;
+    private readonly Counter<long> _builds;
+    private readonly Histogram<double> _buildDuration;
+    private readonly Counter<long> _ssrRequests;
+    private readonly Histogram<double> _ssrDuration;
+    private readonly Counter<long> _cookiesDropped;
 
     public SitesMetrics(IMeterFactory meterFactory)
     {
@@ -24,6 +29,14 @@ internal sealed class SitesMetrics
         _routeMisses = meter.CreateCounter<long>("orvano.sites.route_cache.misses", description: "Route lookups that went to the database.");
         _domainChecks = meter.CreateCounter<long>("orvano.sites.domain_checks", description: "Custom domain ownership checks, by trigger (verify, job) and result.");
         _tlsAsks = meter.CreateCounter<long>("orvano.sites.tls_asks", description: "TLS ask answers, by kind (site, domain) and answer (ok, no).");
+        _builds = meter.CreateCounter<long>("orvano.sites.builds", description: "Next.js builds ended, by result (ready, failed) and reason.");
+        _buildDuration = meter.CreateHistogram<double>("orvano.sites.build.duration", unit: "ms", description: "From a Next.js build's start to its end.");
+        _ssrRequests = meter.CreateCounter<long>("orvano.sites.ssr.requests",
+            description: "Requests forwarded to a Next.js deployment, by environment, status class and whether the instance was cold.");
+        _ssrDuration = meter.CreateHistogram<double>("orvano.sites.ssr.duration", unit: "ms",
+            description: "From a forwarded request to its answer's head, by whether the instance was cold.");
+        _cookiesDropped = meter.CreateCounter<long>("orvano.sites.ssr.cookies_dropped",
+            description: "Set-Cookie headers of a Next.js answer dropped for naming another domain or an Orvano cookie.");
     }
 
     public void Request(string environment, int status, string address) =>
@@ -43,4 +56,22 @@ internal sealed class SitesMetrics
     public void UploadBytes(long bytes) => _uploadBytes.Record(bytes);
 
     public void RouteMiss() => _routeMisses.Add(1);
+
+    public void BuildEnded(string result, string? reason, double? durationMs)
+    {
+        _builds.Add(1, new KeyValuePair<string, object?>("result", result), new KeyValuePair<string, object?>("reason", reason ?? "none"));
+        if (durationMs is { } ms)
+        {
+            _buildDuration.Record(ms);
+        }
+    }
+
+    public void SsrRequest(string environment, int status, bool coldStart, double headMs)
+    {
+        _ssrRequests.Add(1, new KeyValuePair<string, object?>("environment", environment), new KeyValuePair<string, object?>("status_class", $"{status / 100}xx"),
+            new KeyValuePair<string, object?>("cold_start", coldStart));
+        _ssrDuration.Record(headMs, new KeyValuePair<string, object?>("cold_start", coldStart));
+    }
+
+    public void CookiesDropped(int count) => _cookiesDropped.Add(count);
 }

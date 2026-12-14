@@ -4,11 +4,31 @@ using Npgsql;
 using Orvano.Modules.Sites.Persistence;
 using Orvano.Modules.Sites.Sites;
 using Orvano.Wire.Ids;
+using Orvano.Wire.Sites;
 
 namespace Orvano.Modules.Sites.Serving;
 
-/// <summary>What a site address serves (spec 0076, AC-10): the deployment, its fallback and the address's env texts.</summary>
-internal sealed record SiteRoute(ProjectId ProjectId, SiteId SiteId, SiteDeploymentId DeploymentId, string? Fallback, bool Production, EnvTexts Env);
+/// <summary>
+/// What a site address serves (spec 0076, AC-10): the deployment, its fallback and the address's env texts; spec 0082 adds
+/// the site's name, the deployment's kind, status and image, and the address's env map for a server instance.
+/// </summary>
+internal sealed record SiteRoute(ProjectId ProjectId, SiteId SiteId, SiteDeploymentId DeploymentId, string? Fallback, bool Production, EnvTexts Env)
+{
+    public string Site { get; init; } = "";
+
+    public string Kind { get; init; } = SiteFrameworks.StaticName;
+
+    public string Status { get; init; } = SiteDeploymentStates.Ready;
+
+    public string? ImageId { get; init; }
+
+    public IReadOnlyDictionary<string, string> EnvValues { get; init; } = SiteEnv.Empty;
+
+    public bool IsNextJs => Kind == SiteFrameworks.NextJsName;
+
+    /// <summary>The executor's warm key part: the deployment and the address kind (AC-9).</summary>
+    public string InstanceKey => $"{DeploymentId}:{(Production ? "production" : "preview")}";
+}
 
 /// <summary>
 /// The in memory route cache (spec 0076, AC-10): one entry per host label, a hit or a miss, kept
@@ -80,7 +100,7 @@ internal sealed class RouteCache(NpgsqlDataSource database, IOptions<SitesOption
     private async Task<SiteRoute?> LoadAsync(SiteLabel label, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = SitesSql.Command("SELECT project_id, site_id, deployment_id, fallback, env::text FROM sites.find_route($1, $2)", connection, null,
+        await using var command = SitesSql.Command("SELECT project_id, site_id, deployment_id, fallback, env::text, kind, status, image_id FROM sites.find_route($1, $2)", connection, null,
             SitesSql.Text(label.Name), SitesSql.UuidOrNull(label.Deployment?.Value));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -89,8 +109,16 @@ internal sealed class RouteCache(NpgsqlDataSource database, IOptions<SitesOption
         }
 
         var production = label.Deployment is null;
+        var env = SiteEnv.FromJson(reader.GetString(4));
         return new SiteRoute(ProjectId.From(reader.GetGuid(0)), SiteId.From(reader.GetGuid(1)), SiteDeploymentId.From(reader.GetGuid(2)),
-            SitesSql.TextOrNull(reader, 3), production, SiteEnv.Texts(SiteEnv.FromJson(reader.GetString(4)), production));
+            SitesSql.TextOrNull(reader, 3), production, SiteEnv.Texts(env, production))
+        {
+            Site = label.Name,
+            Kind = reader.GetString(5),
+            Status = reader.GetString(6),
+            ImageId = SitesSql.TextOrNull(reader, 7),
+            EnvValues = env,
+        };
     }
 
     private sealed record Entry(string Name, SiteRoute? Route, DateTimeOffset Until);
