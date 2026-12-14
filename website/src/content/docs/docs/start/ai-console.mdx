@@ -28,11 +28,11 @@ The card at the top of **Agents** shows the one command that adds your server's 
 
 Below the card, **Connected agents** lists the project's [agent tokens](/docs/start/agent-tokens/), newest first, with their scopes, who issued them, when they were last used and when they end. Switch on **Show revoked and expired** to see ended tokens too. The **Source** column says where each one came from:
 
-| Source            | Means                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------- |
-| `OAuth: <client>` | An MCP client got it by signing in with the browser. Hover or focus it to see the client ID.      |
-| `Local: <editor>` | `orvano mcp` issued it for one editor session, such as `Local: Cursor` for `Cursor (orvano mcp)`. |
-| `Console or CLI`  | A person issued it by hand, in the console or with `orvano agent-tokens create`.                  |
+| Source            | Means                                                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OAuth: <client>` | An MCP client got it by signing in with the browser. Hover or focus it to see the client ID.                                                           |
+| `Local: <editor>` | `orvano mcp` issued it for one editor session, such as `Local: Cursor` for `Cursor (orvano mcp)`, or `Local: orvano mcp` when the editor sent no name. |
+| `Console or CLI`  | A person issued it by hand, in the console or with `orvano agent-tokens create`.                                                                       |
 
 Each row has an **Activity** link that opens the Activity tab filtered to that token.
 

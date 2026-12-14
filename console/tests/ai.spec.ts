@@ -636,3 +636,180 @@ for (const colorScheme of ["light", "dark"] as const) {
     await axe(page);
   });
 }
+
+test.describe("the Beta tier edges (spec 0080)", () => {
+  // covers: AC-9
+  test("the Source column names a local session even when the CLI had no editor name, and OAuth wins over the ending", async ({
+    page,
+    api,
+  }) => {
+    // `orvano mcp` with no client name calls its token exactly "orvano mcp" (SessionToken.DefaultName).
+    const bare: AgentToken = {
+      ...token,
+      id: "agt_01jf8k2m4q0000000000000010",
+      name: "orvano mcp",
+    };
+    const appNamedLikeLocal: AgentToken = {
+      ...token,
+      id: "agt_01jf8k2m4q0000000000000011",
+      name: "Zed (orvano mcp)",
+      oauth_client: {
+        id: "oac_01jf8k2m4q0000000000000000",
+        client_id: "https://zed.example.org/client.json",
+        name: "Zed",
+      },
+    };
+    api.set("GET /v1/agent_tokens", {
+      status: 200,
+      body: listPage([bare, appNamedLikeLocal]),
+    });
+    await page.goto(agentsPath);
+    await hydrated(page);
+    const list = page.getByRole("table", {
+      name: "Agents connected to this project",
+    });
+
+    await expect(
+      list
+        .getByRole("row", { name: /^orvano mcp/ })
+        .getByText("Local: orvano mcp", { exact: true }),
+    ).toBeVisible();
+    const app = list.getByRole("row", { name: /Zed \(orvano mcp\)/ });
+    await expect(app.getByText("OAuth: Zed")).toBeVisible();
+    await expect(app.getByText(/^Local:/)).toHaveCount(0);
+  });
+
+  // covers: AC-12
+  test("Refresh reads the list again from a new clock reading, and the target keeps its full text as a title", async ({
+    page,
+    api,
+  }) => {
+    await page.clock.install({ time: new Date("2026-12-10T12:00:00Z") });
+    const longTarget = `bkt_${"0".repeat(26)}`;
+    api.set("GET /v1/agent_activity", {
+      status: 200,
+      body: listPage([
+        entry(1, { target: { type: "bucket", id: longTarget } }),
+      ]),
+    });
+    await page.goto(activityPath());
+    await hydrated(page);
+    await expect(
+      page
+        .getByRole("cell", { name: `bucket ${longTarget}` })
+        .locator("[title]"),
+    ).toHaveAttribute("title", `bucket ${longTarget}`);
+    const first = new URLSearchParams(
+      api.sent("GET /v1/agent_activity")[0]!.search,
+    ).get("occurred_from")!;
+    expect(first).toBe("2026-12-03T12:00:00Z");
+
+    await page.clock.fastForward("10:00");
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await expect
+      .poll(() => api.sent("GET /v1/agent_activity").length)
+      .toBeGreaterThan(1);
+    const again = new URLSearchParams(
+      api.sent("GET /v1/agent_activity").at(-1)!.search,
+    ).get("occurred_from")!;
+    expect(Date.parse(again) - Date.parse(first)).toBeGreaterThanOrEqual(
+      10 * 60_000,
+    );
+  });
+
+  // covers: AC-14, AC-17
+  test("when the row behind the sheet leaves the list, the sheet closes and focus lands on the page's h1", async ({
+    page,
+    api,
+  }) => {
+    const approval = entry(2, {
+      action: "approval.requested",
+      mcp_tool: "delete_bucket",
+    });
+    // The first list, then the list a refetch reads without the first row.
+    api.set(
+      "GET /v1/agent_activity",
+      { status: 200, body: listPage([entry(1), approval]) },
+      { status: 200, body: listPage([approval]) },
+    );
+    await page.goto(activityPath());
+    await hydrated(page);
+    await page
+      .getByRole("button", { name: "Details of bucket.created" })
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: "Agent activity" }),
+    ).toBeVisible();
+
+    // The window gains focus again, so the list is read again (TanStack's refetch on focus).
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Details of bucket.created" }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  });
+
+  // covers: AC-12
+  test("one filter change sends one request, never the old filters with a new anchor", async ({
+    page,
+    api,
+  }) => {
+    await page.goto(activityPath());
+    await hydrated(page);
+    await page.getByLabel("Way in", { exact: true }).click();
+    await page.getByRole("option", { name: "Through MCP" }).click();
+    await expect(page).toHaveURL(/[?&]via=mcp/);
+    await expect.poll(() => api.sent("GET /v1/agent_activity").length).toBe(2);
+    await page.waitForLoadState("networkidle");
+    const sent = api
+      .sent("GET /v1/agent_activity")
+      .map((s) => new URLSearchParams(s.search).get("via"));
+    expect(sent).toEqual([null, "mcp"]);
+  });
+
+  // covers: AC-16
+  test("using every tab writes nothing to browser storage", async ({
+    page,
+    api,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    api.set("GET /v1/agent_tokens", { status: 200, body: listPage([token]) });
+    api.set("GET /v1/agent_activity", {
+      status: 200,
+      body: listPage([entry(1)]),
+    });
+    const storage = () =>
+      page.evaluate(() => ({
+        local: Object.keys(localStorage).sort(),
+        session: Object.keys(sessionStorage).sort(),
+      }));
+
+    await page.goto(agentsPath);
+    await hydrated(page);
+    const before = await storage();
+    await page.getByRole("button", { name: "Copy setup command" }).click();
+    await expect(page.getByRole("status").getByText("Copied")).toBeVisible();
+
+    await strip(page).getByRole("link", { name: "Activity" }).click();
+    await page.getByLabel("Way in", { exact: true }).click();
+    await page.getByRole("option", { name: "Through MCP" }).click();
+    await page
+      .getByRole("button", { name: "Details of bucket.created" })
+      .click();
+    await page.keyboard.press("Escape");
+
+    await strip(page).getByRole("link", { name: "Setup" }).click();
+    await page.getByRole("tab", { name: "Cursor" }).click();
+    await strip(page).getByRole("link", { name: "Approvals" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Pending approvals" }),
+    ).toBeVisible();
+
+    expect(await storage()).toEqual(before);
+  });
+});

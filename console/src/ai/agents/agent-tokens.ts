@@ -114,6 +114,9 @@ export function activityHref(project: string, token: AgentToken): string {
 /** The name ending `orvano mcp` gives every session token it issues (spec 0072). */
 export const localSuffix = " (orvano mcp)";
 
+/** The name `orvano mcp` gives its session token when the editor sends no name of its own. */
+export const localDefaultName = "orvano mcp";
+
 /**
  * Where a token came from (spec 0063, AC-23; spec 0080, AC-9), in this order: an OAuth client it signed in through,
  * a local `orvano mcp` session (the editor is the name without its ending), else a person issued it.
@@ -127,9 +130,13 @@ export function tokenSource(token: AgentToken): TokenSource {
   if (token.oauth_client !== null) {
     return { kind: "oauth", client: token.oauth_client };
   }
+  // `orvano mcp` with no editor name calls its token just "orvano mcp" (spec 0072, `SessionToken.DefaultName`).
+  if (token.name === localDefaultName) {
+    return { kind: "local", editor: localDefaultName };
+  }
   if (token.name.endsWith(localSuffix)) {
     const editor = token.name.slice(0, -localSuffix.length).trim();
-    return { kind: "local", editor: editor === "" ? "orvano mcp" : editor };
+    return { kind: "local", editor: editor === "" ? localDefaultName : editor };
   }
   return { kind: "person" };
 }

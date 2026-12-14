@@ -85,15 +85,26 @@ function Timeline({ project }: { project: string }) {
     key: filterKey,
     at: Date.now(),
   }));
+  // The filters of a change this page made whose address move has not landed yet: until it does, the old address is
+  // not a Back move, so the effect leaves the anchor alone.
+  const pendingKey = useRef<string | null>(null);
   useEffect(() => {
+    if (pendingKey.current !== null) {
+      if (pendingKey.current !== filterKey) {
+        return;
+      }
+      pendingKey.current = null;
+    }
     if (resolved.key !== filterKey) {
       // The clock may only be read outside render; this runs once per address move this page did not make.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setResolved({ key: filterKey, at: Date.now() });
     }
   }, [filterKey, resolved.key]);
+  // Until the anchor belongs to the filters in the address (the moment between a change and its address move, or a
+  // Back move before the effect), nothing is asked: the old filters never pair with a new anchor.
   const query = listParams(filters, resolved.at);
-  const list = useActivityQuery(project, query);
+  const list = useActivityQuery(project, query, resolved.key === filterKey);
   const entries = useMemo(
     () => list.data?.pages.flatMap((page) => page.data) ?? [],
     [list.data],
@@ -113,7 +124,9 @@ function Timeline({ project }: { project: string }) {
   }, [announce, list.isSuccess, total, more]);
 
   const change = (next: ActivityFilters) => {
-    setResolved({ key: JSON.stringify(next), at: Date.now() });
+    const key = JSON.stringify(next);
+    pendingKey.current = key;
+    setResolved({ key, at: Date.now() });
     router.replace(pages.aiActivity.path + filtersQuery(project, next), {
       scroll: false,
     });
