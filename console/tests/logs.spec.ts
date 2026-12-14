@@ -152,7 +152,7 @@ test.describe("the page and Search (AC-1, AC-4, AC-5)", () => {
     answerLogs(api, [
       functionLine({
         function_id: "fnc_01jf8k2m4q0000000000000077",
-        service: "sites" as "api",
+        service: "queues" as "api",
         message: "from elsewhere",
       }),
     ]);
@@ -161,7 +161,24 @@ test.describe("the page and Search (AC-1, AC-4, AC-5)", () => {
     await expect(
       list.getByText("fnc_01jf8k2m4q0000000000000077"),
     ).toBeVisible();
-    await expect(list.getByText("sites", { exact: true })).toBeVisible();
+    await expect(list.getByText("queues", { exact: true })).toBeVisible();
+  });
+
+  test("an entry of a Next.js site shows its service in words (spec 0082)", async ({
+    page,
+    api,
+  }) => {
+    answerLogs(api, [
+      functionLine({
+        service: "sites",
+        function_id: null,
+        message: "instance started",
+      }),
+    ]);
+    await page.goto(logsPath());
+    const list = page.getByRole("list", { name: "Log entries" });
+    await expect(list.getByText("instance started")).toBeVisible();
+    await expect(list.getByText("Sites", { exact: true })).toBeVisible();
   });
 });
 
