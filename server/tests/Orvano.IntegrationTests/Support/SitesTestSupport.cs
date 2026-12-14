@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.FunctionsTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
+using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
 
@@ -62,4 +64,36 @@ internal static class SitesTestSupport
         Directory.Exists(Path.Combine(host.SitesRoot, "projects"))
             ? Directory.GetFiles(Path.Combine(host.SitesRoot, "projects"), "*", SearchOption.AllDirectories)
             : [];
+
+    /// <summary>Promotes a deployment and answers the site.</summary>
+    public static async Task<JsonElement> PromoteAsync(this HttpClient client, TestSession session, string project, string deployment, string site = "blog") =>
+        await JsonAsync(await client.SendAsync(Sites(HttpMethod.Post, $"/{site}/deployments/{deployment}/promote", session, project), Cancel), HttpStatusCode.OK, Cancel);
+
+    /// <summary>Rolls a site back and answers it.</summary>
+    public static async Task<JsonElement> RollbackAsync(this HttpClient client, TestSession session, string project, string site = "blog") =>
+        await JsonAsync(await client.SendAsync(Sites(HttpMethod.Post, $"/{site}/rollback", session, project), Cancel), HttpStatusCode.OK, Cancel);
+
+    /// <summary>A GET on a site address, answering its status and body text.</summary>
+    public static async Task<(HttpStatusCode Status, string Body)> SiteTextAsync(this HttpClient client, string label, string path = "/")
+    {
+        using var response = await client.SiteGetAsync(label, path);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(Cancel));
+    }
+
+    /// <summary>An env map for a request body, its keys kept as written (an anonymous type's would be snake cased).</summary>
+    public static Dictionary<string, string> Env(params (string Name, string Value)[] vars) => vars.ToDictionary(v => v.Name, v => v.Value, StringComparer.Ordinal);
+
+    /// <summary>The site events of a project as <c>type</c>, in order.</summary>
+    public static Task<List<string>> SiteOutboxAsync(string owner, string project) =>
+        ColumnAsync(owner, "SELECT type FROM core.outbox_events WHERE project_id = $1 AND type LIKE 'site%' ORDER BY seq", Cancel, ProjectId.Parse(project, null).Value);
+
+    /// <summary>The site audit rows of a project as <c>action target_type</c>, ordered by time then action.</summary>
+    public static Task<List<string>> SiteAuditAsync(string owner, string project) =>
+        ColumnAsync(owner, "SELECT action || ' ' || target_type FROM core.audit_events WHERE project_id = $1 AND action LIKE 'site%' ORDER BY occurred_at, action",
+            Cancel, ProjectId.Parse(project, null).Value);
+
+    /// <summary>The payloads of a project's events of one type, in order.</summary>
+    public static async Task<List<JsonElement>> SitePayloadsAsync(string owner, string project, string type) =>
+        [.. (await ColumnAsync(owner, "SELECT payload::text FROM core.outbox_events WHERE project_id = $1 AND type = $2 ORDER BY seq",
+            Cancel, ProjectId.Parse(project, null).Value, type)).Select(text => JsonDocument.Parse(text).RootElement.Clone())];
 }
