@@ -434,6 +434,189 @@ public sealed class McpCommandTests : IDisposable
         Assert.Equal(4, Lines.Length);
     }
 
+    // covers: AC-10 (a closed stdout ends the session like the end of input)
+    [Fact]
+    public async Task A_closed_stdout_stops_reading_revokes_and_exits_0()
+    {
+        Serve();
+        _cli.Stdout = () => new ClosedPipe();
+        var input = new ScriptedInput();
+        _cli.Stdin = input;
+        input.Send(Initialize);
+
+        // The input never ends: only the failed write stops the run.
+        Assert.Equal(0, await _cli.RunAsync("mcp").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        Assert.Single(_cli.Api.To(HttpMethod.Delete, "/v1/agent_token"));
+        AssertNoSecrets();
+    }
+
+    // covers: AC-10 (a failed revoke is reported by its ID and the command still exits)
+    [Fact]
+    public async Task A_failed_revoke_names_the_token_id_and_how_to_revoke_it_and_still_exits_0()
+    {
+        // Answers go in the order they were added, so this one comes before Serve's 204.
+        _cli.Api.On(HttpMethod.Delete, "/v1/agent_token", _ => Problem(503, "server.unavailable", "The server is busy.", "Try again."));
+        Serve();
+        _cli.Input = Initialize + "\n";
+
+        Assert.Equal(0, await _cli.RunAsync("mcp"));
+
+        Assert.Contains(SessionId, _cli.Error, StringComparison.Ordinal);
+        Assert.Contains($"orvano agent-tokens revoke {SessionId}", _cli.Error, StringComparison.Ordinal);
+        AssertNoSecrets();
+    }
+
+    // covers: AC-10 (a token that already ended needs no revoke and says nothing)
+    [Theory]
+    [InlineData("agent_token.revoked")]
+    [InlineData("agent_token.expired")]
+    [InlineData("agent_token.issuer_inactive")]
+    public async Task A_revoke_of_a_token_that_already_ended_is_silent(string code)
+    {
+        _cli.Api.On(HttpMethod.Delete, "/v1/agent_token", _ => Problem(401, code, "Ended.", "None."));
+        Serve();
+        _cli.Input = Initialize + "\n";
+
+        Assert.Equal(0, await _cli.RunAsync("mcp"));
+
+        Assert.Single(_cli.Api.To(HttpMethod.Delete, "/v1/agent_token"));
+
+        Assert.DoesNotContain("Could not revoke", _cli.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("agent-tokens revoke", _cli.Error, StringComparison.Ordinal);
+    }
+
+    // covers: AC-8 (one resend only: a second expired answer is the answer)
+    [Fact]
+    public async Task A_second_expired_answer_after_renewal_is_answered_and_never_loops()
+    {
+        Serve(mcp: _ => Problem(401, "agent_token.expired", "The agent token has expired.", "Issue a new one."));
+        _cli.Api.On(HttpMethod.Post, "/v1/agent_tokens", 201, Issued(Renewed, RenewedId));
+        _cli.Input = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""" + "\n";
+
+        Assert.Equal(0, await _cli.RunAsync("mcp"));
+
+        Assert.Equal(2, _cli.Api.To(HttpMethod.Post, "/mcp").Count);
+        Assert.Equal(2, _cli.Api.To(HttpMethod.Post, "/v1/agent_tokens").Count);
+        Assert.Equal("agent_token.expired", AnswerTo("1")["error"]!["data"]!["code"]!.GetValue<string>());
+        Assert.Single(Lines);
+        AssertNoSecrets();
+    }
+
+    // covers: AC-9 (an issuer who left ends the session too, worded "ended")
+    [Fact]
+    public async Task An_inactive_issuer_ends_the_session_with_3()
+    {
+        Serve(mcp: _ => Problem(401, "agent_token.issuer_inactive", "The person who issued this token is no longer a member.", "Ask a member for a new one."));
+        var input = new ScriptedInput();
+        _cli.Stdin = input;
+        input.Send("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+
+        Assert.Equal(3, await _cli.RunAsync("mcp").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        Assert.Equal("agent_token.issuer_inactive", AnswerTo("1")["error"]!["data"]!["code"]!.GetValue<string>());
+        Assert.Contains("This session's agent token was ended. Restart orvano mcp in your editor to start a new session.", _cli.Error, StringComparison.Ordinal);
+        Assert.Single(_cli.Api.To(HttpMethod.Post, "/v1/agent_tokens"));
+        input.End();
+    }
+
+    // covers: AC-9 (an agent token the person gave cannot be renewed, so its expiry ends the session)
+    [Fact]
+    public async Task An_expired_agent_token_credential_ends_the_session_with_3_and_issues_nothing()
+    {
+        _cli.SignInAgent();
+        _cli.Api.On(HttpMethod.Post, "/mcp", _ => Problem(401, "agent_token.expired", "The agent token has expired.", "Issue a new one."));
+        var input = new ScriptedInput();
+        _cli.Stdin = input;
+        input.Send("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+
+        Assert.Equal(3, await _cli.RunAsync("mcp").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        Assert.Equal("agent_token.expired", AnswerTo("1")["error"]!["data"]!["code"]!.GetValue<string>());
+        Assert.Empty(_cli.Api.To(HttpMethod.Post, "/v1/agent_tokens"));
+        Assert.Empty(_cli.Api.To(HttpMethod.Delete, "/v1/agent_token"));
+        Assert.Contains("This session's agent token was ended.", _cli.Error, StringComparison.Ordinal);
+        input.End();
+    }
+
+    // covers: AC-6 (a notification that meets a failed issue is dropped: nothing on stdout, nothing relayed)
+    [Fact]
+    public async Task A_notification_that_meets_a_failed_issue_is_dropped()
+    {
+        _cli.Api.On(HttpMethod.Post, "/v1/agent_tokens", 403, """{"type":"about:blank","title":"Role required","status":403,"code":"auth.role_required","detail":"You need the developer role.","hint":"Ask an admin.","request_id":"req_test"}""");
+        _cli.Input = Initialized + "\n";
+
+        Assert.Equal(0, await _cli.RunAsync("mcp"));
+
+        Assert.Empty(Lines);
+        Assert.Empty(_cli.Api.To(HttpMethod.Post, "/mcp"));
+        Assert.Contains("Could not issue the session's agent token: auth.role_required.", _cli.Error, StringComparison.Ordinal);
+    }
+
+    // covers: AC-12 (a JSON answer with a byte order mark is one line; a part that is not JSON is skipped and named on stderr)
+    [Fact]
+    public async Task Answers_drop_a_byte_order_mark_and_skip_a_part_that_is_not_json()
+    {
+        Serve(mcp: sent => sent.Body!.Contains("\"id\":1", StringComparison.Ordinal)
+            ? Json(200, "﻿{\"jsonrpc\":\"2.0\",\n\"id\":1,\n\"result\":{\"ok\":true}}")
+            : new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("data: not json\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}\n\n", Encoding.UTF8, "text/event-stream"),
+            });
+        _cli.Input = """{"jsonrpc":"2.0","id":1,"method":"ping"}""" + "\n" + """{"jsonrpc":"2.0","id":2,"method":"ping"}""" + "\n";
+
+        Assert.Equal(0, await _cli.RunAsync("mcp"));
+
+        Assert.Equal("""{"jsonrpc":"2.0","id":1,"result":{"ok":true}}""", AnswerTo("1").ToJsonString());
+        Assert.NotNull(AnswerTo("2")["result"]);
+        Assert.Equal(2, Lines.Length);
+        Assert.DoesNotContain("not json", _cli.Error, StringComparison.Ordinal);
+        Assert.Contains("ping", _cli.Error, StringComparison.Ordinal);
+    }
+
+    // covers: AC-5 (a server value in a stderr line loses its control characters, so it cannot drive the terminal)
+    [Fact]
+    public async Task A_hint_from_the_server_reaches_stderr_without_control_characters()
+    {
+        _cli.Api.On(HttpMethod.Post, "/v1/agent_tokens", _ => Problem(409, "agent_token.limit_reached", "Full.", "Revoke one\u001b[2J‮now."));
+        _cli.Input = Initialize + "\n";
+
+        Assert.Equal(0, await _cli.RunAsync("mcp"));
+
+        Assert.Contains("Revoke one[2Jnow.", _cli.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain('\u001b', _cli.Error);
+        Assert.DoesNotContain('‮', _cli.Error);
+    }
+
+    // covers: AC-4 (the flags shape the issued token)
+    [Fact]
+    public async Task The_flags_set_the_issued_token_name_scopes_lifetime_and_dry_run_only()
+    {
+        Serve(issued: Issued(name: "My editor"));
+        _cli.Input = Initialize + "\n";
+
+        Assert.Equal(0, await _cli.RunAsync("mcp", "--name", "My editor", "--scope", "database.read", "--scope", "storage.write", "--expires-in", "2h", "--dry-run-only"));
+
+        var issue = Assert.Single(_cli.Api.To(HttpMethod.Post, "/v1/agent_tokens")).Json!;
+        Assert.Equal("My editor", issue["name"]!.GetValue<string>());
+        Assert.Equal(["database.read", "storage.write"], issue["scopes"]!.AsArray().Select(s => s!.GetValue<string>()));
+        Assert.Equal(7200, issue["expires_in_seconds"]!.GetValue<int>());
+        Assert.True(issue["dry_run_only"]!.GetValue<bool>());
+        Assert.Null(_cli.Api.To(HttpMethod.Post, "/v1/agent_tokens")[0].Header("Orvano-Dry-Run"));
+    }
+
+    // covers: AC-4 (an issue is a normal change: it carries an Idempotency-Key, and a relayed line never does)
+    [Fact]
+    public async Task The_issue_carries_an_idempotency_key()
+    {
+        Serve();
+        _cli.Input = Initialize + "\n";
+
+        Assert.Equal(0, await _cli.RunAsync("mcp"));
+
+        Assert.NotNull(Assert.Single(_cli.Api.To(HttpMethod.Post, "/v1/agent_tokens")).Header("Idempotency-Key"));
+    }
+
     [Fact]
     public async Task An_agent_token_is_used_as_it_is_never_issued_and_never_revoked()
     {
@@ -600,6 +783,36 @@ public sealed class McpCommandTests : IDisposable
             Assert.True(DateTime.UtcNow < until, "Timed out waiting for the relay.");
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
+    }
+
+    /// <summary>Standard output whose reader went away: every write fails as a closed pipe does.</summary>
+    private sealed class ClosedPipe : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => throw new IOException("Broken pipe.");
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("Broken pipe.");
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("Broken pipe.");
     }
 
     /// <summary>Standard input the test writes line by line, ended by <see cref="End"/>.</summary>
