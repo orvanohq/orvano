@@ -920,6 +920,42 @@ eval_artifact 21 1 210 "$(eval_results ci false passed passed)" true
 out="$(eval_gate check)" && bad "eval gate: an expired artifact should refuse" || ok
 grep -q "has no artifact skills-eval-results-1 (missing, or expired" <<<"$out" && ok || bad "eval gate: expired reason: $out"
 
+# Gate scenarios (spec 0086, AC-13): a commit with a gate scenario also needs its rule, recounted from the attempts.
+eg_gate_repo="$eg/repo"
+mkdir -p "$eg_gate_repo/tools/skills-eval/scenarios/board" "$eg_gate_repo/tools/skills-eval/scenarios/notes"
+echo '{"skill": null, "gate": {"runs": 3, "passes": 2}}' >"$eg_gate_repo/tools/skills-eval/scenarios/board/scenario.json"
+echo '{"skill": "orvano-a"}' >"$eg_gate_repo/tools/skills-eval/scenarios/notes/scenario.json"
+git -C "$eg_gate_repo" -c user.name=t -c user.email=t@example.com add -A
+git -C "$eg_gate_repo" -c user.name=t -c user.email=t@example.com commit -qm gate
+eval_sha_plain="$eval_sha"
+eval_sha="$(git -C "$eg_gate_repo" rev-parse HEAD)"
+# results with both skills passed and a board scenario: status, runs, passes, then each attempt as n:status.
+eval_gate_results() { # status, runs, passes, attempts ("1:passed 2:failed ...")
+  local attempts="[]" a
+  for a in $4; do
+    attempts="$(jq -c --argjson n "${a%%:*}" --arg st "${a#*:}" '. + [{n: $n, status: $st,
+      reason: (if $st == "passed" then null else "check_failed" end),
+      steps: [{name: "sign_up", status: (if $st == "passed" then "passed" else "failed" end), detail: "no list named Posts"}]}]' <<<"$attempts")"
+  done
+  eval_results ci false passed passed | jq -c --arg st "$1" --argjson runs "$2" --argjson passes "$3" --argjson attempts "$attempts" \
+    '.scenarios += [{name: "board", skill: null, status: $st, gate: {runs: $runs, passes_required: $passes, passed: 9}, attempts: $attempts}]'
+}
+eval_reset
+eval_run 30 1 success 2026-12-05T10:00:00Z | eval_runs
+eval_artifact 30 1 300 "$(eval_gate_results passed 3 2 "1:passed 2:failed 3:passed")"
+out="$(eval_gate check)" && ok || bad "eval gate: a gate scenario with 2 of 3 should pass: $out"
+grep -q "; board passed 2 of 3 runs\." <<<"$out" && ok || bad "eval gate: the pass line should count the gate runs: $out"
+eval_gate_refuses "a missing gate scenario" "$(eval_results ci false passed passed)" "- board: no result"
+eval_gate_refuses "a failed gate scenario" "$(eval_gate_results failed 3 2 "1:failed 2:passed 3:failed")" \
+  "- board: failed, 1 of 3 runs passed (2 needed), run 3 check_failed: sign_up: no list named Posts"
+eval_gate_refuses "a gate passed field that lies" "$(eval_gate_results passed 3 2 "1:passed 2:failed 3:failed")" \
+  "- board: passed, 1 of 3 runs passed (2 needed), run 3 check_failed"
+eval_gate_refuses "a retried run counted twice" "$(eval_gate_results passed 3 2 "1:passed 1:passed 2:failed")" \
+  "1 of 3 runs passed (2 needed)"
+eval_gate_refuses "a gate run with another rule" "$(eval_gate_results passed 1 1 "1:passed")" \
+  "- board: ran with gate 1 runs and 1 needed, the commit says 3 and 2"
+eval_sha="$eval_sha_plain"
+
 # report never fails and says what check would do.
 eval_reset
 echo '{"workflow_runs": []}' >"$eg/state/runs.json"
@@ -941,6 +977,9 @@ grep -Eq '^  (pull_request|pull_request_target|push|schedule|workflow_run):' <<<
 grep -q '^  workflow_dispatch:' <<<"$on_block" && ok || bad "skills-eval.yml is not dispatched by hand"
 expect_eq "only the eval step reads the model key" "1" "$(grep -c 'secrets\.ANTHROPIC_API_KEY' "$eval_workflow")"
 grep -qx '    environment: skills-eval' "$eval_workflow" && ok || bad "skills-eval.yml is not behind its environment"
+# The run's limits (spec 0086, AC-14): a 20 USD budget, no attempt started after 270 minutes, a 345 minute job.
+grep -q -- '--run-budget 20 --max-minutes 270' "$eval_workflow" && ok || bad "skills-eval.yml lacks the run budget or start guard"
+grep -qx '    timeout-minutes: 345' "$eval_workflow" && ok || bad "skills-eval.yml job limit is not 345 minutes"
 
 printf '%d passed, %d failed\n' "$passed" "$failed"
 ((failed == 0))
