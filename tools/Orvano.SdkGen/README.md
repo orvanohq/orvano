@@ -30,10 +30,11 @@ Exit `2` means the arguments were wrong. Exit `1` means a problem in the contrac
 | `ts-management` | `management` | `sdks/ts/management/src/generated/` |
 | `dart-client` | `client` | `sdks/dart/orvano/lib/src/generated/client/` |
 | `dart-server` | `server`, extends `dart-client` | `sdks/dart/orvano/lib/src/generated/server/` |
+| `cs-server` | `server` merged with `client`, one `OrvanoServer` (spec 0073) | `sdks/csharp/Orvano.Sdk/Generated/` |
 | `cli` | `management`, placed by `cli/commands.yaml` | `cli/Orvano.Cli/Generated/` |
 | `cli-docs` | the same commands, as one Markdown page | `website/src/content/docs/docs/cli/commands/` |
 
-With `--fixture`, each SDK target writes under `test/fixture/generated/` of its package instead, and the CLI targets under `tools/fixtures/sdk-output/cli/` and `cli-docs/`, from `tools/fixtures/sdk-contract/commands.yaml`.
+With `--fixture`, each SDK target writes under `test/fixture/generated/` of its package instead (`cs-server` under `sdks/csharp/Orvano.Sdk.Tests/Fixture/Generated/`), and the CLI targets under `tools/fixtures/sdk-output/cli/` and `cli-docs/`, from `tools/fixtures/sdk-contract/commands.yaml`.
 
 The CLI targets (spec 0070) read the hand written command map `cli/commands.yaml`. Every management operation needs exactly one home there: generated (its group has a `command`), `handwritten` (the path of the hand written command that calls it) or `none` (a sentence saying why). A new operation with no home, an entry naming an operation the contract lacks, two operations on one command path, a reserved flag (`json`, `dry-run`, `yes`, `data`) or a body shape the CLI runtime cannot drive stops the run. A Markdown file carries the generated marker as a YAML comment inside its front matter.
 
@@ -57,7 +58,7 @@ The generator is strict. It never guesses: a construct it does not know stops th
 
 1. `Contract/` reads the three files strictly and collects every problem in one run.
 2. `Model/` builds one model per target: the surface filter, what each target reaches, where each model lives, and the name checks.
-3. `Targets/` turns the model into plain view objects, and the Scriban templates in `Templates/ts/`, `Templates/dart/` and `Templates/cli/` lay out the files; `Cli/` builds the CLI model from the command map.
+3. `Targets/` turns the model into plain view objects, and the Scriban templates in `Templates/ts/`, `Templates/dart/`, `Templates/cs/` and `Templates/cli/` lay out the files; `Cli/` builds the CLI model from the command map.
 4. `Output/` writes, removes or compares the owned folders.
 
 ## Change a template

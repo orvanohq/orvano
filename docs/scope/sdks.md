@@ -77,7 +77,7 @@ Spec [0025](../specs/0025-flutter-sdk/index.md) · code in `sdks/dart/orvano_flu
 
 ## M6 (Phase 2: Core services)
 
-### 69. C# SDK · in-progress
+### 69. C# SDK · done
 `Orvano.Sdk` for server side C#, from the same generator and pattern as the other SDKs.
 **Done when:** the package covers the server key surface for every v1 service; `orvano types --lang cs` writes typed models; integration tests pass.
 Spec [0073](../specs/0073-csharp-sdk/index.md) · code in `sdks/csharp/`, `tools/Orvano.SdkGen/`, `server/src/Modules/Orvano.Modules.Database/Types/`

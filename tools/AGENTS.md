@@ -10,9 +10,9 @@ Repo tools that are not part of any shipped program. Today that is `Orvano.SdkGe
 |---|---|
 | `Orvano.SdkGen/Contract/` | The strict reader of `openapi.json`, `events.yaml` and `errors.yaml`; it collects every problem in one run, each with its JSON pointer |
 | `Orvano.SdkGen/Model/` | One model per target: the surface filter, what each target reaches, the name checks |
-| `Orvano.SdkGen/Targets/` | The seven targets (`ts-client`, `ts-server`, `ts-management`, `dart-client`, `dart-server`, and from spec 0070 `cli` and `cli-docs`) and the view objects the templates read |
+| `Orvano.SdkGen/Targets/` | The eight targets (`ts-client`, `ts-server`, `ts-management`, `dart-client`, `dart-server`, from spec 0070 `cli` and `cli-docs`, and from spec 0073 `cs-server`, `CSharpSdkTarget`, language `CSharpSdk`, which writes `sdks/csharp/Orvano.Sdk/Generated/` and the fixture into `sdks/csharp/Orvano.Sdk.Tests/Fixture/Generated/`) and the view objects the templates read |
 | `Orvano.SdkGen/Cli/` | The CLI targets (spec 0070): `CommandMap` reads `cli/commands.yaml` strictly, `CliModelBuilder` places every management operation and refuses a shape the CLI runtime cannot drive, `CSharpCliTarget` writes `cli/Orvano.Cli/Generated/`, `MarkdownCliTarget` writes the command list page |
-| `Orvano.SdkGen/Templates/ts/`, `Templates/dart/`, `Templates/cli/` | The Scriban (`.sbn`) templates, embedded in the tool |
+| `Orvano.SdkGen/Templates/ts/`, `Templates/dart/`, `Templates/cli/`, `Templates/cs/` | The Scriban (`.sbn`) templates, embedded in the tool |
 | `Orvano.SdkGen/Output/` | Writes, removes or compares the owned folders |
 | `Orvano.SdkGen.Tests/` | Reader, catalog, naming, output, command and surface wall tests |
 | `fixtures/sdk-contract/` | A small fixture contract that reaches every construct the generator accepts, with its own `commands.yaml`; `--fixture` writes from it (the CLI targets into `fixtures/sdk-output/cli/` and `cli-docs/`) |
