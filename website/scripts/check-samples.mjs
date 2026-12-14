@@ -3,10 +3,15 @@
 //   node scripts/check-samples.mjs [root]   root defaults to website/; the tests point it at fixtures
 // A skill (spec 0078, AC-7) shows a sample with a `<!-- sample: <path> -->` marker line in skills/<name>/SKILL.md;
 // the skills folder is the repo's skills/ beside website/, or <root>/skills/ when a root is given.
+// Inline blocks get light checks too (spec 0085, AC-10, AC-11): every json and yaml block must parse, and every
+// `/v1/` request line in an http block must name an operation of contract/openapi.json (<root>/contract/ when a root
+// is given, else the repo's contract/ beside website/).
 // Prints every finding as `file:line message`, then exits 1 if there is any.
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { parseAllDocuments } from "yaml";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(process.argv[2] ?? path.join(here, ".."));
@@ -15,6 +20,9 @@ const samplesRoot = path.join(root, "samples");
 const skillsRoot = process.argv[2]
   ? path.join(root, "skills")
   : path.join(root, "..", "skills");
+const contractFile = process.argv[2]
+  ? path.join(root, "contract", "openapi.json")
+  : path.join(root, "..", "contract", "openapi.json");
 
 /** Languages a page may show inline. Program code goes to samples/ instead. */
 const inlineLanguages = [
@@ -56,8 +64,89 @@ const problems = [];
 const report = (file, line, message) =>
   problems.push(`${path.relative(process.cwd(), file)}:${line} ${message}`);
 
-const fenceOpen = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const fenceOpen = /^( {0,3})(`{3,}|~{3,})(.*)$/;
 const shown = new Set();
+
+/** The contract's operations as [method, path segments], read once, when the first request line needs them. */
+let operations;
+async function contractOperations() {
+  if (operations) return operations;
+  const contract = JSON.parse(await readFile(contractFile, "utf8"));
+  operations = Object.entries(contract.paths ?? {}).flatMap(([route, item]) =>
+    Object.keys(item)
+      .filter((key) => httpMethods.has(key.toUpperCase()))
+      .map((method) => [method.toUpperCase(), route.split("/")]),
+  );
+  return operations;
+}
+
+const httpMethods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
+const requestLine = /^(GET|POST|PUT|PATCH|DELETE|HEAD) (\/v1\/\S*)/;
+
+/** A `{name}` contract segment matches any one segment, and so does a request segment holding `…` or `...`. */
+const segmentMatches = (contract, request) =>
+  /^\{[^}]+\}$/.test(contract) ||
+  request.includes("…") ||
+  request.includes("...") ||
+  contract === request;
+
+async function checkRequest(page, line, method, target) {
+  const segments = target.split("?")[0].split("/");
+  const known = (await contractOperations()).some(
+    ([m, route]) =>
+      m === method &&
+      route.length === segments.length &&
+      route.every((part, i) => segmentMatches(part, segments[i])),
+  );
+  if (!known) {
+    report(
+      page,
+      line,
+      `request "${method} ${target.split("?")[0]}" matches no operation in contract/openapi.json`,
+    );
+  }
+}
+
+/** Checks one closed inline block: json and yaml parse, http request lines name real operations. */
+async function checkBlock(page, block) {
+  // A fence inside a list item is indented; its lines carry that indent too.
+  const body = block.lines
+    .map((line) =>
+      line.startsWith(block.indent) ? line.slice(block.indent.length) : line,
+    )
+    .join("\n");
+  if (block.lang === "json") {
+    try {
+      JSON.parse(body);
+    } catch (error) {
+      report(page, block.line, `json block does not parse: ${error.message}`);
+    }
+  } else if (block.lang === "yaml") {
+    for (const doc of parseAllDocuments(body)) {
+      const [error] = doc.errors;
+      if (error) {
+        report(
+          page,
+          block.line,
+          `yaml block does not parse: ${error.message.split("\n")[0].replace(/:$/, "")}`,
+        );
+        break;
+      }
+    }
+  } else if (block.lang === "http") {
+    for (const [offset, line] of body.split("\n").entries()) {
+      const request = line.match(requestLine);
+      if (request) {
+        await checkRequest(
+          page,
+          block.line + 1 + offset,
+          request[1],
+          request[2],
+        );
+      }
+    }
+  }
+}
 
 for await (const page of walk(pagesRoot)) {
   if (![".md", ".mdx"].includes(path.extname(page))) continue;
@@ -65,6 +154,7 @@ for await (const page of walk(pagesRoot)) {
 
   // Pass 1: fences. Lines inside a fence are blanked so the tag checks below never see them.
   const outside = [...lines];
+  const blocks = [];
   let fence = null;
   lines.forEach((line, index) => {
     if (fence) {
@@ -72,18 +162,27 @@ for await (const page of walk(pagesRoot)) {
       const close = line.match(/^ {0,3}(`{3,}|~{3,})\s*$/);
       if (
         close &&
-        close[1][0] === fence[0] &&
-        close[1].length >= fence.length
+        close[1][0] === fence.marker[0] &&
+        close[1].length >= fence.marker.length
       ) {
+        blocks.push(fence);
         fence = null;
+      } else {
+        fence.lines.push(line);
       }
       return;
     }
     const open = line.match(fenceOpen);
     if (!open) return;
-    fence = open[1];
+    const lang = open[3].trim().split(/\s+/)[0] ?? "";
+    fence = {
+      marker: open[2],
+      indent: open[1],
+      lang,
+      line: index + 1,
+      lines: [],
+    };
     outside[index] = "";
-    const lang = open[2].trim().split(/\s+/)[0] ?? "";
     if (lang === "") {
       report(
         page,
@@ -98,6 +197,7 @@ for await (const page of walk(pagesRoot)) {
       );
     }
   });
+  for (const block of blocks) await checkBlock(page, block);
 
   // Pass 2: tags, outside fences only.
   const text = outside.join("\n");

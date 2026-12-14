@@ -1,0 +1,8 @@
+{
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/projects": { "get": {}, "post": {} },
+    "/v1/storage/{bucket}/files/{id}/url": { "get": {} },
+    "/v1/db/tables/{name}": { "get": {}, "delete": {} }
+  }
+}
