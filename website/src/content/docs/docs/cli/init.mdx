@@ -66,6 +66,8 @@ A template never overwrites your work. If a file it would write is already there
 - The MCP server `orvano` in each editor's project settings.
 - The [Orvano skills](/docs/start/skills/), through the same installer as `orvano skills install`: into each editor's skills folder, and into a second block of `AGENTS.md`, after init's own, for any other agent. With `--force` it also replaces skill files you edited.
 
+The console's AI area shows this command filled in for your server and project, on the **Connect your AI** card and, with `--editor`, for each editor on the **Setup** tab ([The AI area](/docs/start/ai-console/)).
+
 Init finds your editors by the folders and files they leave in the project, such as `.claude/`, `.cursor/` or `.gemini/`. When it finds none, it still writes `AGENTS.md` and tells you to name them. Name them yourself with `--editor`, repeated or comma separated: `claude`, `cursor`, `copilot` (VS Code), `codex` and `gemini` (Gemini CLI).
 
 By default (`--mcp local`) each editor starts [`orvano mcp`](/docs/start/local-mcp/) in the project folder, which signs in with your own CLI login and serves the linked project. For Claude Code, `.mcp.json` gets:

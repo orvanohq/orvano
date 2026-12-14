@@ -37,11 +37,34 @@ export type Snippet = {
 export type Editor = {
   id: string;
   name: string;
+  /**
+   * `orvano init --agent` for this editor (spec 0079): its `--editor` value and the settings file it writes, or `null`
+   * for an editor whose settings are user wide, which `init` never touches.
+   */
+  init: { flag: string; file: string } | null;
   /** Sign in with the browser (OAuth), or `null` for an editor the docs give no remote setup for. */
   remote: Snippet | null;
   /** `orvano mcp` over stdio. */
   local: Snippet;
+  /**
+   * How an editor `init` does not set up gets the skills (spec 0078): `orvano skills install` for one that reads a
+   * skills folder, or `null` with `skillsNote` for one that reads them only over MCP. `null` for an `init` editor.
+   */
+  skills: Snippet | null;
+  /** One sentence for an editor that installs no skills, or `null`. */
+  skillsNote: string | null;
 };
+
+/**
+ * `orvano init --agent` for this server and project (spec 0080, follow up; spec 0079): links the folder, writes the MCP
+ * settings for the editors it finds (or the one `editor` names) and installs the skills. `--url` and `--project` pick
+ * this server and this project, so it needs no prompt and never links the folder to another one.
+ */
+export const initCommand = (
+  { serverUrl, project }: SnippetValues,
+  editor?: string,
+) =>
+  `orvano init --agent${editor ? ` --editor ${editor}` : ""} --url ${serverUrl} --project ${project}`;
 
 const stdioServers = (key: string, extra = "") => `{
   "${key}": {
@@ -56,6 +79,7 @@ export const editors: readonly Editor[] = [
   {
     id: "claude-code",
     name: "Claude Code",
+    init: { flag: "claude", file: ".mcp.json" },
     remote: {
       file: null,
       label: "Claude Code sign in command",
@@ -69,10 +93,13 @@ export const editors: readonly Editor[] = [
       intro: "Run this in your project folder.",
       text: () => "claude mcp add orvano -- orvano mcp",
     },
+    skills: null,
+    skillsNote: null,
   },
   {
     id: "cursor",
     name: "Cursor",
+    init: { flag: "cursor", file: ".cursor/mcp.json" },
     remote: {
       file: ".cursor/mcp.json",
       label: "Cursor sign in configuration",
@@ -92,10 +119,13 @@ export const editors: readonly Editor[] = [
       intro: "Add the server to .cursor/mcp.json in your project.",
       text: () => stdioServers("mcpServers"),
     },
+    skills: null,
+    skillsNote: null,
   },
   {
     id: "vs-code",
     name: "VS Code",
+    init: { flag: "copilot", file: ".vscode/mcp.json" },
     remote: {
       file: ".vscode/mcp.json",
       label: "VS Code sign in configuration",
@@ -116,10 +146,13 @@ export const editors: readonly Editor[] = [
       intro: "Add the server to .vscode/mcp.json in your project.",
       text: () => stdioServers("servers", `\n      "type": "stdio",`),
     },
+    skills: null,
+    skillsNote: null,
   },
   {
     id: "windsurf",
     name: "Windsurf",
+    init: null,
     remote: null,
     local: {
       file: "~/.codeium/windsurf/mcp_config.json",
@@ -127,10 +160,19 @@ export const editors: readonly Editor[] = [
       intro: "Add the server to ~/.codeium/windsurf/mcp_config.json.",
       text: () => stdioServers("mcpServers"),
     },
+    skills: {
+      file: null,
+      label: "Windsurf skills command",
+      intro:
+        "Run this in your project folder to add the Orvano skills to .windsurf/skills/.",
+      text: () => "orvano skills install --agent windsurf",
+    },
+    skillsNote: null,
   },
   {
     id: "codex",
     name: "Codex",
+    init: { flag: "codex", file: ".codex/config.toml" },
     remote: null,
     local: {
       file: "~/.codex/config.toml",
@@ -140,10 +182,13 @@ export const editors: readonly Editor[] = [
 command = "orvano"
 args = ["mcp"]`,
     },
+    skills: null,
+    skillsNote: null,
   },
   {
     id: "claude-desktop",
     name: "Claude Desktop",
+    init: null,
     remote: null,
     local: {
       file: "claude_desktop_config.json",
@@ -165,6 +210,9 @@ args = ["mcp"]`,
   }
 }`,
     },
+    skills: null,
+    skillsNote:
+      "Claude Desktop reads the Orvano skills through the MCP server's get_skill tool, so there is nothing to install.",
   },
 ];
 

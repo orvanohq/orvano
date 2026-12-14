@@ -12,12 +12,14 @@ import { Link } from "@/router/navigation";
 import { pages } from "@/router/pages";
 import { projectHref } from "@/shell/project-id";
 
-import { localCommand, remoteCommand } from "../setup/snippets";
+import { initCommand, localCommand, remoteCommand } from "../setup/snippets";
 import { useMcpSetupQuery } from "./mcp-setup";
 
 /**
- * The Connect your AI card (spec 0080, AC-11): the one command that adds this instance's MCP server to Claude Code,
- * with browser sign in when the server offers it and through `orvano mcp` when it does not, or a note when MCP is off.
+ * The Connect your AI card (spec 0080, AC-11 and its follow up): first `orvano init --agent`, which links a folder to
+ * this project, writes its editors' MCP settings and installs the skills; then, by hand, the one command that adds this
+ * instance's MCP server to Claude Code, with browser sign in when the server offers it and through `orvano mcp` when it
+ * does not. With MCP off it shows a note and no command.
  * It takes only the project, so another page (the Overview) can show it too; outside a page's `StatusRegion` it
  * brings its own.
  */
@@ -79,6 +81,17 @@ function Card({
         </p>
       ) : (
         <>
+          <p className="text-body text-ink-muted">
+            Run this in your app&apos;s folder. It links the folder to this
+            project, writes the MCP settings for each editor it finds there and
+            installs the Orvano skills.
+          </p>
+          <CopyBlock
+            label="Setup command"
+            text={initCommand(values)}
+            onCopied={onCopied}
+          />
+          <h3 className="text-h3 text-ink">Or add it to Claude Code by hand</h3>
           {setup.data.oauth_enabled ? (
             <p className="text-body text-ink-muted">
               Run this to add Orvano&apos;s MCP server to Claude Code. When your
@@ -93,7 +106,7 @@ function Card({
             </p>
           )}
           <CopyBlock
-            label="Setup command"
+            label="Claude Code command"
             text={
               setup.data.oauth_enabled
                 ? remoteCommand(values)
