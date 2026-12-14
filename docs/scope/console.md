@@ -32,7 +32,7 @@ Move the console from the Next.js static export to a Vite single page app (it ne
 - [x] Test it: `/test console on vite` (Alpha, Beta for the session gate, CSRF, `safeNext` and the entry pages)
 Spec [0074](../specs/0074-console-on-vite/index.md)
 
-### 86. Project overview page · in-progress
+### 86. Project overview page · done
 The first page of a project: how it is doing and how to connect to it.
 **Done when:** the overview shows requests, errors, users, storage and function runs from per project usage counts; quick start snippets for Flutter, Next.js and TypeScript are there; the projects list shows health and usage as in the `Projects` mockup.
 **From spec 0071:** link the error counts to the Logs page with `level=error` (build the link with `filtersQuery` from `console/src/logs/filters.ts`, `range=24h` for a day).
@@ -44,7 +44,7 @@ Spec [0084](../specs/0084-project-overview-page/index.md) · code in `server/src
   - [x] `project_usage.list` and the Projects page cards (AC-7, AC-19)
   - [x] The chart, quick start snippets and Connect your AI (AC-13, AC-16, AC-17)
   - [x] Retention and cleanup, states, accessibility and docs (AC-9, AC-18, AC-20)
-- [ ] Verify it: `/check verify project overview page`
+- [x] Verify it: `/check verify project overview page`
 
 ### 87. Unified logs page · done
 One place to search every log a project produces.

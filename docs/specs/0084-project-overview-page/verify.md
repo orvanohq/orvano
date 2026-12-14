@@ -33,3 +33,4 @@ These steps run a real `orvano` from this checkout against Postgres 17 with no C
 - `Orvano.Infrastructure/Database/WalledRead` is the one walled read the four owners' readers share; `EventConsumerContext.AfterCommit` runs the consumer's counts after its batch commits (AC-2); `QueryParameter` gained `Required`, so `project_ids` is required in the contract.
 - `serviceNav.overview` keeps `milestone: "M9"` (every built item keeps its milestone, and the type requires it); `stub` is gone.
 - The chart's axis and day texts come from `chartTime` in `src/lib/time.ts`, beside `formatDate`, so no module makes its own date format.
+- AC-18's `placeholderData: keepPreviousData` became a placeholder kept only for the same project (the review's major): a project switch that keeps the page mounted must not show the last project's figures.

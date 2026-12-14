@@ -101,6 +101,7 @@ pnpm --filter @orvano/console test:e2e  # Playwright and axe against console/out
 - After a `401`, reset the session query (`resetQueries`), never invalidate it: an invalidated query keeps the old session when the read fails, so the gate stays signed in and every page that mounts reads the session again until the rate limit answers `429` (spec 0052 verify).
 - Never key a form or a control by the value it applies (`key={value}`): applying remounts it and focus falls to the page body (WCAG 2.4.3). Take a new value from the address by adjusting state during render instead (`if (applied !== value) { setApplied(value); setText(value); }`), and when a control leaves after use (Load more on the last page, a Clear button), move focus to what replaces it (spec 0071 verify).
 - Locally, Playwright reuses whatever already answers on port 3100, so a running `orvano` host on 3100 gets tested instead of `serve-export.mjs`.
+- A project page stays mounted when the project in the address changes to one the console already read (the project guard has it cached), so `placeholderData: keepPreviousData` on a query keyed by project shows the last project's data under the new name. Keep a placeholder only when the previous query's project matches (`useProjectUsageQuery`, spec 0084 review).
 - `pnpm dev` alone has no API: the proxy exists only when `ORVANO_API_URL` is set, which the AppHost does (and sets `Auth__AllowedOrigins__0` to the dev server). Run the AppHost to sign in locally.
 
 ## Agent skills
