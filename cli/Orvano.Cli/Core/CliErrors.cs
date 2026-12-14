@@ -277,6 +277,65 @@ internal static class CliErrors
             "List its deployments with orvano functions deployments list " + function + ".",
             ExitCodes.Failed);
 
+    // ---- Spec 0075: config as code -------------------------------------------------------------------------------
+
+    /// <summary>AC-1: orvano.json does not read cleanly; every problem is a field line.</summary>
+    public static CliException OrvanoJsonInvalid(string file, IReadOnlyList<CliFieldError> problems) =>
+        new("cli.orvano_json_invalid", $"{file} has {problems.Count} problem{(problems.Count == 1 ? "" : "s")}.",
+            "Fix each one, then run the command again. The format is at https://orvano.dev/schema/orvano.json.", ExitCodes.Usage, errors: problems);
+
+    /// <summary>AC-1: there is no orvano.json.</summary>
+    public static CliException OrvanoJsonMissing(string path) =>
+        new("cli.file_not_found", $"There is no orvano.json at {path}.", "Run orvano pull to write one from the project, or create it by hand.", ExitCodes.NotFound);
+
+    /// <summary>AC-20: a function's source folder is not there.</summary>
+    public static CliException SourceMissing(string function, string folder) =>
+        new("cli.file_not_found", $"The source folder of the function {function} does not exist: {folder}.", "Fix functions." + function + ".source in orvano.json, or create the folder.", ExitCodes.NotFound);
+
+    /// <summary>AC-10: a check by dry run was refused.</summary>
+    public static CliException PlanInvalid(int refused) =>
+        new("cli.plan_invalid", $"The server refused {refused} change{(refused == 1 ? "" : "s")} of this plan when it checked {(refused == 1 ? "it" : "them")}.",
+            "Read each refused change above, fix orvano.json, then plan again. Nothing was changed.", ExitCodes.Invalid);
+
+    /// <summary>AC-11: <c>plan --check</c> found differences.</summary>
+    public static CliException DriftDetected(string counts) =>
+        new("cli.drift_detected", "The project differs from your files.", $"{counts}. Run orvano plan to see them, and orvano apply to make the project match.", ExitCodes.Conflict);
+
+    /// <summary>AC-21: the saved plan no longer matches.</summary>
+    public static CliException PlanStale(string detail) =>
+        new("cli.plan_stale", detail, "Run orvano plan again and review it.", ExitCodes.Conflict);
+
+    /// <summary>AC-16: applied migrations no file holds.</summary>
+    public static CliException MigrationsNotInFiles(IReadOnlyList<string> migrations) =>
+        new("cli.migrations_not_in_files", $"The project has applied migrations your files do not hold: {string.Join(", ", migrations)}.",
+            "Run orvano db pull to add them to your files, then plan again.", ExitCodes.Conflict);
+
+    /// <summary>AC-17: an environment variable the file names is not set.</summary>
+    public static CliException EnvMissing(string name, string path) =>
+        new("cli.env_missing", $"{path} reads the environment variable {name}, which is not set.", $"Set {name}, then run the command again.", ExitCodes.Usage);
+
+    /// <summary>AC-25: orvano.json exists and nobody confirmed replacing it.</summary>
+    public static CliException FileExists(string path) =>
+        new("cli.file_exists", $"{path} already exists.", "Pass --force to replace it.", ExitCodes.Conflict);
+
+    /// <summary>*Diff rules*: two project entries share the key the file matches by.</summary>
+    public static CliException ConfigAmbiguous(string detail, string hint) =>
+        new("cli.config_ambiguous", detail, hint, ExitCodes.Conflict);
+
+    /// <summary>AC-19: an agent's apply left changes only a person may make.</summary>
+    public static CliException PersonRequired(int changes) =>
+        new("cli.person_required", $"{changes} change{(changes == 1 ? "" : "s")} of this plan need{(changes == 1 ? "s" : "")} a person.",
+            "Ask a person to run orvano apply with their own CLI login.", ExitCodes.ApprovalPending);
+
+    /// <summary>AC-19: an agent's apply asked for approvals.</summary>
+    public static CliException ApprovalsPending(int approvals) =>
+        new("cli.approval_pending", $"{approvals} change{(approvals == 1 ? "" : "s")} of this plan wait{(approvals == 1 ? "s" : "")} for a person's approval.",
+            "A person approves or rejects them in the console under Approvals; then run orvano apply again.", ExitCodes.ApprovalPending);
+
+    /// <summary>AC-14: names to confirm, or <c>--yes</c>, missing in a run that cannot ask.</summary>
+    public static CliException ApplyConfirmation(string detail, string command) =>
+        new("cli.confirmation_required", detail, $"Run {command}", ExitCodes.ConfirmationRequired);
+
     public static CliException Interrupted() =>
         new("cli.interrupted", "Stopped.", null, ExitCodes.Interrupted);
 

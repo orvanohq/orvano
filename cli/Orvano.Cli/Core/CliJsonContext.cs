@@ -50,7 +50,8 @@ internal sealed record MigrationBody(
     long? Version,
     DateTimeOffset CreatedAt,
     DateTimeOffset? AppliedAt,
-    PendingApproval? PendingApproval = null);
+    PendingApproval? PendingApproval = null,
+    IReadOnlyList<JsonElement>? Operations = null);
 
 /// <summary>Spec 0061: an agent's apply that waits for a person's approval.</summary>
 internal sealed record PendingApproval(string Id, string Status, DateTimeOffset ExpiresAt);

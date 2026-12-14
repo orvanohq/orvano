@@ -1,0 +1,47 @@
+{
+  "$schema": "https://orvano.dev/schema/orvano.json",
+  "version": 1,
+  "auth": {
+    "sign_in_methods": { "password": true, "magic_link": true, "passcode": false, "sign_up": true },
+    "security": {
+      "limits": { "sign_in_per_ip": { "max": 20, "window_seconds": 60 }, "oauth_start_per_ip": { "max": 30, "window_seconds": 300 } },
+      "sign_in_lock": { "max_failures": 10, "window_seconds": 900 },
+      "password_min_length": 10,
+      "breached_password_check": true
+    },
+    "oauth_providers": {
+      "google": { "enabled": true, "client_id": "123.apps.googleusercontent.com", "client_secret": { "env": "GOOGLE_CLIENT_SECRET" }, "native_client_ids": [] },
+      "apple": { "enabled": false, "client_id": "com.example.web", "apple_team_id": "ABCDE12345", "apple_key_id": "KEY1234567", "apple_private_key": { "env": "APPLE_PRIVATE_KEY" } }
+    }
+  },
+  "platforms": [
+    { "type": "web", "name": "Site", "identifier": "https://app.example.com" },
+    { "type": "ios", "name": "iPhone", "identifier": "com.example.app" }
+  ],
+  "storage": {
+    "buckets": {
+      "avatars": { "max_file_size": 5242880, "allowed_mime_types": ["image/*"], "public": false,
+                   "rules": { "read": ["any"], "create": ["users"], "update": ["owner"], "delete": ["owner"] } },
+      "docs": {}
+    }
+  },
+  "database": { "migrations": "orvano/migrations" },
+  "realtime": { "rooms": { "*": { "join": ["users"], "send": ["users"] }, "chat.team": { "join": ["label:staff"], "send": ["label:staff"] } } },
+  "email": {
+    "topics": { "news": { "name": "News", "description": null, "self_service": true } },
+    "templates": { "welcome": { "name": "Welcome", "description": null, "subject": "Hi {{ name }}", "text": "Welcome, {{ name }}.", "html": null } }
+  },
+  "functions": {
+    "hello": { "runtime": "node22", "source": "functions/hello", "timeout_ms": 10000, "memory_mb": 256, "concurrency": 10, "invoke": ["users"],
+               "triggers": [
+                 { "kind": "cron", "cron": "0 * * * *", "time_zone": "UTC", "description": null, "enabled": true },
+                 { "kind": "event", "events": ["row.created"], "description": "New rows", "enabled": true }
+               ] },
+    "report": { "runtime": "dotnet10" }
+  },
+  "secrets": ["STRIPE_KEY", "OPENAI_KEY"],
+  "webhooks": [
+    { "url": "https://hooks.example.com/orvano", "events": ["row.created"], "description": null, "enabled": true },
+    { "url": { "env": "WEBHOOK_URL_1" }, "events": ["storage.*"] }
+  ]
+}

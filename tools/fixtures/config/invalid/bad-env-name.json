@@ -1,0 +1,1 @@
+{ "version": 1, "webhooks": [ { "url": { "env": "1BAD" }, "events": ["row.created"] } ] }

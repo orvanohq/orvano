@@ -1,0 +1,90 @@
+{
+  "$schema": "https://orvano.dev/schema/orvano.json",
+  "version": 1,
+  "auth": {
+    "sign_in_methods": {
+      "password": true,
+      "magic_link": true,
+      "passcode": false,
+      "sign_up": true
+    },
+    "security": {
+      "limits": { "sign_in_per_ip": { "max": 20, "window_seconds": 60 } },
+      "sign_in_lock": { "max_failures": 10, "window_seconds": 900 },
+      "password_min_length": 10,
+      "breached_password_check": true
+    },
+    "oauth_providers": {
+      "google": {
+        "enabled": true,
+        "client_id": "123.apps.googleusercontent.com",
+        "client_secret": { "env": "GOOGLE_CLIENT_SECRET" },
+        "native_client_ids": []
+      }
+    }
+  },
+  "platforms": [
+    { "type": "web", "name": "Site", "identifier": "https://app.example.com" }
+  ],
+  "storage": {
+    "buckets": {
+      "avatars": {
+        "max_file_size": 5242880,
+        "allowed_mime_types": ["image/*"],
+        "public": false,
+        "rules": {
+          "read": ["any"],
+          "create": ["users"],
+          "update": ["owner"],
+          "delete": ["owner"]
+        }
+      }
+    }
+  },
+  "database": { "migrations": "orvano/migrations" },
+  "realtime": {
+    "rooms": { "chat": { "join": ["users"], "send": ["users"] } }
+  },
+  "email": {
+    "topics": {
+      "news": { "name": "News", "description": null, "self_service": true }
+    },
+    "templates": {
+      "welcome": {
+        "name": "Welcome",
+        "description": null,
+        "subject": "Hi {{ name }}",
+        "text": "Welcome, {{ name }}.",
+        "html": null
+      }
+    }
+  },
+  "functions": {
+    "hello": {
+      "runtime": "node22",
+      "source": "functions/hello",
+      "timeout_ms": 10000,
+      "memory_mb": 256,
+      "concurrency": 10,
+      "invoke": ["users"],
+      "triggers": [
+        {
+          "kind": "cron",
+          "cron": "0 * * * *",
+          "time_zone": "UTC",
+          "description": null,
+          "enabled": true
+        }
+      ]
+    }
+  },
+  "secrets": ["STRIPE_KEY"],
+  "webhooks": [
+    {
+      "url": "https://hooks.example.com/orvano",
+      "events": ["row.created"],
+      "description": null,
+      "enabled": true
+    }
+  ]
+}

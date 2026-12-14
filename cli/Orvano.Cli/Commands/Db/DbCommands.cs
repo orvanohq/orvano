@@ -3,7 +3,7 @@ using Orvano.Cli.Core;
 
 namespace Orvano.Cli.Commands.Db;
 
-/// <summary><c>orvano db migrate new|up|status</c> (spec 0031, AC-15 to AC-17) and <c>orvano db rows</c> (spec 0032, AC-23).</summary>
+/// <summary><c>orvano db migrate new|up|status</c> (spec 0031, AC-15 to AC-17), <c>orvano db rows</c> (spec 0032, AC-23) and <c>orvano db pull</c> (spec 0075, AC-24).</summary>
 internal static class DbCommands
 {
     public static Command Create(CliHost host)
@@ -14,7 +14,7 @@ internal static class DbCommands
             MigrateUpCommand.Create(host),
             MigrateStatusCommand.Create(host),
         };
-        return new Command("db", "Work with the project's database.") { migrate, RowsCommand.Create(host) };
+        return new Command("db", "Work with the project's database.") { migrate, RowsCommand.Create(host), DbPullCommand.Create(host) };
     }
 
     /// <summary>Every applied migration of the project, every page.</summary>

@@ -1,7 +1,7 @@
 # 0075. Config as code: `orvano.json` plus the migration history, planned and applied by the CLI over the existing endpoints
 
 **Date**: 2026-12-14
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

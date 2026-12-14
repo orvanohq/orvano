@@ -7,4 +7,9 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
+  <!-- Spec 0075: the orvano.json format, read by the CLI and copied to contract/ by contract export. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Config\orvano.schema.json" LogicalName="orvano.schema.json" />
+  </ItemGroup>
+
 </Project>
