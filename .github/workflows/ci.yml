@@ -778,6 +778,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # The CLI's npm launcher (spec 0077): its platform lookup and signal handling.
+      - name: Test the CLI's npm launcher
+        run: node --test cli/npm/test/
       - name: Set up Flutter
         run: .github/scripts/setup-flutter.sh 3.47.9
       - name: Install

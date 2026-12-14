@@ -59,7 +59,7 @@ while IFS= read -r path; do
     esac
     # The published packages carry their README and CHANGELOG (the release check's publish dry runs).
     case "$path" in
-      sdks/*) release=true ;;
+      sdks/* | cli/npm/*) release=true ;;
     esac
     # The C# package packs its README (spec 0073).
     case "$path" in
@@ -73,7 +73,8 @@ while IFS= read -r path; do
   # (spec 0047) and the job "Sandbox tests on gVisor" (spec 0053) run on the same output, so they need no name of
   # their own. The shard script and its class times only steer the shards.
   case "$path" in
-    tools/alpha-gate/*) ;;
+    # The CLI's npm launcher (spec 0077) is plain JavaScript that only the release check tests and packs.
+    tools/alpha-gate/* | cli/npm/*) ;;
     .github/scripts/ci-test-shards.py | .github/test-timings.json) dotnet=true ;;
     server/* | cli/* | tools/* | contract/* | sdks/* | website/samples/cli/* | website/src/content/docs/docs/cli/commands/*) dotnet=true ;;
     # The executor tests start the socket proxy with the flags deploy/compose.yaml gives it (spec 0053); the CLI embeds
@@ -119,7 +120,7 @@ while IFS= read -r path; do
   # server they talk to and the tool that starts it.
   case "$path" in
     examples/flutter/lib/orvano_types.dart) sdk_integration=true ;;
-    examples/flutter/*) ;;
+    examples/flutter/* | cli/npm/*) ;;
     sdks/dart/* | sdks/ts/* | sdks/csharp/* | examples/* | cli/* | server/* | contract/* | tools/Orvano.SdkTestServer/* | tools/Orvano.OidcStub/*) sdk_integration=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then sdk_integration=true; fi
@@ -144,7 +145,7 @@ while IFS= read -r path; do
   esac
   if dotnet_root "$path" || node_root "$path"; then images=true; fi
   # The release scripts and the publish dry runs (spec 0029, AC-16): the scripts, what they stamp or bundle, and
-  # the CLI and version they build.
+  # the CLI and version they build, with the CLI's npm launcher and its tests (spec 0077).
   case "$path" in
     .github/* | deploy/* | sdks/* | cli/* | runtimes/* | Directory.Build.props | tools/alpha-gate/*.sh) release=true ;;
   esac

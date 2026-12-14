@@ -1,8 +1,9 @@
 # Releases (spec 0029). A pushed v* tag (v0.3.0-alpha.1, v0.3.0) builds and checks everything, pushes the two images
 # only under the candidate tag sha-<commit>, smoke tests the pulled candidate on amd64 and arm64, then waits in the
 # "release" environment for a reviewer. After approval it promotes the images to their version tags, publishes npm,
-# pub.dev and NuGet through OIDC (no stored secret), creates the GitHub Release, and checks that a fresh server pulls
-# and runs it.
+# pub.dev and NuGet through OIDC, creates the GitHub Release, updates the CLI's Homebrew tap and Scoop bucket and opens
+# its winget pull request (spec 0077, with the only two stored secrets, both in the "release" environment), and checks
+# that a fresh server pulls and runs it.
 #
 # A manual run (version input) and a pull request that changes the release files are dry runs: the same builds and
 # publish dry runs with nothing pushed or published, and every file uploaded as the artifact release-<version>.
@@ -22,6 +23,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - .github/scripts/release-*
+      - cli/npm/**
 
 permissions:
   contents: read
@@ -51,6 +53,8 @@ jobs:
       image_tags: ${{ steps.resolve.outputs.image_tags }}
       npm_dist_tag: ${{ steps.resolve.outputs.npm_dist_tag }}
       make_latest: ${{ steps.resolve.outputs.make_latest }}
+      cli_channels: ${{ steps.resolve.outputs.cli_channels }}
+      cli_npm_dist_tag: ${{ steps.resolve.outputs.cli_npm_dist_tag }}
     steps:
       # Full history and every tag: the tag rules compare with the existing v* tags, the gate needs origin/main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -358,12 +362,26 @@ jobs:
     name: Collect the release files
     needs: [prepare, cli, packages]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
+      CLI_NPM_DIST_TAG: ${{ needs.prepare.outputs.cli_npm_dist_tag }}
     steps:
+      # The CLI distribution scripts and the npm launcher (spec 0077). First, because a checkout cleans the folder.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            cli/npm
+            cli/LICENSE
+            .nvmrc
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cli-*
@@ -382,6 +400,20 @@ jobs:
           [[ ${#assets[@]} -eq 7 ]] || { echo "Expected 7 assets, found ${#assets[@]}: ${assets[*]}" >&2; exit 1; }
           sha256sum "${assets[@]}" >SHA256SUMS
           cat SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
+      # From the archives SHA256SUMS lists, after checking each one. Written outside the checkout, then copied into
+      # subfolders, which Publish's asset globs never match.
+      - name: Build the CLI's npm packages and channel files
+        run: |
+          .github/scripts/release-cli-npm.sh "$VERSION" release "$RUNNER_TEMP/cli-npm"
+          .github/scripts/release-cli-channels.sh "$VERSION" release "$RUNNER_TEMP/cli-channels"
+          .github/scripts/release-cli-channels.sh check "$VERSION" release "$RUNNER_TEMP/cli-channels"
+          mkdir -p release/npm release/channels
+          cp "$RUNNER_TEMP"/cli-npm/*.tgz release/npm/
+          cp -R "$RUNNER_TEMP"/cli-channels/. release/channels/
+          (cd release && find npm channels -type f | sort) | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Dry run the CLI's npm packages
+        working-directory: release/npm
+        run: for tgz in ./*.tgz; do npm publish --dry-run --provenance=false --tag "$CLI_NPM_DIST_TAG" "$tgz"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ needs.prepare.outputs.version }}
@@ -389,10 +421,70 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Installs the CLI from the artifact alone on each platform before anything is published (spec 0077, AC-7): npm
+  # with no registry, Homebrew from a local tap served on 127.0.0.1, and the zip layout Scoop and winget use.
+  cli-channels:
+    name: CLI channels (${{ matrix.rid }})
+    needs: [prepare, collect]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: linux-x64, runner: ubuntu-latest }
+          - { rid: linux-arm64, runner: ubuntu-24.04-arm }
+          - { rid: osx-arm64, runner: macos-latest }
+          - { rid: osx-x64, runner: macos-15-intel }
+          - { rid: win-x64, runner: windows-latest }
+          - { rid: win-arm64, runner: windows-11-arm }
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            .nvmrc
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.prepare.outputs.version }}
+          path: ${{ runner.temp }}/artifact
+      - name: Install with npm
+        run: .github/scripts/release-cli-check.sh npm "$VERSION" "$RUNNER_TEMP/artifact"
+      # The runner image's own Homebrew. Only the Linux arm64 image may lack it; it then says so in the summary.
+      - name: Install with Homebrew
+        if: ${{ runner.os != 'Windows' }}
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          if [[ "$RUNNER_OS" == Linux && -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          fi
+          if ! command -v brew >/dev/null; then
+            if [[ "$RID" != linux-arm64 ]]; then echo "This runner has no Homebrew" >&2; exit 1; fi
+            echo "The $RID runner image has no Homebrew; the formula was not installed there." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          .github/scripts/release-cli-check.sh brew "$VERSION" "$RUNNER_TEMP/artifact"
+      - name: Run the Scoop and winget layout
+        if: ${{ runner.os == 'Windows' }}
+        run: .github/scripts/release-cli-check.sh zip "$VERSION" "$RUNNER_TEMP/artifact"
+
   # Waits for a required reviewer of the "release" environment. npm and pub.dev accept this job's OIDC token only.
   publish:
     name: Publish
-    needs: [prepare, images, smoke, collect]
+    needs: [prepare, images, smoke, collect, cli-channels]
     if: ${{ needs.prepare.outputs.dry_run == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -408,6 +500,8 @@ jobs:
       NPM_DIST_TAG: ${{ needs.prepare.outputs.npm_dist_tag }}
       PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
       MAKE_LATEST: ${{ needs.prepare.outputs.make_latest }}
+      CLI_CHANNELS: ${{ needs.prepare.outputs.cli_channels }}
+      CLI_NPM_DIST_TAG: ${{ needs.prepare.outputs.cli_npm_dist_tag }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -430,6 +524,39 @@ jobs:
           tar -xzf "orvano-dart-$VERSION.tar.gz"
           tar -xzf "orvano_flutter-$VERSION.tar.gz"
           echo "## Published v$VERSION" >>"$GITHUB_STEP_SUMMARY"
+      # The CLI channels (spec 0077, AC-12): every value and repo they need is checked before anything is public.
+      - name: Check the CLI channel setup
+        if: ${{ needs.prepare.outputs.cli_channels == 'true' }}
+        env:
+          RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          HAS_APP_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY != '' }}
+        run: |
+          [[ -n "$RELEASE_APP_CLIENT_ID" ]] || { echo "RELEASE_APP_CLIENT_ID is not set. See RELEASING.md, one time setup, step 10." >&2; exit 1; }
+          [[ "$HAS_APP_KEY" == true ]] || { echo "RELEASE_APP_PRIVATE_KEY is not set in the release environment. See RELEASING.md, one time setup, step 10." >&2; exit 1; }
+      - name: Say which CLI channels stay
+        if: ${{ needs.prepare.outputs.cli_channels != 'true' }}
+        run: |
+          echo "- Homebrew, Scoop and winget stay where they are: $VERSION is not the highest stable release, or a stable release exists for a prerelease. The CLI's npm packages go under $CLI_NPM_DIST_TAG." |
+            tee -a "$GITHUB_STEP_SUMMARY"
+      # A one hour token for the tap and bucket only, revoked when the job ends.
+      - name: Get the release App token
+        id: app
+        if: ${{ needs.prepare.outputs.cli_channels == 'true' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: orvanohq
+          repositories: homebrew-tap,scoop-bucket
+          permission-contents: write
+      - name: Check the tap, the bucket and the winget fork
+        if: ${{ needs.prepare.outputs.cli_channels == 'true' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          WINGET_FORK_OWNER: ${{ vars.WINGET_FORK_OWNER }}
+          RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
+        run: .github/scripts/release-cli-push.sh preflight "$VERSION" "$RUNNER_TEMP/release/channels"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -515,6 +642,21 @@ jobs:
             publish orvano_flutter
             echo "- pub.dev orvano_flutter $VERSION" >>"$GITHUB_STEP_SUMMARY"
           fi
+      # The six platform packages first, so @orvano/cli never points at a missing one (spec 0077, AC-9).
+      - name: Publish the CLI to npm
+        working-directory: ${{ runner.temp }}/release/npm
+        run: |
+          main="orvano-cli-$VERSION.tgz"
+          [[ -f "$main" ]] || { echo "No $main" >&2; exit 1; }
+          for tgz in orvano-cli-*-"$VERSION".tgz "$main"; do
+            name="$(tar -xzOf "$tgz" package/package.json | jq -r .name)"
+            if [[ "$(npm view "$name@$VERSION" version 2>/dev/null || true)" == "$VERSION" ]]; then
+              echo "- npm $name@$VERSION already published, skipped" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              npm publish "$tgz" --tag "$CLI_NPM_DIST_TAG" --access public
+              echo "- npm $name@$VERSION under $CLI_NPM_DIST_TAG" >>"$GITHUB_STEP_SUMMARY"
+            fi
+          done
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
@@ -538,6 +680,7 @@ jobs:
             echo "- NuGet Orvano.Sdk $VERSION" >>"$GITHUB_STEP_SUMMARY"
           fi
       - name: Create the GitHub Release
+        id: release
         working-directory: ${{ runner.temp }}/release
         run: |
           assets=(orvano-deploy-"$VERSION".tar.gz orvano-cli-"$VERSION"-* SHA256SUMS)
@@ -551,6 +694,24 @@ jobs:
             gh release create "v$VERSION" "${flags[@]}" "${assets[@]}"
             echo "- GitHub Release v$VERSION" >>"$GITHUB_STEP_SUMMARY"
           fi
+      # The tap, the bucket and winget point at the release's archives, so they run only after it exists. Each runs even
+      # when another of the three failed; a rerun of the job finishes what is left (spec 0077, AC-10 to AC-12).
+      - name: Update the Homebrew tap
+        if: ${{ !cancelled() && needs.prepare.outputs.cli_channels == 'true' && steps.release.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: .github/scripts/release-cli-push.sh tap "$VERSION" "$RUNNER_TEMP/release/channels"
+      - name: Update the Scoop bucket
+        if: ${{ !cancelled() && needs.prepare.outputs.cli_channels == 'true' && steps.release.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: .github/scripts/release-cli-push.sh bucket "$VERSION" "$RUNNER_TEMP/release/channels"
+      - name: Open the winget pull request
+        if: ${{ !cancelled() && needs.prepare.outputs.cli_channels == 'true' && steps.release.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          WINGET_FORK_OWNER: ${{ vars.WINGET_FORK_OWNER }}
+        run: .github/scripts/release-cli-push.sh winget "$VERSION" "$RUNNER_TEMP/release/channels"
 
   # A runner with no registry login does what a self hoster does: download the bundle, pull, start.
   fresh-server:
@@ -602,6 +763,28 @@ jobs:
             [[ "$label" == "$VERSION" ]] || { echo "$service runs version '$label', expected $VERSION" >&2; exit 1; }
           done
           echo "A fresh server pulled and started v$VERSION." >>"$GITHUB_STEP_SUMMARY"
+      # The CLI from the public registry with no login, and from the tap when it moved (spec 0077, AC-13).
+      - name: Run the CLI from npm
+        run: |
+          mkdir -p npx-check && cd npx-check
+          actual=""
+          for attempt in $(seq 1 30); do
+            if actual="$(npx --yes "@orvano/cli@$VERSION" --version 2>/dev/null | tr -d '\r')" && [[ "$actual" == "$VERSION" ]]; then break; fi
+            echo "Attempt $attempt: npx @orvano/cli@$VERSION printed '$actual'" >&2
+            sleep 10
+          done
+          [[ "$actual" == "$VERSION" ]] || { echo "npx @orvano/cli@$VERSION --version printed '$actual'" >&2; exit 1; }
+          echo "npx @orvano/cli@$VERSION prints $VERSION." >>"$GITHUB_STEP_SUMMARY"
+      - name: Run the CLI from Homebrew
+        if: ${{ needs.prepare.outputs.cli_channels == 'true' }}
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew install orvanohq/tap/orvano
+          actual="$(orvano --version)"
+          [[ "$actual" == "$VERSION" ]] || { echo "brew's orvano --version printed '$actual'" >&2; exit 1; }
+          echo "brew install orvanohq/tap/orvano gives $VERSION." >>"$GITHUB_STEP_SUMMARY"
       - name: Print the logs
         if: ${{ failure() }}
         run: if [[ -d orvano ]]; then (cd orvano && docker compose logs --no-color) || true; fi
