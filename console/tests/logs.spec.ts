@@ -519,6 +519,39 @@ test.describe("problems as hints (AC-8)", () => {
     expect(api.sent("GET /v1/logs")).toHaveLength(2);
   });
 
+  // covers: AC-8 (a later page)
+  test("a failed later page keeps the entries and Try again reads that page again", async ({
+    page,
+    api,
+  }) => {
+    api.set(
+      "GET /v1/logs",
+      {
+        status: 200,
+        body: listPage([logEntry({ message: "first page" })], "cursor-1"),
+      },
+      problem(422, "logs.search_too_broad", "The search took too long.", {
+        hint: "Narrow the range or add a filter.",
+      }),
+      { status: 200, body: listPage([logEntry({ message: "second page" })]) },
+    );
+    await page.goto(logsPath());
+    await expect(page.getByText("first page")).toBeVisible();
+    await page.getByRole("button", { name: "Load more" }).click();
+    const alert = page
+      .getByRole("alert")
+      .filter({ hasText: "The search took too long." });
+    await expect(alert).toBeVisible();
+    await expect(page.getByText("first page")).toBeVisible();
+    await alert.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText("second page")).toBeVisible();
+    await expect(page.getByText("first page")).toBeVisible();
+    const retried = logQuery(api, 2);
+    expect(retried.get("cursor")).toBe("cursor-1");
+    retried.delete("cursor");
+    expect(retried.toString()).toBe(logQuery(api, 0).toString());
+  });
+
   test("a cursor the server refuses starts the search again once", async ({
     page,
     api,
@@ -693,4 +726,37 @@ test("a viewer reads the whole page (AC-11)", async ({ page, api }) => {
   await page.goto(logsPath());
   await expect(page.getByText("visible to viewers")).toBeVisible();
   await expect(page.getByRole("button", { name: "Live" })).toBeEnabled();
+});
+
+// covers: AC-11
+test("tenant text stays text and nothing but the filters is kept", async ({
+  page,
+  api,
+}) => {
+  const markup = '<img src="x" alt="tenant markup">';
+  api.set(`GET ${explainPath}`, {
+    status: 200,
+    body: explanation({ summary: markup }),
+  });
+  answerLogs(api, [logEntry({ message: markup })]);
+  await page.goto(logsPath());
+  const list = page.getByRole("list", { name: "Log entries" });
+  await expect(list.getByText(markup)).toBeVisible();
+  await expect(page.getByRole("img", { name: "tenant markup" })).toHaveCount(0);
+  await list
+    .getByRole("button", { name: `Show this request ${requestId}` })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: `Request ${requestId}` })
+      .getByText(markup),
+  ).toBeVisible();
+  await expect(page.getByRole("img", { name: "tenant markup" })).toHaveCount(0);
+  const kept = await page.evaluate(() => [
+    ...Object.keys(localStorage),
+    ...Object.keys(sessionStorage),
+  ]);
+  expect(kept).toEqual([]);
+  const keys = [...new URL(page.url()).searchParams.keys()].sort();
+  expect(keys).toEqual(["project", "request_id"]);
 });
