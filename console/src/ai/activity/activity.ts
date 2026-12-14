@@ -20,8 +20,10 @@ export function activityKey(project: string) {
 export function useActivityQuery(
   project: string,
   params: Omit<AgentActivityListParams, "cursor" | "limit">,
+  enabled = true,
 ) {
   return useInfiniteQuery({
+    enabled,
     queryKey: [...activityKey(project), params],
     queryFn: ({ pageParam, signal }) =>
       management.agentActivity.list(
