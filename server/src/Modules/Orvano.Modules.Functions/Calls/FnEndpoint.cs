@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.RateLimiting;
 using Orvano.Infrastructure.Api.Requests;
@@ -35,8 +36,8 @@ internal static class FnEndpoint
     public static void Map(IEndpointRouteBuilder root)
     {
         ArgumentNullException.ThrowIfNull(root);
-        root.Map(Prefix + "/{project}/{function}", HandleAsync).WithDisplayName("function call");
-        root.Map(Prefix + "/{project}/{function}/{**path}", HandleAsync).WithDisplayName("function call");
+        root.Map(Prefix + "/{project}/{function}", HandleAsync).WithDisplayName("function call").CountsAsAppRequest();
+        root.Map(Prefix + "/{project}/{function}/{**path}", HandleAsync).WithDisplayName("function call").CountsAsAppRequest();
     }
 
     private static async Task HandleAsync(HttpContext context)

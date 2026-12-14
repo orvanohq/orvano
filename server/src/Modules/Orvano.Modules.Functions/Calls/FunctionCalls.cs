@@ -53,6 +53,7 @@ internal sealed partial class FunctionCalls(
     FunctionsMetrics metrics,
     TimeProvider time,
     ITenantLog tenantLog,
+    IUsageCounter usage,
     ILogger<FunctionCalls> logger)
 {
     /// <summary>The <c>404</c> every closed, missing or unknown project function answers alike (AC-3).</summary>
@@ -229,6 +230,9 @@ internal sealed partial class FunctionCalls(
 
             // Spec 0065, AC-2: the run's lines and its end reach the tenant log stream once the row is stored.
             RunLogStream.Write(tenantLog, run);
+
+            // Spec 0084, AC-2: counted once the row is stored.
+            RunUsage.Count(usage, run, time.GetUtcNow());
             return true;
         }
         catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or TimeoutException)

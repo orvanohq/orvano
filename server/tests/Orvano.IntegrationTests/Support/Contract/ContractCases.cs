@@ -151,6 +151,19 @@ public static class ContractCases
                 var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
                 return await c.Client.SendAsync(Request(HttpMethod.Get, $"/v1/projects/{project}", admin), ct);
             },
+            // Spec 0084: the project overview's usage reads.
+            ["project_usage.get"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, "/v1/usage?window=7d", admin, project), ct);
+            },
+            ["project_usage.list"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Get, $"/v1/usage/projects?project_ids={project}", admin), ct);
+            },
             ["project.update"] = async (c, ct) =>
             {
                 var admin = await c.AdminAsync(ct);

@@ -27,6 +27,7 @@ internal sealed partial class FunctionTriggersConsumer(
     FunctionsMetrics metrics,
     TimeProvider time,
     ITenantLog tenantLog,
+    IUsageCounter usage,
     ILogger<FunctionTriggersConsumer> logger) : IEventConsumer
 {
     public string Name => "function_triggers";
@@ -93,6 +94,9 @@ internal sealed partial class FunctionTriggersConsumer(
                     // Spec 0065, AC-2. The consumer's transaction commits after this batch; were it to roll back, the events come
                     // again and the refusal is recorded (and logged) again under a new run ID, so the stream may hold a stray run end.
                     RunLogStream.Write(tenantLog, refused);
+
+                    // Spec 0084, AC-2: counted only after this batch commits, so a batch handled again never counts twice.
+                    context.AfterCommit(() => RunUsage.Count(usage, refused, time.GetUtcNow()));
                     metrics.TriggerFiring("event", "depth_exceeded");
                     LogDepthExceeded(logger, projectId, target.Row.FunctionId, target.Row.Id, envelope.Id, parent, depth);
                 }

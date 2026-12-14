@@ -346,6 +346,7 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
                     Name = parameter.Name,
                     In = ParameterLocation.Query,
                     Description = parameter.Description,
+                    Required = parameter.Required,
                     Schema = schema,
                 });
             }

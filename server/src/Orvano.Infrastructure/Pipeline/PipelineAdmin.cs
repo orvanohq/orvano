@@ -86,7 +86,8 @@ internal sealed class PipelineAdmin(NpgsqlDataSource database, ConsumerRegistry 
         {
             scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
             var handler = (IEventConsumer)scope.ServiceProvider.GetRequiredService(info.ConsumerType);
-            await handler.HandleAsync([parked], new EventConsumerContext(connection, transaction), cancellationToken).ConfigureAwait(false);
+            var context = new EventConsumerContext(connection, transaction);
+            await handler.HandleAsync([parked], context, cancellationToken).ConfigureAwait(false);
 
             await using (var delete = new NpgsqlCommand(DeleteParked, connection, transaction))
             {
@@ -97,6 +98,7 @@ internal sealed class PipelineAdmin(NpgsqlDataSource database, ConsumerRegistry 
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             scope.ServiceProvider.GetRequiredService<CommitSignals>().Flush();
+            context.Committed();
         }
 
         return true;

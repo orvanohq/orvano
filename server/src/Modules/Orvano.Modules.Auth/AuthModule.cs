@@ -60,6 +60,7 @@ public static class AuthModule
         services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AuthMetrics>();
+        services.AddSingleton<IUserCounts, Users.UserCountsReader>();
         services.TryAddSingleton<IPasswordHasher, Argon2idPasswordHasher>();
         services.AddSingleton<PasswordHashGate>();
 

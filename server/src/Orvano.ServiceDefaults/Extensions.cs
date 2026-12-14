@@ -30,7 +30,7 @@ public static class Extensions
     public static IReadOnlyList<string> UntracedPaths { get; } = ["/github/app/callback"];
 
     public static IReadOnlyList<string> OrvanoMeters { get; } =
-        ["Orvano.Api", "Orvano.Pipeline", "Orvano.Secrets", "Orvano.Auth", "Orvano.Projects", "Orvano.Audit", "Orvano.Email", "Orvano.Database", "Orvano.Permissions", "Orvano.Ai", "Orvano.Storage", "Orvano.Realtime", "Orvano.Executor", "Orvano.Functions", "Orvano.Webhooks", "Orvano.Logs", "Orvano.GitHub", "Orvano.Sites"];
+        ["Orvano.Api", "Orvano.Pipeline", "Orvano.Secrets", "Orvano.Auth", "Orvano.Projects", "Orvano.Audit", "Orvano.Email", "Orvano.Database", "Orvano.Permissions", "Orvano.Ai", "Orvano.Storage", "Orvano.Realtime", "Orvano.Executor", "Orvano.Functions", "Orvano.Webhooks", "Orvano.Logs", "Orvano.GitHub", "Orvano.Sites", "Orvano.Usage"];
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
