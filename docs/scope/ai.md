@@ -153,9 +153,9 @@ The gate that closes Phase 2: an agent builds the reference app on its own.
 Spec [0086](../specs/0086-agent-build-gate/index.md). Decided: the reference app is a Next.js shared board (sign up and in, posts with an image, everyone signed in reads, only the author changes, live across users) built from the bare seed on an empty project; it is a gate scenario of the skills eval (`scenarios/reference-app/`, `gate: {runs: 3, passes: 2}`), run three times per eval run with the pinned Claude Code and Sonnet 5.5 at 3 USD per run (run budget 20 USD); the prompt names no skill; each run must pass `isolation` (never names the checkout or reaches the web) and `inputs_used` (a skill load and an MCP call) and keeps a redacted copy of the app; the release gate requires two of three.
 - [x] Design it (spec): `/architect agent build test`
 - [ ] Build it: `/develop agent build test`
-  - [ ] The thread: `gate` in the reader, gate runs and status, budget reservation, leftover process sweep, the reference app scenario with its check and golden solution (AC-1 to AC-7b, AC-12)
-  - [ ] The proof: isolation, inputs used, the source evidence, `--no-skills` (AC-8 to AC-11)
-  - [ ] The gate: `release-eval-gate.sh` and its tests, `skills-eval.yml`, the budget, `RELEASING.md` and README (AC-13, AC-14)
+  - [x] The thread: `gate` in the reader, gate runs and status, budget reservation, leftover process sweep, the reference app scenario with its check and golden solution (AC-1 to AC-7b, AC-12)
+  - [x] The proof: isolation, inputs used, the source evidence, `--no-skills` (AC-8 to AC-11)
+  - [x] The gate: `release-eval-gate.sh` and its tests, `skills-eval.yml`, the budget, `RELEASING.md` and README (AC-13, AC-14)
   - [ ] The real runs: calibration, then two of three on the final commit (AC-15)
 - [ ] Verify it: `/check verify agent build test`
 - [ ] Test it: `/test agent build test`

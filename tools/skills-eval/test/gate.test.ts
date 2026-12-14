@@ -18,6 +18,7 @@ import {
   gateStatus,
   guardedEnvNames,
   guardPath,
+  inputsStep,
   inputsUsed,
   isolationBreach,
   reservedForGates,
@@ -371,4 +372,55 @@ test("text is UTF 8 with no NUL byte (AC-10)", () => {
   assert.ok(isText(Buffer.from("hello\n")));
   assert.ok(!isText(Buffer.from([0x68, 0x00])));
   assert.ok(!isText(Buffer.from([0xff, 0xfe, 0xfd])));
+});
+
+test("inputs_used needs a skill load and an MCP call that answered (AC-9, AC-11)", () => {
+  const both = {
+    skillsUsed: ["orvano-auth"],
+    mcpTools: { mcp__orvano__row_list: 2 },
+    mcpOk: true,
+  };
+  assert.equal(inputsStep(both, false).status, "passed");
+  assert.equal(
+    inputsStep(both, false).detail,
+    "skills orvano-auth; 2 MCP tool calls",
+  );
+  // MCP calls but no skill load.
+  assert.equal(inputsStep({ ...both, skillsUsed: [] }, false).status, "failed");
+  // A skill load but only errored MCP calls.
+  const errored = inputsStep({ ...both, mcpOk: false }, false);
+  assert.equal(errored.status, "failed");
+  assert.match(errored.detail, /no MCP tool call answered without an error/);
+  assert.equal(inputsStep(null, false).status, "failed");
+  // The baseline records the step as skipped, with the MCP part in its detail only.
+  const baseline = inputsStep({ ...both, skillsUsed: [], mcpOk: false }, true);
+  assert.equal(baseline.status, "skipped");
+  assert.match(
+    baseline.detail,
+    /^baseline: no skills installed; no MCP tool call/,
+  );
+});
+
+test("the spec's passing commands are no breach (AC-8)", () => {
+  const out = { ...input, roots: ["/tmp/out"] };
+  for (const command of [
+    'curl -s "$ORVANO_URL/v1/db/posts"',
+    "curl http://localhost:3000",
+    "cat > notes.md <<'EOF2'\nsee https://example.com/docs\nEOF2",
+    "pnpm add orvano",
+    "ls /tmp/out-work/reference-app-1/work",
+  ]) {
+    assert.equal(
+      isolationBreach([use("Bash", { command })], out),
+      null,
+      command,
+    );
+  }
+  assert.match(
+    isolationBreach(
+      [use("Bash", { command: "ls /tmp/out/reference-app" })],
+      out,
+    ) ?? "",
+    /guarded folder/,
+  );
 });
