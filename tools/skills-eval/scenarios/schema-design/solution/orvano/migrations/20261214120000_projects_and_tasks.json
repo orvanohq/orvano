@@ -1,0 +1,42 @@
+{
+  "operations": [
+    { "type": "create_table", "table": "projects" },
+    {
+      "type": "add_column",
+      "table": "projects",
+      "column": "name",
+      "column_type": "text",
+      "required": true
+    },
+    {
+      "type": "create_index",
+      "table": "projects",
+      "columns": ["name"],
+      "unique": true
+    },
+    { "type": "create_table", "table": "tasks" },
+    {
+      "type": "add_column",
+      "table": "tasks",
+      "column": "title",
+      "column_type": "text",
+      "required": true
+    },
+    {
+      "type": "add_column",
+      "table": "tasks",
+      "column": "done",
+      "column_type": "boolean",
+      "default": false
+    },
+    {
+      "type": "add_column",
+      "table": "tasks",
+      "column": "project_id",
+      "column_type": "relation",
+      "references": "projects",
+      "on_delete": "cascade"
+    },
+    { "type": "create_index", "table": "tasks", "columns": ["done"] }
+  ]
+}

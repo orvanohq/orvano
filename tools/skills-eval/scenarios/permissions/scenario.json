@@ -1,0 +1,26 @@
+{
+  "$comment": "The permissions skill: owner only rows and a bucket's rules. The task sets bucket rules, so the agent token holds admin.",
+  "skill": "orvano-permissions",
+  "seed": "next-bare",
+  "setup": {
+    "users": ["a", "b"],
+    "steps": [
+      {
+        "migrate": [
+          { "type": "create_table", "table": "notes" },
+          {
+            "type": "add_column",
+            "table": "notes",
+            "column": "title",
+            "column_type": "text",
+            "required": true
+          }
+        ]
+      }
+    ]
+  },
+  "agent_admin": true,
+  "caps": { "turns": 50, "minutes": 15, "usd": 0.6 },
+  "build": ["pnpm install", "pnpm build"],
+  "client_paths": ["app/**", "components/**", "lib/**", ".next/static/**"]
+}

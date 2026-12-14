@@ -1,0 +1,8 @@
+{
+  "$comment": "The schema design skill: two related tables with indexes through a migration, then the generated row types in the app.",
+  "skill": "orvano-schema-design",
+  "seed": "next-bare",
+  "caps": { "turns": 60, "minutes": 20, "usd": 0.75 },
+  "build": ["pnpm install", "pnpm build"],
+  "client_paths": ["app/**", "components/**", "lib/**", ".next/static/**"]
+}

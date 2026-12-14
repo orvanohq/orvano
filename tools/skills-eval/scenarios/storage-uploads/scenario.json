@@ -1,0 +1,10 @@
+{
+  "$comment": "The storage skill: a private avatars bucket with type and size limits, an upload page and signed links. The task sets bucket rules, so the agent token holds admin.",
+  "skill": "orvano-storage-uploads",
+  "seed": "next-bare",
+  "setup": { "users": ["a", "b"] },
+  "agent_admin": true,
+  "caps": { "turns": 70, "minutes": 20, "usd": 0.8 },
+  "build": ["pnpm install", "pnpm build"],
+  "client_paths": ["app/**", "components/**", "lib/**", ".next/static/**"]
+}
