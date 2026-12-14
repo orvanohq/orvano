@@ -1,7 +1,7 @@
 # 0085. Machine readable docs: `llms.txt`, `llms-full.txt` and `llms-small.txt` from `starlight-llms-txt`, every page as Markdown through the plugin's own renderer, and CI checks for what an agent copies
 
 **Date**: 2026-12-14
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
