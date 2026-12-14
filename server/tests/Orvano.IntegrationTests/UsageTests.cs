@@ -73,6 +73,42 @@ public sealed class UsageTests(PostgresFixture postgres) : IClassFixture<Postgre
     }
 
     [Fact]
+    public async Task A_thrown_500_counts_an_error_and_a_429_counts_a_request() // covers: AC-1
+    {
+        // A whole second clock keeps the three allowed calls in one rate limit window.
+        var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        var (host, _, admin) = await StartWithProbesAsync(postgres, Cancel, new Dictionary<string, string> { ["Api:RateLimits:Server"] = "3" }, clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Failing", Cancel);
+        var (_, key) = await client.CreateKeyAsync(admin, project, Cancel);
+        await FlushAsync(host);
+
+        // The handler throws: the capture sees the 500 the error handler answers.
+        using (var thrown = await client.SendAsync(ContractCheck.Skip(WithKey(HttpMethod.Post, "/v1/test/keys/throw", key, project)), Cancel))
+        {
+            Assert.Equal(HttpStatusCode.InternalServerError, thrown.StatusCode);
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var ok = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/test/keys/read", key, project), Cancel);
+            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        }
+
+        // The fourth call in the window is refused, and still counts as a request, not an error.
+        using (var limited = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/test/keys/read", key, project), Cancel))
+        {
+            await ApiTestHost.ProblemAsync(limited, HttpStatusCode.TooManyRequests, "rate_limit.exceeded");
+        }
+
+        await FlushAsync(host);
+        var usage = await UsageAsync(client, admin, project);
+        Assert.Equal(4, usage.GetProperty("requests").GetInt64());
+        Assert.Equal(1, usage.GetProperty("errors").GetInt64());
+    }
+
+    [Fact]
     public async Task Flushes_add_up_and_a_deleted_project_is_forgotten() // covers: AC-4, AC-9
     {
         var (host, owner, admin) = await StartAsync(postgres, Cancel);
