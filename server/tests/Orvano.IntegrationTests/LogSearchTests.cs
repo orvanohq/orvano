@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Orvano.Contracts;
 using Orvano.Modules.Logs.Partitions;
@@ -132,9 +133,17 @@ public sealed class LogSearchTests(PostgresFixture postgres) : IClassFixture<Pos
     public async Task A_search_is_limited_per_caller_bounded_in_time_and_in_how_many_run_at_once() // covers: AC-7
     {
         var probe = new Probe();
+
+        // The per caller limit counts in fixed clock minutes, so a real clock crossing a minute between the first and the
+        // fourth search would reset the count; the clock stands still so all four land in one minute.
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
         var (host, _, admin) = await StartAsync(postgres, Cancel,
             new Dictionary<string, string> { ["Logs:Search:PerMinute"] = "3", ["Logs:Search:MaxConcurrent"] = "1", ["Logs:Search:Timeout"] = "00:00:01" },
-            services => services.AddSingleton<ILogSearchProbe>(probe));
+            services =>
+            {
+                services.AddSingleton<ILogSearchProbe>(probe);
+                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
+            });
         await using var _h = host;
         using var client = host.Client();
         var project = await client.CreateProjectIdAsync(admin, "Logs", Cancel);
