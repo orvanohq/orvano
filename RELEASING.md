@@ -38,10 +38,12 @@ You do these once, by hand. The workflow never does them.
     - name it (for example `Orvano release`), with the repository URL as its homepage, and turn the webhook off,
     - under Repository permissions, give Contents read and write (Metadata read only comes with it) and nothing else,
     - let it be installed only on this account,
-    - create it, generate a private key (a `.pem` file downloads), and note its Client ID,
-    - install it on `orvanohq` for only the two repositories of step 9 and the `skills` repository of step 12.
+    - create it, note its Client ID, then on the App's Credentials tab, under Key pairs, choose New key (a `.pem` file downloads),
+    - install it on `orvanohq` for only the two repositories of step 9, `skills` (step 12) and `templates`.
 
-    Then, in this repository's settings, add the variable `RELEASE_APP_CLIENT_ID` (under Variables) with the Client ID, and add the secret `RELEASE_APP_PRIVATE_KEY` to the `release` environment (under Environments, not repository secrets) with the whole `.pem` file. Delete the downloaded file afterwards. Each `Publish` makes a token limited to those three repositories, valid for one hour and revoked when the job ends. Every release needs it, since every release tags the skills (step 12).
+    Then, in this repository's settings, add the variable `RELEASE_APP_CLIENT_ID` (under Variables) with the Client ID, and add the secret `RELEASE_APP_PRIVATE_KEY` to the `release` environment (under Environments, not repository secrets) with the whole `.pem` file. Delete the downloaded file afterwards. Each `Publish` makes a token limited to the repositories it writes, valid for one hour and revoked when the job ends. Every release needs it, since every release tags the skills (step 12).
+
+    Done for `orvanohq`: the App `orvano-release` is installed on `homebrew-tap`, `scoop-bucket`, `skills` and `templates`, and the variable and the secret are set.
 11. **The winget fork and token.** winget takes a new version as a pull request to `microsoft/winget-pkgs`, made from a fork:
     - pick the account that opens those pull requests. A separate bot account is best, because its token can write to every public repository that account can,
     - signed in as that account, fork `microsoft/winget-pkgs`,
@@ -50,7 +52,7 @@ You do these once, by hand. The workflow never does them.
 
     On the first pull request, a bot asks that account to agree to the Microsoft contributor license agreement: reply as it asks, signed in as that account. If the token expires, make a new one and replace the secret; `Publish` checks both values before it publishes anything and says which step to redo.
 
-12. **The skills repo** (spec 0078). In the `orvanohq` organization, create the public repository `skills` with a `README.md` and the MIT `LICENSE` on the default branch `main` (one first commit is enough; the first release replaces both with the pack's own). Then, in the release App's installation settings (step 10), add `skills` to the repositories it may reach.
+12. **The skills repo** (spec 0078). In the `orvanohq` organization, create the public repository `skills` with a `README.md` and the MIT `LICENSE` on the default branch `main` (one first commit is enough; the first release replaces both with the pack's own). Then, in the release App's installation settings (step 10), add `skills` to the repositories it may reach. Done for `orvanohq`: `orvanohq/skills` exists on `main` with no branch protection, and the App reaches it.
 
     Every `Publish` commits the pack from `skills/` as "Orvano <version>" on top of `main`, tags it `v<version>`, and moves `main` only when no higher `v*` tag exists, so give `main` no branch protection, ruleset or DCO check that blocks a direct commit from the App, and protect the `v*` tags there as in step 2 if you like (the App only creates tags, never moves them). The repository takes no pull requests: say so in its description, and turn issues off or point them to `orvanohq/orvano`. Until this step is done, `Publish` stops at `Check the skills repo` before anything is published, and names this step.
 
