@@ -43,6 +43,11 @@
     <EmbeddedResource Include="..\..\templates\agent\**\*" Exclude="..\..\templates\**\.DS_Store" LogicalName="project-templates/agent/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- The skills orvano skills install writes (spec 0078, AC-9), from the repo's skills/ folder. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\skills\**\SKILL.md" LogicalName="skills/%(RecursiveDir)SKILL.md" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Orvano.Cli.Tests" />
   </ItemGroup>

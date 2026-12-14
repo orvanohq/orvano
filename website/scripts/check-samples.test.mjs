@@ -37,6 +37,12 @@ describe("check-samples.mjs", () => {
     ],
     ["expression-sample", "page.mdx", 3, "as a plain string"],
     ["unshown-sample", "orphan.ts", 1, "is shown by no page"],
+    [
+      "skill-missing-sample",
+      "SKILL.md",
+      5,
+      'sample marker "typescript/gone.ts" points at a file that is not in website/samples/',
+    ],
   ]) {
     it(`fails ${name}, naming the file and line`, () => {
       const result = check(name);
@@ -45,6 +51,11 @@ describe("check-samples.mjs", () => {
       assert.ok(result.stderr.includes(message), result.stderr);
     });
   }
+
+  it("counts a sample a skill's marker shows as shown (spec 0078, AC-7)", () => {
+    const result = check("skill-sample");
+    assert.equal(result.status, 0, result.stderr);
+  });
 
   it("hints to move program code to samples/", () => {
     assert.match(check("ts-fence").stderr, /website\/samples\/<language>\//);
