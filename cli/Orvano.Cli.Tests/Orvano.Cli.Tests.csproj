@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <!-- Spec 0072: a real MCP client drives orvano mcp over stdio, and /mcp over HTTP for the comparison. -->
+    <PackageReference Include="ModelContextProtocol" />
   </ItemGroup>
 
   <ItemGroup>

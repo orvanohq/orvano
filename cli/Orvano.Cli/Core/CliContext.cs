@@ -167,15 +167,18 @@ internal sealed class CliContext
     /// <summary>
     /// The project a command acts in: <c>--project</c>, <c>ORVANO_PROJECT</c>, then the link file when its URL is the
     /// instance in use; none is <c>cli.not_linked</c>. A <c>prj_</c> value is used as is; a name is matched exactly over
-    /// every page of <c>project.list</c> (AC-14).
+    /// every page of <c>project.list</c> (AC-14). With an agent token, <paramref name="agentToken"/> gets the token's own
+    /// record (spec 0072 reads its ID and expiry from it).
     /// </summary>
-    public async Task<ProjectRef> ResolveProjectAsync(ApiClient api, Instance instance, CancellationToken cancellationToken, Credential? credential = null)
+    public async Task<ProjectRef> ResolveProjectAsync(ApiClient api, Instance instance, CancellationToken cancellationToken, Credential? credential = null,
+        Action<CurrentAgentTokenBody>? agentToken = null)
     {
         var given = ProjectFlag is { Length: > 0 } flag ? flag : Env("ORVANO_PROJECT");
         if (credential?.IsAgent == true)
         {
             // Spec 0033, AC-23: an agent token acts in its own project; a different one named anywhere is a mistake.
             var current = await CurrentAgentAsync(api, cancellationToken).ConfigureAwait(false);
+            agentToken?.Invoke(current);
             var named = given ?? (Link is { } own && SameUrl(own.Url, instance.Url) ? own.ProjectId : null);
             if (named is not null && named != current.Project.Id && named != current.Project.Name)
             {

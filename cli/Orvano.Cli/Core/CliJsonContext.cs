@@ -204,6 +204,11 @@ internal sealed record AgentTokenCreateResult(
     ProjectRef Project,
     NewAgentTokenBody AgentToken);
 
+// Spec 0072: orvano mcp --dry-run --json. The token's id is null for one not issued.
+internal sealed record McpDryRunToken(string? Id, string Name, IReadOnlyList<string> Scopes, bool DryRunOnly, DateTimeOffset ExpiresAt);
+
+internal sealed record McpDryRunResult(bool DryRun, string Instance, ProjectRef Project, McpDryRunToken AgentToken, bool Issued);
+
 internal sealed record AgentTokenRevokeResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
     ProjectRef Project,
@@ -666,6 +671,7 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(AgentWhoamiResult))]
 [JsonSerializable(typeof(AgentTokenListResult))]
 [JsonSerializable(typeof(AgentTokenCreateResult))]
+[JsonSerializable(typeof(McpDryRunResult))]
 [JsonSerializable(typeof(AgentTokenRevokeResult))]
 [JsonSerializable(typeof(RoomRuleBody))]
 [JsonSerializable(typeof(RoomRulePage))]

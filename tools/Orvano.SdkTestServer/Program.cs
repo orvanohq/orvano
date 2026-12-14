@@ -130,6 +130,9 @@ try
     Console.WriteLine($"Step: {step}");
     var cliToken = await provisioner.MintCliTokenAsync(stop.Token);
 
+    // Spec 0072: orvano mcp gets its own CLI login, since the CLI suite's logout revokes cli_token.
+    var cliTokenMcp = await provisioner.MintCliTokenAsync(stop.Token);
+
     step = "issue the agent tokens";
     Console.WriteLine($"Step: {step}");
     var agentToken = await provisioner.IssueAgentTokenAsync(provisioned.Project, "SDK tests", ["database.read"], stop.Token);
@@ -149,6 +152,7 @@ try
         ["oidc_url"] = oidc.BaseUrl,
         ["app_scheme"] = Provisioner.AppScheme,
         ["cli_token"] = cliToken,
+        ["cli_token_mcp"] = cliTokenMcp,
         ["agent_token"] = agentToken,
         ["agent_token_cli"] = agentTokenCli,
         ["agent_token_mcp"] = agentTokenMcp,

@@ -126,7 +126,14 @@ internal sealed class TestCli : IDisposable
         RunProcess = Docker.RunAsync,
         IsPortFree = port => !BusyPorts.Contains(port),
         OpenStandardOutput = () => new KeepOpenStream(OutBytes),
+        OpenStandardInput = () => Stdin ?? new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Input)),
     };
+
+    /// <summary>Standard input as bytes (spec 0072); <see cref="Input"/> as UTF-8 when unset.</summary>
+    public Stream? Stdin { get; set; }
+
+    /// <summary>Stops the run (as Ctrl+C would) after this long.</summary>
+    public TimeSpan? InterruptAfter { get; set; }
 
     /// <summary>Stops the run (as Ctrl+C would) once the CLI has waited this many times in all.</summary>
     public int? StopAfterWaits { get; set; }
@@ -142,6 +149,10 @@ internal sealed class TestCli : IDisposable
         using var error = new StringWriter();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         _stop = stop;
+        if (InterruptAfter is { } after)
+        {
+            stop.CancelAfter(after);
+        }
         var host = Host(output, error);
         var code = await Cli.RunAsync(args, host, stop.Token, handleCtrlC: false);
         Out = output.ToString();
