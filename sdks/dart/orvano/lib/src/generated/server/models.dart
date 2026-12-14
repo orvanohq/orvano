@@ -297,6 +297,7 @@ final class AuditEvent {
     required this.diff,
     required this.ip,
     required this.requestId,
+    required this.mcpTool,
   });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
@@ -311,6 +312,7 @@ final class AuditEvent {
         diff: json['diff'] == null ? null : AuditDiff.fromJson(json['diff'] as Map<String, Object?>),
         ip: json['ip'] as String?,
         requestId: json['request_id'] as String?,
+        mcpTool: json['mcp_tool'] as String?,
       );
 
   final String id;
@@ -333,6 +335,8 @@ final class AuditEvent {
 
   final String? requestId;
 
+  final String? mcpTool;
+
   @override
   bool operator ==(Object other) =>
       other is AuditEvent &&
@@ -345,7 +349,8 @@ final class AuditEvent {
       projectId == other.projectId &&
       diff == other.diff &&
       ip == other.ip &&
-      requestId == other.requestId;
+      requestId == other.requestId &&
+      mcpTool == other.mcpTool;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -359,6 +364,7 @@ final class AuditEvent {
         diff,
         ip,
         requestId,
+        mcpTool,
       ]);
 }
 

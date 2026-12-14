@@ -55,6 +55,12 @@ internal sealed partial class AuditFilters
 
     public RequestId? RequestId { get; private init; }
 
+    /// <summary>
+    /// Only rows an MCP tool call wrote (<see langword="true"/>) or only rows without one (<see langword="false"/>). Set
+    /// only by <see cref="ForAgentActivity"/> (spec 0080): <c>audit_events.list</c> has no such filter.
+    /// </summary>
+    public bool? ViaMcp { get; private init; }
+
     /// <summary>The names of the filters that were sent, for a log line that never holds their values.</summary>
     public IReadOnlyList<string> SetNames { get; private init; } = [];
 
@@ -74,6 +80,26 @@ internal sealed partial class AuditFilters
         ProjectId = projectId,
         ActorType = AuditActorType.Agent,
         Actor = (agentTokenId.Value, AuditActorType.Agent),
+    };
+
+    /// <summary>
+    /// The filters of <c>agent_activity.list</c> (spec 0080, AC-5): the agent rows of the caller's project, narrowed by
+    /// what <see cref="AgentActivityFilters"/> read from the query string.
+    /// </summary>
+    internal static AuditFilters ForAgentActivity(ProjectId projectId, AgentActivityFilters filters) => new()
+    {
+        ProjectId = projectId,
+        ActorType = AuditActorType.Agent,
+        Actor = filters.AgentTokenId is { } token ? (token.Value, AuditActorType.Agent) : null,
+        OccurredFrom = filters.OccurredFrom,
+        OccurredUntil = filters.OccurredUntil,
+        ViaMcp = filters.Via switch
+        {
+            AgentActivityVia.Mcp => true,
+            AgentActivityVia.Api => false,
+            _ => null,
+        },
+        SetNames = filters.SetNames,
     };
 
     internal static AuditFilters Parse(IQueryCollection query)
@@ -288,7 +314,7 @@ internal sealed partial class AuditFilters
         _ => "an agent",
     };
 
-    private static DateTimeOffset? Time(Dictionary<string, string> raw, string name, List<FieldError> errors)
+    internal static DateTimeOffset? Time(Dictionary<string, string> raw, string name, List<FieldError> errors)
     {
         if (!raw.TryGetValue(name, out var text))
         {
@@ -305,12 +331,12 @@ internal sealed partial class AuditFilters
         return null;
     }
 
-    private static FieldError IdError(string name, IdParseError problem, string expected) =>
+    internal static FieldError IdError(string name, IdParseError problem, string expected) =>
         problem.Failure == IdParseFailure.WrongType && problem.Found is { } kind
             ? Error(name, "invalid_value", $"{name} is {expected}, not {kind.KindWithArticle} ID.")
             : Error(name, "invalid_format", $"{name} is {expected}.");
 
-    private static FieldError Error(string field, string code, string detail) => new("query", field, code, detail);
+    internal static FieldError Error(string field, string code, string detail) => new("query", field, code, detail);
 
     [GeneratedRegex(@"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,2}\z", RegexOptions.CultureInvariant)]
     private static partial Regex ExactAction();

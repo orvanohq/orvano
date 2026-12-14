@@ -4,6 +4,7 @@ import type { Transport } from "orvano";
 
 import { AccountEmailService } from "./services/account-email.ts";
 import { AccountService } from "./services/account.ts";
+import { AgentActivityService } from "./services/agent-activity.ts";
 import { AgentAuthorizationService } from "./services/agent-authorization.ts";
 import { AgentTokenService } from "./services/agent-token.ts";
 import { ApiKeyService } from "./services/api-key.ts";
@@ -32,6 +33,7 @@ import { GithubInstallationService } from "./services/github-installation.ts";
 import { GithubRepositoryService } from "./services/github-repository.ts";
 import { InvitationService } from "./services/invitation.ts";
 import { LogService } from "./services/log.ts";
+import { McpSetupService } from "./services/mcp-setup.ts";
 import { MemberService } from "./services/member.ts";
 import { MigrationService } from "./services/migration.ts";
 import { OauthProviderService } from "./services/oauth-provider.ts";
@@ -59,6 +61,7 @@ import { WebhookService } from "./services/webhook.ts";
 
 export * from "./services/account-email.ts";
 export * from "./services/account.ts";
+export * from "./services/agent-activity.ts";
 export * from "./services/agent-authorization.ts";
 export * from "./services/agent-token.ts";
 export * from "./services/api-key.ts";
@@ -87,6 +90,7 @@ export * from "./services/github-installation.ts";
 export * from "./services/github-repository.ts";
 export * from "./services/invitation.ts";
 export * from "./services/log.ts";
+export * from "./services/mcp-setup.ts";
 export * from "./services/member.ts";
 export * from "./services/migration.ts";
 export * from "./services/oauth-provider.ts";
@@ -118,6 +122,7 @@ export type * from "./models.ts";
 export type ManagementServices = {
   readonly account: AccountService;
   readonly cliLogin: CliLoginService;
+  readonly agentActivity: AgentActivityService;
   readonly agentAuthorization: AgentAuthorizationService;
   readonly agentToken: AgentTokenService;
   readonly apiKey: ApiKeyService;
@@ -152,6 +157,7 @@ export type ManagementServices = {
   readonly githubRepository: GithubRepositoryService;
   readonly invitation: InvitationService;
   readonly log: LogService;
+  readonly mcpSetup: McpSetupService;
   readonly member: MemberService;
   readonly oauthProvider: OauthProviderService;
   readonly platform: PlatformService;
@@ -177,6 +183,7 @@ export function createManagementServices(transport: Transport): ManagementServic
   return {
     account: new AccountService(transport),
     cliLogin: new CliLoginService(transport),
+    agentActivity: new AgentActivityService(transport),
     agentAuthorization: new AgentAuthorizationService(transport),
     agentToken: new AgentTokenService(transport),
     apiKey: new ApiKeyService(transport),
@@ -211,6 +218,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     githubRepository: new GithubRepositoryService(transport),
     invitation: new InvitationService(transport),
     log: new LogService(transport),
+    mcpSetup: new McpSetupService(transport),
     member: new MemberService(transport),
     oauthProvider: new OauthProviderService(transport),
     platform: new PlatformService(transport),

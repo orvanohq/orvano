@@ -30,7 +30,14 @@ internal sealed class RequestContextMiddleware(RequestDelegate next, IOptions<Ap
         var text = requestId.ToString();
 
         context.Features.Set(new RequestContextFeature(requestId, clientIp));
-        context.RequestServices.GetRequiredService<TenantContextHolder>().SetRequest(requestId, clientIp);
+        var tenant = context.RequestServices.GetRequiredService<TenantContextHolder>();
+        tenant.SetRequest(requestId, clientIp);
+        // Spec 0080, AC-2: only the MCP server's in process request carries this feature; no header can set it.
+        if (context.Features.Get<InProcess.McpToolCallFeature>() is { } mcpTool)
+        {
+            tenant.SetMcpTool(mcpTool.Tool);
+        }
+
         Activity.Current?.SetTag(ActivityTag, text);
 
         var response = context.Response;

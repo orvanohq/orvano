@@ -19,8 +19,9 @@ using Orvano.Wire.Paging;
 namespace Orvano.Infrastructure.Audit;
 
 /// <summary>
-/// The audit log's two read endpoints (spec 0014, "API surface"), on the <c>management</c> surface and for admins only.
-/// Neither acts in a project: the project is a filter. Reading the log writes no audit row and no event.
+/// The audit log's read endpoints (spec 0014, "API surface"): the instance log on the <c>management</c> surface for admins
+/// only, where the project is a filter; an agent token's own rows (spec 0033); and the agent activity of one project for
+/// every member (spec 0080). Reading the log writes no audit row and no event.
 /// </summary>
 internal static class AuditEndpoints
 {
@@ -36,6 +37,16 @@ internal static class AuditEndpoints
         new(AuditFilters.OccurredFromName, "Only events at or after this time (RFC 3339 with an offset).", Format: "date-time"),
         new(AuditFilters.OccurredUntilName, "Only events before this time (RFC 3339 with an offset). Must be after occurred_from.", Format: "date-time"),
         new(AuditFilters.RequestIdName, "Only events made by this request (req_...).", WireSchemaRules.IdPattern(RequestId.Prefix)),
+    ];
+
+    private static readonly IReadOnlyList<QueryParameter> AgentActivityParameters =
+    [
+        new(AgentActivityFilters.AgentTokenIdName, "Only changes this agent token made (agt_...). A token of another project gives an empty page.",
+            WireSchemaRules.IdPattern(AgentTokenId.Prefix)),
+        new(AgentActivityFilters.ViaName, "mcp: only changes made through a tool call on /mcp; api: only changes made straight to the API.",
+            Values: AgentActivityVia.All),
+        new(AuditFilters.OccurredFromName, "Only changes at or after this time (RFC 3339 with an offset).", Format: "date-time"),
+        new(AuditFilters.OccurredUntilName, "Only changes before this time (RFC 3339 with an offset). Must be after occurred_from.", Format: "date-time"),
     ];
 
     public static void Map(RouteGroupBuilder v1)
@@ -54,6 +65,52 @@ internal static class AuditEndpoints
             .WithName("audit_events.get")
             .WithSummary("Get one audit event with every field and its diff.")
             .WithErrors(AuditErrors.NotFound, AuditErrors.QueryTimeout);
+
+        v1.MapGet("/agent_activity", ListAgentActivityAsync)
+            .WithSurface(ApiSurface.Management)
+            .RequiresRole(ApiRole.Viewer)
+            .RequiresProject()
+            .WithQueryParameters<AgentActivityFilters, RouteHandlerBuilder>(AgentActivityParameters)
+            .WithName("agent_activity.list")
+            .WithSummary("List the changes agents made in the project, newest first, with the MCP tool that made each one. Viewers get no diff.")
+            .WithErrors(AuditErrors.QueryTimeout);
+    }
+
+    /// <summary>
+    /// <c>GET /v1/agent_activity</c> (spec 0080, AC-5): the project's agent rows for every member. The diff goes only to a
+    /// developer or an admin, and the answer never carries the IP address or the organization.
+    /// </summary>
+    private static async Task<Ok<Page<AgentActivity>>> ListAgentActivityAsync(
+        PageRequest page,
+        AgentActivityFilters filters,
+        Orvano.Contracts.ITenantContext tenant,
+        HttpContext context,
+        AuditQuery query,
+        CancellationToken cancellationToken)
+    {
+        var project = tenant.ProjectId ?? throw new InvalidOperationException("RequiresProject sets the project before the handler runs.");
+        var showDiff = context.CallerRoleOf() is ApiRole.Developer or ApiRole.Admin;
+        var rows = await query.ListAsync(AuditFilters.ForAgentActivity(project, filters), After(page), page.Limit, cancellationToken).ConfigureAwait(false);
+        var items = rows.ConvertAll(e => ToActivity(e, showDiff));
+        return TypedResults.Ok(page.ToPage(items, e => [e.OccurredAt, e.Id.ToString()]));
+    }
+
+    private static AgentActivity ToActivity(AuditEvent row, bool showDiff)
+    {
+        if (row.Actor is not { Type: AuditActorType.Agent, Id: { } id } || !AgentTokenId.TryParse(id, null, out var token))
+        {
+            throw new InvalidOperationException("An agent activity row has no agent token ID.");
+        }
+
+        return new AgentActivity(
+            row.Id,
+            row.OccurredAt,
+            new AgentActivityAgent(token, row.Actor.Name),
+            row.McpTool,
+            row.Action,
+            row.Target,
+            showDiff ? row.Diff : null,
+            row.RequestId);
     }
 
     /// <summary>

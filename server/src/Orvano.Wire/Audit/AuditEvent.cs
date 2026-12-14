@@ -18,6 +18,10 @@ namespace Orvano.Wire.Audit;
 /// <param name="Diff">The changed fields before and after, or <see langword="null"/> when none were recorded.</param>
 /// <param name="Ip">The caller's IP address as text, with no mask suffix, or <see langword="null"/>.</param>
 /// <param name="RequestId">The request that made the change, <c>req_…</c>, or <see langword="null"/> for a job.</param>
+/// <param name="McpTool">
+/// The MCP tool whose call wrote this row (<c>delete_bucket</c>), or <see langword="null"/> for a call straight to the API
+/// and for every caller but an agent (spec 0080).
+/// </param>
 public sealed record AuditEvent(
     AuditEventId Id,
     DateTimeOffset OccurredAt,
@@ -28,7 +32,8 @@ public sealed record AuditEvent(
     ProjectId? ProjectId,
     AuditDiffBody? Diff,
     string? Ip,
-    RequestId? RequestId);
+    RequestId? RequestId,
+    string? McpTool);
 
 /// <summary>Who made an audited change.</summary>
 /// <param name="Type">The kind of caller.</param>

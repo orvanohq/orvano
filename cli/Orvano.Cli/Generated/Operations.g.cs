@@ -15,6 +15,33 @@ internal static class GeneratedOperations
     [
         new()
         {
+            Id = "agent_activity.list",
+            Method = "GET",
+            Path = "/v1/agent_activity",
+            Command = ["agent-activity", "list"],
+            Summary = "List the changes agents made in the project, newest first, with the MCP tool that made each one. Viewers get no diff.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+                new("agent_token_id", "agent-token-id", FieldKind.String, [], false, "Only changes this agent token made (agt_...). A token of another project gives an empty page."),
+                new("via", "via", FieldKind.Enum, ["mcp", "api"], false, "mcp: only changes made through a tool call on /mcp; api: only changes made straight to the API."),
+                new("occurred_from", "occurred-from", FieldKind.String, [], false, "Only changes at or after this time (RFC 3339 with an offset)."),
+                new("occurred_until", "occurred-until", FieldKind.String, [], false, "Only changes before this time (RFC 3339 with an offset). Must be after occurred_from."),
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = true,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = "data",
+            Columns = ["id", "occurred_at", "mcp_tool", "action", "request_id"],
+        },
+        new()
+        {
             Id = "agent_token.get",
             Method = "GET",
             Path = "/v1/agent_tokens/{agent_token_id}",
@@ -3596,6 +3623,7 @@ internal static class GeneratedOperations
     /// <summary>The group commands generated paths pass through, with their help lines.</summary>
     public static readonly IReadOnlyList<GroupSpec> Groups =
     [
+        new("agent-activity", "What agents changed in the project in use."),
         new("approvals", "Changes agents asked for that wait for a person."),
         new("audit", "The audit log of the instance."),
         new("auth", "Sign in settings of the project in use."),

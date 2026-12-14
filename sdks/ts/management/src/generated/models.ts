@@ -57,6 +57,22 @@ export type ActorType =
   | "anonymous"
   | "function";
 
+export type AgentActivity = {
+  id: AuditEventId;
+  occurred_at: string;
+  agent: AgentActivityAgent;
+  mcp_tool: string | null;
+  action: string;
+  target: AuditTarget;
+  diff: AuditDiff | null;
+  request_id: RequestId | null;
+};
+
+export type AgentActivityAgent = {
+  id: AgentTokenId;
+  name: string | null;
+};
+
 export type AgentAuthorizationClient = {
   id: OAuthClientId;
   client_id: string;
@@ -247,6 +263,7 @@ export type AuditEvent = {
   diff: AuditDiff | null;
   ip: string | null;
   request_id: RequestId | null;
+  mcp_tool: string | null;
 };
 
 export type AuditEventId = `aud_${string}`;
@@ -1134,6 +1151,13 @@ export type LogEntry = {
 };
 
 export type LogFields = Record<string, unknown>;
+
+export type McpSetup = {
+  enabled: boolean;
+  oauth_enabled: boolean;
+  server_url: string;
+  url: string;
+};
 
 export type Member = {
   id: MemberId;

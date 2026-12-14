@@ -233,6 +233,11 @@ public sealed record AuditEvent
     [JsonPropertyName("request_id")]
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public required string? RequestId { get; init; }
+
+    /// <summary>The <c>mcp_tool</c> field.</summary>
+    [JsonPropertyName("mcp_tool")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public required string? McpTool { get; init; }
 }
 
 /// <summary>The <c>AuditTarget</c> schema.</summary>
