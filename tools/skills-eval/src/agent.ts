@@ -8,6 +8,28 @@ import { run } from "./exec.ts";
 import type { Redactor } from "./redact.ts";
 import type { Caps } from "./scenario.ts";
 
+/** `claude auth status` answers JSON with `loggedIn`; anything else counts as not signed in. */
+export async function claudeSignedIn(
+  claude: string,
+  env: Readonly<Record<string, string>>,
+  cwd: string,
+): Promise<boolean> {
+  try {
+    const ran = await run(claude, ["auth", "status"], {
+      cwd,
+      env,
+      timeoutMs: 60_000,
+    });
+    const start = ran.out.indexOf("{");
+    return (
+      start >= 0 &&
+      record(JSON.parse(ran.out.slice(start)) as unknown).loggedIn === true
+    );
+  } catch {
+    return false;
+  }
+}
+
 export interface AgentPin {
   readonly claudeCode: string;
   readonly model: string;
@@ -189,9 +211,18 @@ export function resultLine(events: readonly unknown[]): ResultLine | null {
   return null;
 }
 
-/** Did the agent say anything (an assistant message)? An API refusal before the first turn has none. */
+/**
+ * Did the model say anything? An API refusal before the first turn has no assistant message of the model's own:
+ * Claude Code's own notices (such as "Not logged in") come as assistant messages whose model is `<synthetic>`.
+ */
 export function hasAssistantTurn(events: readonly unknown[]): boolean {
-  return events.some((e) => record(e).type === "assistant");
+  return events.some((e) => {
+    const event = record(e);
+    return (
+      event.type === "assistant" &&
+      record(event.message).model !== "<synthetic>"
+    );
+  });
 }
 
 export type Cap = "minutes" | "turns" | "usd";
