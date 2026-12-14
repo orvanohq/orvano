@@ -63,7 +63,7 @@ You do these once, by hand. The workflow never does them.
 
     Only the eval step of `.github/workflows/skills-eval.yml` reads the secret. The release workflow reads none for the gate: it uses its own `GITHUB_TOKEN` to find the eval run and read its results. Until this step is done, a run of `Skills eval` marks every scenario skipped with `no_api_key` and fails, and a tag is refused at `Check the skills eval passed on the commit`.
 
-    What a run costs: each scenario stops at its own cap (0.60 to 1.00 USD an attempt, 8.25 USD for one attempt of all eleven), and the whole run stops starting attempts at 12 USD (`--run-budget`), second attempts included. The 30 USD a month therefore holds two full runs and part of a third. A typical run, where most skills pass first time, costs well under the first pass's caps.
+    What a run costs: each scenario stops at its own cap (0.60 to 1.00 USD an attempt, 8.25 USD for one attempt of all eleven), and the whole run stops starting attempts at 12 USD (`--run-budget`), second attempts included. The 30 USD a month therefore holds two full runs and part of a third. A typical run, where most skills pass first time, costs well under the first pass's caps: in the first real runs a passing attempt took 6 to 15 turns and 0.08 to 0.15 USD, so a full run of eleven costs about 1.5 USD.
 
 ## The first release bootstrap
 
