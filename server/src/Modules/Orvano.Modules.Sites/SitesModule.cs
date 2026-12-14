@@ -52,7 +52,7 @@ public static class SitesModule
         services.AddSingleton<SsrAddressGate>();
         services.AddSingleton<SiteNoticeGate>();
         services.AddSingleton<SiteLogPump>();
-        services.AddHostedService(provider => provider.GetRequiredService<SiteLogPump>());
+        services.AddHostedService<SiteLogPumpHost>();
         services.AddScoped<SsrForwarder>();
         services.AddSingleton<SiteServer>();
         services.AddApiHostBranch("sites",

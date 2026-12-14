@@ -1,7 +1,13 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Executor;
+using Orvano.Modules.Sites;
 using Orvano.Modules.Sites.Serving;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Ids;
@@ -259,5 +265,77 @@ public sealed class SiteSsrServingTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(id, line.GetProperty("fields").GetProperty("deployment").GetString());
         Assert.Equal("production", line.GetProperty("fields").GetProperty("environment").GetString());
         Assert.Equal("preview", entries.Single(e => e.Text("level") == "error").GetProperty("fields").GetProperty("environment").GetString());
+    }
+
+    [Fact]
+    public async Task An_executor_that_cannot_be_reached_leaves_the_host_running()
+    {
+        // CI saw a connect timeout escape the loop as a TaskCanceledException, which stopped the whole host (StopHost).
+        var executor = new FakeExecutor();
+        executor.SiteLogFailures.Enqueue(new TaskCanceledException("The operation was canceled.",
+            new TimeoutException("A connection could not be established within the configured ConnectTimeout.", new SocketException(11))));
+        var (host, _, _) = await StartAsync(postgres, Cancel, configure: services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<IExecutorClient>(executor));
+            services.AddHostedService<SiteLogPumpHost>();
+        });
+        await using var _h = host;
+        using var client = host.Client();
+
+        await PipelineTestHost.WaitUntilAsync(() => host.Logs.Entries.Any(e => e.Message.Contains("cannot drain the executor (TaskCanceledException)", StringComparison.Ordinal)),
+            TimeSpan.FromSeconds(30), "the pump's warning");
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Cancel);
+
+        Assert.False(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested);
+        var loop = host.Services.GetServices<IHostedService>().OfType<SiteLogPumpHost>().Single();
+        Assert.False(loop.ExecuteTask!.IsCompleted);
+        using var health = await client.GetAsync("/healthz", Cancel);
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_site_log_loop_survives_every_kind_of_drain_failure_warns_once_and_drains_again_and_test_hosts_leave_it_out()
+    {
+        var executor = new FakeExecutor();
+        var (host, _, _) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        Assert.Empty(host.Services.GetServices<IHostedService>().OfType<SiteLogPumpHost>()); // test hosts leave the loop out
+        Exception[] failures =
+        [
+            new TaskCanceledException("canceled", new TimeoutException("connect")),
+            new HttpRequestException("refused", new SocketException(111)),
+            new ExecutorUnavailableException("down"),
+            new OperationCanceledException(),
+            new InvalidOperationException("a bug"),
+        ];
+        foreach (var failure in failures)
+        {
+            executor.SiteLogFailures.Enqueue(failure);
+        }
+
+        var clock = new TimerClock();
+        var services = host.Services;
+        using var loop = new SiteLogPumpHost(services.GetRequiredService<SiteLogPump>(), services.GetRequiredService<IOptions<ExecutorOptions>>(),
+            services.GetRequiredService<IOptions<SitesOptions>>(), clock, services.GetRequiredService<ILogger<SiteLogPumpHost>>());
+        await loop.StartAsync(Cancel);
+
+        // Each failure waits the backoff on the clock; moving it on lets the next drain run, until one succeeds.
+        await PipelineTestHost.WaitUntilAsync(() =>
+        {
+            Assert.False(loop.ExecuteTask!.IsCompleted, "the loop ended");
+            clock.Advance(SiteLogPumpHost.Backoff);
+            return executor.SiteLogDrains > failures.Length;
+        }, TimeSpan.FromSeconds(30), "a drain after every failure");
+
+        Assert.False(loop.ExecuteTask!.IsCompleted);
+        await loop.StopAsync(Cancel);
+        Assert.True(loop.ExecuteTask.IsCompletedSuccessfully);
+        Assert.False(services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested);
+
+        var messages = host.Logs.Entries.Where(e => e.Category.EndsWith(nameof(SiteLogPumpHost), StringComparison.Ordinal)).ToList();
+        Assert.Single(messages, e => e.Level == LogLevel.Warning);
+        Assert.Contains("(TaskCanceledException)", messages.Single(e => e.Level == LogLevel.Warning).Message, StringComparison.Ordinal);
+        Assert.Single(messages, e => e.Message.Contains("drains the executor again", StringComparison.Ordinal));
+        Assert.DoesNotContain(messages, e => e.Message.Contains("a bug", StringComparison.Ordinal) || e.Exception is not null);
     }
 }
