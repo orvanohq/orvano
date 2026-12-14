@@ -1,0 +1,1 @@
+{ "version": 1, "functions": { "f": { "runtime": "node22", "triggers": [ { "kind": "event", "events": ["a.b", "c.d"] }, { "kind": "event", "events": ["c.d", "a.b"] } ] } } }

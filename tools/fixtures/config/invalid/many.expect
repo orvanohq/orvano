@@ -1,0 +1,4 @@
+platforms[0].type
+platforms[0].name
+platforms[0].identifier
+secrets[0]

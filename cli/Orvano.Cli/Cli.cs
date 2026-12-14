@@ -1,6 +1,7 @@
 using System.CommandLine;
 using Orvano.Cli.Commands.AgentTokens;
 using Orvano.Cli.Commands.Auth;
+using Orvano.Cli.Commands.Config;
 using Orvano.Cli.Commands.Context;
 using Orvano.Cli.Commands.Db;
 using Orvano.Cli.Commands.Dev;
@@ -48,6 +49,9 @@ internal static class Cli
         root.Add(LogsCommand.Create(host));
         root.Add(ContextCommand.Create(host));
         root.Add(McpCommand.Create(host));
+        root.Add(PlanCommand.Create(host));
+        root.Add(ApplyCommand.Create(host));
+        root.Add(PullCommand.Create(host));
         CommandTree.Add(root, host, GeneratedOperations.All, GeneratedOperations.Groups);
         return root;
     }

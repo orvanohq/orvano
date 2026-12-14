@@ -1,0 +1,1 @@
+{ "version": 1, "storage": { "buckets": { "a": { "max_file_size": "big" } } } }

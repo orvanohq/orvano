@@ -4,7 +4,7 @@ namespace Orvano.Cli.Core;
 
 /// <summary>
 /// The project folder (spec 0031, "Files"): from the working folder upwards, the first folder holding <c>.orvano/</c>
-/// or <c>orvano/</c>; none means the working folder. It holds <c>.orvano/link.json</c> and <c>orvano/migrations/</c>.
+/// or <c>orvano/</c> (or, from spec 0075, <c>orvano.json</c>); none means the working folder. It holds <c>.orvano/link.json</c> and <c>orvano/migrations/</c>.
 /// </summary>
 internal sealed class ProjectRoot(string path)
 {
@@ -16,11 +16,15 @@ internal sealed class ProjectRoot(string path)
 
     public string MigrationsFolder => System.IO.Path.Combine(Path, "orvano", "migrations");
 
+    /// <summary>The project's <c>orvano.json</c> (spec 0075).</summary>
+    public string ConfigPath => System.IO.Path.Combine(Path, "orvano.json");
+
     public static ProjectRoot Find(string workingDirectory)
     {
         for (var dir = new DirectoryInfo(workingDirectory); dir is not null; dir = dir.Parent)
         {
-            if (Directory.Exists(System.IO.Path.Combine(dir.FullName, ".orvano")) || Directory.Exists(System.IO.Path.Combine(dir.FullName, "orvano")))
+            if (Directory.Exists(System.IO.Path.Combine(dir.FullName, ".orvano")) || Directory.Exists(System.IO.Path.Combine(dir.FullName, "orvano"))
+                || File.Exists(System.IO.Path.Combine(dir.FullName, "orvano.json")))
             {
                 return new ProjectRoot(dir.FullName);
             }

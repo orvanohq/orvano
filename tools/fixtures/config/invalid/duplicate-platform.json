@@ -1,0 +1,1 @@
+{ "version": 1, "platforms": [ { "type": "web", "name": "A", "identifier": "https://a.example.com" }, { "type": "web", "name": "B", "identifier": "https://a.example.com" } ] }

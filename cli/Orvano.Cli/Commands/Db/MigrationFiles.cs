@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Orvano.Cli.Core;
 
@@ -6,9 +7,15 @@ namespace Orvano.Cli.Commands.Db;
 
 /// <summary>One migration file: <c>orvano/migrations/&lt;yyyyMMddHHmmss&gt;_&lt;name&gt;.json</c>.</summary>
 /// <param name="File">The file name, such as <c>20261208120000_add_posts.json</c>.</param>
-/// <param name="Stem">The name without <c>.json</c>: the migration's <c>description</c> on the server.</param>
+/// <param name="Stem">The name without <c>.json</c>.</param>
 /// <param name="Operations">The operations, exactly as spec 0028's plan request takes them.</param>
-internal sealed record MigrationFile(string File, string Stem, IReadOnlyList<JsonElement> Operations);
+/// <param name="DescriptionSet">Whether the file holds a <c>description</c> field (spec 0075, AC-23).</param>
+/// <param name="FileDescription">That field's value, <see langword="null"/> included.</param>
+internal sealed record MigrationFile(string File, string Stem, IReadOnlyList<JsonElement> Operations, bool DescriptionSet = false, string? FileDescription = null)
+{
+    /// <summary>The migration's <c>description</c> on the server: the file's own field when present, else the stem.</summary>
+    public string? Description => DescriptionSet ? FileDescription : Stem;
+}
 
 /// <summary>A migration file and whether the project already applied it (spec 0031, AC-16).</summary>
 internal sealed record FileState(MigrationFile File, MigrationBody? Applied, bool OutOfOrder);
@@ -18,6 +25,9 @@ internal static partial class MigrationFiles
 {
     /// <summary>At most this many operations in one file, as one plan takes (spec 0028).</summary>
     public const int MaxOperations = 500;
+
+    /// <summary>A description is 1 to 200 characters, as the server keeps it (spec 0028).</summary>
+    public const int MaxDescriptionLength = 200;
 
     [GeneratedRegex("^[a-z0-9][a-z0-9_]{0,62}$")]
     public static partial Regex NameShape();
@@ -42,14 +52,21 @@ internal static partial class MigrationFiles
                 throw CliErrors.MigrationFileInvalid(name, "the name must be <yyyyMMddHHmmss>_<name>.json, with a lowercase name of letters, digits and underscores.");
             }
 
-            files.Add(new MigrationFile(name, name[..^".json".Length], Parse(name, File.ReadAllBytes(path))));
+            var (operations, set, description) = ParseWithDescription(name, File.ReadAllBytes(path));
+            files.Add(new MigrationFile(name, name[..^".json".Length], operations, set, description));
         }
 
         return files;
     }
 
-    /// <summary>Checks one file's body: an object holding exactly an <c>operations</c> array of at most 500 objects.</summary>
-    public static IReadOnlyList<JsonElement> Parse(string name, ReadOnlySpan<byte> utf8)
+    /// <summary>Checks one file's body: an object holding an <c>operations</c> array of at most 500 objects, and optionally <c>description</c>.</summary>
+    public static IReadOnlyList<JsonElement> Parse(string name, ReadOnlySpan<byte> utf8) => ParseWithDescription(name, utf8).Operations;
+
+    /// <summary>
+    /// Checks one file's body and answers its operations and its <c>description</c> field (spec 0075, AC-23): a string of
+    /// 1 to 200 characters or <see langword="null"/>, when present.
+    /// </summary>
+    public static (IReadOnlyList<JsonElement> Operations, bool DescriptionSet, string? Description) ParseWithDescription(string name, ReadOnlySpan<byte> utf8)
     {
         JsonDocument document;
         try
@@ -70,9 +87,24 @@ internal static partial class MigrationFiles
             }
 
             var properties = root.EnumerateObject().Select(p => p.Name).ToList();
-            if (properties is not ["operations"] || root.GetProperty("operations") is not { ValueKind: JsonValueKind.Array } operations)
+            if (!properties.Contains("operations") || properties.Any(p => p is not ("operations" or "description")) || properties.Count != properties.Distinct().Count()
+                || root.GetProperty("operations") is not { ValueKind: JsonValueKind.Array } operations)
             {
-                throw CliErrors.MigrationFileInvalid(name, "the object must hold exactly one field, operations, an array.");
+                throw CliErrors.MigrationFileInvalid(name, "the object must hold operations, an array, and may hold description.");
+            }
+
+            var descriptionSet = root.TryGetProperty("description", out var described);
+            string? description = null;
+            if (descriptionSet)
+            {
+                if (described.ValueKind == JsonValueKind.String && described.GetString() is { Length: > 0 and <= MaxDescriptionLength } text)
+                {
+                    description = text;
+                }
+                else if (described.ValueKind != JsonValueKind.Null)
+                {
+                    throw CliErrors.MigrationFileInvalid(name, $"description must be a string of 1 to {MaxDescriptionLength} characters, or null.");
+                }
             }
 
             if (operations.GetArrayLength() > MaxOperations)
@@ -93,36 +125,76 @@ internal static partial class MigrationFiles
                 index++;
             }
 
-            return list;
+            return (list, descriptionSet, description);
         }
     }
 
     /// <summary>
-    /// Matches files to applied migrations by <c>description</c> (the earliest applied one wins), flags a pending file
-    /// that sorts before the newest applied file as out of order, and returns the applied migrations no file matched.
+    /// Pairs files and applied migrations (spec 0075, AC-23): the k-th file of a description (in name order) with the k-th
+    /// applied migration of that description (in applied order); a file whose <c>description</c> is <see langword="null"/>
+    /// with an applied migration whose description is <see langword="null"/> and whose operations equal the file's (every
+    /// <see langword="null"/> member removed). A pending file that sorts before the newest applied file is out of order;
+    /// the applied migrations no file pairs with are answered in applied order.
     /// </summary>
     public static (IReadOnlyList<FileState> Files, IReadOnlyList<MigrationBody> RemoteOnly) Match(IReadOnlyList<MigrationFile> files, IReadOnlyList<MigrationBody> applied)
     {
-        var byStem = new Dictionary<string, MigrationBody>(StringComparer.Ordinal);
-        var stems = files.Select(f => f.Stem).ToHashSet(StringComparer.Ordinal);
-        var remoteOnly = new List<MigrationBody>();
-        foreach (var migration in applied.OrderBy(m => m.AppliedAt ?? m.CreatedAt).ThenBy(m => m.Version ?? long.MaxValue))
+        var ordered = applied.OrderBy(m => m.AppliedAt ?? m.CreatedAt).ThenBy(m => m.Version ?? long.MaxValue).ToList();
+        var used = new HashSet<MigrationBody>(ReferenceEqualityComparer.Instance);
+        var matches = new Dictionary<MigrationFile, MigrationBody>(ReferenceEqualityComparer.Instance);
+        foreach (var file in files)
         {
-            if (migration.Description is { } description && stems.Contains(description) && byStem.TryAdd(description, migration))
+            var match = file.Description is { } description
+                ? ordered.FirstOrDefault(m => !used.Contains(m) && m.Description == description)
+                : ordered.FirstOrDefault(m => !used.Contains(m) && m.Description is null && m.Operations is { } ops && SameOperations(ops, file.Operations));
+            if (match is not null)
             {
-                continue;
+                used.Add(match);
+                matches[file] = match;
             }
-
-            remoteOnly.Add(migration);
         }
 
-        var newestApplied = files.Where(f => byStem.ContainsKey(f.Stem)).Select(f => f.File).Max(StringComparer.Ordinal);
+        var newestApplied = files.Where(matches.ContainsKey).Select(f => f.File).Max(StringComparer.Ordinal);
         var states = files
-            .Select(f => byStem.TryGetValue(f.Stem, out var match)
+            .Select(f => matches.TryGetValue(f, out var match)
                 ? new FileState(f, match, false)
                 : new FileState(f, null, newestApplied is not null && string.CompareOrdinal(f.File, newestApplied) < 0))
             .ToList();
-        return (states, remoteOnly);
+        return (states, [.. ordered.Where(m => !used.Contains(m))]);
+    }
+
+    /// <summary>Whether two operation lists are equal once every <see langword="null"/> member is removed.</summary>
+    public static bool SameOperations(IReadOnlyList<JsonElement> a, IReadOnlyList<JsonElement> b) =>
+        a.Count == b.Count && a.Zip(b).All(pair => JsonNode.DeepEquals(WithoutNulls(pair.First), WithoutNulls(pair.Second)));
+
+    /// <summary>An operation as a tree with every <see langword="null"/> member removed, at any depth.</summary>
+    public static JsonNode? WithoutNulls(JsonElement element) => Strip(JsonNode.Parse(element.GetRawText()));
+
+    private static JsonNode? Strip(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (var key in obj.Where(p => p.Value is null).Select(p => p.Key).ToList())
+                {
+                    obj.Remove(key);
+                }
+
+                foreach (var (_, child) in obj)
+                {
+                    Strip(child);
+                }
+
+                break;
+            case JsonArray array:
+                foreach (var child in array)
+                {
+                    Strip(child);
+                }
+
+                break;
+        }
+
+        return node;
     }
 
     /// <summary>
