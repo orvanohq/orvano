@@ -397,6 +397,47 @@ orvano db tables plan-rules <table>
 
 Calls `table.plan_rules` (`POST /v1/db/tables/{table}/rules`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
+## docs
+
+### orvano docs get
+
+Read one docs page as Markdown, by its slug.
+
+```bash
+orvano docs get
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `--slug <string>` | Required. The page's slug, such as start/mcp or database/permissions. |
+
+Calls `doc.get` (`GET /v1/docs/page`).
+
+### orvano docs list
+
+List the docs pages built into this server, with their slugs, titles and resource URIs.
+
+```bash
+orvano docs list
+```
+
+Calls `doc.list` (`GET /v1/docs`).
+
+### orvano docs search
+
+Search the docs built into this server: the best pages for a few words, each with its best section and a snippet.
+
+```bash
+orvano docs search
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `--q <string>` | Required. A few words to search for, such as "upload a large file" or an error code: 1 to 200 characters. |
+| `--limit <integer>` | The most pages to answer: 1 to 10, default 5. |
+
+Calls `doc.search` (`GET /v1/docs/search`).
+
 ## email
 
 ### orvano email account-messages list
