@@ -88,7 +88,7 @@ Spec [0073](../specs/0073-csharp-sdk/index.md) · code in `sdks/csharp/`, `tools
   - [x] `CsTypesWriter`, `lang=cs`, `orvano types --lang cs`, goldens (AC-10, AC-11, AC-12)
   - [x] The query builder and the full integration suite (AC-9, AC-13)
   - [x] Docs, AOT check, CI and release (AC-14 to AC-17)
-- [ ] Verify it: `/check verify c# sdk`
+- [x] Verify it: `/check verify c# sdk`
 - [ ] Test it: `/test c# sdk`
 
 ## Deferred
