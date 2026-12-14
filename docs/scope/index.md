@@ -93,7 +93,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 70 | Skills pack | M6 | planned |
 | 71 | Project init & templates | M6 | planned |
 | 72 | Skills eval harness | M6 | planned |
-| 73 | CLI distribution | M6 | planned |
+| 73 | CLI distribution | M6 | in-progress |
 | 74 | OAuth sign in for agents | M7 | done |
 | 75 | Approval queue | M7 | done |
 | 76 | MCP full tool set | M7 | done |

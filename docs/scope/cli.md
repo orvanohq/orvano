@@ -65,8 +65,17 @@ Spec [0059](../specs/0059-local-dev-stack/index.md) · code in `cli/Orvano.Cli/C
 Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
 - [ ] Design it (spec): `/architect project init & templates`
 
-### 73. CLI distribution
-Get the binary onto people's machines through the channels the spec names.
+### 73. CLI distribution · in-progress · Beta
+Get the binary onto people's machines through the channels the spec names. It holds the release's first stored credentials and its checksums, so it gets the stricter tier.
 **Done when:** the CLI installs through `npx @orvano/cli`, the Homebrew tap, Scoop and winget; the release workflow builds every platform binary and updates each channel; `orvano --version` matches the release.
 Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
+Spec [0077](../specs/0077-cli-distribution/index.md) · code in `cli/npm/`, `.github/scripts/release-cli-*.sh` and `.github/workflows/release.yml`
+- [x] Design it (spec): `/architect cli distribution`
 - [ ] Build it: `/develop cli distribution`
+  - [ ] The channel rule and SemVer compare (AC-8)
+  - [ ] The npm launcher and its seven packages, packed and installed on six runners (AC-1 to AC-4, AC-6, AC-7)
+  - [ ] Homebrew, Scoop and winget files from `SHA256SUMS`, with the Homebrew install check (AC-5 to AC-7)
+  - [ ] Publish: npm, preflight, tap, bucket, winget, fresh server check (AC-9 to AC-14)
+  - [ ] Close: tests, CI, quickstart, `RELEASING.md`, amendments, AGENTS.md (AC-15, AC-16)
+- [ ] Verify it: `/check verify cli distribution`
+- [ ] Test it: `/test cli distribution`
