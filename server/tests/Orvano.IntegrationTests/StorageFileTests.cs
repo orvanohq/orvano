@@ -38,7 +38,9 @@ public sealed class StorageFileTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Equal("""{"alt":"a cat"}""", file.GetProperty("metadata").GetRawText());
         var blob = Assert.Single(host.Blobs());
         Assert.StartsWith(Path.Combine("projects", project), blob, StringComparison.Ordinal);
-        Assert.DoesNotContain("cat", blob, StringComparison.Ordinal);
+        // The key is built from typed IDs only (BlobKey), never the name: a check for "cat" alone also matched a random
+        // project ID now and then, so match the whole key shape instead.
+        Assert.Matches("^projects/prj_[0-9a-z]{26}/bkt_[0-9a-z]{26}/[0-9a-f]{2}/[0-9a-f]{32}$", blob.Replace('\\', '/'));
         Assert.Empty(host.Staged());
 
         var read = await JsonAsync(await client.SendAsync(Files(HttpMethod.Get, $"photos/files/{id}", key, project), Cancel), HttpStatusCode.OK, Cancel);
