@@ -18,6 +18,7 @@ import {
   claudeSignedIn,
   claudeVersion,
   readPin,
+  redactJson,
   runAgent,
   skillUse,
   type AgentOutcome,
@@ -391,10 +392,16 @@ async function runAttempt(
         redactor,
       );
       if (shared.mode === "local") {
-        writeRedacted(
+        // Each event was redacted string by string as it arrived; a second pass over the JSON text could let a
+        // pattern swallow an escape and break the line, so it is redacted again the same way (the leak scan still
+        // covers the file).
+        writeFileSync(
           join(files, "transcript.jsonl"),
-          `${stream.join("\n")}\n`,
-          redactor,
+          `${stream
+            .map((line) =>
+              JSON.stringify(redactJson(JSON.parse(line) as unknown, redactor)),
+            )
+            .join("\n")}\n`,
         );
       }
     }
