@@ -15,6 +15,7 @@ export const sidebar = [
       { slug: "docs/start/first-run" },
       { slug: "docs/start/members-and-roles" },
       { slug: "docs/start/projects-and-platforms" },
+      { slug: "docs/start/project-overview" },
       { slug: "docs/start/api-keys" },
       { slug: "docs/start/agent-tokens" },
       { slug: "docs/start/mcp" },
