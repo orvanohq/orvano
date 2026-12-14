@@ -42,11 +42,11 @@ compare_stable() {
 # release; prerelease identifiers compare numerically when both are numbers, a number is below a word, and words
 # compare in ASCII order; a longer list of equal identifiers is higher.
 compare_versions() {
-  local a="$1" b="$2" c ap="" bp="" i x y LC_ALL=C
-  c="$(compare_stable "${a%%-*}" "${b%%-*}")"
+  local va="$1" vb="$2" c ap="" bp="" i x y LC_ALL=C
+  c="$(compare_stable "${va%%-*}" "${vb%%-*}")"
   if [[ "$c" != 0 ]]; then echo "$c"; return; fi
-  [[ "$a" == *-* ]] && ap="${a#*-}"
-  [[ "$b" == *-* ]] && bp="${b#*-}"
+  [[ "$va" == *-* ]] && ap="${va#*-}"
+  [[ "$vb" == *-* ]] && bp="${vb#*-}"
   if [[ -z "$ap" && -z "$bp" ]]; then echo 0; return; fi
   if [[ -z "$ap" ]]; then echo 1; return; fi
   if [[ -z "$bp" ]]; then echo -1; return; fi
