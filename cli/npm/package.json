@@ -1,0 +1,37 @@
+{
+  "name": "@orvano/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The orvano command line tool for Orvano, the self hosted backend. Installs the native binary for your platform.",
+  "keywords": [
+    "orvano",
+    "cli",
+    "backend",
+    "baas",
+    "self hosted"
+  ],
+  "homepage": "https://orvano.dev/docs/cli/quickstart/",
+  "bugs": "https://github.com/orvanohq/orvano/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orvanohq/orvano.git",
+    "directory": "cli/npm"
+  },
+  "license": "MIT",
+  "bin": {
+    "orvano": "bin/orvano.js"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
