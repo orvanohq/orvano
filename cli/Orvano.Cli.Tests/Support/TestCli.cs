@@ -125,9 +125,12 @@ internal sealed class TestCli : IDisposable
         Version = "1.2.3",
         RunProcess = Docker.RunAsync,
         IsPortFree = port => !BusyPorts.Contains(port),
-        OpenStandardOutput = () => new KeepOpenStream(OutBytes),
+        OpenStandardOutput = () => Stdout?.Invoke() ?? new KeepOpenStream(OutBytes),
         OpenStandardInput = () => Stdin ?? new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Input)),
     };
+
+    /// <summary>Standard output as a stream of its own (spec 0072, a closed pipe); <see cref="OutBytes"/> when unset.</summary>
+    public Func<Stream>? Stdout { get; set; }
 
     /// <summary>Standard input as bytes (spec 0072); <see cref="Input"/> as UTF-8 when unset.</summary>
     public Stream? Stdin { get; set; }
