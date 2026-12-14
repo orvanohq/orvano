@@ -1,7 +1,7 @@
 # 0079. Project init and templates: `orvano init` links a folder, writes `orvano.json`, starts from an embedded template and sets an agent up
 
 **Date**: 2026-12-14
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

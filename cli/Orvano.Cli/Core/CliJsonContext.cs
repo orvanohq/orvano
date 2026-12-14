@@ -122,6 +122,9 @@ internal sealed record ErrorOutput(ErrorBody Error, int ExitCode);
 
 internal sealed record DevicePrompt(string UserCode, string VerificationUrl, DateTimeOffset ExpiresAt, bool BrowserOpened);
 
+/// <summary>The body of <c>project.create</c> that <c>orvano init --new-project</c> sends (spec 0079).</summary>
+internal sealed record InitCreateProjectRequest(string Name);
+
 internal sealed record ProjectRef(string Id, string? Name);
 
 // Spec 0033: agent tokens.
@@ -647,6 +650,7 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(CliLoginExchangeRequest))]
 [JsonSerializable(typeof(CliLoginToken))]
 [JsonSerializable(typeof(SessionBody))]
+[JsonSerializable(typeof(InitCreateProjectRequest))]
 [JsonSerializable(typeof(ProjectPage))]
 [JsonSerializable(typeof(MigrationPage))]
 [JsonSerializable(typeof(MigrationBody))]

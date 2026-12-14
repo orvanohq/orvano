@@ -1,0 +1,25 @@
+# {{project_name}}
+
+A Next.js app on [Orvano](https://orvano.dev), started with `orvano init --template next`. It signs users up and in with an email and a password in Server Actions, keeps the session in httpOnly cookies, and reads it in a Server Component.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000 and sign up. `.env.local` holds your server and project (`NEXT_PUBLIC_ORVANO_URL`, `NEXT_PUBLIC_ORVANO_PROJECT`); neither is a secret.
+
+## Where things are
+
+| File | What it does |
+| --- | --- |
+| `proxy.ts` | Refreshes the session cookies before a page renders |
+| `app/page.tsx` | Shows the signed in user, and signs out |
+| `app/sign-in/` | Sign up and sign in as Server Actions |
+| `orvano.json`, `orvano/migrations/` | Your project's setup and tables, planned with `orvano plan` and applied with `orvano apply` |
+
+Next steps: add a table with `orvano db migrate new`, generate its types with `orvano types --lang ts --out orvano-types.ts`, and read the guide at https://orvano.dev/docs/sdks/nextjs/.
+
+A development build of the CLI writes an SDK version that is not published; point `orvano` in `package.json` at your local SDK instead.

@@ -1,0 +1,33 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:{{dart_package}}/endpoint.dart';
+import 'package:{{dart_package}}/sign_in_screen.dart';
+
+void main() {
+  testWidgets('the sign in screen asks for an email and a password', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: SignInScreen()));
+
+    expect(find.byKey(const Key('email')), findsOneWidget);
+    expect(find.byKey(const Key('password')), findsOneWidget);
+    expect(find.text('Sign in'), findsWidgets);
+    expect(find.text('Sign up'), findsOneWidget);
+  });
+
+  test('the Android emulator reaches localhost at 10.0.2.2', () {
+    expect(
+      endpointFor('http://localhost:8080', TargetPlatform.android),
+      'http://10.0.2.2:8080',
+    );
+    expect(
+      endpointFor('http://localhost:8080', TargetPlatform.iOS),
+      'http://localhost:8080',
+    );
+    expect(
+      endpointFor('https://orvano.example.com', TargetPlatform.android),
+      'https://orvano.example.com',
+    );
+  });
+}

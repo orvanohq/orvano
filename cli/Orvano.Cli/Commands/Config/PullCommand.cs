@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using Orvano.Cli.Commands.Db;
 using Orvano.Cli.Commands.Functions;
 using Orvano.Cli.Core;
-using Orvano.Wire.Config;
 
 namespace Orvano.Cli.Commands.Config;
 
@@ -43,44 +42,30 @@ internal static class PullCommand
 
         var session = await FunctionCommands.StartAsync(context, cancellationToken).ConfigureAwait(false);
         using var api = session.Api;
-        var project = session.Project;
         var agent = context.ResolveCredential(context.ResolveInstance()).IsAgent;
-        ProjectState state = null!;
-        JsonObject migrations = null!;
-        await DbCommands.InProjectAsync(project, async () =>
-        {
-            state = await ProjectState.ReadAsync(api, project, agent, ConfigSections.All.ToHashSet(StringComparer.Ordinal), cancellationToken).ConfigureAwait(false);
-            migrations = state.Applied is { } applied
-                ? await DbPullCommand.PullAsync(context, api, project, files, applied, cancellationToken).ConfigureAwait(false)
-                : new JsonObject { ["written"] = new JsonArray(), ["dry_run"] = context.DryRun };
-        }).ConfigureAwait(false);
-
-        var export = ConfigExport.Build(state.Answers);
-        var text = ConfigExport.Write(export.Document);
+        var pulled = await ConfigPull.ReadAsync(context, api, session.Project, agent, files, cancellationToken).ConfigureAwait(false);
         if (!context.DryRun)
         {
-            ConfigFile.WriteText(path, text);
+            ConfigFile.WriteText(path, pulled.Text);
         }
 
-        var result = new JsonObject
+        var result = new JsonObject { ["file"] = path, ["written"] = !context.DryRun };
+        foreach (var (key, value) in pulled.Fields())
         {
-            ["file"] = path,
-            ["written"] = !context.DryRun,
-            ["skipped"] = new JsonArray([.. state.Skipped.Select(s => (JsonNode)new JsonObject { ["section"] = s.Section, ["code"] = s.Code })]),
-            ["env"] = new JsonArray([.. export.Env.Select(e => (JsonNode)e)]),
-            ["migrations"] = migrations,
-            ["dry_run"] = context.DryRun,
-        };
+            result[key] = value!.DeepClone();
+        }
+
+        result["dry_run"] = context.DryRun;
         if (context.DryRun)
         {
-            result["document"] = export.Document.DeepClone();
+            result["document"] = pulled.Export.Document.DeepClone();
         }
 
         context.Output.Result(result, output =>
         {
             if (context.DryRun)
             {
-                output.Write(text);
+                output.Write(pulled.Text);
                 output.WriteLine("Dry run: orvano.json was not written.");
             }
             else
@@ -88,21 +73,7 @@ internal static class PullCommand
                 output.WriteLine($"Wrote {path}.");
             }
 
-            DbPullCommand.Print(output, migrations);
-            foreach (var skipped in state.Skipped)
-            {
-                output.WriteLine($"Skipped {skipped.Section}: this token cannot read it ({skipped.Code}).");
-            }
-
-            foreach (var variable in export.Env)
-            {
-                output.WriteLine($"Set {variable} before you apply these files to another project.");
-            }
-
-            if (export.Document["functions"] is JsonObject { Count: > 0 })
-            {
-                output.WriteLine("Function code is not pulled: add source to each function to deploy it with orvano apply.");
-            }
+            pulled.Print(output);
         });
     }
 }

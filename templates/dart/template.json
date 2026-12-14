@@ -1,0 +1,5 @@
+{
+  "description": "A Dart command line app that signs users up and in with Orvano.",
+  "sdk": "orvano",
+  "next_steps": ["dart pub get", "dart run bin/main.dart sign-up you@example.com"]
+}

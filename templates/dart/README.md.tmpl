@@ -1,0 +1,26 @@
+# {{project_name}}
+
+A Dart command line app on [Orvano](https://orvano.dev), started with `orvano init --template dart`. It signs a user up or in with an email and a password through the `orvano` package.
+
+## Run it
+
+```bash
+dart pub get
+dart run bin/main.dart sign-up you@example.com
+```
+
+It asks for the password, or reads it from `ORVANO_PASSWORD`. `lib/orvano_options.dart` holds your server and project; `ORVANO_URL` and `ORVANO_PROJECT` take their place when set. Neither is a secret.
+
+```bash
+dart test
+```
+
+## Where things are
+
+| File | What it does |
+| --- | --- |
+| `bin/main.dart` | The entry point |
+| `lib/app.dart` | Reads the arguments and makes the call |
+| `orvano.json`, `orvano/migrations/` | Your project's setup and tables, planned with `orvano plan` and applied with `orvano apply` |
+
+The guide is at https://orvano.dev/docs/sdks/dart/. A development build of the CLI writes an SDK version that is not published; point `orvano` in `pubspec.yaml` at your local SDK with a `pubspec_overrides.yaml`.

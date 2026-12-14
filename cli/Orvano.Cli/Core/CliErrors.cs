@@ -336,6 +336,41 @@ internal static class CliErrors
     public static CliException ApplyConfirmation(string detail, string command) =>
         new("cli.confirmation_required", detail, $"Run {command}", ExitCodes.ConfirmationRequired);
 
+    /// <summary>Spec 0079, AC-9: files a template would write already exist with other content.</summary>
+    public static CliException TemplateConflicts(IReadOnlyList<string> paths)
+    {
+        var shown = string.Join(", ", paths.Take(20));
+        var more = paths.Count > 20 ? $" and {paths.Count - 20} more" : "";
+        return new("cli.file_exists", $"These files already exist: {shown}{more}.",
+            "Move those files, or pass --force to replace them. To link again or set up an agent only, run orvano init without --template.", ExitCodes.Conflict);
+    }
+
+    /// <summary>Spec 0079, AC-4: an agent token cannot create a project.</summary>
+    public static CliException CreateNeedsPerson() =>
+        new("cli.agent_token_not_allowed", "orvano init --new-project cannot run with an agent token.", "Sign in as a person to create a project.", ExitCodes.Forbidden);
+
+    /// <summary>Spec 0079, AC-4: the link file names a project that is gone or out of reach.</summary>
+    public static CliException LinkedProjectGone(string project) =>
+        new("cli.project_not_found", $"The linked project {project} was not found.", "The linked project is gone or you lost access. Pass --project or --new-project.", ExitCodes.NotFound);
+
+    /// <summary>Spec 0079, AC-5: the folder is linked to another project or instance.</summary>
+    public static CliException LinkedElsewhere(LinkFile link) =>
+        new("cli.file_exists", $".orvano/link.json links this folder to {link.ProjectName} ({link.ProjectId}) on {link.Url}.",
+            "Run orvano link to point it elsewhere, or pass --force.", ExitCodes.Conflict);
+
+    /// <summary>Spec 0079, AC-20: a file changed between the plan and the write.</summary>
+    public static CliException ChangedMeanwhile(string path) =>
+        new("cli.file_exists", $"{path} changed while init ran.", "Run the same orvano init again.", ExitCodes.Conflict);
+
+    /// <summary>Spec 0079, AC-20: a path that would leave the folder or pass through a link.</summary>
+    public static CliException UnsafePath(string path) =>
+        new("cli.unsafe_path", $"{path} is a link, or lies under one, or leaves the folder.",
+            "init writes only inside the folder, never through a link. Remove the link or pick another folder.", ExitCodes.Invalid);
+
+    /// <summary>Spec 0079, AC-20: the file system refused a write.</summary>
+    public static CliException WriteFailed(string path, string reason) =>
+        new("cli.write_failed", $"Could not write {path}: {reason}", $"Check that you can write {path}, then run the same orvano init again.", ExitCodes.Failed);
+
     public static CliException Interrupted() =>
         new("cli.interrupted", "Stopped.", null, ExitCodes.Interrupted);
 
