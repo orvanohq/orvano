@@ -1,7 +1,7 @@
 # 0080. AI console pages: one AI area with Agents, Activity, Approvals and Setup, a "Connect your AI" card, and a stored "via MCP" mark on every audit row an agent's MCP call writes
 
 **Date**: 2026-12-14
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -193,6 +193,8 @@ The project's approach is Tracer Bullet: the thinnest thread through every layer
 - 2026-12-14, during the build: `McpConventionTests` refused any contract path containing `mcp`, which `/v1/mcp_setup` does. It now refuses `/mcp` and paths under it, and checks that `/v1/mcp_setup` is in the contract; the MCP route itself still stays out.
 - 2026-12-14, during the build: the top bar's "N pending approvals" badge opens the Approvals tab (`pages.approvals.path`), not the AI item's route, which now opens Agents (AC-8 left the badge unnamed).
 - 2026-12-14, during the build: `McpSetup` lives in `Orvano.Wire/Mcp/McpSetup.cs` as the file table says; the shared tag is `ViaTag` in `src/components/audit/via-tag.tsx`; each AI page owns one polite region through `StatusRegion` (`src/components/status-region.tsx`), which `CopyBlock` and the timeline's totals speak through.
+- 2026-12-14, during the Beta tests: a token named exactly `orvano mcp` is a local session too (AC-9): that is the name `orvano mcp` gives its token when the editor sends no name (`SessionToken.DefaultName`, spec 0072), so the Source column reads "Local: orvano mcp" for it, not "Console or CLI".
+- 2026-12-14, during the Beta tests: the timeline asks for nothing while its time anchor belongs to other filters than the address holds (AC-12), so a filter change sends one request; before, the moment between the change and its address move sent the old filters with the new anchor first.
 
 ## Follow-up
 
