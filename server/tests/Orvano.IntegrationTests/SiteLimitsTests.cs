@@ -204,4 +204,51 @@ public sealed class SiteLimitsTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.Equal(3, host.SiteFilesOnDisk().Length);
         Assert.Equal(HttpStatusCode.OK, (await client.SiteTextAsync("kept")).Status);
     }
+
+    [Fact]
+    public async Task The_sweep_deletes_day_old_orphans_and_keeps_named_and_fresh_files()
+    {
+        var (host, _, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Sites", Cancel);
+        await client.CreateSiteAsync(admin, project);
+        await client.DeployAsync(admin, project, SpaArchive(), query: "?promote=true");
+        var named = host.SiteFilesOnDisk();
+        Assert.Equal(3, named.Length);
+
+        var old = DateTime.UtcNow.AddDays(-2);
+        var blobs = Path.GetDirectoryName(Path.GetDirectoryName(named[0]))!;
+        var projectFolder = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(blobs)))!;
+        string Plant(string path, DateTime? at = null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "orphan");
+            File.SetLastWriteTimeUtc(path, at ?? DateTime.UtcNow);
+            return path;
+        }
+
+        var oldOrphan = Plant(Path.Combine(blobs, "ab", new string('a', 64)), old);
+        var freshOrphan = Plant(Path.Combine(blobs, "cd", new string('c', 64)));
+        var goneSite = Path.Combine(projectFolder, "sites", Guid.NewGuid().ToString("N"));
+        Plant(Path.Combine(goneSite, "blobs", "ef", new string('e', 64)), old);
+        Directory.SetLastWriteTimeUtc(goneSite, old);
+        var goneProject = Path.Combine(host.SitesRoot, "projects", Guid.NewGuid().ToString("N"));
+        Plant(Path.Combine(goneProject, "sites", "x", "blobs", "ab", new string('b', 64)), old);
+        Directory.SetLastWriteTimeUtc(goneProject, old);
+        var oldTemp = Plant(Path.Combine(host.SitesRoot, "tmp", "left.zip"), old);
+        var freshTemp = Plant(Path.Combine(host.SitesRoot, "tmp", "running.zip"));
+
+        await host.EnqueueJobAsync(Orvano.Modules.Sites.SitesJobs.Sweep, Orvano.Infrastructure.Pipeline.NoPayload.Value, Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+
+        Assert.All(named, path => Assert.True(File.Exists(path), path));
+        Assert.False(File.Exists(oldOrphan));
+        Assert.True(File.Exists(freshOrphan));
+        Assert.False(Directory.Exists(goneSite));
+        Assert.False(Directory.Exists(goneProject));
+        Assert.False(File.Exists(oldTemp));
+        Assert.True(File.Exists(freshTemp));
+        Assert.Equal(HttpStatusCode.OK, (await client.SiteTextAsync("blog")).Status);
+    }
 }

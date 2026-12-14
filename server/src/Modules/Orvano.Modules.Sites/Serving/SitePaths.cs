@@ -36,7 +36,8 @@ internal static class SitePaths
         var rel = requestPath[1..];
         var folder = rel.Length == 0 || rel.EndsWith('/');
         var bare = folder ? rel.TrimEnd('/') : rel;
-        if (bare.Length > 0 && (SourcePaths.Clean(bare) != bare || (folder && rel.Length - bare.Length != 1)))
+        // An empty segment anywhere (//, /docs//) is a path SourcePaths refuses, the root's own // included.
+        if ((bare.Length > 0 && (SourcePaths.Clean(bare) != bare || (folder && rel.Length - bare.Length != 1))) || (bare.Length == 0 && rel.Length > 0))
         {
             return Miss(files);
         }
