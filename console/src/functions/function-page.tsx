@@ -12,10 +12,10 @@ import type { FunctionInfo } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
 import { CopyButton } from "@/components/copy-button";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { functionTabs, normalisePath } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
@@ -29,6 +29,7 @@ import {
 } from "./functions";
 import { functionHref, functionsHref } from "./routes";
 import { FunctionStateBadge } from "./state-badge";
+import { SectionNav } from "@/components/section-nav";
 
 /** What a function tab gets: the project, the function and whether the person may change it. */
 export type FunctionTabProps = {
@@ -73,7 +74,7 @@ export function FunctionPage({
     return null;
   }
   if (fn.isPending) {
-    return <MembersLoading label="Loading the function" />;
+    return <TableSkeleton label="Loading the function" />;
   }
   if (fn.isError) {
     if (
@@ -82,7 +83,7 @@ export function FunctionPage({
     ) {
       return <FunctionNotFound project={project} name={name} />;
     }
-    return <LoadFailed error={fn.error} retry={() => void fn.refetch()} />;
+    return <LoadError error={fn.error} retry={() => void fn.refetch()} />;
   }
 
   const info = fn.data;
@@ -177,35 +178,17 @@ export function ReadOnlyNote({ text }: { text: string }) {
   );
 }
 
-/** The tab strip: links with `aria-current`, the current one underlined, never colour alone (AC-20). */
+/** The function's tab strip (AC-20; spec 0074, AC-25): `SectionNav` over `functionTabs`. */
 function FunctionTabs({ project, name }: { project: string; name: string }) {
   const path = normalisePath(usePathname());
   return (
-    <nav
-      aria-label="Function pages"
-      className="overflow-x-auto border-b border-border"
-    >
-      <ul className="-mb-px flex gap-4">
-        {functionTabs.map((tab) => {
-          const current = tab.route === path;
-          return (
-            <li key={tab.route}>
-              <Link
-                href={functionHref(tab.route, project, name)}
-                aria-current={current ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-9 items-center border-b-2 px-1 text-body font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                  current
-                    ? "border-brand text-ink"
-                    : "border-transparent text-ink-muted hover:text-ink",
-                )}
-              >
-                {tab.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <SectionNav
+      label="Function pages"
+      items={functionTabs.map((tab) => ({
+        href: functionHref(tab.route, project, name),
+        label: tab.label,
+        current: tab.route === path ? "page" : false,
+      }))}
+    />
   );
 }

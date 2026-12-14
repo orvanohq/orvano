@@ -56,10 +56,7 @@ export function ValueDialog({
         }
       }}
     >
-      <DialogContent
-        className="sm:max-w-2xl"
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
+      <DialogContent size="lg" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Full value</DialogTitle>
           <DialogDescription>

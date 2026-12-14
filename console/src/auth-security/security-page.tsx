@@ -35,7 +35,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
@@ -51,6 +52,7 @@ import {
   windowOptions,
   type SecurityValues,
 } from "./security";
+import { Page } from "@/components/page";
 
 const item = serviceNav.auth;
 
@@ -78,7 +80,7 @@ export function SecurityPage() {
   const query = useSecuritySettingsQuery(project);
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="form">
       <PageHeader title={item.title} description={item.description} />
       <AuthTabs project={project} />
       <SettingsSection
@@ -87,14 +89,14 @@ export function SecurityPage() {
         description="Limits on how often one address or one email may try to sign in, sign up or get an email, the lock after failed sign ins, and the rules for new passwords. Each starts at the instance default."
       >
         {query.isPending ? (
-          <MembersLoading label="Loading security settings" />
+          <TableSkeleton label="Loading security settings" />
         ) : query.isError ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} />
+          <LoadError error={query.error} retry={() => void query.refetch()} />
         ) : (
           <SecurityForm project={project} settings={query.data} />
         )}
       </SettingsSection>
-    </div>
+    </Page>
   );
 }
 

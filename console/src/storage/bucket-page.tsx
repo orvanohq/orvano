@@ -11,15 +11,16 @@ import { OrvanoApiError } from "orvano";
 import type { Bucket } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { normalisePath, storageTabs } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
 import { useBucket } from "./buckets";
 import { bucketHref, storageHref } from "./routes";
+import { SectionNav } from "@/components/section-nav";
 
 /** What a bucket tab gets: the project, the bucket and whether the person may change it. */
 export type BucketTabProps = {
@@ -58,7 +59,7 @@ export function BucketPage({
     return null;
   }
   if (bucket.isPending) {
-    return <MembersLoading label="Loading the bucket" />;
+    return <TableSkeleton label="Loading the bucket" />;
   }
   if (bucket.isError) {
     if (
@@ -68,7 +69,7 @@ export function BucketPage({
       return <BucketNotFound project={project} name={name} />;
     }
     return (
-      <LoadFailed error={bucket.error} retry={() => void bucket.refetch()} />
+      <LoadError error={bucket.error} retry={() => void bucket.refetch()} />
     );
   }
 
@@ -139,32 +140,17 @@ export function ReadOnlyNote({ text }: { text: string }) {
   );
 }
 
-/** The tab strip: links with `aria-current`, the current one underlined, never colour alone. */
+/** The bucket's tab strip (spec 0074, AC-25): `SectionNav` over `storageTabs`. */
 function BucketTabs({ project, bucket }: { project: string; bucket: string }) {
   const path = normalisePath(usePathname());
   return (
-    <nav aria-label="Bucket pages" className="border-b border-border">
-      <ul className="-mb-px flex gap-4">
-        {storageTabs.map((tab) => {
-          const current = tab.route === path;
-          return (
-            <li key={tab.route}>
-              <Link
-                href={bucketHref(tab.route, project, bucket)}
-                aria-current={current ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-9 items-center border-b-2 px-1 text-body font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                  current
-                    ? "border-brand text-ink"
-                    : "border-transparent text-ink-muted hover:text-ink",
-                )}
-              >
-                {tab.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <SectionNav
+      label="Bucket pages"
+      items={storageTabs.map((tab) => ({
+        href: bucketHref(tab.route, project, bucket),
+        label: tab.label,
+        current: tab.route === path ? "page" : false,
+      }))}
+    />
   );
 }

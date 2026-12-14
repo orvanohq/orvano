@@ -10,6 +10,9 @@ import { functionSecretsPage, functionsNav, normalisePath } from "@/shell/nav";
 import { loaded, useFunctionsQuery } from "./functions";
 import { NewFunctionDialog } from "./new-function-dialog";
 import { functionHref, secretsHref } from "./routes";
+import { EmptyLine } from "@/components/states/empty-line";
+import { LoadError } from "@/components/states/load-error";
+import { Loading } from "@/components/states/loading";
 
 /**
  * The Functions panel of every Functions page (spec 0068, AC-1; the Buckets panel's look): each function by name, the
@@ -43,15 +46,15 @@ export function FunctionPanel({ project }: { project: string }) {
         )}
       </div>
       {functions.isPending ? (
-        <p aria-busy="true" className="px-2 text-small text-ink-muted">
-          Loading functions…
-        </p>
+        <Loading thing="functions" className="px-2" />
       ) : functions.isError ? (
-        <p className="px-2 text-small text-ink-muted">
-          The functions could not be loaded.
-        </p>
+        <LoadError
+          compact
+          error={functions.error}
+          retry={() => void functions.refetch()}
+        />
       ) : list.length === 0 ? (
-        <p className="px-2 text-small text-ink-muted">No functions yet.</p>
+        <EmptyLine className="px-2">No functions yet.</EmptyLine>
       ) : (
         <ul className="flex flex-col gap-0.5">
           {list.map((fn) => {
@@ -87,7 +90,7 @@ export function FunctionPanel({ project }: { project: string }) {
           disabled={functions.isFetchingNextPage}
           onClick={() => void functions.fetchNextPage()}
         >
-          {functions.isFetchingNextPage ? "Loading…" : "Load more"}
+          {functions.isFetchingNextPage ? "Loading more…" : "Load more"}
         </Button>
       )}
       <div className="mt-2 border-t border-border pt-2">

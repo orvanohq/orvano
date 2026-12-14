@@ -1,10 +1,18 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
+import { OrvanoNetworkError } from "orvano";
+
 import { CodeBlock } from "@/components/code-block";
+import { Page } from "@/components/page";
 import { PageHeader } from "@/components/page-header";
+import { EmptyLine } from "@/components/states/empty-line";
+import { EmptyState } from "@/components/states/empty-state";
+import { LoadError } from "@/components/states/load-error";
+import { Loading, TableSkeleton } from "@/components/states/loading";
 import { StatusDot } from "@/components/status-dot";
 import { TypeToConfirm } from "@/components/type-to-confirm";
+import { When } from "@/components/when";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { kitTitle } from "@/shell/nav";
@@ -28,15 +36,19 @@ const badges: { variant: BadgeVariant; label: string }[] = [
   { variant: "danger", label: "Failed" },
 ];
 
+/** A time a few minutes before the page opened, for the relative form. */
+const sampleRecent = Date.now() - 3 * 60_000;
+
 /**
  * The kit page: one section per base component, every state, sample data only. It is the one page with
  * more than one primary button, because it exists to show every variant.
  */
 export function Kit() {
   const [deleted, setDeleted] = useState(false);
+  const [retried, setRetried] = useState(0);
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-8">
+    <Page width="form" className="gap-8">
       <PageHeader
         title={kitTitle}
         description="Every base component and state, for testing and reference. Switch the theme from the top bar."
@@ -163,6 +175,34 @@ export function Kit() {
           <CodeBlock language="bash" code="orvano db migrate up" />
         </div>
       </KitSection>
-    </div>
+
+      <KitSection
+        id="kit-states"
+        title="States"
+        description="Loading, failure and empty, from src/components/states, and the one time format."
+      >
+        <div className="flex flex-col gap-6">
+          <Loading thing="the preview" />
+          <TableSkeleton label="Loading the sample rows" columns={4} />
+          <LoadError
+            error={new OrvanoNetworkError("kit.sample", false, null)}
+            retry={() => setRetried((n) => n + 1)}
+          />
+          {retried > 0 && (
+            <p role="status" className="text-small text-ink-muted">
+              Tried again {retried === 1 ? "once" : `${retried} times`}.
+            </p>
+          )}
+          <EmptyState title="No buckets yet">
+            A bucket holds files under one set of rules.
+          </EmptyState>
+          <EmptyLine>No deliveries in this period.</EmptyLine>
+          <p className="text-body text-ink">
+            Changed <When value={sampleRecent} />, made{" "}
+            <When value="2025-03-04T08:05:00Z" />.
+          </p>
+        </div>
+      </KitSection>
+    </Page>
   );
 }

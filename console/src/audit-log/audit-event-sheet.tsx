@@ -13,8 +13,10 @@ import {
 } from "@/components/ui/sheet";
 
 import { ActorLabel, actorTypeLabel } from "./actor-label";
-import { formatTime, formatUtc } from "./audit-events";
+import { formatUtc } from "@/lib/time";
 import { ProjectName } from "./audit-table";
+import { When } from "@/components/when";
+import { Loading } from "@/components/states/loading";
 
 /** What the sheet shows: the event, a load in progress, a gone or malformed event, or a failure. */
 export type SheetState =
@@ -60,11 +62,7 @@ export function AuditEventSheet({
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 overflow-y-auto px-4 pb-6">
-          {state.kind === "loading" && (
-            <p aria-busy="true" className="text-body text-ink-muted">
-              Loading the event…
-            </p>
-          )}
+          {state.kind === "loading" && <Loading thing="the event" />}
           {state.kind === "missing" && (
             <p role="status" className="text-body text-ink">
               This event no longer exists. It may have been trimmed.
@@ -112,9 +110,7 @@ function EventDetails({
     <>
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 pt-4 text-sm">
         <Row term="Time">
-          <time dateTime={event.occurred_at} className="text-ink">
-            {formatTime(event.occurred_at)}
-          </time>
+          <When value={event.occurred_at} className="text-ink" />
           <span className="block text-caption text-ink-muted">
             {formatUtc(event.occurred_at)}
           </span>

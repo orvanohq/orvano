@@ -63,7 +63,7 @@ export function MigrationReview({
       }}
     >
       <DialogContent
-        className="max-w-3xl"
+        size="xl"
         showCloseButton={!busy}
         onCloseAutoFocus={onCloseAutoFocus}
         onEscapeKeyDown={(event) => busy && event.preventDefault()}

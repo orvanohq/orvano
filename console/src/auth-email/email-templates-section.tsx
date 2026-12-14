@@ -23,7 +23,8 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { useProject } from "@/projects/projects";
 
@@ -53,9 +54,9 @@ export function EmailTemplatesSection({ project }: { project: string }) {
       description="The four emails Orvano sends when your users sign up, sign in or reset a password. Edit the wording; the preview shows sample values."
     >
       {query.isPending ? (
-        <MembersLoading label="Loading email templates" />
+        <TableSkeleton label="Loading email templates" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : (
         <TemplateTabs project={project} list={query.data} />
       )}

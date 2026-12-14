@@ -195,7 +195,7 @@ function Body({
 
   return (
     <DialogContent
-      className="max-w-3xl"
+      size="xl"
       onCloseAutoFocus={(event) =>
         returnFocus(event, handedOver.current, opener)
       }

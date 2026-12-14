@@ -1,7 +1,6 @@
-import { Link, usePathname } from "@/router/navigation";
+import { usePathname } from "@/router/navigation";
 
 import { PageHeader } from "@/components/page-header";
-import { cn } from "@/lib/utils";
 import {
   emailNav,
   emailTabs,
@@ -19,6 +18,8 @@ import { SendTab } from "./send-tab";
 import { TemplateEditor } from "./template-editor";
 import { TemplatesTab } from "./templates-tab";
 import { TopicsTab } from "./topics-tab";
+import { Page } from "@/components/page";
+import { SectionNav } from "@/components/section-nav";
 
 const item = serviceNav.email;
 
@@ -33,7 +34,7 @@ export type EmailTab =
 export function EmailPage({ tab }: { tab: EmailTab }) {
   const project = useGuardedProjectId();
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="form">
       <PageHeader title={item.title} description={item.description} />
       <EmailTabs project={project} />
       {tab === "send" ? (
@@ -52,45 +53,31 @@ export function EmailPage({ tab }: { tab: EmailTab }) {
       ) : (
         <ProjectSmtpTab project={project} />
       )}
-    </div>
+    </Page>
   );
 }
 
 /**
- * The Email tab strip: one link per `emailTabs` entry, the current one marked with `aria-current` (`page`, or `true`
- * under a template's editor, which is a page of its own) and an underline.
+ * The Email tab strip (spec 0074, AC-25): `SectionNav` over `emailTabs`, the current one marked `page`, or `true` under
+ * a template's editor, which is a page of its own.
  */
 function EmailTabs({ project }: { project: string }) {
   const path = normalisePath(usePathname());
   return (
-    <nav aria-label="Email pages" className="border-b border-border">
-      <ul className="-mb-px flex gap-4">
-        {emailTabs.map((tab) => {
-          // A template's editor sits under the Templates tab.
-          const current =
-            tab.route === path ||
-            (tab.route === emailNav.templates.route &&
-              path === emailTemplatePage.route);
-          return (
-            <li key={tab.route}>
-              <Link
-                href={projectHref(tab.route, project)}
-                aria-current={
-                  current ? (tab.route === path ? "page" : "true") : undefined
-                }
-                className={cn(
-                  "inline-flex h-9 items-center border-b-2 px-1 text-body font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                  current
-                    ? "border-brand text-ink"
-                    : "border-transparent text-ink-muted hover:text-ink",
-                )}
-              >
-                {tab.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <SectionNav
+      label="Email pages"
+      items={emailTabs.map((tab) => ({
+        href: projectHref(tab.route, project),
+        label: tab.label,
+        // A template's editor sits under the Templates tab.
+        current:
+          tab.route === path
+            ? "page"
+            : tab.route === emailNav.templates.route &&
+                path === emailTemplatePage.route
+              ? "true"
+              : false,
+      }))}
+    />
   );
 }

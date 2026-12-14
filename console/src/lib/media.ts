@@ -18,6 +18,7 @@ export function useMinWidth(px: number): boolean {
 
 /** The widths the shell changes at (spec 0074): the docked sidebar, the secondary panel column and the labelled sidebar. */
 export const breakpoints = {
+  small: 640,
   sidebar: 768,
   panel: 1024,
   expanded: 1280,

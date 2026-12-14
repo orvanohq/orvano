@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import type { LogEntry } from "@orvano/management";
 
-import { formatTime, formatUtc } from "@/audit-log/audit-events";
+import { formatLogTime, formatUtc } from "@/lib/time";
 import { CopyButton } from "@/components/copy-button";
 import {
   Sheet,
@@ -63,7 +63,7 @@ export function EntrySheet({
           <SheetTitle>Log entry</SheetTitle>
           <SheetDescription>
             {entry
-              ? `${serviceText(entry.service)}, ${entry.level}, ${formatTime(entry.at)}`
+              ? `${serviceText(entry.service)}, ${entry.level}, ${formatLogTime(entry.at)}`
               : "One log entry"}
           </SheetDescription>
         </SheetHeader>
@@ -71,7 +71,7 @@ export function EntrySheet({
           <div className="flex flex-col gap-6 overflow-y-auto px-4 pb-6">
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 pt-4 text-sm">
               <Row term="Time">
-                <time dateTime={entry.at}>{formatTime(entry.at)}</time>
+                <time dateTime={entry.at}>{formatLogTime(entry.at)}</time>
                 <span className="block text-caption text-ink-muted">
                   {formatUtc(entry.at)}
                 </span>

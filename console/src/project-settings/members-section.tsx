@@ -12,7 +12,8 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import { roleLabels, useMembersQuery } from "@/members/members";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 
 import { SettingsSection } from "./settings-section";
 
@@ -42,12 +43,9 @@ export function MembersSection() {
       }
     >
       {members.isPending ? (
-        <MembersLoading />
+        <TableSkeleton label="Loading members" />
       ) : members.isError ? (
-        <LoadFailed
-          error={members.error}
-          retry={() => void members.refetch()}
-        />
+        <LoadError error={members.error} retry={() => void members.refetch()} />
       ) : (
         <div className="flex flex-col gap-3">
           <TableScroll label="Members of this project">

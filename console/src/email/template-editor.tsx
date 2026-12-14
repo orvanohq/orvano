@@ -26,7 +26,8 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { useProject } from "@/projects/projects";
 import { emailNav } from "@/shell/nav";
@@ -85,7 +86,7 @@ export function TemplateEditor({ project }: { project: string }) {
     return (
       <div className="flex flex-col gap-4">
         {back}
-        <MembersLoading label="Loading the template" />
+        <TableSkeleton label="Loading the template" />
       </div>
     );
   }
@@ -104,7 +105,7 @@ export function TemplateEditor({ project }: { project: string }) {
     return (
       <div className="flex flex-col gap-4">
         {back}
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       </div>
     );
   }

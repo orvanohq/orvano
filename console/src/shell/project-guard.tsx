@@ -2,7 +2,8 @@ import { useRouter } from "@/router/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
 import { OrvanoApiError } from "orvano";
 
-import { LoadFailed } from "@/members/members-table";
+import { Page } from "@/components/page";
+import { LoadError } from "@/components/states/load-error";
 import { useProject } from "@/projects/projects";
 
 import { useProjectId } from "./project-id";
@@ -52,12 +53,9 @@ function Exists({ id, children }: { id: string; children: ReactNode }) {
   }
   if (project.isError && !missing) {
     return (
-      <div className="mx-auto w-full max-w-7xl">
-        <LoadFailed
-          error={project.error}
-          retry={() => void project.refetch()}
-        />
-      </div>
+      <Page width="form">
+        <LoadError error={project.error} retry={() => void project.refetch()} />
+      </Page>
     );
   }
   return null;

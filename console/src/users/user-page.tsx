@@ -7,10 +7,11 @@ import type { User } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
 import { CopyButton } from "@/components/copy-button";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { authNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
@@ -24,7 +25,10 @@ import {
 } from "./user-access";
 import { LabelChips, MethodList, StatusBadge } from "./user-parts";
 import { EmailSection, LabelsSection, PasswordSection } from "./user-sections";
-import { formatTime, useUserQuery, userIdPattern } from "./users";
+import { useUserQuery, userIdPattern } from "./users";
+import { Page } from "@/components/page";
+import { When } from "@/components/when";
+import { formatDate } from "@/lib/time";
 
 /**
  * `/console/project/auth/user/?project=…&user=…` (spec 0027, AC-18): one user, with every change a developer can make.
@@ -52,9 +56,9 @@ function UserLoader({ project, user }: { project: string; user: string }) {
   return (
     <Frame project={project}>
       {query.isPending ? (
-        <MembersLoading label="Loading the user" />
+        <TableSkeleton label="Loading the user" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : (
         <UserDetail project={project} user={query.data} />
       )}
@@ -82,10 +86,10 @@ function Frame({
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="form">
       <BackLink project={project} />
       {children}
-    </div>
+    </Page>
   );
 }
 
@@ -203,7 +207,7 @@ function DetailsSection({ user }: { user: User }) {
         <Row term="Password">
           {user.has_password
             ? user.password_changed_at
-              ? `Set on ${formatTime(user.password_changed_at)}`
+              ? `Set on ${formatDate(user.password_changed_at)}`
               : "Set"
             : "Not set"}
         </Row>
@@ -214,22 +218,18 @@ function DetailsSection({ user }: { user: User }) {
           <LabelChips labels={user.labels} />
         </Row>
         <Row term="Created">
-          <time dateTime={user.created_at}>{formatTime(user.created_at)}</time>
+          <When value={user.created_at} />
         </Row>
         <Row term="Last sign in">
           {user.last_sign_in_at ? (
-            <time dateTime={user.last_sign_in_at}>
-              {formatTime(user.last_sign_in_at)}
-            </time>
+            <When value={user.last_sign_in_at} />
           ) : (
             "Never"
           )}
         </Row>
         {user.blocked && user.blocked_at && (
           <Row term="Blocked since">
-            <time dateTime={user.blocked_at}>
-              {formatTime(user.blocked_at)}
-            </time>
+            <When value={user.blocked_at} />
           </Row>
         )}
       </dl>

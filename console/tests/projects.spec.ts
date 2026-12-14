@@ -66,7 +66,7 @@ test.describe("projects page", () => {
       `/console/project/database/?project=${sampleProject.id}`,
     );
     await expect(cards.first().getByText(sampleProject.id)).toBeVisible();
-    await expect(cards.first().getByText("Created Dec 1, 2026")).toBeVisible();
+    await expect(cards.first().getByText(/^Created Dec 1, /)).toBeVisible();
     await expect(
       cards
         .first()

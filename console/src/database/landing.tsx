@@ -3,7 +3,7 @@ import { Link } from "@/router/navigation";
 import { useRef, useState } from "react";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -14,7 +14,8 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { databaseNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
@@ -52,9 +53,9 @@ export function DatabaseLanding() {
       </header>
       {!canChange && <ReadOnlyNote />}
       {schema.isPending ? (
-        <MembersLoading label="Loading the tables" />
+        <TableSkeleton label="Loading the tables" />
       ) : schema.isError ? (
-        <LoadFailed error={schema.error} retry={() => void schema.refetch()} />
+        <LoadError error={schema.error} retry={() => void schema.refetch()} />
       ) : schema.data.tables.length === 0 ? (
         <EmptyState
           icon={Database}

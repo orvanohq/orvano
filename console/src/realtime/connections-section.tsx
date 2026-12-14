@@ -1,6 +1,7 @@
 import { useId } from "react";
 
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
 import { clockTime } from "./inspector";
@@ -49,9 +50,9 @@ export function ConnectionsSection({ project }: { project: string }) {
       description="Realtime sockets signed in to this project right now."
     >
       {stats.isPending ? (
-        <MembersLoading label="Counting connections" />
+        <TableSkeleton label="Counting connections" />
       ) : stats.isError ? (
-        <LoadFailed error={stats.error} retry={() => void stats.refetch()} />
+        <LoadError error={stats.error} retry={() => void stats.refetch()} />
       ) : (
         <div className="flex flex-col gap-3">
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">

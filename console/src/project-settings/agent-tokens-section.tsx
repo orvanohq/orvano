@@ -29,8 +29,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { formatDate } from "@/members/members";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 
 import { AgentTokenDialog } from "./agent-token-dialog";
 import {
@@ -44,6 +44,7 @@ import {
   type TokenFilter,
 } from "./agent-tokens";
 import { SettingsSection } from "./settings-section";
+import { When } from "@/components/when";
 
 /**
  * Agent tokens (spec 0033, AC-22): the project's tokens for coding agents, newest first, with a switch that also
@@ -118,9 +119,9 @@ export function AgentTokensSection({ project }: { project: string }) {
       </div>
       <ActionAlert problem={problem} />
       {tokens.isPending ? (
-        <MembersLoading label="Loading agent tokens" />
+        <TableSkeleton label="Loading agent tokens" />
       ) : tokens.isError ? (
-        <LoadFailed error={tokens.error} retry={() => void tokens.refetch()} />
+        <LoadError error={tokens.error} retry={() => void tokens.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">
           No agent tokens yet. Issue one for a coding agent instead of giving it
@@ -285,13 +286,13 @@ function TokenRow({
         <TokenSource token={token} />
       </TableCell>
       <TableCell className="text-ink-muted">
-        {formatDate(token.created_at)}
+        <When value={token.created_at} />
       </TableCell>
       <TableCell className="text-ink-muted">
-        {token.last_used_at ? formatDate(token.last_used_at) : "Never"}
+        {token.last_used_at ? <When value={token.last_used_at} /> : "Never"}
       </TableCell>
       <TableCell className="text-ink-muted">
-        {formatDate(token.expires_at)}
+        <When value={token.expires_at} />
       </TableCell>
       {actions && (
         <TableCell>

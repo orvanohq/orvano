@@ -40,7 +40,8 @@ import {
 } from "@/instance-settings/smtp";
 import { problemOf } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
 import {
@@ -79,9 +80,9 @@ export function ProjectSmtpTab({ project }: { project: string }) {
       description="The SMTP server this project's emails go through: its auth emails and every send. Without one, the instance's settings are used."
     >
       {query.isPending ? (
-        <MembersLoading label="Loading SMTP settings" />
+        <TableSkeleton label="Loading SMTP settings" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : (
         <div className="flex flex-col gap-6">
           <WhichSettings project={project} settings={query.data} />

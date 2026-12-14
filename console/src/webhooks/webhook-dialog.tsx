@@ -150,7 +150,7 @@ export function WebhookDialog({
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogContent
-        className="max-w-lg"
+        size="lg"
         showCloseButton={secret === null}
         onEscapeKeyDown={(event) => secret !== null && event.preventDefault()}
         onInteractOutside={(event) => secret !== null && event.preventDefault()}

@@ -141,32 +141,3 @@ export const decisionLabels: Record<string, { word: string; status: Status }> =
     voided: { word: "Voided", status: "warning" },
     expired: { word: "Expired", status: "warning" },
   };
-
-const units: [Intl.RelativeTimeFormatUnit, number][] = [
-  ["year", 365 * 24 * 3600],
-  ["month", 30 * 24 * 3600],
-  ["week", 7 * 24 * 3600],
-  ["day", 24 * 3600],
-  ["hour", 3600],
-  ["minute", 60],
-];
-
-/** A time relative to now in words ("3 minutes ago", "in 23 hours"), by `Intl.RelativeTimeFormat`. */
-export function relativeTime(iso: string, now: number = Date.now()): string {
-  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
-  const format = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-  for (const [unit, size] of units) {
-    if (Math.abs(seconds) >= size) {
-      return format.format(Math.round(seconds / size), unit);
-    }
-  }
-  return format.format(0, "minute");
-}
-
-/** The exact time, for a `<time>` element's title. */
-export function exactTime(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}

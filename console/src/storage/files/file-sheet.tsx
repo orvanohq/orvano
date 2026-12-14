@@ -11,13 +11,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { LoadFailed } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
 
-import { formatDate } from "../landing";
 import { formatBytesLong } from "../sizes";
 import { useFile } from "./files";
 import { CopyLinkMenu, DownloadButton } from "./link-actions";
 import { FilePreview } from "./preview";
+import { When } from "@/components/when";
+import { Loading } from "@/components/states/loading";
 
 function Row({ term, children }: { term: string; children: ReactNode }) {
   return (
@@ -84,11 +85,11 @@ export function FileSheet({
         </SheetHeader>
         <div className="flex flex-col gap-6 overflow-y-auto px-4 pb-6">
           {query.isPending && shown !== null && (
-            <p className="pt-4 text-small text-ink-muted">Loading the file…</p>
+            <Loading thing="the file" className="pt-4" />
           )}
           {query.isError && !notFound && (
             <div className="pt-4">
-              <LoadFailed
+              <LoadError
                 error={query.error}
                 retry={() => void query.refetch()}
               />
@@ -141,14 +142,10 @@ export function FileSheet({
                   )}
                 </Row>
                 <Row term="Created">
-                  <time dateTime={file.created_at}>
-                    {formatDate(file.created_at)}
-                  </time>
+                  <When value={file.created_at} />
                 </Row>
                 <Row term="Updated">
-                  <time dateTime={file.updated_at}>
-                    {formatDate(file.updated_at)}
-                  </time>
+                  <When value={file.updated_at} />
                 </Row>
               </dl>
               <div className="flex flex-col gap-2">

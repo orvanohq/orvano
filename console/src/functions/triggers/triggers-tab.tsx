@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 
 import type { FunctionTrigger } from "@orvano/management";
 
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -18,8 +18,8 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
-import { formatDate } from "@/storage/landing";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { useEventTypesQuery } from "@/webhooks/webhooks";
 
 import {
@@ -38,6 +38,7 @@ import {
   updateTrigger,
   useTriggersQuery,
 } from "./triggers";
+import { When } from "@/components/when";
 
 /** The Triggers tab (spec 0068, AC-13). Every role reads it; developers and admins change it. */
 export function TriggersTab() {
@@ -134,9 +135,9 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
       </p>
       <ProblemAlert error={error} />
       {triggers.isPending ? (
-        <MembersLoading label="Loading the triggers" />
+        <TableSkeleton label="Loading the triggers" />
       ) : triggers.isError ? (
-        <LoadFailed
+        <LoadError
           error={triggers.error}
           retry={() => void triggers.refetch()}
         />
@@ -187,7 +188,7 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
                   </TableCell>
                   <TableCell className="text-ink">
                     {trigger.next_run_at ? (
-                      formatDate(trigger.next_run_at)
+                      <When value={trigger.next_run_at} />
                     ) : (
                       <span className="text-ink-muted">None</span>
                     )}
@@ -199,7 +200,7 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
                         className="text-brand-ink underline underline-offset-2"
                       >
                         {outcomeText(trigger.last_run.outcome)},{" "}
-                        {formatDate(trigger.last_run.started_at)}
+                        <When value={trigger.last_run.started_at} />
                       </Link>
                     ) : (
                       <span className="text-ink-muted">Never</span>

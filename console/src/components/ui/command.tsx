@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Command as CommandPrimitive } from "cmdk";
 import { SearchIcon } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 /**
  * A searchable list (shadcn Command on cmdk), adjusted to the tokens. Used inside a Popover as a combobox, such as the

@@ -19,7 +19,8 @@ const reactVersion = createRequire(import.meta.url)(
  *   with `no-explicit-any` an error (AGENTS.md: strict, no `any`);
  *   the 17 `react` rules and the 16 `react-hooks` rules (the React Compiler rules included) below;
  *   the 6 `jsx-a11y` rules below, as warnings, which `--max-warnings 0` turns into failures.
- * Plus `no-restricted-imports`: no Next.js, and React Router only through `src/router/`.
+ * Plus `no-restricted-imports`: no Next.js, React Router only through `src/router/`, and `cn` only through
+ * `@/lib/utils`.
  */
 const reactRules = {
   "react/display-name": "error",
@@ -113,6 +114,11 @@ export default defineConfig([
               name: "react-router-dom",
               message:
                 "Use @/router/navigation; only src/router/ imports React Router.",
+            },
+            {
+              name: "cn",
+              message:
+                "Use cn from @/lib/utils, which knows the type scale (text-body, text-small).",
             },
           ],
           patterns: nextPatterns,

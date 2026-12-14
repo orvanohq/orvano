@@ -6,13 +6,13 @@ import { useRef, useState } from "react";
 import type { FunctionGitHubLink } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import { useGitHubAppQuery } from "@/instance-settings/github/github";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { instanceSettingsItem } from "@/shell/nav";
-import { formatDate } from "@/storage/landing";
 
 import { BuildStatus } from "../deployments/build-status";
 import {
@@ -32,6 +32,7 @@ import {
   useLinkQuery,
 } from "./github-link";
 import { LinkForm } from "./link-form";
+import { When } from "@/components/when";
 
 /** The GitHub tab (spec 0068, AC-14): push to deploy from a linked branch. */
 export function GitHubTab() {
@@ -52,10 +53,10 @@ function GitHub({ project, fn, canChange }: FunctionTabProps) {
   const [status, setStatus] = useState("");
 
   if (app.isPending) {
-    return <MembersLoading label="Loading the GitHub App" />;
+    return <TableSkeleton label="Loading the GitHub App" />;
   }
   if (app.isError) {
-    return <LoadFailed error={app.error} retry={() => void app.refetch()} />;
+    return <LoadError error={app.error} retry={() => void app.refetch()} />;
   }
   if (!hasApp) {
     return (
@@ -80,17 +81,17 @@ function GitHub({ project, fn, canChange }: FunctionTabProps) {
     );
   }
   if (link.isPending) {
-    return <MembersLoading label="Loading the link" />;
+    return <TableSkeleton label="Loading the link" />;
   }
   if (link.isError) {
-    return <LoadFailed error={link.error} retry={() => void link.refetch()} />;
+    return <LoadError error={link.error} retry={() => void link.refetch()} />;
   }
 
   const form = () =>
     installations.isPending ? (
-      <MembersLoading label="Loading the GitHub accounts" />
+      <TableSkeleton label="Loading the GitHub accounts" />
     ) : installations.isError ? (
-      <LoadFailed
+      <LoadError
         error={installations.error}
         retry={() => void installations.refetch()}
       />
@@ -214,9 +215,13 @@ function LinkDetails({
           {link.folder || "The repository root"}
         </dd>
         <dt className="text-ink-muted">Linked</dt>
-        <dd className="text-ink">{formatDate(link.created_at)}</dd>
+        <dd className="text-ink">
+          <When value={link.created_at} />
+        </dd>
         <dt className="text-ink-muted">Changed</dt>
-        <dd className="text-ink">{formatDate(link.updated_at)}</dd>
+        <dd className="text-ink">
+          <When value={link.updated_at} />
+        </dd>
         <dt className="text-ink-muted">Last build</dt>
         <dd className="text-ink">
           {link.last_build ? (

@@ -15,6 +15,9 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:3100/console/",
     trace: "retain-on-failure",
+    // Dates read the same on every machine (spec 0074, AC-26): one zone and one locale.
+    timezoneId: "UTC",
+    locale: "en-US",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {

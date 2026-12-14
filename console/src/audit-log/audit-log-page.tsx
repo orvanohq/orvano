@@ -6,10 +6,11 @@ import type { AuditEvent } from "@orvano/management";
 import { OrvanoApiError } from "orvano";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { useAllProjects } from "@/projects/projects";
 import { auditLogItem } from "@/shell/nav";
 
@@ -33,14 +34,10 @@ import {
   parseFilters,
   type AuditFilters,
 } from "./filters";
+import { Page } from "@/components/page";
+import { When } from "@/components/when";
 
 const route = "/audit-log/";
-
-const updatedFormat = new Intl.DateTimeFormat("en-US", {
-  hour: "numeric",
-  minute: "2-digit",
-  second: "2-digit",
-});
 
 /**
  * `/console/audit-log/` (spec 0014, AC-16 to AC-20): every change on the instance, newest first, for admins. The
@@ -51,7 +48,7 @@ export function AuditLogPage() {
   const isAdmin = hasRole(useRole(), "admin");
   if (!isAdmin) {
     return (
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+      <Page width="full">
         <PageHeader
           title={auditLogItem.title}
           description={auditLogItem.description}
@@ -60,7 +57,7 @@ export function AuditLogPage() {
           Ask an admin of this instance if you need to know who changed
           something.
         </EmptyState>
-      </div>
+      </Page>
     );
   }
   return <AdminAuditLog />;
@@ -190,7 +187,7 @@ function AdminAuditLog() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="full">
       <PageHeader
         title={auditLogItem.title}
         description={auditLogItem.description}
@@ -198,10 +195,7 @@ function AdminAuditLog() {
           <>
             {list.dataUpdatedAt > 0 && (
               <p className="text-caption text-ink-muted">
-                Updated{" "}
-                <time dateTime={new Date(list.dataUpdatedAt).toISOString()}>
-                  {updatedFormat.format(list.dataUpdatedAt)}
-                </time>
+                Updated <When value={list.dataUpdatedAt} />
               </p>
             )}
             <Button
@@ -238,9 +232,9 @@ function AdminAuditLog() {
           Fix the highlighted filter to see events.
         </p>
       ) : list.isPending ? (
-        <MembersLoading label="Loading audit events" />
+        <TableSkeleton label="Loading audit events" />
       ) : list.isError ? (
-        <LoadFailed error={list.error} retry={() => void list.refetch()} />
+        <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : events.length === 0 ? (
         hasFilters(filters) ? (
           <EmptyState
@@ -290,6 +284,6 @@ function AdminAuditLog() {
           (row ?? refreshRef.current)?.focus();
         }}
       />
-    </div>
+    </Page>
   );
 }

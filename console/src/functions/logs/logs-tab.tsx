@@ -24,7 +24,9 @@ import { problemText } from "../problems";
 import { functionHref, runHref } from "../routes";
 import { FieldsToggle } from "../runs/fields-toggle";
 import { SelectFilter } from "../select-filter";
-import { SafeText, timeText } from "../text";
+import { formatLogTime } from "@/lib/time";
+
+import { SafeText } from "../text";
 
 /** The Logs tab (spec 0068, AC-10): the function's live log. Every role reads it. */
 export function LogsTab() {
@@ -305,7 +307,7 @@ function Entry({
   return (
     <li className="flex flex-col gap-1 p-2">
       <div className="flex flex-wrap items-center gap-x-3 text-ink-muted">
-        <time dateTime={entry.at}>{timeText(entry.at)}</time>
+        <time dateTime={entry.at}>{formatLogTime(entry.at)}</time>
         <span>{entry.level}</span>
         <span>{serviceLabels[entry.service] ?? entry.service}</span>
         {entry.stream && <span>{entry.stream}</span>}

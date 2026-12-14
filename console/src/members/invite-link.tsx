@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-import { formatDate, roleLabels } from "./members";
+import { roleLabels } from "./members";
+import { When } from "@/components/when";
 
 /** Whether the link was emailed too (spec 0024, AC-17); nothing when the admin chose not to. */
 function emailLine(invitation: InvitationCreated): string | null {
@@ -74,11 +75,7 @@ export function InviteLink({ invitation }: { invitation: InvitationCreated }) {
         </p>
       )}
       <p className="text-small text-ink-muted">
-        Works until{" "}
-        <time dateTime={invitation.expires_at}>
-          {formatDate(invitation.expires_at)}
-        </time>
-        .
+        Works until <When value={invitation.expires_at} />.
       </p>
       <div
         role="note"

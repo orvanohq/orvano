@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 
+import { Page } from "@/components/page";
 import { PageHeader } from "@/components/page-header";
 
 /**
@@ -28,20 +29,19 @@ export function SettingsSection({
   const isPage = useContext(SectionIsPageContext);
   if (isPage) {
     return (
-      <section
-        aria-labelledby={id}
-        className="mx-auto flex w-full max-w-7xl flex-col gap-6"
-      >
-        <PageHeader
-          titleId={id}
-          title={title}
-          description={description}
-          actions={actions}
-        />
-        <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 sm:p-6">
-          {children}
-        </div>
-      </section>
+      <Page width="form">
+        <section aria-labelledby={id} className="flex flex-col gap-6">
+          <PageHeader
+            titleId={id}
+            title={title}
+            description={description}
+            actions={actions}
+          />
+          <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 sm:p-6">
+            {children}
+          </div>
+        </section>
+      </Page>
     );
   }
   return (

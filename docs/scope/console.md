@@ -19,17 +19,17 @@ Spec [0003](../specs/0003-console-shell-design-foundation/index.md) · code in `
 
 ## M9 (Phase 3: Launch)
 
-### 103. Console on Vite · in-progress
+### 103. Console on Vite · done
 Move the console from the Next.js static export to a Vite single page app (it needs no server rendering and no SEO), and ship the console UX fixes the owner accepted from the 2026-12-14 research report: a labelled sidebar that folds to the icon rail on panel pages, a project switcher, secondary panels in their own shell column, one tab strip, one time format, shared loading, error and empty states, and the route announcer, focus and scroll handling Next.js gave for free. It runs before features 79, 86, 88 and 89. Alpha overall; the session gate, the CSRF header, `safeNext` and the entry pages (sign in, invite, device, authorize) get the Beta `/test` pass.
 **Done when:** `orvano` serves the Vite build at `/console` with every page reachable by address and reload; the dev server proxies the API; the sidebar, switcher, panels and announcer behave as the report recommends; the whole Playwright and axe suite passes on the new shell.
 - [x] Design it (spec): `/architect console on vite`
-- [ ] Build it: `/develop console on vite` · code: `console/src/router/`
+- [x] Build it: `/develop console on vite` · code: `console/src/router/`
   - [x] Pull request 1, the migration: Vite, React Router, per page HTML, host `/assets/`, titles, announcer, focus, scroll, theme, lint, dev proxy, CI (AC-1 to AC-13)
   - [x] Pull request 2, the shell: labelled sidebar and rail, panel column and pickers, Settings pages, project switcher, hidden placeholders (AC-14 to AC-24)
-  - [ ] Pull request 3, shared patterns: one tab strip, one time format, shared states, page widths and dialog sizes (AC-25 to AC-28)
-  - [ ] Accessibility across all three (AC-29)
-- [ ] Verify it: `/check verify console on vite`
-- [ ] Test it: `/test console on vite` (Alpha, Beta for the session gate, CSRF, `safeNext` and the entry pages)
+  - [x] Pull request 3, shared patterns: one tab strip, one time format, shared states, page widths and dialog sizes (AC-25 to AC-28)
+  - [x] Accessibility across all three (AC-29)
+- [x] Verify it: `/check verify console on vite`
+- [x] Test it: `/test console on vite` (Alpha, Beta for the session gate, CSRF, `safeNext` and the entry pages)
 Spec [0074](../specs/0074-console-on-vite/index.md)
 
 ### 86. Project overview page · needs a decision

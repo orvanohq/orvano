@@ -22,17 +22,17 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { formatDate } from "@/members/members";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 
 import { RotateKeyDialog } from "./rotate-key-dialog";
 import { SettingsSection } from "./settings-section";
 import {
-  formatDateTime,
   revokeSigningKey,
   signingKeysKey,
   useSigningKeysQuery,
 } from "./signing-keys";
+import { When } from "@/components/when";
 
 /**
  * Signing keys (spec 0016, AC-21): the keys that sign the project's end user access tokens, current and retiring,
@@ -89,9 +89,9 @@ export function SigningKeysSection({ project }: { project: string }) {
     >
       <ActionAlert problem={problem} />
       {keys.isPending ? (
-        <MembersLoading label="Loading signing keys" />
+        <TableSkeleton label="Loading signing keys" />
       ) : keys.isError ? (
-        <LoadFailed error={keys.error} retry={() => void keys.refetch()} />
+        <LoadError error={keys.error} retry={() => void keys.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">
           This project&apos;s first key is being made. Refresh in a moment.
@@ -206,14 +206,14 @@ function KeyRow({
       <TableCell>
         {retiring && signingKey.retires_at ? (
           <Badge variant="warning">
-            Retiring until {formatDateTime(signingKey.retires_at)}
+            Retiring until <When value={signingKey.retires_at} />
           </Badge>
         ) : (
           <Badge variant="success">Current</Badge>
         )}
       </TableCell>
       <TableCell className="text-ink-muted">
-        {formatDate(signingKey.created_at)}
+        <When value={signingKey.created_at} />
       </TableCell>
       {canChange && (
         <TableCell>

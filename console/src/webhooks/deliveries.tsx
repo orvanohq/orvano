@@ -13,7 +13,6 @@ import type {
   WebhookMessage,
 } from "@orvano/management";
 
-import { formatTime } from "@/audit-log/audit-events";
 import { hasRole, useRole } from "@/auth/roles";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,7 +52,8 @@ import {
   problemOf,
   type ActionProblem,
 } from "@/members/action-alert";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { Loading, TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { serviceNav } from "@/shell/nav";
 import { projectHref } from "@/shell/project-id";
@@ -74,6 +74,8 @@ import {
   useWebhookQuery,
   webhooksKey,
 } from "./webhooks";
+import { When } from "@/components/when";
+import { formatDate, whenText } from "@/lib/time";
 
 const all = "all";
 
@@ -160,7 +162,7 @@ export function DeliveriesView({
       }
     >
       {endpoint.isError ? (
-        <LoadFailed
+        <LoadError
           error={endpoint.error}
           retry={() => void endpoint.refetch()}
         />
@@ -214,9 +216,9 @@ export function DeliveriesView({
             {notice}
           </p>
           {messages.isPending ? (
-            <MembersLoading label="Loading deliveries" />
+            <TableSkeleton label="Loading deliveries" />
           ) : messages.isError ? (
-            <LoadFailed
+            <LoadError
               error={messages.error}
               retry={() => void messages.refetch()}
             />
@@ -338,7 +340,7 @@ function MessageRow({
   return (
     <TableRow>
       <TableCell className="whitespace-nowrap">
-        {formatTime(message.created_at)}
+        <When value={message.created_at} />
       </TableCell>
       <TableCell className="font-mono text-mono-small">
         {message.event_type}
@@ -352,7 +354,7 @@ function MessageRow({
         {messageText(message)}
         {message.status === "retrying" && message.next_attempt_at && (
           <span className="block text-small text-ink-muted">
-            Next try {formatTime(message.next_attempt_at)}
+            Next try <When value={message.next_attempt_at} />
           </span>
         )}
       </TableCell>
@@ -361,7 +363,7 @@ function MessageRow({
         <Button
           variant="ghost"
           size="sm"
-          aria-label={`Details of the ${message.event_type} message from ${formatTime(message.created_at)}`}
+          aria-label={`Details of the ${message.event_type} message from ${formatDate(message.created_at)}`}
           onClick={(event) => onOpen(event.currentTarget)}
         >
           Details
@@ -428,18 +430,14 @@ function MessageSheet({
           <SheetTitle>Message</SheetTitle>
           <SheetDescription>
             {data
-              ? `${data.event_type}, made ${formatTime(data.created_at)}`
+              ? `${data.event_type}, made ${whenText(data.created_at)}`
               : "One message to this endpoint"}
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 overflow-y-auto px-4 pb-6">
-          {detail.isPending && (
-            <p aria-busy="true" className="pt-4 text-body text-ink-muted">
-              Loading the message…
-            </p>
-          )}
+          {detail.isPending && <Loading thing="the message" className="pt-4" />}
           {detail.isError && (
-            <LoadFailed
+            <LoadError
               error={detail.error}
               retry={() => void detail.refetch()}
             />
@@ -528,7 +526,7 @@ function AttemptItem({ attempt }: { attempt: WebhookAttempt }) {
         <span className="font-semibold">
           {attempt.number}. {triggerLabels[attempt.trigger] ?? attempt.trigger}
         </span>{" "}
-        {formatTime(attempt.started_at)}, {outcome}
+        <When value={attempt.started_at} />, {outcome}
         {attempt.response_status ? ` (${attempt.response_status})` : ""}
         {attempt.duration_ms !== null ? `, ${attempt.duration_ms} ms` : ""}
       </p>
@@ -645,7 +643,7 @@ function RecoverDialog({
       open={open}
       onOpenChange={(next) => !next && !pending && close(null)}
     >
-      <DialogContent className="max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent size="lg" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Recover failed messages?</DialogTitle>
           <DialogDescription>

@@ -22,7 +22,8 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
@@ -38,6 +39,7 @@ import {
   useWebhooksQuery,
   webhooksKey,
 } from "./webhooks";
+import { Page } from "@/components/page";
 
 const item = serviceNav.webhooks;
 
@@ -49,14 +51,14 @@ export function WebhooksPage() {
   const project = useGuardedProjectId();
   const webhook = useSearchParams().get("webhook");
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="full">
       <PageHeader title={item.title} description={item.description} />
       {webhook ? (
         <DeliveriesView key={webhook} project={project} webhook={webhook} />
       ) : (
         <WebhooksSection project={project} />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -144,9 +146,9 @@ function WebhooksSection({ project }: { project: string }) {
         />
       ))}
       {webhooks.isPending ? (
-        <MembersLoading label="Loading webhooks" />
+        <TableSkeleton label="Loading webhooks" />
       ) : webhooks.isError ? (
-        <LoadFailed
+        <LoadError
           error={webhooks.error}
           retry={() => void webhooks.refetch()}
         />

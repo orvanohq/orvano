@@ -62,8 +62,8 @@ test.describe("auth, one user (spec 0027, AC-18)", () => {
       details.getByRole("button", { name: "Copy user ID" }),
     ).toBeVisible();
     await expect(details).toContainText("Verified");
-    await expect(details).toContainText("Set on Dec 2, 2026");
-    await expect(details).toContainText("Dec 5, 2026");
+    await expect(details).toContainText("Set on Dec 2, ");
+    await expect(details).toContainText("Dec 5, ");
     // The password was set after the email was verified: no note.
     await expect(
       section(page, "Password").getByRole("button", {

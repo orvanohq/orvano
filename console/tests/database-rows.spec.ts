@@ -182,7 +182,7 @@ test.describe("the grid (AC-4, AC-5, AC-6)", () => {
     await expect(first.locator(`[title="${authorIdOf()}"]`)).toHaveText("Ada");
     await expect(first.locator("time").first()).toHaveAttribute(
       "datetime",
-      "2026-12-01T18:00:00.000000Z",
+      "2026-12-01T18:00:00.000Z",
     );
 
     const second = grid(page).getByRole("row").nth(2);

@@ -17,7 +17,6 @@ import { TextField } from "@/auth/text-field";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatDate } from "@/members/members";
 import {
   nameSchema,
   projectKey,
@@ -26,6 +25,7 @@ import {
 } from "@/projects/projects";
 
 import { SettingsSection } from "./settings-section";
+import { When } from "@/components/when";
 
 const schema = z.object({ name: nameSchema });
 
@@ -134,7 +134,9 @@ export function GeneralSection({ project }: { project: Project }) {
           <CopyButton value={project.id} label="Copy project ID" />
         </dd>
         <dt className="text-ink-muted">Created</dt>
-        <dd className="text-ink">{formatDate(project.created_at)}</dd>
+        <dd className="text-ink">
+          <When value={project.created_at} />
+        </dd>
       </dl>
     </SettingsSection>
   );

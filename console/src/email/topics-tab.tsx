@@ -21,7 +21,8 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
 import { SubscribersSheet } from "./subscribers-sheet";
@@ -99,9 +100,9 @@ export function TopicsTab({ project }: { project: string }) {
       )}
       <ActionAlert problem={problem} />
       {topics.isPending ? (
-        <MembersLoading label="Loading topics" />
+        <TableSkeleton label="Loading topics" />
       ) : topics.isError ? (
-        <LoadFailed error={topics.error} retry={() => void topics.refetch()} />
+        <LoadError error={topics.error} retry={() => void topics.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">No topics yet.</p>
       ) : (

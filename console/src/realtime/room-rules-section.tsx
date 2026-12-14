@@ -20,7 +20,8 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
 import { RoomRuleDialog } from "./room-rule-dialog";
@@ -94,9 +95,9 @@ export function RoomRulesSection({ project }: { project: string }) {
       </p>
       <ActionAlert problem={problem} />
       {rules.isPending ? (
-        <MembersLoading label="Loading room rules" />
+        <TableSkeleton label="Loading room rules" />
       ) : rules.isError ? (
-        <LoadFailed error={rules.error} retry={() => void rules.refetch()} />
+        <LoadError error={rules.error} retry={() => void rules.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">No room rules yet.</p>
       ) : (

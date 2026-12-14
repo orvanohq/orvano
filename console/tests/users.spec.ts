@@ -96,7 +96,7 @@ test.describe("auth, users (spec 0027, AC-17)", () => {
     await expect(grace).toContainText("Google");
     await expect(grace).toContainText("pro");
     await expect(grace).toContainText("Active");
-    await expect(grace).toContainText("Dec 2, 2026");
+    await expect(grace).toContainText("Dec 2, ");
     const apple = rows.nth(2);
     await expect(apple).toContainText("No email");
     await expect(apple).toContainText("Apple");

@@ -41,8 +41,8 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { formatDate } from "@/members/members";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { nameSchema } from "@/projects/projects";
 
 import { ApiKeyDialog } from "./api-key-dialog";
@@ -56,6 +56,7 @@ import {
 } from "./api-keys";
 import { RollKeyDialog } from "./roll-key-dialog";
 import { SettingsSection } from "./settings-section";
+import { When } from "@/components/when";
 
 /**
  * API keys (spec 0013, AC-19): the project's server keys, newest first, with a switch that also shows revoked and
@@ -134,9 +135,9 @@ export function ApiKeysSection({ project }: { project: string }) {
       </div>
       <ActionAlert problem={problem} />
       {keys.isPending ? (
-        <MembersLoading label="Loading API keys" />
+        <TableSkeleton label="Loading API keys" />
       ) : keys.isError ? (
-        <LoadFailed error={keys.error} retry={() => void keys.refetch()} />
+        <LoadError error={keys.error} retry={() => void keys.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">
           No API keys yet. Create one for your backend. Never put a server key
@@ -266,7 +267,7 @@ function KeyRow({
         </span>
         {live && apiKey.rolled_to_id && apiKey.expires_at && (
           <span className="block text-small font-normal text-ink-muted">
-            Replaced, works until {formatDate(apiKey.expires_at)}
+            Replaced, works until <When value={apiKey.expires_at} />
           </span>
         )}
       </TableCell>
@@ -296,13 +297,13 @@ function KeyRow({
         </span>
       </TableCell>
       <TableCell className="text-ink-muted">
-        {formatDate(apiKey.created_at)}
+        <When value={apiKey.created_at} />
       </TableCell>
       <TableCell className="text-ink-muted">
-        {apiKey.last_used_at ? formatDate(apiKey.last_used_at) : "Never"}
+        {apiKey.last_used_at ? <When value={apiKey.last_used_at} /> : "Never"}
       </TableCell>
       <TableCell className="text-ink-muted">
-        {apiKey.expires_at ? formatDate(apiKey.expires_at) : "Never"}
+        {apiKey.expires_at ? <When value={apiKey.expires_at} /> : "Never"}
       </TableCell>
       {canChange && (
         <TableCell>

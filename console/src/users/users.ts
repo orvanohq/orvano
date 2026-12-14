@@ -302,19 +302,6 @@ export function passwordUnproven(user: User): boolean {
   );
 }
 
-const timeFormat = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-/** A time to the minute in the browser's zone: "Dec 6, 2026, 9:41 AM". */
-export function formatTime(iso: string): string {
-  return timeFormat.format(new Date(iso));
-}
-
 /**
  * Saves a change to one user and puts the answer in the cache; the lists refresh, and so do the sessions when the
  * change ends them (a password set or cleared, a block).

@@ -42,13 +42,3 @@ export function rotateSigningKey(project: string, revokePrevious: boolean) {
 export function revokeSigningKey(project: string, id: SigningKeyId) {
   return management.signingKey.revoke(id, { project: project as ProjectId });
 }
-
-const timeFormat = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-
-/** A date with its time, for "Retiring until": a key retires about 20 minutes after a rotation. */
-export function formatDateTime(iso: string): string {
-  return timeFormat.format(new Date(iso));
-}

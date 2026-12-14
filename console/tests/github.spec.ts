@@ -333,9 +333,9 @@ test.describe("instance settings, GitHub", () => {
     await expect(
       github.getByText("acme-inc (organization)").first(),
     ).toBeVisible();
-    await expect(github.getByText("Dec 1, 2026")).toBeVisible();
+    await expect(github.getByText(/^Dec 1, /)).toBeVisible();
     await expect(
-      github.locator("time[datetime='2026-12-10T09:00:00.000000Z']"),
+      github.locator("time[datetime='2026-12-10T09:00:00.000Z']"),
     ).toBeVisible();
     await expect(
       github.getByRole("link", { name: "Install on GitHub" }),

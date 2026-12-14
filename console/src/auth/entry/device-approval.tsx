@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { management } from "@/lib/api/transport";
-import { formatAgo } from "@/members/members";
+import { When } from "@/components/when";
 
 const codeSchema = z.object({
   code: z.string().trim().min(1, "Enter the code your terminal shows."),
@@ -201,7 +201,9 @@ export function DeviceApproval() {
             {request.approver_ip ?? "Unknown"}
           </dd>
           <dt className="text-ink-muted">Started</dt>
-          <dd className="text-ink">{formatAgo(request.created_at)}</dd>
+          <dd className="text-ink">
+            <When value={request.created_at} fallback="Never" />
+          </dd>
         </dl>
         <p className="text-body text-ink">
           {role

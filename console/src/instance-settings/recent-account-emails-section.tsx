@@ -2,7 +2,6 @@ import { useId } from "react";
 
 import type { AccountEmailMessage } from "@orvano/management";
 
-import { formatSentTime } from "@/auth-email/emails";
 import { SendStatus } from "@/auth-email/recent-emails-section";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,10 +13,12 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
 import { accountKindLabels, useAccountEmailsQuery } from "./account-emails";
+import { When } from "@/components/when";
 
 /**
  * Instance settings, Email, Recent account emails (spec 0024, AC-19): invite links and console password resets,
@@ -35,9 +36,9 @@ export function RecentAccountEmailsSection() {
       description="Invite links and password reset links this instance emailed in the last 31 days, newest first. They never show the link itself."
     >
       {query.isPending ? (
-        <MembersLoading label="Loading recent account emails" />
+        <TableSkeleton label="Loading recent account emails" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">No account emails yet.</p>
       ) : (
@@ -86,9 +87,7 @@ function AccountEmailRows({ email }: { email: AccountEmailMessage }) {
     <>
       <TableRow className={showError ? "border-b-0" : undefined}>
         <TableCell className="whitespace-nowrap text-ink-muted">
-          <time dateTime={email.created_at}>
-            {formatSentTime(email.created_at)}
-          </time>
+          <When value={email.created_at} />
         </TableCell>
         <TableCell>{accountKindLabels[email.kind] ?? email.kind}</TableCell>
         <TableCell className="font-mono text-small break-all">

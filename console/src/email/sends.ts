@@ -113,15 +113,3 @@ export function cancelSend(project: string, send: EmailSendId) {
 export function usersText(count: number): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? "user" : "users"}`;
 }
-
-const timeFormat = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-/** A time in the browser's zone to the minute: "Dec 6, 9:41 AM". */
-export function formatTime(iso: string): string {
-  return timeFormat.format(new Date(iso));
-}

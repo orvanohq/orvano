@@ -28,7 +28,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
 import {
@@ -70,9 +71,9 @@ export function EmailSection() {
       description="The SMTP server Orvano sends every email through: your apps' sign in links, passcodes, verification and password resets, plus console invites and console password resets."
     >
       {query.isPending ? (
-        <MembersLoading label="Loading SMTP settings" />
+        <TableSkeleton label="Loading SMTP settings" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : (
         <SmtpForm settings={query.data} />
       )}

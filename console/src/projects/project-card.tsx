@@ -2,9 +2,9 @@ import { Link } from "@/router/navigation";
 import type { Project } from "@orvano/management";
 
 import { CopyButton } from "@/components/copy-button";
-import { formatDate } from "@/members/members";
 import { pages } from "@/router/pages";
 import { projectHref } from "@/shell/project-id";
+import { When } from "@/components/when";
 
 /**
  * One project on the Projects page (spec 0012, AC-15): the name as the card's one link to its Database page (spec 0074, AC-19), the full ID in
@@ -31,7 +31,7 @@ export function ProjectCard({ project }: { project: Project }) {
         />
       </div>
       <p className="text-caption text-ink-muted">
-        Created {formatDate(project.created_at)}
+        Created <When value={project.created_at} />
       </p>
     </li>
   );

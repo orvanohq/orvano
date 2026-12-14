@@ -6,15 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ActionAlert, type ActionProblem } from "@/members/action-alert";
 
-import {
-  agentCanRun,
-  consequence,
-  exactTime,
-  issuerText,
-  relativeTime,
-  viaText,
-} from "./approvals";
+import { agentCanRun, consequence, issuerText, viaText } from "./approvals";
 import { ApproveDialog, RejectDialog } from "./decision-dialogs";
+import { When } from "@/components/when";
 
 /**
  * One pending approval (spec 0061, AC-18), as the mockup draws it: the amber header with the agent, its issuer, how it
@@ -72,13 +66,7 @@ export function ApprovalCard({
           {approval.agent.name} · {issuerText(approval)}
         </span>
         <Badge className="bg-surface text-ink">{viaText(approval.via)}</Badge>
-        <time
-          dateTime={approval.created_at}
-          title={exactTime(approval.created_at)}
-          className="ml-auto"
-        >
-          {relativeTime(approval.created_at)}
-        </time>
+        <When value={approval.created_at} className="ml-auto" />
       </div>
       <div className="flex flex-col gap-3 p-4">
         <h2 id={`${id}-title`} className="text-body font-semibold text-ink">
@@ -131,14 +119,7 @@ export function ApprovalCard({
           </Badge>
           <span className="text-small text-ink-muted">{line}</span>
           <span className="text-small text-ink-muted">
-            Expires{" "}
-            <time
-              dateTime={approval.expires_at}
-              title={exactTime(approval.expires_at)}
-            >
-              {relativeTime(approval.expires_at)}
-            </time>
-            .
+            Expires <When value={approval.expires_at} />.
           </span>
           {canDecide && (
             <div className="ml-auto flex items-center gap-2">

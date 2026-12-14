@@ -149,7 +149,10 @@ test.describe("approvals page (spec 0061, AC-18)", () => {
     await expect(drop.getByText("Claude Code · alex@acme.dev")).toBeVisible();
     await expect(drop.getByText("via MCP")).toBeVisible();
     await expect(drop.locator("time").first()).toHaveText("3 minutes ago");
-    await expect(drop.locator("time").first()).toHaveAttribute("title", /\d/);
+    await expect(drop.locator("time").first()).toHaveAttribute(
+      "datetime",
+      /\d/,
+    );
     await expect(drop.getByText("Reason given by the agent")).toBeVisible();
     await expect(
       drop.getByText(

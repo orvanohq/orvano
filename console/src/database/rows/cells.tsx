@@ -2,11 +2,11 @@ import { Check, ExternalLink, Minus } from "lucide-react";
 
 import type { ColumnModel, DbRow } from "@orvano/management";
 
-import { formatTime, formatUtc } from "@/audit-log/audit-events";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 import { fileLinkOf, kindOf, relationDisplay, type Expansion } from "./rows";
+import { When } from "@/components/when";
 
 const mono = "font-mono text-mono-small";
 const muted = `${mono} text-ink-muted`;
@@ -22,11 +22,7 @@ export function TimeValue({ iso }: { iso: string }) {
   if (!showable(iso)) {
     return <span className={mono}>{iso}</span>;
   }
-  return (
-    <time dateTime={iso} title={formatUtc(iso)} className="tabular-nums">
-      {formatTime(iso)}
-    </time>
-  );
+  return <When value={iso} />;
 }
 
 /**

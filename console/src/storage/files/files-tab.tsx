@@ -12,10 +12,11 @@ import {
 import type { StorageEntry } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { storageNav } from "@/shell/nav";
 
 import {
@@ -308,10 +309,10 @@ function Entries({
   }, [queryKey, refetch]);
 
   if (browse.isPending) {
-    return <MembersLoading label="Loading the files" />;
+    return <TableSkeleton label="Loading the files" />;
   }
   if (browse.isError && entries.length === 0) {
-    return <LoadFailed error={browse.error} retry={() => void refetch()} />;
+    return <LoadError error={browse.error} retry={() => void refetch()} />;
   }
   if (entries.length === 0) {
     return filter ? (
@@ -428,7 +429,7 @@ function Entries({
         }}
       />
       {browse.isError && (
-        <LoadFailed
+        <LoadError
           error={browse.error}
           retry={() =>
             void (browse.hasNextPage ? browse.fetchNextPage() : refetch())
@@ -442,7 +443,7 @@ function Entries({
           disabled={browse.isFetchingNextPage}
           onClick={() => void browse.fetchNextPage()}
         >
-          {browse.isFetchingNextPage ? "Loading…" : "Load more"}
+          {browse.isFetchingNextPage ? "Loading more…" : "Load more"}
         </Button>
       )}
     </div>

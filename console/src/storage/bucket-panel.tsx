@@ -10,6 +10,9 @@ import { storageNav } from "@/shell/nav";
 import { loadedBuckets, useBucketsQuery } from "./buckets";
 import { NewBucketDialog } from "./new-bucket-dialog";
 import { bucketHref } from "./routes";
+import { EmptyLine } from "@/components/states/empty-line";
+import { LoadError } from "@/components/states/load-error";
+import { Loading } from "@/components/states/loading";
 
 /**
  * The Buckets panel of every Storage page (spec 0052, AC-7; the Tables panel's look): each bucket by name, the open one
@@ -42,15 +45,15 @@ export function BucketPanel({ project }: { project: string }) {
         )}
       </div>
       {buckets.isPending ? (
-        <p aria-busy="true" className="px-2 text-small text-ink-muted">
-          Loading buckets…
-        </p>
+        <Loading thing="buckets" className="px-2" />
       ) : buckets.isError ? (
-        <p className="px-2 text-small text-ink-muted">
-          The buckets could not be loaded.
-        </p>
+        <LoadError
+          compact
+          error={buckets.error}
+          retry={() => void buckets.refetch()}
+        />
       ) : list.length === 0 ? (
-        <p className="px-2 text-small text-ink-muted">No buckets yet.</p>
+        <EmptyLine className="px-2">No buckets yet.</EmptyLine>
       ) : (
         <ul className="flex flex-col gap-0.5">
           {list.map((bucket) => {
@@ -93,7 +96,7 @@ export function BucketPanel({ project }: { project: string }) {
           disabled={buckets.isFetchingNextPage}
           onClick={() => void buckets.fetchNextPage()}
         >
-          {buckets.isFetchingNextPage ? "Loading…" : "Load more"}
+          {buckets.isFetchingNextPage ? "Loading more…" : "Load more"}
         </Button>
       )}
       {canChange && (

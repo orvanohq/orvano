@@ -25,9 +25,9 @@ import {
   problemOf,
   type ActionProblem,
 } from "@/members/action-alert";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 
-import { formatTime } from "./sends";
 import {
   changedByLabels,
   removeSubscriber,
@@ -36,6 +36,7 @@ import {
   topicsKey,
   useSubscribersQuery,
 } from "./topics";
+import { When } from "@/components/when";
 
 /**
  * A topic's subscribers (spec 0054, AC-9, AC-27): every row with the user's current email, its state, who made the
@@ -130,9 +131,9 @@ function Subscribers({
         {done}
       </p>
       {query.isPending ? (
-        <MembersLoading label="Loading subscribers" />
+        <TableSkeleton label="Loading subscribers" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">No one is on this topic yet.</p>
       ) : (
@@ -175,9 +176,7 @@ function Subscribers({
                       {changedByLabels[row.changed_by] ?? row.changed_by}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-ink-muted">
-                      <time dateTime={row.updated_at}>
-                        {formatTime(row.updated_at)}
-                      </time>
+                      <When value={row.updated_at} />
                     </TableCell>
                     {canChange && (
                       <TableCell className="text-right">

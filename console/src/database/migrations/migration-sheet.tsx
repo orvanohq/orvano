@@ -4,7 +4,6 @@ import { useRef, useState, type ReactNode } from "react";
 import type { Migration } from "@orvano/management";
 
 import { ActorLabel } from "@/audit-log/actor-label";
-import { formatTime } from "@/audit-log/audit-events";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +25,8 @@ import { SqlBlock } from "../review/sql-block";
 import { useMigrationFlow } from "../review/use-migration-flow";
 
 import { canReplan, isDeadPlan, isOpenPlan, statusBadge } from "./migrations";
+import { When } from "@/components/when";
+import { Loading } from "@/components/states/loading";
 
 /** What the sheet shows: the migration, a load in progress, a gone or malformed ID, or a failure. */
 export type MigrationSheetState =
@@ -71,9 +72,7 @@ export function MigrationSheet({
         </SheetHeader>
         <div className="flex flex-col gap-6 overflow-y-auto px-4 pb-6">
           {state.kind === "loading" && (
-            <p aria-busy="true" className="pt-4 text-body text-ink-muted">
-              Loading the migration…
-            </p>
+            <Loading thing="the migration" className="pt-4" />
           )}
           {state.kind === "missing" && (
             <p role="status" className="pt-4 text-body text-ink">
@@ -217,23 +216,16 @@ function Details({
         </Row>
         <Row term="Planned">
           <ActorLabel actor={migration.planned_by} />
-          <time
-            dateTime={migration.created_at}
-            className="block text-ink-muted"
-          >
-            {formatTime(migration.created_at)}
-          </time>
+          <When value={migration.created_at} className="block text-ink-muted" />
         </Row>
         <Row term="Applied">
           {migration.applied_by && migration.applied_at ? (
             <>
               <ActorLabel actor={migration.applied_by} />
-              <time
-                dateTime={migration.applied_at}
+              <When
+                value={migration.applied_at}
                 className="block text-ink-muted"
-              >
-                {formatTime(migration.applied_at)}
-              </time>
+              />
             </>
           ) : (
             <span className="text-ink-muted">Not applied</span>
@@ -241,9 +233,7 @@ function Details({
         </Row>
         {migration.status !== "applied" && (
           <Row term={migration.status === "expired" ? "Expired" : "Expires"}>
-            <time dateTime={migration.expires_at} className="text-ink">
-              {formatTime(migration.expires_at)}
-            </time>
+            <When value={migration.expires_at} className="text-ink" />
           </Row>
         )}
       </dl>
