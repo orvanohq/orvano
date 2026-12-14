@@ -95,9 +95,12 @@ export function LogsPage() {
   const [detail, setDetail] = useState<LogEntry | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const listRef = useRef<HTMLElement | null>(null);
+  const explainFocusRef = useRef(false);
 
   const showRequest = (requestId: string) => {
     setDetail(null);
+    // The same request keeps its row and focus; another remounts the search under the explain panel.
+    explainFocusRef.current = requestId !== filters.request_id;
     change({
       request_id: requestId as LogFilters["request_id"],
       live: false,
@@ -187,6 +190,7 @@ export function LogsPage() {
       ) : rangeProblem ? null : (
         <SearchView
           key={searchKey}
+          explainFocusRef={explainFocusRef}
           project={project}
           filters={filters}
           context={context}

@@ -1,7 +1,7 @@
 "use client";
 
 import { RefreshCw } from "lucide-react";
-import { useEffect, useId, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 
@@ -43,11 +43,14 @@ export function SearchView({
   listRef,
   rangeErrorId,
   onBarProblem,
+  explainFocusRef,
 }: {
   project: string;
   filters: LogFilters;
   context: EntryContext;
   listRef: RefObject<HTMLElement | null>;
+  /** True when **Show this request** opened this search (the explain panel then takes focus). */
+  explainFocusRef: RefObject<boolean>;
   rangeErrorId: string;
   /** Reports what the filter bar shows of a failed read (AC-8). */
   onBarProblem: (problem: BarProblem) => void;
@@ -57,6 +60,15 @@ export function SearchView({
   const [explainRun, setExplainRun] = useState(0);
   const [restarts, setRestarts] = useState(0);
   const headingId = useId();
+  // The explain panel's effect runs first and takes the focus it was asked for; the flag never outlives this mount.
+  useEffect(() => {
+    explainFocusRef.current = false;
+  }, [explainFocusRef]);
+
+  // Load more leaves when the last page (or the view's cap) arrives: focus moves to the note that replaces it, never
+  // to the page body (WCAG 2.4.3).
+  const moreClickedRef = useRef(false);
+  const endNoteRef = useRef<HTMLParagraphElement | null>(null);
 
   const params = searchParams(filters, anchor);
   const search = useLogSearch(project, params, run, true);
@@ -67,6 +79,13 @@ export function SearchView({
   const full = pages.length >= maxSearchPages;
   const error = search.error;
   const problem = error ? searchProblem(error) : null;
+  const moreShown = search.hasNextPage && !full;
+  useEffect(() => {
+    if (moreClickedRef.current && !moreShown) {
+      moreClickedRef.current = false;
+      endNoteRef.current?.focus();
+    }
+  }, [moreShown]);
 
   // A cursor the server no longer takes (a session change, a search past its cursor) starts the search once more.
   useEffect(() => {
@@ -123,6 +142,7 @@ export function SearchView({
           errorAt={explain.errorUpdatedAt}
           loading={explain.isFetching}
           onRetry={() => void explain.refetch()}
+          takeFocusRef={explainFocusRef}
         />
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -183,7 +203,11 @@ export function SearchView({
       ) : null}
       {entries.length > 0 &&
         (full && search.hasNextPage ? (
-          <p className="text-small text-ink-muted">
+          <p
+            ref={endNoteRef}
+            tabIndex={-1}
+            className="text-small text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             The view keeps {count(maxSearchPages * searchPageSize)}. Narrow the
             range or add a filter to see the rest.
           </p>
@@ -191,13 +215,22 @@ export function SearchView({
           <Button
             variant="secondary"
             className="self-start"
-            disabled={search.isFetchingNextPage}
-            onClick={() => void search.fetchNextPage()}
+            // aria-disabled, not disabled: a disabled button drops its focus to the page body while the page loads.
+            aria-disabled={search.isFetchingNextPage}
+            onClick={() => {
+              if (search.isFetchingNextPage) return;
+              moreClickedRef.current = true;
+              void search.fetchNextPage();
+            }}
           >
             Load more
           </Button>
         ) : (
-          <p className="text-small text-ink-muted">
+          <p
+            ref={endNoteRef}
+            tabIndex={-1}
+            className="text-small text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             No more entries in {rangeText}.
           </p>
         ))}
