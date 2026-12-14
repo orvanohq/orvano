@@ -1,0 +1,72 @@
+---
+title: The project overview
+description: How busy a project is, whether it is failing, how many users it has and how much it stores, on the console's Overview and through the API.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every project opens on its **Overview** in the console. It answers "is my app working?" at a glance: how many requests the project served, how many failed, how its functions ran, how many users it has, how much it stores, and whether anything needs you. The Projects page shows the same health and three of the numbers on each project's card.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## What is counted
+
+Orvano counts per project and per hour (UTC):
+
+| Count         | What adds to it                                                                                                                                                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Requests      | Every request your apps and servers make in the project: `client` and `server` API calls and calls on `/fn`, whatever their answer, a `429` refusal included. A realtime socket counts once, when it closes.                           |
+| Errors        | The requests answered with a status of 500 or more. A `4xx` answer is the caller's mistake, not the project failing, so it is not an error here.                                                                                       |
+| Function runs | Every function run Orvano records: each call that reached the sandbox, and each call it refused (a refused call did not run as asked).                                                                                                 |
+| Failed runs   | The runs whose outcome is anything but `ok`: `timeout`, `out_of_memory`, `crashed`, `failed` and the [other outcomes](/docs/functions/calling-functions/), and a trigger's refusals such as `secrets_unavailable` or `depth_exceeded`. |
+
+What is **not** counted: the console, the CLI, agents and MCP tool calls (management traffic, so watching a project never inflates its numbers), requests with no project (a refused credential, an unknown project), static site files, and calls on a function's custom domain (their runs still count).
+
+Two more numbers are measured every 5 minutes instead of counted:
+
+- **Users**: every user of the project, and those who signed in during the window.
+- **Storage**: the size and number of the project's files.
+
+## The numbers are approximate
+
+Counts are kept in memory and written once a minute, so the newest minute is not in the answer yet, and a server that crashes loses at most that minute. Users and storage lag by up to 5 minutes; a new project shows **Not counted yet** until the first measure. That is accurate enough for a dashboard; it is not a bill.
+
+The Errors tile links to the [Logs](/docs/start/logs/) page with the last day's errors. The Logs page may show fewer entries than the tile counts, because the log stream drops entries past its limits and keeps them for a few days only.
+
+## Windows
+
+Choose **Last 24 hours** (the default) or **Last 7 days**. The console keeps the choice in the page address (`window=7d`), so a link shares it. The chart has one bar per hour for 24 hours, and one bar per day in your browser's time zone for 7 days; the first and last day of a week are partial. A log search reads at most one day, so in the 7 day window the error link opens the last 24 hours of errors.
+
+Hour rows are kept for 30 days by default (`Usage:Retention`, whole days from 8 to 90).
+
+## Health
+
+A project is **Healthy**, or it needs your **attention** for one or more of these reasons, in this order:
+
+| Issue                  | When                                                                                                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Failing webhooks       | A webhook endpoint is failing, or turned itself off because it kept failing. The line links to the Webhooks page.                                                                          |
+| Failing custom domains | A verified [custom domain](/docs/sites/custom-domains/) failed its last check.                                                                                                             |
+| High error rate        | Over the current and the previous hour, at least 100 requests (`Usage:Health:MinRequests`) and 5% or more of them errors (`Usage:Health:ErrorRate`). The line links to the errors in Logs. |
+
+Health is worked out each time you read it, from the latest counts and measures. A fixed webhook or domain clears at the next measure, within 5 minutes.
+
+## Connect your app
+
+Below the numbers, **Connect your app** has a tab for Flutter, Next.js and TypeScript: the install line from the SDK's page and a block with your server's address and the project's ID filled in. App SDKs take only those two values, never a key. If the project has no platform yet, add one first under Settings, Platforms: browsers and apps reach Orvano only from a registered platform. **Connect your AI** ends the page.
+
+## Through the API
+
+`GET /v1/usage` (`project_usage.get`) answers one project's usage for `window=24h` (the default) or `window=7d`: the four totals, every hour bucket of the window oldest first (zeros included), users, storage, health and when they were measured. Any member can read it, and so can an agent token of the project through the MCP tool `get_project_usage`.
+
+```bash
+curl -s "https://orvano.example.com/v1/usage?window=7d" \
+  -H "Orvano-Project: prj_01jf8k2m4q0000000000000000" \
+  -b "__Host-orvano_session=…"
+```
+
+`GET /v1/usage/projects?project_ids=prj_…,prj_…` (`project_usage.list`) answers the 24 hour requests and errors, users, storage and health of up to 100 projects at once, in the order asked; the Projects page reads it for its cards. It is for members only: an agent token belongs to one project.
+
+From the CLI, `orvano usage` prints the project in use, and `--json` gives the whole answer:
+
+<Sample file="typescript/project-usage.ts" />
