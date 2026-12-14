@@ -26,7 +26,8 @@ internal sealed record ArchiveLimits(long MaxUploadBytes, long MaxSiteBytes, int
 /// <summary>
 /// Reads one deployment upload (spec 0076, AC-5 and AC-7) with the rules of <c>SourcePackage</c>: sniff the format, copy a
 /// zip to a private scratch file and match its central directory, read a tar through gzip; check every path with the
-/// shared <see cref="SourcePaths"/>; keep only regular files and folders; drop <c>__MACOSX/</c> and <c>.DS_Store</c>;
+/// shared <see cref="SourcePaths"/>; keep only regular files and folders; drop <c>__MACOSX/</c>, <c>.DS_Store</c> and the
+/// AppleDouble <c>._*</c> files macOS <c>tar</c> writes beside each file;
 /// strip a single top folder; refuse <c>__orvano/</c>. Each file streams to <c>tmp/</c> while it is hashed and counted,
 /// then moves into place as a blob unless the site holds that digest already. Every new blob passes the project's stored
 /// byte quota as it is written. A dry run hashes and counts but keeps nothing. On failure the caller calls
@@ -426,14 +427,19 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
         }
     }
 
-    /// <summary>The clean path, or null for an entry that is dropped (<c>__MACOSX/</c>, <c>.DS_Store</c>, the root itself).</summary>
+    /// <summary>
+    /// The clean path, or null for an entry that is dropped: <c>__MACOSX/</c>, <c>.DS_Store</c>, an AppleDouble <c>._*</c> entry
+    /// (macOS <c>tar</c> writes one beside every file and folder, <c>._out</c> at the root included, which would otherwise
+    /// block the top folder strip), and the root itself.
+    /// </summary>
     private static string? Clean(string name)
     {
         var path = SourcePaths.Clean(name)
             ?? throw new SiteArchiveRefusedException(
                 "An entry has an absolute path, a .. or . segment, an empty segment, a backslash or control character, or a path over 1024 bytes.");
         if (path.Length == 0 || path == "__MACOSX" || path.StartsWith("__MACOSX/", StringComparison.Ordinal)
-            || path == ".DS_Store" || path.EndsWith("/.DS_Store", StringComparison.Ordinal))
+            || path == ".DS_Store" || path.EndsWith("/.DS_Store", StringComparison.Ordinal)
+            || path[(path.LastIndexOf('/') + 1)..].StartsWith("._", StringComparison.Ordinal))
         {
             return null;
         }
