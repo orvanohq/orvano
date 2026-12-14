@@ -25,6 +25,8 @@ It prints the project, the server, the scopes and when the session token would e
 
 ## Connect your editor
 
+[`orvano init --agent`](/docs/cli/init/#set-up-your-coding-agent) writes these settings for you for Claude Code, Cursor, VS Code, Codex and Gemini CLI, along with an `AGENTS.md` for your agent. The rest of this section is the same setup by hand.
+
 Each editor starts `orvano mcp` in your project folder. If your editor starts it somewhere else, or `orvano` is not on the editor's `PATH`, add `--url` and `--project` and use the full path to `orvano`, as the Claude Desktop setup shows.
 
 Many editors start a local server with only a few of your shell's environment variables, such as `HOME` and `PATH`. So `ORVANO_URL`, `ORVANO_PROJECT` and `ORVANO_CONFIG_DIR` set in your shell may not reach `orvano mcp`: use the flags, or the `env` field your editor's MCP settings offer. Your CLI login is found through `HOME`, so it works without them.

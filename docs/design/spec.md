@@ -291,7 +291,7 @@ Status: **locked** for v1.
 
 - **Built into every instance:** `https://<your-server>/mcp` (Streamable HTTP, stateless), mounted inside the API so it reuses the same services and permission checks. Built with the official C# SDK (`ModelContextProtocol.AspNetCore` v2.x). A shared `mcp.orvano.dev` comes with a cloud, later.
 - **Local:** `orvano mcp` (stdio) using the CLI's stored credentials.
-- **Auth, two ways:** (1) a scoped agent token that `orvano init --agent` creates and writes into the editor's MCP config; (2) OAuth 2.1 sign-in for remote clients such as Claude, ChatGPT and Cursor: the Ai module is the authorization server for `/mcp`, client metadata documents first and dynamic registration kept for older clients, PKCE `S256`, no refresh token, consent at `/console/authorize/` (spec 0063). Both produce an agent token bound to one project with an expiry.
+- **Auth, two ways:** (1) `orvano init --agent` writes the editor's MCP settings for `orvano mcp`, which issues a session agent token from the person's CLI login and holds it only in memory, or for `/mcp` with OAuth; no token is written to any file (spec 0079); (2) OAuth 2.1 sign-in for remote clients such as Claude, ChatGPT and Cursor: the Ai module is the authorization server for `/mcp`, client metadata documents first and dynamic registration kept for older clients, PKCE `S256`, no refresh token, consent at `/console/authorize/` (spec 0063). Both produce an agent token bound to one project with an expiry.
 - **Curated tools, not 1:1 endpoints:** about 20 task-level tools matching the v1 scope (50 as shipped by spec 0067; a token sees only its scopes' tools), generated from OpenAPI operations tagged `x-mcp`, with LLM-oriented descriptions kept in the contract. Spec 0035 settles how: a tool is an operation marked `.McpTool(...)`, its shape derived at runtime from the served contract, and each call runs through the `/v1` pipeline in process, so every check of the API applies. `set_table_permissions` plans a `set_rules` migration that `apply_migration` applies, and only agent tokens reach `/mcp`.
 
 | Group | Tools |
@@ -383,7 +383,7 @@ Status: **locked** for v1. `orvano` is a single native binary built with .NET 10
 | Command | Purpose |
 | --- | --- |
 | `orvano login` / `logout` / `whoami` | Browser device code login against a given instance URL, approved at `/console/device/`; stores a CLI login (`orl_`, 30 days idle, 90 days at most); `--token` and `ORVANO_TOKEN` take that token, printed for CI by `login --print-token` (spec 0031) |
-| `orvano init [--template flutter\|next\|dart] [--agent]` | Link a folder to a project, write `orvano.json`, install skills and MCP config |
+| `orvano init [--template flutter\|next\|dart] [--agent]` | Link a folder to a project, write `orvano.json` as `orvano pull` does, start from a template built into the CLI (mirrored to the public `templates` repo by each release), install skills and MCP config (spec 0079) |
 | `orvano link` | Point the folder at another project (e.g. `myapp-prod`); writes `.orvano/link.json` (spec 0031) |
 | `orvano dev` | Run a full local Orvano in Docker with dev defaults: no HTTPS, a fake SMTP inbox at `/mail`, seeded admin |
 | `orvano plan [--check] [--out <file>]` / `orvano apply [--plan <file>]` | Diff `orvano.json` and migrations against the linked project, then apply (spec 0075) |

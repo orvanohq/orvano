@@ -367,6 +367,6 @@ Tracer Bullet: the thinnest whole thread first (one section, plan and apply agai
 - [ ] Auth email templates and project SMTP settings (its password as an env reference) in `orvano.json`.
 - [ ] `orvano db squash`: fold applied history into one baseline file for new projects.
 - [ ] Function code drift, once a build records a hash the CLI can compute from its own zip.
-- [ ] `orvano init` (feature 71) writes `orvano.json` with `version`, `$schema` and `database`.
+- [x] `orvano init` (feature 71) writes `orvano.json` with `version`, `$schema` and `database`. Done another way by [spec 0079](../0079-project-init-templates/index.md): `init` writes exactly what `pull` writes, so `plan` is clean.
 - [ ] Detect a migration file edited after it was applied (compare a paired file's operations with the applied ones; it needs a rule for fields the server stores that a hand written file left out).
 - [ ] A way for CI to learn a webhook's signing secret when apply creates it (today: `orvano webhooks rotate-secret`).

@@ -37,6 +37,16 @@ public sealed class AgentFilesTests : IDisposable
     }
 
     [Fact]
+    public void The_docs_sample_is_what_init_writes_for_claude_code()
+    {
+        var sample = Path.Combine(ConfigFileTests.RepoRoot(), "website", "samples", "cli", "init", "mcp.json");
+
+        // Prettier lays the sample out its own way, so this compares the members and their order, not the spacing.
+        static string Compact(string json) => System.Text.Json.Nodes.JsonNode.Parse(json)!.ToJsonString();
+        Assert.Equal(Compact(File.ReadAllText(sample)), Compact(Text(Json("claude"))));
+    }
+
+    [Fact]
     public void Other_servers_are_kept_in_their_order()
     {
         Put(".cursor/mcp.json", "{\n  \"mcpServers\": {\n    \"github\": { \"command\": \"gh\" }\n  },\n  \"other\": 1\n}\n");
