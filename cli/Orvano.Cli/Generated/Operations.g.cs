@@ -2878,6 +2878,233 @@ internal static class GeneratedOperations
         },
         new()
         {
+            Id = "site.list",
+            Method = "GET",
+            Path = "/v1/sites",
+            Command = ["sites", "list"],
+            Summary = "List the project's sites, ordered by name.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = true,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = "data",
+            Columns = ["id", "name", "url", "production_deployment_id", "previous_production_deployment_id", "created_at"],
+        },
+        new()
+        {
+            Id = "site.create",
+            Method = "POST",
+            Path = "/v1/sites",
+            Command = ["sites", "create"],
+            Summary = "Create a static site with a name, its host label, and optional production and preview environment variables. It serves nothing until a deployment is promoted.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            Body =
+            [
+                new("name", "name", FieldKind.String, [], true, ""),
+                new("env_production", "env-production", FieldKind.Json, [], false, ""),
+                new("env_preview", "env-preview", FieldKind.Json, [], false, ""),
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "site.get",
+            Method = "GET",
+            Path = "/v1/sites/{site}",
+            Command = ["sites", "get"],
+            Summary = "Get one of the project's sites by name, with its production deployment and environment variables.",
+            Arguments =
+            [
+                new("site", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "site.update",
+            Method = "PATCH",
+            Path = "/v1/sites/{site}",
+            Command = ["sites", "update"],
+            Summary = "Replace a site's production or preview environment variables. Pages read the new values within seconds, with no new deployment.",
+            Arguments =
+            [
+                new("site", false, ""),
+            ],
+            Query =
+            [
+            ],
+            Body =
+            [
+                new("env_production", "env-production", FieldKind.Json, [], false, ""),
+                new("env_preview", "env-preview", FieldKind.Json, [], false, ""),
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "site.delete",
+            Method = "DELETE",
+            Path = "/v1/sites/{site}",
+            Command = ["sites", "delete"],
+            Summary = "Delete a site with every deployment it has. Its addresses stop answering at once, and its name is free for any project.",
+            Arguments =
+            [
+                new("site", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = true,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "site_deployment.list",
+            Method = "GET",
+            Path = "/v1/sites/{site}/deployments",
+            Command = ["sites", "deployments", "list"],
+            Summary = "List a site's deployments, newest first.",
+            Arguments =
+            [
+                new("site", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = true,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = "data",
+            Columns = ["id", "site_id", "site", "url", "production", "archive_format"],
+        },
+        new()
+        {
+            Id = "site_deployment.get",
+            Method = "GET",
+            Path = "/v1/sites/{site}/deployments/{deployment}",
+            Command = ["sites", "deployments", "get"],
+            Summary = "Get one deployment of a site: its preview address, files, fallback and whether it is in production.",
+            Arguments =
+            [
+                new("site", false, ""),
+                new("deployment", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "site_deployment.promote",
+            Method = "POST",
+            Path = "/v1/sites/{site}/deployments/{deployment}/promote",
+            Command = ["sites", "deployments", "promote"],
+            Summary = "Point the site's production address at this deployment, at once. The deployment it replaces becomes the one a rollback returns to.",
+            Arguments =
+            [
+                new("site", false, ""),
+                new("deployment", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "site.rollback",
+            Method = "POST",
+            Path = "/v1/sites/{site}/rollback",
+            Command = ["sites", "rollback"],
+            Summary = "Point the site's production address back at its previous deployment, at once. A second rollback undoes the first.",
+            Arguments =
+            [
+                new("site", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
             Id = "bucket.list",
             Method = "GET",
             Path = "/v1/storage/buckets",
@@ -3353,6 +3580,7 @@ internal static class GeneratedOperations
         "secrets list",
         "secrets set",
         "secrets unset",
+        "sites deploy",
         "storage cp",
         "storage ls",
         "storage rm",
@@ -3397,6 +3625,7 @@ internal static class GeneratedOperations
         new("platforms", "The apps that may sign users in to the project in use."),
         new("projects", "Projects of the instance."),
         new("realtime inspector", "Watch the project's events live, past every rule."),
+        new("sites deployments", "A site's deployments: each upload, kept and never changed."),
         new("storage buckets", "Buckets of the project in use."),
         new("storage files", "Files of a bucket, by ID."),
         new("users", "Users of the project in use."),

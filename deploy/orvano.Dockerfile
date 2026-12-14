@@ -47,6 +47,7 @@ COPY server/src/Modules/Orvano.Modules.Webhooks/Orvano.Modules.Webhooks.csproj s
 COPY server/src/Modules/Orvano.Modules.Functions/Orvano.Modules.Functions.csproj server/src/Modules/Orvano.Modules.Functions/
 COPY server/src/Modules/Orvano.Modules.Logs/Orvano.Modules.Logs.csproj server/src/Modules/Orvano.Modules.Logs/
 COPY server/src/Modules/Orvano.Modules.GitHub/Orvano.Modules.GitHub.csproj server/src/Modules/Orvano.Modules.GitHub/
+COPY server/src/Modules/Orvano.Modules.Sites/Orvano.Modules.Sites.csproj server/src/Modules/Orvano.Modules.Sites/
 COPY server/src/Orvano.Host/Orvano.Host.csproj server/src/Orvano.Host/
 RUN dotnet restore server/src/Orvano.Host/Orvano.Host.csproj -a $TARGETARCH
 
@@ -59,7 +60,7 @@ COPY runtimes ./runtimes
 RUN dotnet publish server/src/Orvano.Host/Orvano.Host.csproj -c Release -a $TARGETARCH --no-restore -o /app -p:UseAppHost=false ${VERSION:+-p:Version=$VERSION}
 # The file storage folder (spec 0041) and the function sources folder (spec 0055), made here because the final image
 # has no shell. A new named volume mounted on one takes its owner and mode, so the app user can write there.
-RUN mkdir -p /storage /functions
+RUN mkdir -p /storage /functions /sites
 
 # Final stage. Ubuntu chiseled (no shell, no package manager), extra variant (culture and time zone data).
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra AS final
@@ -73,6 +74,7 @@ COPY --from=build /app ./
 COPY --from=console /src/console/out /app/console
 COPY --from=build --chown=1654:1654 --chmod=700 /storage /var/lib/orvano/storage
 COPY --from=build --chown=1654:1654 --chmod=700 /functions /var/lib/orvano/functions
+COPY --from=build --chown=1654:1654 --chmod=700 /sites /var/lib/orvano/sites
 
 USER $APP_UID
 EXPOSE 8080

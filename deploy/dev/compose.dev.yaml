@@ -20,6 +20,8 @@ services:
     environment:
       # Shows the "Local dev" badge in the console (GET /v1/setup answers local_dev). It changes nothing else.
       Api__LocalDev: "true"
+      # Static sites at http://<site>.sites.localhost:<port> (spec 0076); the dev Caddyfile passes every *.localhost on.
+      Sites__BaseUrl: http://sites.localhost:${ORVANO_DEV_PORT:?ORVANO_DEV_PORT is required}
 
   orvano-executor:
     environment:

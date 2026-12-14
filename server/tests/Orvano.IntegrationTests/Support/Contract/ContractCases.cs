@@ -592,6 +592,24 @@ public static class ContractCases
                 new { events = new[] { "user.*", "storage.file.created" }, enabled = false }), ct),
             ["function_trigger.delete"] = async (c, ct) => await TriggerCaseAsync(c, (admin, project, trigger) => FunctionsTestSupport.Fn(HttpMethod.Delete, $"/hello/triggers/{trigger}", admin, project), ct),
             // Spec 0066: the GitHub App and push deploys, against the loopback GitHub stub.
+            // Spec 0076: sites, on a site "blog" with one deployment (promoted unless the case needs it not to be).
+            ["site.create"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Post, "", admin, project,
+                new { name = "shop", env_production = new { API_URL = "https://api.example.com" } }), ct),
+            ["site.list"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Get, "?limit=5", admin, project), ct),
+            ["site.get"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Get, "/blog", admin, project), ct),
+            ["site.update"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Patch, "/blog", admin, project,
+                new { env_preview = new { API_URL = "https://staging.example.com" } }), ct),
+            ["site.delete"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Delete, "/blog", admin, project), ct),
+            ["site.rollback"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Post, "/blog/rollback", admin, project), ct,
+                twice: true),
+            ["site_deployment.create"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Post, "/blog/deployments?fallback=index.html", admin,
+                project, content: SitesTestSupport.ArchiveForm(SitesTestSupport.SpaArchive("v2"))), ct),
+            ["site_deployment.list"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Get, "/blog/deployments?limit=5", admin, project), ct),
+            ["site_deployment.get"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, deployment) => SitesTestSupport.Sites(HttpMethod.Get, $"/blog/deployments/{deployment}", admin,
+                project), ct),
+            ["site_deployment.promote"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, deployment) => SitesTestSupport.Sites(HttpMethod.Post,
+                $"/blog/deployments/{deployment}/promote", admin, project), ct, promote: false),
+
             ["github_app.get"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/github/app", await c.AdminAsync(ct)), ct),
             ["github_app.start"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Post, "/v1/github/app/manifest", await c.AdminAsync(ct), new { owner = "user" }), ct),
             ["github_app.delete"] = async (c, ct) => await GitHubAppCaseAsync(c, admin => Request(HttpMethod.Delete, "/v1/github/app", admin), ct),
@@ -909,6 +927,27 @@ public static class ContractCases
     }
 
     /// <summary>A project with a Node function <c>hello</c> and one queued build (canceled first for a delete), then the case's call as the admin.</summary>
+    /// <summary>
+    /// A site <c>blog</c> with one deployment, promoted unless <paramref name="promote"/> is false; with
+    /// <paramref name="twice"/> a second promoted deployment follows, so the site has a previous one. Then the case's call
+    /// with the (first) deployment ID.
+    /// </summary>
+    private static async Task<HttpResponseMessage> SiteCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct,
+        bool promote = true, bool twice = false)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Sites", ct);
+        await c.Client.CreateSiteAsync(admin, project);
+        var query = promote ? "?promote=true" : "";
+        var deployment = (await c.Client.DeployAsync(admin, project, SitesTestSupport.SpaArchive(), query: query)).GetProperty("id").GetString()!;
+        if (twice)
+        {
+            await c.Client.DeployAsync(admin, project, SitesTestSupport.SpaArchive("v2"), query: query);
+        }
+
+        return await c.Client.SendAsync(request(admin, project, deployment), ct);
+    }
+
     private static async Task<HttpResponseMessage> FunctionCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct,
         bool cancelFirst = false)
     {

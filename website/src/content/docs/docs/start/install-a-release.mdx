@@ -48,6 +48,14 @@ ORVANO_DOMAIN=orvano.example.com
 
 Leave it unset to serve `localhost` with a certificate from Caddy's own local authority. `.env.example` explains every other setting.
 
+To host [static sites](/docs/sites/static-sites/), also point a wildcard DNS record at the server for the sites domain, `sites.<ORVANO_DOMAIN>` unless you set `ORVANO_SITES_DOMAIN`:
+
+```text
+*.sites.orvano.example.com.  300  IN  A  203.0.113.10
+```
+
+Caddy then gets each site's certificate on its first visit. Site files live in the `orvano-sites` volume; back it up with the database.
+
 ## Start it
 
 ```bash

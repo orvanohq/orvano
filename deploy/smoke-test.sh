@@ -617,6 +617,34 @@ grep -qi '^content-type: image/webp' "$WORK/api.headers" \
 [[ "$(head -c 4 "$WORK/api.body")" == RIFF ]] || fail "the transformed download is not a WebP file"
 pass "GET .../content?w=1&format=webp -> 200 image/webp (the Skia library is in the image)"
 
+# Spec 0076, AC-14: a two file SPA deployed through the API with promote and a fallback, then read on its production
+# address through Caddy's wildcard block: the page, a deep link through the fallback and env.js. Caddy issues the
+# site's certificate on demand from its local authority after orvano's ask, so curl checks it with the same root.
+[[ "$(api POST /v1/sites "${session_headers[@]}" -H "Orvano-Project: $storage_project" -H 'Content-Type: application/json' \
+  -d '{"name":"smoke","env_production":{"API_URL":"https://api.example.com"}}')" == 201 ]] \
+  || fail "the site create did not answer 201: $(cat "$WORK/api.body")"
+mkdir -p "$WORK/site/assets"
+printf '<html>smoke site</html>' > "$WORK/site/index.html"
+printf 'console.log(1);' > "$WORK/site/assets/app.js"
+(cd "$WORK/site" && zip -qr "$WORK/site.zip" .)
+[[ "$(api POST '/v1/sites/smoke/deployments?promote=true&fallback=index.html' "${session_headers[@]}" -H "Orvano-Project: $storage_project" \
+  -F "archive=@$WORK/site.zip;filename=site.zip;type=application/zip")" == 201 ]] \
+  || fail "the site deployment did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.production|tostring' "$WORK/api.body") $(jq -r '.file_count|tostring' "$WORK/api.body")" == "true 2" ]] \
+  || fail "the deployment is not in production with two files: $(cat "$WORK/api.body")"
+site_get() { # path; prints "<status code> <body>" from https://smoke.sites.localhost through Caddy
+  curl -sS --max-time 20 --cacert "$ROOT_CERT" --connect-to "smoke.sites.localhost:443:127.0.0.1:$HTTPS_PORT" \
+    -o "$WORK/site.body" -w '%{http_code}' "https://smoke.sites.localhost$1" || true
+  printf ' %s\n' "$(cat "$WORK/site.body" 2>/dev/null)"
+}
+[[ "$(site_get /)" == "200 <html>smoke site</html>" ]] || fail "the site's production address answered '$(site_get /)'"
+[[ "$(site_get /some/deep/link)" == "200 <html>smoke site</html>" ]] || fail "a deep link did not reach the fallback: '$(site_get /some/deep/link)'"
+[[ "$(site_get /__orvano/env.js)" == '200 window.__ORVANO_ENV__ = Object.freeze({"API_URL":"https://api.example.com","ORVANO_ENVIRONMENT":"production"});' ]] \
+  || fail "env.js answered '$(site_get /__orvano/env.js)'"
+[[ "$(curl -sS --max-time 10 --cacert "$ROOT_CERT" --connect-to "localhost:443:127.0.0.1:$HTTPS_PORT" -o /dev/null -w '%{http_code}' \
+  'https://localhost/sites/tls/ask?domain=smoke.sites.localhost')" == 404 ]] || fail "the TLS ask endpoint answered on the public address"
+pass "a site deployed with promote -> its page, a deep link and env.js on https://smoke.sites.localhost; /sites/tls/ask -> 404 from outside"
+
 # Spec 0055, AC-17: build the Node starter as a function through Caddy with the console session. The runtime image is
 # the one orvano names in GET /v1/function_runtimes: built here from this checkout, or in pull mode the candidate tag
 # pulled and tagged with that name, so the executor finds it without pulling (its pulls carry no registry login).

@@ -31,6 +31,9 @@ services:
     image: caddy:2.11
     environment:
       ORVANO_DOMAIN: ${ORVANO_DOMAIN:-localhost}
+      # The domain static sites live under (spec 0076): <site>.<this> and <deployment>--<site>.<this>. Needs a wildcard
+      # DNS record *.<this> pointing at this server. Keep it equal to the one orvano's Sites__BaseUrl names.
+      ORVANO_SITES_DOMAIN: ${ORVANO_SITES_DOMAIN:-sites.${ORVANO_DOMAIN:-localhost}}
     ports:
       - "80:80"
       - "443:443"
@@ -111,9 +114,14 @@ services:
       # Where the function runtime images come from, as <registry>/orvano-runtime-<id>:<version>. Keep it equal to the
       # executor's. https://orvano.dev/docs/functions/runtimes-and-builds/
       Functions__Runtimes__Registry: ${ORVANO_RUNTIME_REGISTRY:-ghcr.io/orvanohq}
+      # Static sites (spec 0076): served at https://<site>.<ORVANO_SITES_DOMAIN>, their files on the volume below,
+      # mounted at the default; change both together. https://orvano.dev/docs/sites/static-sites/
+      Sites__BaseUrl: https://${ORVANO_SITES_DOMAIN:-sites.${ORVANO_DOMAIN:-localhost}}
+      Sites__RootPath: ${ORVANO_SITES_PATH:-/var/lib/orvano/sites}
     volumes:
       - orvano-storage:/var/lib/orvano/storage
       - orvano-functions:/var/lib/orvano/functions
+      - orvano-sites:/var/lib/orvano/sites
     # To keep the key in a file instead of .env, uncomment this and the top level "secrets:" below, put the key in
     # ./orvano_master_key (readable by uid 1654), and set ORVANO_MASTER_KEY_FILE=/run/secrets/orvano_master_key in .env.
     # secrets:
@@ -237,5 +245,6 @@ volumes:
   postgres-data: {}
   orvano-storage: {}
   orvano-functions: {}
+  orvano-sites: {}
   caddy-data: {}
   caddy-config: {}

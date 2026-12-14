@@ -11,6 +11,7 @@ using Orvano.Cli.Commands.Logs;
 using Orvano.Cli.Commands.Mcp;
 using Orvano.Cli.Commands.Realtime;
 using Orvano.Cli.Commands.Secrets;
+using Orvano.Cli.Commands.Sites;
 using Orvano.Cli.Commands.Storage;
 using Orvano.Cli.Commands.Types;
 using Orvano.Cli.Commands.Webhooks;
@@ -46,6 +47,7 @@ internal static class Cli
         root.Add(FunctionCommands.Create(host));
         root.Add(SecretCommands.Create(host));
         root.Add(StorageCommands.Create(host));
+        root.Add(SiteCommands.Create(host));
         root.Add(LogsCommand.Create(host));
         root.Add(ContextCommand.Create(host));
         root.Add(McpCommand.Create(host));
