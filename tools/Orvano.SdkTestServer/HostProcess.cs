@@ -78,6 +78,9 @@ internal sealed class HostProcess : IAsyncDisposable
         {
             ["ASPNETCORE_URLS"] = url.ToString().TrimEnd('/'),
             ["Api__PublicUrl"] = url.ToString().TrimEnd('/'),
+            // Spec 0081: a sites host on the same port, as the AppHost gives one, so the skills eval can deploy a site
+            // and request it with a Host header naming <site>.sites.localhost.
+            ["Sites__BaseUrl"] = $"http://sites.localhost:{port}",
             ["ConnectionStrings__orvano"] = connectionString,
             ["Secrets__MasterKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
             ["Auth__SetupToken"] = setupToken,

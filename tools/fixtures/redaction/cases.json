@@ -1,0 +1,105 @@
+{
+  "$comment": "CredentialPatterns.Redact (spec 0065) inputs and answers. The C# CredentialPatternsCasesTests and tools/skills-eval's redact.test.ts both run every case (spec 0081), so the TypeScript port stays equal to the C# rules. Change both and this file together.",
+  "cases": [
+    {
+      "input": "plain text stays as it is",
+      "expected": "plain text stays as it is"
+    },
+    {
+      "input": "key ork_ABCDEFGHJKMNPQRSTVWXYZ0123456789abcdefghjkmnpqrs here",
+      "expected": "key [redacted] here"
+    },
+    {
+      "input": "agent ora_ABCDEFGHJKMNPQRSTVWXYZ0123456789abcdefghjkmnpqrs",
+      "expected": "agent [redacted]"
+    },
+    {
+      "input": "cut orl_ABCDEFGHJKMNPQRS and orr_ABCDEFGHJKMNPQRSTVWX and orc_ABCDEFGHJKMNPQRSTVWXYZ0123456789abcdefghjkmnpqrs and ore_ABCDEFGHJKMNPQRSTVWXYZ0123456789abcdefghjkmnpqrs",
+      "expected": "cut [redacted] and [redacted] and [redacted] and [redacted]"
+    },
+    {
+      "input": "short ork_ABC stays",
+      "expected": "short ork_ABC stays"
+    },
+    {
+      "input": "fn orf_eyJwIjoiYSJ9AAAAAAAAAAAA.tagtagtag",
+      "expected": "fn [redacted]"
+    },
+    {
+      "input": "hook whsec_QUJDREVGR0hJSktMTU5PUFFSU1RVVg==",
+      "expected": "hook [redacted]"
+    },
+    {
+      "input": "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl end",
+      "expected": "jwt [redacted] end"
+    },
+    {
+      "input": "Authorization: Bearer abc.def-ghi",
+      "expected": "Authorization: Bearer [redacted]"
+    },
+    {
+      "input": "authorization: basic dXNlcjpwYXNz",
+      "expected": "authorization: basic [redacted]"
+    },
+    {
+      "input": "Cookie: __Host-orvano_session=abc; other=1",
+      "expected": "Cookie: [redacted]"
+    },
+    {
+      "input": "set-cookie: a=b; Path=/",
+      "expected": "set-cookie: [redacted]"
+    },
+    {
+      "input": "password=hunter22 and secret: s3cr3t and \"token\": \"tok-123\"",
+      "expected": "password=[redacted] and secret: [redacted] and \"token\": \"[redacted]\""
+    },
+    {
+      "input": "API_KEY=xyz CLIENT_SECRET=abc private_key: pem refresh_token=r access_token=a id_token=i",
+      "expected": "API_KEY=[redacted] CLIENT_SECRET=[redacted] private_key: [redacted] refresh_token=[redacted] access_token=[redacted] id_token=[redacted]"
+    },
+    {
+      "input": "postgres://orvano:supersecret@db:5432/orvano",
+      "expected": "postgres://orvano:[redacted]@db:5432/orvano"
+    },
+    {
+      "input": "https://x.example/f?signature=abc&expires=1&token=t&key=k#frag",
+      "expected": "https://x.example/f?signature=[redacted]&expires=1&token=[redacted]&key=[redacted]#frag"
+    },
+    {
+      "input": "GET /v1/files?sig=zzz&apikey=yyy",
+      "expected": "GET /v1/files?sig=[redacted]&apikey=[redacted]"
+    },
+    {
+      "input": "multi line\nBearer one\nCookie: two\nthree",
+      "expected": "multi line\nBearer [redacted]\nCookie: [redacted]\nthree"
+    },
+    {
+      "input": "ORK_ABCDEFGHJKMNPQRSTVWXYZ0123456789abcdefghjkmnpqrs upper prefix stays (prefixes are lowercase)",
+      "expected": "ORK_ABCDEFGHJKMNPQRSTVWXYZ0123456789abcdefghjkmnpqrs upper prefix stays (prefixes are lowercase)"
+    },
+    {
+      "input": "café ork_ABCDEFGHIJKLMNOPQRST",
+      "expected": "café [redacted]"
+    },
+    {
+      "input": "éork_ABCDEFGHIJKLMNOPQRST stays: a letter before it is a word character in .NET",
+      "expected": "éork_ABCDEFGHIJKLMNOPQRST stays: a letter before it is a word character in .NET"
+    },
+    {
+      "input": "résumé password=hunter22 ok",
+      "expected": "résumé password=[redacted] ok"
+    },
+    {
+      "input": "日本ora_ABCDEFGHIJKLMNOPQRST",
+      "expected": "日本ora_ABCDEFGHIJKLMNOPQRST"
+    },
+    {
+      "input": "naïvetoken=abc",
+      "expected": "naïvetoken=abc"
+    },
+    {
+      "input": "Ünïcödé Bearer abc.def",
+      "expected": "Ünïcödé Bearer [redacted]"
+    }
+  ]
+}

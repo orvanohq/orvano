@@ -40,6 +40,8 @@ blob-report/
 
 # The private alpha gate's run folders (spec 0040): reports, logs and secrets.json.
 alpha-gate-*/
+# The skills eval's output folders (spec 0081): results, summaries and redacted transcripts.
+skills-eval-*/
 
 # The contributor AppHost's storage folder (spec 0041): uploaded file bytes.
 .orvano/

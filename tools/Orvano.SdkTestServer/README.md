@@ -13,7 +13,7 @@ It starts Postgres 17 and Mailpit with Testcontainers, starts the OIDC stub prov
 {"url":"http://127.0.0.1:<port>","project":"prj_…","server_key":"ork_…","mailpit_url":"http://127.0.0.1:<port>","redirect_url":"http://app.localhost/auth","oauth_providers":"google apple","oidc_url":"http://127.0.0.1:<port>","app_scheme":"com.orvano.example"}
 ```
 
-The file also holds `forwarding_key`, `cli_token`, `cli_token_mcp` (a second CLI login for the `orvano mcp` suite, spec 0072, since the CLI suite's logout revokes `cli_token`), `cli_token_config` (a third, for the config as code suite, spec 0075), `cli_token_init` (a fourth, for the `orvano init` suite, spec 0079), and three agent tokens: `agent_token` (`database.read`), `agent_token_cli` (`database.read`, `database.write`) and `agent_token_mcp` (`database.read`, `database.write`, `admin`, for the live MCP check of spec 0035), and `bucket` (`sdk-files`). The suites share the bucket: each uploads under a unique name and never asserts on the whole list.
+The file also holds `forwarding_key`, `cli_token`, `cli_token_mcp` (a second CLI login for the `orvano mcp` suite, spec 0072, since the CLI suite's logout revokes `cli_token`), `cli_token_config` (a third, for the config as code suite, spec 0075), `cli_token_init` (a fourth, for the `orvano init` suite, spec 0079), `cli_token_eval` (a fifth, for the skills eval, spec 0081, which makes a project per attempt as the admin), and three agent tokens: `agent_token` (`database.read`), `agent_token_cli` (`database.read`, `database.write`) and `agent_token_mcp` (`database.read`, `database.write`, `admin`, for the live MCP check of spec 0035), and `bucket` (`sdk-files`). The suites share the bucket: each uploads under a unique name and never asserts on the whole list.
 
 | Option | What it does |
 |---|---|
@@ -29,3 +29,5 @@ The host runs with rate limits off, the breached password check off and a refres
 The stub approves every sign in at once as one fixed account, so a test plays the browser: it opens the `authorization_url` without following redirects, follows the stub's `303` to Orvano's callback and that one's `303` to the app page, and hands that address to the SDK. For a native sign in (spec 0025) a test asks the stub for an ID token instead: `POST {oidc_url}/{google|apple}/native_token` with the form fields `aud`, `nonce` (the lowercase hex SHA-256 of the raw nonce) and optionally `sub`, `email`, `email_verified` and `name` answers `{"id_token": "…"}`.
 
 The tool references only `Orvano.OidcStub`, and none references it (`ReferenceRules.cs`).
+
+The host also serves static sites at `http://sites.localhost:<port>` (`Sites__BaseUrl`, spec 0081), on its own port: request `<site>.sites.localhost` at `127.0.0.1:<port>` with that `Host` header.
