@@ -20,7 +20,7 @@ Spec [0031](../specs/0031-cli-core/index.md) · code in `cli/Orvano.Cli/` and `s
 
 ## M6 (Phase 2: Core services)
 
-### 66. Config as code · in-progress · Beta
+### 66. Config as code · done · Beta
 A project fully described by `orvano.json` plus migration files, so people and agents never drift apart.
 **Done when:** `orvano.json` plus migrations describe tables, buckets, functions, webhooks, email topics and auth settings; `orvano plan` shows the diff against the linked project and `orvano apply` executes it; `orvano db pull` and the console export bring a project made by clicking into files; applying the same files to a second project gives the same setup.
 Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
@@ -34,7 +34,7 @@ Spec [0075](../specs/0075-config-as-code/index.md) · code in `server/src/Orvano
   - [x] Plans and agents, then the MCP resource on the export (AC-11, AC-12, AC-19, AC-21, AC-22, AC-27)
   - [x] Close: the round trip, the secret leak test, docs, schema route, amendments (AC-26, AC-28, AC-29)
 - [x] Verify it: `/check verify config as code`
-- [ ] Test it: `/test config as code`
+- [x] Test it: `/test config as code`
 
 ### 67. Full CLI command set · done · Beta
 The remaining commands, generated from the contract and following the rules set by the CLI core.

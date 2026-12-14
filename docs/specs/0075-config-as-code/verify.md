@@ -35,7 +35,7 @@ These steps run the `orvano` binary against a real Orvano. Start the SDK test se
 
 - AC-1, AC-2, AC-3, AC-4 the reader, the schema and the fixtures (unit: `ConfigFileTests`)
 - AC-2, AC-7 the diff rules (unit: `ConfigExportDiffTests`), AC-6 the export fixture (unit: `ConfigExportDiffTests`)
-- AC-7 to AC-22, AC-24, AC-25 the commands over a fake API (unit: `ConfigCommandTests`) and live above
+- AC-7 to AC-22, AC-24, AC-25 the commands over a fake API (unit: `ConfigCommandTests`, and the edges of AC-13, AC-15, AC-18, AC-20, AC-23, AC-24, AC-25 in `ConfigEdgeTests`) and live above
 - AC-26, AC-28 live and `ConfigIntegrationTests`; AC-27 `McpResourcePromptTests` and `McpResourcePromptUnitTests`; AC-29 the docs Playwright suite
 
 ## Notes
