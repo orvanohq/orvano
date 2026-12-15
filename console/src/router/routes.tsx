@@ -65,6 +65,8 @@ const components: Record<PageKey, LazyPage> = {
       (m) => m.MigrationsPage,
     ),
   databaseSql: () => import("@/database/sql/sql-page").then((m) => m.SqlPage),
+  databaseBackups: () =>
+    import("@/database/backups/backups-page").then((m) => m.BackupsPage),
   storage: () => import("@/storage/storage-route").then((m) => m.StorageRoute),
   storageRules: () => import("@/storage/rules-tab").then((m) => m.RulesTab),
   storageSettings: () =>

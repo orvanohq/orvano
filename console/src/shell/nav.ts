@@ -78,7 +78,7 @@ export const instanceSettingsItem = {
   icon: Settings,
   route: pages.instanceSettings.path,
   description:
-    "Email and GitHub settings for this instance. Domains, backups and updates come later.",
+    "Email, GitHub and backups for this instance. Updates come later.",
   milestone: "M2",
   minRole: "admin",
 } as const satisfies NavItem;
@@ -276,8 +276,8 @@ export const authUserPage = {
 } as const satisfies SubNavItem;
 
 /**
- * The Database area's sub pages (spec 0034, AC-1): the table tabs, which take `?table=`, the Migrations page and the
- * SQL console (spec 0039, AC-20). The landing page is the rail item itself; with `?table=` the same route is the Rows
+ * The Database area's sub pages (spec 0034, AC-1): the table tabs, which take `?table=`, the Migrations page, the
+ * SQL console (spec 0039, AC-20) and Backups (spec 0092, AC-21). The landing page is the rail item itself; with `?table=` the same route is the Rows
  * tab (spec 0037, AC-1), so `rows` shares the Database entry's route and title.
  */
 export const databaseNav = {
@@ -310,6 +310,11 @@ export const databaseNav = {
     label: "SQL console",
     title: pages.databaseSql.title,
     route: pages.databaseSql.path,
+  },
+  backups: {
+    label: "Backups",
+    title: pages.databaseBackups.title,
+    route: pages.databaseBackups.path,
   },
 } as const satisfies Record<string, SubNavItem>;
 

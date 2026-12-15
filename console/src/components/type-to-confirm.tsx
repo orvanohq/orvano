@@ -13,11 +13,17 @@ export function TypeToConfirm({
   actionLabel,
   onConfirm,
   children,
+  help = "This can't be undone.",
+  disabled = false,
 }: {
   resourceName: string;
   actionLabel: string;
   onConfirm: () => void;
   children?: ReactNode;
+  /** The line under the field: by default that the action cannot be undone. */
+  help?: ReactNode;
+  /** Keeps the button off even when the name matches (while a check or a change runs). */
+  disabled?: boolean;
 }) {
   const id = useId();
   const [typed, setTyped] = useState("");
@@ -28,7 +34,7 @@ export function TypeToConfirm({
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (matches) {
+        if (matches && !disabled) {
           onConfirm();
           setTyped("");
         }
@@ -49,12 +55,14 @@ export function TypeToConfirm({
           className="font-mono"
           aria-describedby={`${id}-help`}
         />
-        <FieldDescription id={`${id}-help`}>
-          This can&apos;t be undone.
-        </FieldDescription>
+        <FieldDescription id={`${id}-help`}>{help}</FieldDescription>
       </Field>
       <div>
-        <Button type="submit" variant="destructive" disabled={!matches}>
+        <Button
+          type="submit"
+          variant="destructive"
+          disabled={!matches || disabled}
+        >
           {actionLabel}
         </Button>
       </div>

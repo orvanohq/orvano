@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/states/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { instanceSettingsItem } from "@/shell/nav";
 
+import { BackupsSection } from "./backups-section";
 import { EmailSection } from "./email-section";
 import { GitHubSection } from "./github/github-section";
 import { RecentAccountEmailsSection } from "./recent-account-emails-section";
@@ -14,7 +15,8 @@ import { Page } from "@/components/page";
 /**
  * `/console/settings/` (spec 0017, AC-19): the instance's own settings. Admins get the Setup check link (spec 0091,
  * AC-20), then Email (`#email`), then GitHub (`#github`, spec 0066,
- * AC-16), then Recent account emails (spec 0024); domains, backups and updates come in later features. Someone who is
+ * AC-16), then Backups (`#backups`, spec 0092, AC-20), then Recent account emails (spec 0024); updates come in a later
+ * feature. Someone who is
  * not an admin gets a message and no email call, and sees the GitHub section read only.
  */
 export function InstanceSettingsPage() {
@@ -34,6 +36,7 @@ export function InstanceSettingsPage() {
           <div id="github" className="scroll-mt-16">
             <GitHubSection />
           </div>
+          <BackupsSection />
           <RecentAccountEmailsSection />
         </>
       ) : (

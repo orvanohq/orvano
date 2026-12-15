@@ -140,6 +140,13 @@ export const pages = {
     "database",
     database,
   ),
+  // Spec 0092, AC-21: the project's database backups and its restore.
+  databaseBackups: project(
+    "/project/database/backups/",
+    "Database backups",
+    "database",
+    database,
+  ),
   storage: project("/project/storage/", "Storage", "storage", storage),
   storageRules: project(
     "/project/storage/rules/",

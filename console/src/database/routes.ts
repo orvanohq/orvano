@@ -24,3 +24,8 @@ export function migrationsHref(
 export function sqlHref(project: string) {
   return `${databaseNav.sql.route}?${new URLSearchParams({ project }).toString()}`;
 }
+
+/** The Backups page's address (spec 0092, AC-21). */
+export function backupsHref(project: string) {
+  return `${databaseNav.backups.route}?${new URLSearchParams({ project }).toString()}`;
+}

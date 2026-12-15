@@ -52,8 +52,8 @@ const attention = setupReport([
   setupCheck(
     "database",
     "passed",
-    "connected_no_backups",
-    "PostgreSQL 17.2 answered. Automatic backups come in a later version; until then, back up by hand.",
+    "backup_ok",
+    "PostgreSQL 17.2 connected. Nightly backup at 02:00 UTC to /opt/orvano/backups, kept 7 days. Last backup 5 hours ago.",
   ),
   setupCheck(
     "admin",
