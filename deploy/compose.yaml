@@ -132,6 +132,16 @@ services:
       # The resolvers custom domain checks ask for the TXT record (spec 0083). Public resolvers by default, so a
       # tenant's name cannot probe a private zone. https://orvano.dev/docs/sites/custom-domains/
       Sites__Domains__Dns__Servers: ${ORVANO_DOMAIN_DNS_SERVERS:-1.1.1.1,9.9.9.9}
+      # Monitoring (spec 0093), both off by default: Prometheus metrics on a second port that no Caddy block forwards
+      # to (reach it from the edge network; never publish it), and OTLP export to your collector.
+      # https://orvano.dev/docs/start/monitoring/
+      Telemetry__Prometheus__Enabled: ${ORVANO_METRICS_ENABLED:-false}
+      Telemetry__Prometheus__Port: ${ORVANO_METRICS_PORT:-9464}
+      Telemetry__Metrics__ProjectLabel: ${ORVANO_METRICS_PROJECT_LABEL:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${ORVANO_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_PROTOCOL: ${ORVANO_OTLP_PROTOCOL:-grpc}
+      OTEL_EXPORTER_OTLP_HEADERS: ${ORVANO_OTLP_HEADERS:-}
+      OTEL_SERVICE_NAME: orvano
     volumes:
       - orvano-storage:/var/lib/orvano/storage
       - orvano-functions:/var/lib/orvano/functions
@@ -177,6 +187,11 @@ services:
       # Where function code's http://orvano.internal/v1/ requests go (spec 0062): orvano on the executor network.
       # Empty turns the route off.
       Executor__Egress__ApiUpstream: ${ORVANO_EXECUTOR_API_UPSTREAM-http://orvano:8080}
+      # OTLP export of traces and metrics (spec 0093); the executor's logs stay on stdout.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${ORVANO_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_PROTOCOL: ${ORVANO_OTLP_PROTOCOL:-grpc}
+      OTEL_EXPORTER_OTLP_HEADERS: ${ORVANO_OTLP_HEADERS:-}
+      OTEL_SERVICE_NAME: orvano-executor
     # executor: orvano calls it. docker: the socket proxy. egress: the way out for function traffic it allows.
     # Never data or edge. Function containers run on their own internal network per project, made at runtime.
     networks:
