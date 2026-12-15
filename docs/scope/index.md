@@ -113,7 +113,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 90 | Docs site complete | M9 | planned |
 | 91 | Machine readable docs | M9 | done |
 | 92 | Landing page | M9 | planned |
-| 93 | Install script & server init | M10 | planned |
+| 93 | Install script & server init | M10 | in-progress |
 | 94 | Setup check | M10 | planned |
 | 95 | Upgrades & update notice | M10 | planned |
 | 96 | Backups & restore | M10 | planned |
