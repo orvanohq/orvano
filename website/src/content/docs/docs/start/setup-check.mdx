@@ -1,0 +1,164 @@
+---
+title: Setup check
+description: Check a new Orvano server's domain, HTTPS, function runner, database, admin account, SMTP, wildcard DNS for sites and GitHub, and fix what needs attention.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Right after you claim a new server, the console opens on its setup check. It checks the parts a self hosted server needs, one row each, and puts the fix beside every row that needs attention. You can open it again at any time from Instance settings, or with ⌘K (Ctrl+K) and "Setup check". Only admins can run it.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## What the page shows
+
+Each row has one of three states, always in words as well as colour:
+
+- **Passed**: nothing to do.
+- **Needs attention**: something is missing or wrong. The row says what, and shows the fix: DNS records to copy, a button, or a link to the page that fixes it.
+- **Optional**: you may skip it. GitHub is always optional, and so are the domain, HTTPS and sites rows on a local install.
+
+The bar at the top counts the required checks that passed. Optional rows never count against it. While a required check needs attention, the Projects page tells admins how many, with a link back here.
+
+Every check runs live when you open the page, and each one gives up after 15 seconds. **Check again** runs them all again; a row with its own **Check again** button does the same. The server reuses an answer up to 15 seconds old, so opening the page twice in a row does not knock on your DNS twice.
+
+Each row's state has a stable `reason` code, listed with its fix below.
+
+## Domain
+
+Checks that the domain in `ORVANO_DOMAIN` resolves, through the same DNS resolvers Orvano uses for custom domains, to an address where this very server answers. Orvano asks each address for a one time code only this server can answer, so a record that points to an old server or another host is caught.
+
+| Reason                | What to do                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reaches_this_server` | Nothing. If some addresses were not reached (often IPv6, which is off inside Docker by default), the row lists them.                                                            |
+| `ip_address`          | Orvano is set up with a bare IP address. Let's Encrypt gives no certificate for one: set `ORVANO_DOMAIN` to a domain name that points here, then restart.                       |
+| `no_records`          | The domain has no A or AAAA record. Add the record the row shows at your DNS provider.                                                                                          |
+| `lookup_failed`       | The DNS lookup failed. Check again in a moment.                                                                                                                                 |
+| `loopback`            | The domain resolves to `127.0.0.1` or `::1`, which works only on this machine. Point it to the server's public address.                                                         |
+| `points_elsewhere`    | The domain resolves to an address where another server answers. Point it here and remove any old A or AAAA record.                                                              |
+| `unreachable`         | Orvano could not reach itself at the domain's addresses. Check that ports 80 and 443 are open; see [When the server cannot reach itself](#when-the-server-cannot-reach-itself). |
+| `local`               | A local address (`localhost` and the like) needs no DNS record. Optional.                                                                                                       |
+| `check_failed`        | The check did not finish. Check again in a moment.                                                                                                                              |
+
+### When the server cannot reach itself
+
+To prove the domain points here, Orvano connects from inside the server to its own public address. Most hosts allow that. Some cloud networks do not let a server reach its own public address (no "hairpin" routing), and then the row reads `unreachable` even though everything works.
+
+To tell the two apart, open `https://orvano.example.com/console/` from another network, such as your phone without Wi Fi. If the console opens, the domain is fine and you can ignore the row. If it does not, the ports are closed or the record is wrong.
+
+## HTTPS
+
+Reads the certificate your server presents for the domain, the way a browser would, and checks that the system trusts it.
+
+| Reason               | What to do                                                                                                                                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trusted`            | Nothing. A Let's Encrypt certificate renews on its own.                                                                                                                                                    |
+| `expiring`           | The certificate expires within 14 days and has not been renewed. Read the caddy logs: `docker compose logs caddy`.                                                                                         |
+| `untrusted`          | The name does not match, the certificate is not signed by a public authority, or it has expired. Usually Caddy could not get a certificate yet: fix the [domain](#domain) first, then read the caddy logs. |
+| `waiting_for_domain` | HTTPS is checked once the domain reaches this server. Fix the domain row first.                                                                                                                            |
+| `ip_address`         | No public certificate names a bare address. Use a domain name.                                                                                                                                             |
+| `local`              | A local install needs no public certificate. Optional.                                                                                                                                                     |
+| `check_failed`       | The check did not finish. Check again in a moment.                                                                                                                                                         |
+
+## Function runner
+
+Asks `orvano-executor` whether it can reach Docker through the socket proxy and run function containers.
+
+| Reason                 | What to do                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ready`                | Nothing. The row names the Docker version and the container runtime.                                                                                                                                    |
+| `executor_unreachable` | Orvano could not reach `orvano-executor`. Check that the container is running: `docker compose ps`.                                                                                                     |
+| `docker_unreachable`   | The executor could not reach Docker through `docker-socket-proxy`. Check that the proxy container is running and can read the Docker socket.                                                            |
+| `docker_unsupported`   | Docker is older than 25.0.5. Update Docker on the host.                                                                                                                                                 |
+| `runtime_missing`      | Docker has no runtime by the name the executor is set to (such as `runsc` for gVisor). Install it, or set the executor's runtime back to `runc`. See [Function sandbox](/docs/start/function-sandbox/). |
+| `check_failed`         | The check did not finish. Check again in a moment.                                                                                                                                                      |
+
+## Database
+
+Reads from Orvano's own PostgreSQL database and checks its version.
+
+| Reason                 | What to do                                                                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `connected_no_backups` | The database answered. The row passes, with a note: automatic backups come in a later version, so [back up by hand](#back-up-by-hand) until then.                        |
+| `old_version`          | Orvano needs PostgreSQL 17 or newer.                                                                                                                                     |
+| `unreachable`          | Orvano could not read from its database. Check that the `postgres` container is running and `/readyz` answers (see [Check your server](/docs/start/check-your-server/)). |
+| `check_failed`         | The check did not finish. Check again in a moment.                                                                                                                       |
+
+### Back up by hand
+
+Until automatic backups ship, keep three things safe: the database, the volumes that hold files and function builds, and `deploy/.env`, which holds the master key that seals every secret. Without the `.env` a database backup cannot open its secrets.
+
+From the `deploy` folder, a database dump:
+
+```bash
+docker compose exec -T postgres pg_dump -U orvano -Fc orvano > orvano-$(date +%F).dump
+```
+
+Copy the dump, the `.env` file and the Docker volumes to another machine on a schedule, and try a restore once so you know it works.
+
+## Admin
+
+Checks that the instance has at least one admin who can sign in.
+
+| Reason           | What to do                                                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `admins_present` | Nothing. The row names the admin, or how many there are.                                                                      |
+| `no_admin`       | Nobody is an admin. On the server, run `account list` and `account reset-password` (see [First run](/docs/start/first-run/)). |
+| `check_failed`   | The check did not finish. Check again in a moment.                                                                            |
+
+## SMTP
+
+Signs in to the SMTP server set in Instance settings, without sending anything. Auth emails (magic links, passcodes, password resets) and invitations need it.
+
+| Reason           | What to do                                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `signed_in`      | Nothing. To see a real email arrive, press **Send test email**: it goes to your own address.                                       |
+| `not_configured` | No SMTP server is set. Press **Set up SMTP**, which opens the Email section of Instance settings. See [Email](/docs/start/email/). |
+| `connect_failed` | Orvano could not connect to the host and port. Check them, and that your provider allows connections from this server.             |
+| `tls_failed`     | The TLS setup failed. Check the security setting (STARTTLS or TLS) for the port you use.                                           |
+| `auth_failed`    | The SMTP server refused the username or password. Edit them in Instance settings.                                                  |
+| `check_failed`   | The check did not finish. Check again in a moment.                                                                                 |
+
+Saving or removing the SMTP settings makes the setup check run again the next time you open it.
+
+## Sites DNS
+
+Static sites and Next.js sites are served on their own names under the sites domain (`*.sites.example.com`). This checks that a name under it resolves to this server, the same way the [domain](#domain) check does.
+
+| Reason             | What to do                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `wildcard_ok`      | Nothing.                                                                                                                                         |
+| `no_wildcard`      | No wildcard record yet. Add the records the row shows, such as `*.sites.example.com A 203.0.113.24`.                                             |
+| `points_elsewhere` | The wildcard resolves to another server. Point it here.                                                                                          |
+| `unreachable`      | The wildcard resolves, but Orvano could not reach itself there. See [When the server cannot reach itself](#when-the-server-cannot-reach-itself). |
+| `lookup_failed`    | The DNS lookup failed. Check again in a moment.                                                                                                  |
+| `sites_off`        | No sites domain is set, so sites are off. Optional.                                                                                              |
+| `local`            | A local sites domain needs no DNS record. Optional.                                                                                              |
+| `check_failed`     | The check did not finish. Check again in a moment.                                                                                               |
+
+## GitHub
+
+Optional. A GitHub App lets you deploy functions and sites on push. Without one, everything else works.
+
+| Reason                 | What to do                                                                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connected`            | Nothing. The row names the App.                                                                                                               |
+| `not_connected`        | No App yet. Press **Connect GitHub** to create one from Instance settings, or skip it. See [GitHub deploys](/docs/functions/github-deploys/). |
+| `webhooks_unreachable` | GitHub cannot reach your server's public address, so pushes would not arrive.                                                                 |
+| `webhooks_unlikely`    | Your server's public address looks private, so GitHub probably cannot reach it.                                                               |
+| `check_failed`         | The check did not finish. Check again in a moment.                                                                                            |
+
+The GitHub row and the domain row can disagree. The domain row asks Orvano's own DNS resolvers and proves the server answers there; the GitHub row looks up the public address with the system's resolver and only judges whether GitHub could reach it. A fresh record, or a split DNS setup, can show one as passed and the other not. Give DNS a few minutes and check again.
+
+## Read the checks from a script
+
+The page reads `setup.get_checks` (`GET /v1/setup/checks`), which only admins may call. It takes one parameter, `max_age`: reuse an answer younger than this many seconds, 0 to 3600, default 15. With `0` every check runs again, at most once every few seconds. The answer lists every check with its `status`, `reason`, `detail` and any `records` to add.
+
+From a terminal, signed in as an admin:
+
+```bash
+orvano setup check --max-age 0
+```
+
+The sample below prints what needs attention and exits with 1 while a required check does, so a deploy script can wait for DNS to settle:
+
+<Sample file="typescript/setup-check.ts" />
