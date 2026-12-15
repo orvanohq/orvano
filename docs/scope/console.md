@@ -61,10 +61,19 @@ Spec [0071](../specs/0071-unified-logs-page/index.md) · code in `console/src/lo
 - [x] Verify it: `/check verify unified logs page`
 - [x] Test it: `/test unified logs page` (Alpha)
 
-### 88. Command palette · needs a decision
+### 88. Command palette · in-progress
 `⌘K` to reach any page or action from the keyboard.
 **Done when:** the palette opens any page and runs any action the signed in role is allowed to use.
-- [ ] Design it (spec): `/architect command palette`
+Spec [0088](../specs/0088-command-palette/index.md) · code in `console/src/palette/`, `console/src/shell/`, the owning components of the action catalog
+- [x] Design it (spec): `/architect command palette`
+- [ ] Build it: `/develop command palette`
+  - [ ] The thread: shortcut, trigger, dialog, Go to pages and the close then move order (AC-1 to AC-4, AC-11)
+  - [ ] Intents and the first actions, the target step, in place actions (AC-8, AC-12 to AC-14)
+  - [ ] Resources, projects, the empty query order, counts (AC-5 to AC-7, AC-9, AC-10)
+  - [ ] The whole catalog with its owners, roles, destructive marks, recents and the leave guard on the router blocker (AC-8, AC-11, AC-15 to AC-17)
+  - [ ] Accessibility, the Playwright and axe suite, the docs page (AC-18 to AC-20)
+- [ ] Verify it: `/check verify command palette`
+- [ ] Test it: `/test command palette` (Alpha)
 
 ### 89. Console completeness pass · needs a decision
 The sweep that makes the dashboard complete: fill the gaps, then hold every page to the design system.
