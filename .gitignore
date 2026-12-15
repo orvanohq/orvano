@@ -6,6 +6,8 @@ bin/
 !cli/npm/bin/
 # The dart template's bin folder is source (spec 0079).
 !templates/dart/bin/
+# A skills eval scenario's golden Dart solution keeps its commands in bin/ (spec 0081).
+!tools/skills-eval/scenarios/*/solution/bin/
 obj/
 *.user
 *.suo
