@@ -49,13 +49,13 @@ The first run page that tells the admin what is working and what still needs a f
 **Done when:** the console checks domain DNS, HTTPS, the function runner, database and backups, the admin account, SMTP, wildcard DNS for sites and the optional GitHub connection; each shows as passed, needs attention or optional with the fix beside it, matching the `SetupCheck` mockup.
 Spec [0091](../specs/0091-setup-check/index.md). Decided: shown right after claim, then from Instance settings, the palette and a Projects notice; admins only; checks run live with a short in memory cache, nothing stored; the database row passes with a backup note until feature 96; the domain and HTTPS checks prove themselves with a keyed self probe at the addresses the public resolvers return.
 - [x] Design it (spec): `/architect setup check`
-- [ ] Build it: `/develop setup check`
-  - [ ] The read, its run and cache, the database check, contract, SDKs and CLI (AC-1 to AC-4, AC-13, AC-23)
-  - [ ] The console page, the claim redirect, the fixes, Instance settings, palette and Projects notice (AC-17 to AC-22)
-  - [ ] The module checks: admin, function runner, SMTP probe, GitHub (AC-12, AC-14 to AC-16)
-  - [ ] The host checks: `DomainDns` addresses, the self probe and its route, domain, HTTPS and wildcard (AC-5 to AC-11)
-  - [ ] The docs page (AC-24)
-- [ ] Verify it: `/check verify setup check`
+- [x] Build it: `/develop setup check`
+  - [x] The read, its run and cache, the database check, contract, SDKs and CLI (AC-1 to AC-4, AC-13, AC-23)
+  - [x] The console page, the claim redirect, the fixes, Instance settings, palette and Projects notice (AC-17 to AC-22)
+  - [x] The module checks: admin, function runner, SMTP probe, GitHub (AC-12, AC-14 to AC-16)
+  - [x] The host checks: `DomainDns` addresses, the self probe and its route, domain, HTTPS and wildcard (AC-5 to AC-11)
+  - [x] The docs page (AC-24)
+- [x] Verify it: `/check verify setup check`
 - [ ] Test it: `/test setup check`
 
 ### 95. Upgrades & update notice · needs a decision
