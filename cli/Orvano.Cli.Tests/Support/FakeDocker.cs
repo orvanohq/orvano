@@ -54,6 +54,9 @@ internal sealed class FakeDocker
 
     public bool ImagesPresent { get; set; } = true;
 
+    /// <summary>When set, the server stack's <c>up</c> creates the containers but fails with this line.</summary>
+    public string? UpError { get; set; }
+
     /// <summary>Lines <c>docker ps -aq --filter label=...</c> answers, the sandbox containers.</summary>
     public string SandboxContainers { get; set; } = "";
 
@@ -191,7 +194,9 @@ internal sealed class FakeDocker
         if (line.EndsWith(" up --detach --remove-orphans", StringComparison.Ordinal))
         {
             Containers = Running = Volumes = true;
-            return new ProcessResult(0, "", " Container orvano-orvano-1  Started\n");
+            return UpError is { } error
+                ? new ProcessResult(1, "", $" Container orvano-orvano-1  Started\n{error}\n")
+                : new ProcessResult(0, "", " Container orvano-orvano-1  Started\n");
         }
 
         if (line.EndsWith(" ps --all --format json", StringComparison.Ordinal))

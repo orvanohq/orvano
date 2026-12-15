@@ -145,4 +145,16 @@ public sealed class ServerAssetTests
         Assert.Equal("detail [redacted]", cleaned.Detail);
         Assert.Equal("hint [redacted]", cleaned.Hint);
     }
+
+    [Fact]
+    public void The_redactor_hides_the_json_escaped_and_url_encoded_forms_too()
+    {
+        var redactor = new Redactor();
+        redactor.Add("pa\"ss wörd!");
+
+        Assert.Equal("{\"password\":\"[redacted]\"}", redactor.Clean("{\"password\":\"pa\\\"ss wörd!\"}"));
+        Assert.Equal("{\"password\":\"[redacted]\"}", redactor.Clean("{\"password\":\"pa\\u0022ss w\\u00F6rd!\"}"));
+        Assert.Equal("smtp://u:[redacted]@host", redactor.Clean("smtp://u:pa%22ss%20w%C3%B6rd%21@host"));
+        Assert.Equal("[redacted]", redactor.Clean("pa\"ss wörd!"));
+    }
 }

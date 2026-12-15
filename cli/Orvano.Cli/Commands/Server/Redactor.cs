@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Orvano.Cli.Core;
 
 namespace Orvano.Cli.Commands.Server;
@@ -14,7 +16,11 @@ internal sealed class Redactor
     private readonly List<string> _secrets = [];
     private readonly Lock _lock = new();
 
-    /// <summary>Adds a value to hide; values shorter than 6 characters are left out, since they would hide ordinary words.</summary>
+    /// <summary>
+    /// Adds a value to hide, with its JSON escaped and URL encoded forms when those differ (a password with a quote, a
+    /// backslash or a non ASCII letter in an error body or a URL). Values shorter than 6 characters are left out, since
+    /// they would hide ordinary words.
+    /// </summary>
     public void Add(string? secret)
     {
         if (secret is not { Length: >= 6 })
@@ -22,14 +28,24 @@ internal sealed class Redactor
             return;
         }
 
+        // JSON as System.Text.Json writes it by default (\u0022) and relaxed (\"), as a server's error body may hold it.
+        string[] forms =
+        [
+            secret, JsonEncodedText.Encode(secret).ToString(), JsonEncodedText.Encode(secret, JavaScriptEncoder.UnsafeRelaxedJsonEscaping).ToString(),
+            Uri.EscapeDataString(secret),
+        ];
         lock (_lock)
         {
-            if (!_secrets.Contains(secret, StringComparer.Ordinal))
+            foreach (var form in forms.Distinct(StringComparer.Ordinal))
             {
-                _secrets.Add(secret);
-                // Longest first, so a secret that holds another is hidden whole.
-                _secrets.Sort((a, b) => b.Length.CompareTo(a.Length));
+                if (!_secrets.Contains(form, StringComparer.Ordinal))
+                {
+                    _secrets.Add(form);
+                }
             }
+
+            // Longest first, so a secret that holds another is hidden whole.
+            _secrets.Sort((a, b) => b.Length.CompareTo(a.Length));
         }
     }
 

@@ -8,7 +8,8 @@
 #
 # Its own flags: --version <v>, --install-docker, --no-init and --help. Every other argument goes to
 # `orvano server init` (run `orvano server init --help` for those). Settings: ORVANO_VERSION picks the release and
-# ORVANO_DOWNLOAD_URL a mirror of the release downloads (https:// or file://).
+# ORVANO_DOWNLOAD_URL a mirror of the release downloads (https:// or file://); SHA256SUMS then comes from that same
+# mirror, so it guards the transfer, not the mirror itself.
 #
 # Read it before you run it: everything happens in main, called on the last line, so a download cut short runs
 # nothing. It handles no secret. MIT licensed, like the CLI it installs.
