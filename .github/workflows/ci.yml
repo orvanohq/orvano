@@ -843,11 +843,13 @@ jobs:
       # The private alpha gate's server scripts (spec 0040), with the shellcheck the runner image carries.
       - name: Lint the gate scripts
         run: shellcheck tools/alpha-gate/server-up.sh tools/alpha-gate/local.sh
-      # The install script (POSIX sh, by its shebang) and its test harness (spec 0089, AC-19).
-      - name: Lint the install scripts
+      # The install script (POSIX sh, by its shebang), its tests and its harness (spec 0089, AC-19), and the script's
+      # refusals under dash and bash with stubbed commands (no root, Docker or network).
+      - name: Lint and test the install script
         run: |
-          shellcheck deploy/install.sh deploy/install-test.sh
+          shellcheck deploy/install.sh deploy/install-script-test.sh deploy/install-test.sh
           sh -n deploy/install.sh
+          bash deploy/install-script-test.sh
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
