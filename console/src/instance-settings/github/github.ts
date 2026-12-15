@@ -19,6 +19,10 @@ export const githubInstallationsKey = ["github-installations"] as const;
 /** The docs section on deploying from CI with the CLI (spec 0066, AC-12), outside the console's base path. */
 export const ciDocsHref = "/docs/functions/github-deploys/#deploy-from-ci";
 
+/** The maintainer steps for an App made before pull request comments (spec 0087, AC-20), outside the console's base path. */
+export const updateAppDocsHref =
+  "/docs/sites/github-deploys/#update-an-app-made-before-this-release";
+
 /**
  * `GET /v1/github/app` (spec 0066, AC-4): the App or null, the webhook URL, the last delivery received and the public
  * URL check. Every role may read it.

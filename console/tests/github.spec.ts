@@ -50,6 +50,7 @@ const installations: GitHubInstallation[] = [
     repository_selection: "selected",
     html_url:
       "https://github.com/organizations/acme-inc/settings/installations/1001",
+    pull_request_comments: true,
   },
   {
     id: 1002,
@@ -57,6 +58,7 @@ const installations: GitHubInstallation[] = [
     account_type: "user",
     repository_selection: "all",
     html_url: "https://github.com/settings/installations/1002",
+    pull_request_comments: true,
   },
 ];
 
@@ -354,6 +356,61 @@ test.describe("instance settings, GitHub", () => {
       github.getByRole("button", { name: "Create GitHub App" }),
     ).toHaveCount(0);
     await axe(page);
+  });
+
+  test("an installation without the pull requests permission gets a notice with the docs and its review link", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/github/app", { status: 200, body: withApp });
+    api.set("GET /v1/github/installations", {
+      status: 200,
+      body: listPage([
+        installations[0]!,
+        { ...installations[1]!, pull_request_comments: false },
+      ]),
+    });
+    await page.goto(settingsPath);
+    await hydrated(page);
+    const github = section(page);
+    await expect(
+      github.getByText("Pull request previews need a new permission"),
+    ).toBeVisible();
+    await expect(
+      github.getByRole("link", { name: "How to update the App" }),
+    ).toHaveAttribute(
+      "href",
+      "/docs/sites/github-deploys/#update-an-app-made-before-this-release",
+    );
+    await expect(
+      github.getByRole("link", {
+        name: "Review the permissions of ada on GitHub",
+      }),
+    ).toHaveAttribute("href", installations[1]!.html_url);
+    await expect(
+      github.getByRole("link", { name: /Review the permissions of acme-inc/ }),
+    ).toHaveCount(0);
+    await axe(page);
+  });
+
+  test("no notice when every installation has the pull requests permission", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/github/app", { status: 200, body: withApp });
+    api.set("GET /v1/github/installations", {
+      status: 200,
+      body: listPage(installations),
+    });
+    await page.goto(settingsPath);
+    await hydrated(page);
+    const github = section(page);
+    await expect(
+      github.getByRole("table", { name: "Installations of the GitHub App" }),
+    ).toBeVisible();
+    await expect(
+      github.getByText("Pull request previews need a new permission"),
+    ).toHaveCount(0);
   });
 
   test("Check deliveries lists them and says GitHub reached the instance", async ({

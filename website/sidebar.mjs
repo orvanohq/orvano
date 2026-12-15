@@ -95,6 +95,7 @@ export const sidebar = [
       { slug: "docs/sites/static-sites" },
       { slug: "docs/sites/nextjs" },
       { slug: "docs/sites/custom-domains" },
+      { slug: "docs/sites/github-deploys" },
     ],
   },
   {

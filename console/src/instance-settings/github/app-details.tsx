@@ -45,6 +45,7 @@ import {
   CiNotice,
   Fact,
   PublicUrlCheck,
+  PullRequestNotice,
   TextLink,
   WebhookUrl,
 } from "./notices";
@@ -140,6 +141,11 @@ function Installations({ installUrl }: { installUrl: string }) {
         </p>
       ) : (
         <div className="flex flex-col gap-3">
+          <PullRequestNotice
+            installations={rows.filter(
+              (installation) => !installation.pull_request_comments,
+            )}
+          />
           <TableScroll label="Installations">
             <Table>
               <caption className="sr-only">

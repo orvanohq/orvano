@@ -23,6 +23,12 @@ public sealed class SiteServingRulesTests
     public void A_good_base_url_parses(string url) => Base(url);
 
     [Theory]
+    [InlineData("feature-login--shop.sites.example.com", "feature-login")]
+    [InlineData("PR-7--shop.sites.example.com", "pr-7")]
+    public void An_alias_host_matches_its_alias(string host, string alias) =>
+        Assert.Equal(new SiteLabel("shop", null, alias), Base("https://sites.example.com").Match(host));
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("sites.example.com")]
@@ -79,7 +85,8 @@ public sealed class SiteServingRulesTests
     [InlineData("shop_x.sites.example.com")]
     [InlineData("-shop.sites.example.com")]
     [InlineData("shöp.sites.example.com")]
-    [InlineData("nope--shop.sites.example.com")]
+    [InlineData("no_pe--shop.sites.example.com")]
+    [InlineData("pr-1--x--shop.sites.example.com")]
     [InlineData("01jf0000000000000000000000--Bad_Name.sites.example.com")]
     public void Any_other_host_does_not_match(string? host) => Assert.Null(Base("https://sites.example.com").Match(host));
 
