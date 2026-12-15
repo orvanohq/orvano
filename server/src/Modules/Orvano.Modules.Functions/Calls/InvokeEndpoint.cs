@@ -65,7 +65,7 @@ internal static class InvokeEndpoint
             .WithSummary(TestSummary)
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, FunctionsErrors.CallInvalid,
                 FunctionsErrors.UriTooLong, FunctionsErrors.BodyTooLarge, FunctionsErrors.HeadersTooLarge, FunctionsErrors.DepthExceeded, FunctionsErrors.NotDeployed,
-                FunctionsErrors.CallBusy, FunctionsErrors.CallUnavailable, FunctionsErrors.SecretsUnavailable, FunctionsErrors.CallFailed, FunctionsErrors.CallTimeout,
+                FunctionsErrors.CallBusy, FunctionsErrors.CallUnavailable, FunctionsErrors.Rebuilding, FunctionsErrors.SecretsUnavailable, FunctionsErrors.CallFailed, FunctionsErrors.CallTimeout,
                 FunctionsErrors.CallOutOfMemory, FunctionsErrors.CallCrashed, FunctionsErrors.CallStartFailed, FunctionsErrors.ResponseTooLarge, FunctionsErrors.BadAnswer,
                 AccessErrors.CsrfFailed);
     }
@@ -81,7 +81,7 @@ internal static class InvokeEndpoint
             .WithSummary("Call a function and answer what it answered: its status, headers and body, with the run ID. The function's invoke rule decides who may call it; server keys with functions.write always may.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, FunctionsErrors.CallInvalid,
                 FunctionsErrors.UriTooLong, FunctionsErrors.BodyTooLarge, FunctionsErrors.HeadersTooLarge, FunctionsErrors.DepthExceeded, FunctionsErrors.NotDeployed,
-                FunctionsErrors.CallBusy, FunctionsErrors.CallUnavailable, FunctionsErrors.SecretsUnavailable, FunctionsErrors.CallFailed, FunctionsErrors.CallTimeout,
+                FunctionsErrors.CallBusy, FunctionsErrors.CallUnavailable, FunctionsErrors.Rebuilding, FunctionsErrors.SecretsUnavailable, FunctionsErrors.CallFailed, FunctionsErrors.CallTimeout,
                 FunctionsErrors.CallOutOfMemory, FunctionsErrors.CallCrashed, FunctionsErrors.CallStartFailed, FunctionsErrors.ResponseTooLarge, FunctionsErrors.BadAnswer)
             .McpTool("invoke_function", "Call a function", InvokeTool, destructive: true);
     }

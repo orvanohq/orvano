@@ -135,7 +135,8 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                     git_commit = table.Column<string>(type: "text", nullable: true),
                     git_pushed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     git_target = table.Column<string>(type: "text", nullable: true),
-                    promoted_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    promoted_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    rebuild_queued_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {

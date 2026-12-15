@@ -97,6 +97,11 @@ public static class SitesModule
         services.AddJob<SitesProjectRef, ForgetProjectJob>(SitesJobs.ForgetProject);
         services.AddJob<DeleteSiteFiles, DeleteFilesJob>(SitesJobs.DeleteFiles);
         services.AddJob<NoPayload, SweepJob>(SitesJobs.Sweep);
+
+        // Spec 0092, AC-18: Next.js images missing after an instance restore are built again.
+        services.AddEventConsumer<SitesRestoreConsumer>();
+        services.AddJob<NoPayload, RestoreSiteImagesJob>(SitesJobs.RestoreImages);
+        services.AddJob<RebuildSiteImage, RebuildSiteImageJob>(SitesJobs.RebuildImage);
         services.AddJob<RunSiteBuild, SiteBuildJob>(SitesJobs.RunBuild);
         services.AddJob<DeleteSiteImages, DeleteSiteImagesJob>(SitesJobs.DeleteImages);
         services.AddSchedule(SitesJobs.Sweep.Kind, SitesJobs.SweepCron, SitesJobs.Sweep, NoPayload.Value);
@@ -116,7 +121,7 @@ public static class SitesModule
             SiteDeploymentCreated.Definition, SiteDeploymentBuildChanged.BuildStarted, SiteDeploymentBuildChanged.Ready, SiteDeploymentBuildChanged.BuildFailed,
             SiteDeploymentBuildChanged.Expired, DomainChanged.Created, DomainChanged.Updated, DomainChanged.Verified, DomainChanged.Unverified,
             DomainChanged.Deleted, SiteGitHubLinkChanged.Created, SiteGitHubLinkChanged.Updated, SiteGitHubLinkChanged.Deleted, SiteAliasChanged.Created,
-            SiteAliasChanged.Updated, SiteAliasChanged.Deleted, SiteDeploymentDeleted.Definition);
+            SiteAliasChanged.Updated, SiteAliasChanged.Deleted, SiteDeploymentDeleted.Definition, SiteDeploymentRebuilt.Definition);
         return services;
     }
 

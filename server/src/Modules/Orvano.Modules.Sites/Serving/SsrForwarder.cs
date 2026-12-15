@@ -6,9 +6,11 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Executor;
+using Orvano.Modules.Sites.Persistence;
 using Orvano.Wire.Ids;
 using Orvano.Wire.Sandbox;
 
@@ -58,6 +60,7 @@ internal sealed class SsrAddressGate
 internal sealed partial class SsrForwarder(
     IExecutorClient executor,
     RouteCache routes,
+    NpgsqlDataSource database,
     SsrAddressGate gate,
     SiteNoticeGate notices,
     SitesMetrics metrics,
@@ -189,6 +192,15 @@ internal sealed partial class SsrForwarder(
                     await SendAsync(context, again, label, http, limits, env, retried: true).ConfigureAwait(false);
                     return;
                 }
+            }
+
+            // Spec 0092, AC-18: after an instance restore the image is being built again from the kept source.
+            if (await RebuildingAsync(route, context.RequestAborted).ConfigureAwait(false))
+            {
+                context.Response.Headers.RetryAfter = RebuildRetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                await FailAsync(context, route, StatusCodes.Status503ServiceUnavailable, $"This site is being rebuilt ({SitesErrors.Rebuilding.Code})",
+                    SitesErrors.Rebuilding.Code).ConfigureAwait(false);
+                return;
             }
 
             await FailAsync(context, route, StatusCodes.Status502BadGateway, "This site could not answer", problem.Problem.Code).ConfigureAwait(false);
@@ -379,6 +391,21 @@ internal sealed partial class SsrForwarder(
             (StatusCodes.Status500InternalServerError, "This site could not start", null),
         _ => (StatusCodes.Status502BadGateway, "This site could not answer", null),
     };
+
+    /// <summary>The <c>Retry-After</c> seconds of a <c>site.rebuilding</c> answer (spec 0092, AC-18).</summary>
+    public const int RebuildRetryAfterSeconds = 30;
+
+    // Whether the deployment's image rebuild after a restore is queued or running (spec 0092, AC-18), read under the project wall.
+    private async Task<bool> RebuildingAsync(SiteRoute route, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await SitesSql.UseProjectAsync(connection, transaction, route.ProjectId, cancellationToken).ConfigureAwait(false);
+        await using var command = SitesSql.Command(
+            "SELECT rebuild_queued_at IS NOT NULL FROM sites.deployments WHERE project_id = $1 AND id = $2", connection, transaction,
+            SitesSql.Uuid(route.ProjectId.Value), SitesSql.Uuid(route.DeploymentId.Value));
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
 
     private async Task FailAsync(HttpContext context, SiteRoute route, int status, string text, string outcome)
     {

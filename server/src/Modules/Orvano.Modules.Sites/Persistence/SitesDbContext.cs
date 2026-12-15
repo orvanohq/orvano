@@ -418,6 +418,9 @@ internal sealed class DeploymentRecord
     public string? GitTarget { get; set; }
 
     public DateTimeOffset? PromotedAt { get; set; }
+
+    /// <summary>When an image rebuild after an instance restore was queued (spec 0092, AC-18); null when none is queued or running.</summary>
+    public DateTimeOffset? RebuildQueuedAt { get; set; }
 }
 
 /// <summary>A <c>sites.build_logs</c> row: one line of a <c>nextjs</c> deployment's build (spec 0082, AC-7).</summary>

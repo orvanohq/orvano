@@ -46,6 +46,12 @@ internal sealed partial class TriggerCalls(FunctionCalls calls, NpgsqlDataSource
                 return new TriggerTry("gone", false);
             }
 
+            // Spec 0092, AC-18: the image is being built again after a restore; try again like a busy function.
+            if (problem!.Error == FunctionsErrors.Rebuilding)
+            {
+                return new TriggerTry("rebuilding", true);
+            }
+
             var refused = problem!.Error == FunctionsErrors.DepthExceeded ? "depth_exceeded" : "not_deployed";
             await RecordRefusalAsync(projectId, found.FunctionId, null, parentRunId, kind, trigger.Id,
                 Math.Min(depth, options.Value.Calls.MaxDepth + 1), refused).ConfigureAwait(false);

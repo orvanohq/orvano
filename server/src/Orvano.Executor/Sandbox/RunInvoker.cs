@@ -120,12 +120,7 @@ internal sealed class RunInvoker(
             throw new SandboxProblemException(SandboxErrors.DockerUnavailable);
         }
 
-        var labels = image?.Config?.Labels;
-        if (image is null || labels is null
-            || labels.GetValueOrDefault(Naming.SandboxLabel) != "image"
-            || labels.GetValueOrDefault(Naming.InstanceLabel) != naming.Instance
-            || labels.GetValueOrDefault(Naming.ProjectLabel) != projectId
-            || image.Config?.Volumes is { Count: > 0 })
+        if (!ImageLookup.IsRunImage(image, naming.Instance, projectId))
         {
             throw new SandboxProblemException(SandboxErrors.ImageNotFound);
         }

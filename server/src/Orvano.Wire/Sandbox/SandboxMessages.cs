@@ -202,6 +202,13 @@ public sealed record SandboxBuildLine(
     public bool IsStarted => Type == StartedType;
 }
 
+/// <summary>
+/// A build's run image as the executor holds it (<c>GET /v1/sandbox/images/{project_id}/{build_id}</c>, spec 0092, AC-18):
+/// the image the executor's own naming gives that project and build, labeled as this instance's run image of that project.
+/// </summary>
+/// <param name="ImageId">The image's <c>sha256:</c> ID.</param>
+public sealed record SandboxImage(string ImageId);
+
 /// <summary>What the executor knows about Docker and its own containers (<c>GET /v1/sandbox/status</c>).</summary>
 /// <param name="Docker">Docker through the socket proxy.</param>
 /// <param name="Runtime">The configured container runtime.</param>

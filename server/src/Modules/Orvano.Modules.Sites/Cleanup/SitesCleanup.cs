@@ -42,13 +42,19 @@ internal sealed class SitesProjectsConsumer(IJobQueue queue) : IEventConsumer
     }
 }
 
-/// <summary><c>sites.forget_project</c>: deletes a deleted project's rows in <c>sites</c> and its folder.</summary>
-internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, SiteFiles files, ILogger<ForgetProjectJob> logger) : IJobHandler<SitesProjectRef>
+/// <summary>
+/// <c>sites.forget_project</c>: deletes a deleted project's rows in <c>sites</c> and its folder, holding the backup fence
+/// shared (spec 0092, AC-5); while a backup holds it, the job tries again in 5 minutes instead.
+/// </summary>
+internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, SiteFiles files, IBackupFence backupFence, ILogger<ForgetProjectJob> logger)
+    : IJobHandler<SitesProjectRef>
 {
     public async Task HandleAsync(JobContext<SitesProjectRef> job, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
         var projectId = job.Payload.ProjectId;
+        await using var fence = await backupFence.TryEnterSharedAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new JobRetryException(IBackupFence.RetryDelay);
         int sites;
         await using (var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
         await using (var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
@@ -81,8 +87,9 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, SiteFi
 /// <summary>
 /// <c>sites.delete_files</c>: after a site delete, waits up to 30 seconds for the site's file lock (an upload may still
 /// run), then deletes the site's folder. A lock it cannot get tries again later; after the last try it logs the site ID.
+/// It deletes only while holding the backup fence shared (spec 0092, AC-5); while a backup holds it, it tries again in 5 minutes.
 /// </summary>
-internal sealed partial class DeleteFilesJob(SiteFiles files, SiteFileLock fileLock, TimeProvider time, ILogger<DeleteFilesJob> logger)
+internal sealed partial class DeleteFilesJob(SiteFiles files, SiteFileLock fileLock, IBackupFence backupFence, TimeProvider time, ILogger<DeleteFilesJob> logger)
     : IJobHandler<DeleteSiteFiles>
 {
     public static readonly TimeSpan LockWait = TimeSpan.FromSeconds(30);
@@ -103,6 +110,8 @@ internal sealed partial class DeleteFilesJob(SiteFiles files, SiteFileLock fileL
             throw new JobRetryException(TimeSpan.FromMinutes(1));
         }
 
+        await using var fence = await backupFence.TryEnterSharedAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new JobRetryException(IBackupFence.RetryDelay);
         files.DeleteSite(payload.ProjectId, payload.SiteId);
     }
 
@@ -113,15 +122,29 @@ internal sealed partial class DeleteFilesJob(SiteFiles files, SiteFileLock fileL
 /// <summary>
 /// The daily <c>sites.sweep</c> (spec 0076, AC-12): under each site's file lock taken without waiting (a busy site waits
 /// for the next day), deletes blob files no <c>sites.blobs</c> row names that are older than a day; deletes folders of
-/// sites and projects that no longer exist, older than a day; and <c>tmp/</c> files older than a day.
+/// sites and projects that no longer exist, older than a day; and <c>tmp/</c> files older than a day. A source tar is kept
+/// while its deployment is queued, building or ready (spec 0092, AC-18: a ready Next.js deployment's image can be built
+/// again after a restore). The file walk runs only while holding the backup fence shared (spec 0092, AC-5); while a
+/// backup holds it, the sweep tries again in 5 minutes.
 /// </summary>
 internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles files, SiteFileLock fileLock, IProjectDirectory projects, IOutboxWriter outbox,
     IAuditWriter audit, IJobQueue queue, ITenantLog tenantLog, IOptions<SitesOptions> options, TimeProvider time, Domains.DomainRoutes domainRoutes,
-    IFunctionDirectory functionDirectory, ILogger<SweepJob> logger) : IJobHandler<NoPayload>
+    IFunctionDirectory functionDirectory, IBackupFence backupFence, ILogger<SweepJob> logger) : IJobHandler<NoPayload>
 {
     public static readonly TimeSpan MinAge = TimeSpan.FromDays(1);
 
     public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
+    {
+        await using (var fence = await backupFence.TryEnterSharedAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new JobRetryException(IBackupFence.RetryDelay))
+        {
+            await SweepFilesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await DetachDanglingAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task SweepFilesAsync(CancellationToken cancellationToken)
     {
         var before = time.GetUtcNow() - MinAge;
         var (blobs, folders, temps, sources, stale) = (0, 0, 0, 0, 0);
@@ -181,7 +204,7 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
                     continue;
                 }
 
-                // Spec 0082: a source tar outlives its build only when a delete raced it.
+                // Spec 0082: a source tar outlives its build only when a delete raced it, or (spec 0092) its deployment is ready.
                 foreach (var source in SafeFiles(files.SourcesFolder(projectId, siteId)))
                 {
                     var id = Path.GetFileNameWithoutExtension(source);
@@ -206,7 +229,6 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
         }
 
         LogSwept(logger, blobs, folders, temps, sources, stale);
-        await DetachDanglingAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -343,7 +365,7 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await SitesSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         var ids = new HashSet<Guid>();
-        await using (var command = SitesSql.Command("SELECT id FROM sites.deployments WHERE project_id = $1 AND status IN ('queued', 'building')", connection,
+        await using (var command = SitesSql.Command("SELECT id FROM sites.deployments WHERE project_id = $1 AND status IN ('queued', 'building', 'ready')", connection,
             transaction, SitesSql.Uuid(projectId.Value)))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {

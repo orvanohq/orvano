@@ -152,6 +152,10 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("project_id");
 
+                    b.Property<DateTimeOffset?>("RebuildQueuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rebuild_queued_at");
+
                     b.Property<string>("Runtime")
                         .IsRequired()
                         .HasColumnType("text")

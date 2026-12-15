@@ -60,6 +60,16 @@ internal sealed partial class FunctionCalls(
     public static CallProblem NotFound(string name) =>
         new(FunctionsErrors.FunctionNotFound, $"The project has no function named '{(FunctionName.IsValid(name) ? name : "?")}' that you may call.", null);
 
+    /// <summary>
+    /// The <c>503</c> a call answers while its deployment's image is built again after an instance restore (spec 0092, AC-18),
+    /// with <c>Retry-After: 30</c>.
+    /// </summary>
+    public static CallProblem Rebuilding(string name) =>
+        new(FunctionsErrors.Rebuilding, $"The function '{name}' is being rebuilt after an instance restore.", null, RebuildRetryAfterSeconds);
+
+    /// <summary>The <c>Retry-After</c> seconds of a <c>function.rebuilding</c> answer.</summary>
+    public const int RebuildRetryAfterSeconds = 30;
+
     /// <summary>Finds the function, matches its invoke rule, checks its deployment and the depth. Opens no secret.</summary>
     public async Task<(PreparedCall? Call, CallProblem? Problem)> PrepareAsync(ProjectId projectId, string name, CallCaller caller, CallTrigger trigger,
         CancellationToken cancellationToken)
@@ -86,6 +96,12 @@ internal sealed partial class FunctionCalls(
             LogDepthExceeded(logger, projectId, found.FunctionId, caller.ParentRunId, caller.Depth);
             metrics.Called(CallTriggers.Name(trigger), "depth_exceeded");
             return (null, new CallProblem(FunctionsErrors.DepthExceeded, $"This call would be {caller.Depth} deep; functions may call each other at most {max} deep.", null));
+        }
+
+        if (target.Rebuilding)
+        {
+            metrics.Called(CallTriggers.Name(trigger), "rebuilding");
+            return (null, Rebuilding(found.Name));
         }
 
         return (new PreparedCall(projectId, found, target, caller, trigger, watch.Elapsed), null);
@@ -118,6 +134,12 @@ internal sealed partial class FunctionCalls(
             invoker.NotDeployed(projectId, found.FunctionId);
             metrics.Called(CallTriggers.Name(trigger), "not_deployed");
             return (null, new CallProblem(FunctionsErrors.NotDeployed, $"The function '{found.Name}' has no active deployment.", null), found);
+        }
+
+        if (target.Rebuilding)
+        {
+            metrics.Called(CallTriggers.Name(trigger), "rebuilding");
+            return (null, Rebuilding(found.Name), found);
         }
 
         return (new PreparedCall(projectId, found, target, caller, trigger, watch.Elapsed) { TriggerId = triggerId }, null, found);

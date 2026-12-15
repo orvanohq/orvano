@@ -181,6 +181,18 @@ internal sealed class FakeExecutor : IExecutorClient
         ForgottenProjects.Enqueue(projectId);
         return Task.CompletedTask;
     }
+
+    /// <summary>The build or deployment IDs whose run image the executor no longer has (spec 0092, AC-18); every other image exists.</summary>
+    public ConcurrentDictionary<string, bool> MissingImages { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Every image check asked for, as the build or deployment ID, in order.</summary>
+    public ConcurrentQueue<string> ImageChecks { get; } = new();
+
+    public Task<string?> FindImageAsync(string projectId, string buildId, CancellationToken cancellationToken)
+    {
+        ImageChecks.Enqueue(buildId);
+        return Task.FromResult(MissingImages.ContainsKey(buildId) ? null : "sha256:built");
+    }
 }
 
 /// <summary>Helpers for the function and build tests (spec 0055).</summary>

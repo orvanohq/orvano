@@ -47,6 +47,12 @@ public interface IExecutorClient
     /// <summary>Removes one function image and any container running it.</summary>
     Task DeleteImageAsync(string projectId, string buildId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The ID of a build's run image (a function build's, or a Next.js deployment's), or null when the executor has no
+    /// such image (spec 0092, AC-18). The executor names the image from the two IDs itself.
+    /// </summary>
+    Task<string?> FindImageAsync(string projectId, string buildId, CancellationToken cancellationToken);
+
     /// <summary>Removes every container, image and network of a project.</summary>
     Task ForgetProjectAsync(string projectId, CancellationToken cancellationToken);
 }
@@ -322,6 +328,20 @@ public sealed class ExecutorClient(HttpClient http, IOptions<ExecutorOptions> op
         using var response = await SendAsync(HttpMethod.Delete,
             $"v1/sandbox/images/{Uri.EscapeDataString(projectId)}/{Uri.EscapeDataString(buildId)}", null, cancellationToken);
         await EnsureAsync(response, cancellationToken);
+    }
+
+    public async Task<string?> FindImageAsync(string projectId, string buildId, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Get,
+            $"v1/sandbox/images/{Uri.EscapeDataString(projectId)}/{Uri.EscapeDataString(buildId)}", null, cancellationToken);
+        try
+        {
+            return (await ReadAsync(response, SandboxJsonContext.Default.SandboxImage, cancellationToken)).ImageId;
+        }
+        catch (ExecutorProblemException problem) when (problem.Problem.Code == SandboxErrors.ImageNotFound.Code)
+        {
+            return null;
+        }
     }
 
     public async Task ForgetProjectAsync(string projectId, CancellationToken cancellationToken)
