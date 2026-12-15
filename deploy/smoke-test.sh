@@ -34,6 +34,7 @@ ALL_SERVICES=(caddy orvano orvano-executor docker-socket-proxy postgres)
 MAILPIT="${PROJECT}-mailpit"
 DEV_CADDY="${PROJECT}-dev-caddy"
 DOMAIN_DNS="${PROJECT}-dns"
+OTEL_COLLECTOR="${PROJECT}-otel"
 
 WORK="$(mktemp -d)"
 ENV_FILE="$WORK/smoke.env"
@@ -105,7 +106,7 @@ cleanup() {
     printf '\n==> Container logs (the smoke test failed)\n' >&2
     compose logs --no-color >&2 || true
   fi
-  docker rm -f "$MAILPIT" "$DEV_CADDY" "$DOMAIN_DNS" >/dev/null 2>&1 || true
+  docker rm -f "$MAILPIT" "$DEV_CADDY" "$DOMAIN_DNS" "$OTEL_COLLECTOR" >/dev/null 2>&1 || true
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   [[ -f "$WORK/nokey.env" ]] && nokey down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$WORK"
@@ -228,7 +229,10 @@ pass "the dev Caddyfile answers 421 to any Host but a loopback name, before any 
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-1: the stack starts with five healthy services"
-printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_MASTER_KEY=%s\nORVANO_EXECUTOR_TOKEN=%s\nORVANO_DOMAIN_DNS_SERVERS=smoke-dns:53\n' "$(openssl rand -hex 32)" "$VERSION" "$(openssl rand -base64 32)" "$EXECUTOR_TOKEN" >"$ENV_FILE"
+# Spec 0093, AC-14: metrics on, and OTLP to the collector the next step starts. http/protobuf opens a connection per
+# export, so the exports before the collector is up are lost and the later ones arrive.
+printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_MASTER_KEY=%s\nORVANO_EXECUTOR_TOKEN=%s\nORVANO_DOMAIN_DNS_SERVERS=smoke-dns:53\nORVANO_METRICS_ENABLED=true\nORVANO_OTLP_ENDPOINT=http://smoke-otel:4318\nORVANO_OTLP_PROTOCOL=http/protobuf\n' \
+  "$(openssl rand -hex 32)" "$VERSION" "$(openssl rand -base64 32)" "$EXECUTOR_TOKEN" >"$ENV_FILE"
 if [[ -n "${ORVANO_SMOKE_IMAGE_TAG:-}" ]]; then
   # Pull mode: the published images, never a build. Docker Hub can refuse a pull for a while, so try three times.
   for attempt in 1 2 3; do
@@ -248,6 +252,31 @@ for service in "${ALL_SERVICES[@]}"; do
 done
 caddy_ports
 pass "caddy is on 127.0.0.1:$HTTP_PORT (80) and 127.0.0.1:$HTTPS_PORT (443) for this run"
+
+# ---------------------------------------------------------------------------------------------------------
+step "Spec 0093, AC-14: an OpenTelemetry Collector on the edge and executor networks, printing what it receives"
+OTEL_IMAGE=otel/opentelemetry-collector:0.139.0
+cat >"$WORK/otel.yaml" <<'YAML'
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+exporters:
+  debug:
+    verbosity: detailed
+service:
+  pipelines:
+    traces: { receivers: [otlp], exporters: [debug] }
+    metrics: { receivers: [otlp], exporters: [debug] }
+    logs: { receivers: [otlp], exporters: [debug] }
+YAML
+docker create --name "$OTEL_COLLECTOR" --network "${PROJECT}_edge" --network-alias smoke-otel "$OTEL_IMAGE" --config=/smoke-otel.yaml >/dev/null \
+  || fail "the collector did not start"
+docker network connect --alias smoke-otel "${PROJECT}_executor" "$OTEL_COLLECTOR" || fail "the collector did not join the executor network"
+docker cp "$WORK/otel.yaml" "$OTEL_COLLECTOR:/smoke-otel.yaml" >/dev/null || fail "the collector config did not copy"
+docker start "$OTEL_COLLECTOR" >/dev/null || fail "the collector did not start"
+pass "$OTEL_IMAGE listens on smoke-otel:4318 on the edge and executor networks"
 
 # ---------------------------------------------------------------------------------------------------------
 step "Spec 0009, AC-14: only orvano gets the master key, and a stack with no key never becomes healthy"
@@ -1318,6 +1347,27 @@ done
 on_network executor nc -z -w 2 orvano-executor 8080 || fail "the executor network cannot reach orvano-executor:8080"
 if on_network executor nc -z -w 2 postgres 5432 2>/dev/null; then fail "the executor network reaches postgres:5432"; fi
 pass "the executor network cannot reach postgres:5432"
+
+# ---------------------------------------------------------------------------------------------------------
+step "Spec 0093, AC-1 to AC-3 and AC-14: metrics on the internal port only, and clean spans from both processes at the collector"
+metrics="$(on_network edge wget -qO- http://orvano:9464/metrics)" || fail "GET http://orvano:9464/metrics on the edge network failed"
+grep -q '^http_server_request_duration_seconds_count{' <<<"$metrics" || fail "the scrape has no http_server_request_duration_seconds"
+grep -q '^orvano_jobs_ready' <<<"$metrics" || fail "the scrape has no orvano_jobs_ready"
+pass "http://orvano:9464/metrics answers on the edge network with the request and job metrics"
+through_caddy="$(https_get /metrics)"
+[[ "$through_caddy" == 404* && "$through_caddy" != *"# TYPE"* ]] || fail "GET /metrics through Caddy returned '${through_caddy:0:120}'"
+pass "GET /metrics through Caddy -> 404, no metric text"
+collector_has() { docker logs "$OTEL_COLLECTOR" 2>&1 | grep -qF "$1"; }
+poll_until 60000 "spans from orvano at the collector" collector_has 'service.name: Str(orvano)'
+poll_until 60000 "spans from orvano-executor at the collector" collector_has 'service.name: Str(orvano-executor)'
+collector_has 'orvano.request_id: Str(req_' || fail "no span at the collector carries orvano.request_id"
+pass "the collector received spans from orvano (with orvano.request_id) and from orvano-executor"
+received="$(docker logs "$OTEL_COLLECTOR" 2>&1)"
+for sent in "$token" "$session" "$csrf" "$key_secret" "$agent_token" "$auth_key" "$access_token" "$refresh_token" "$storage_key" \
+  smoke@orvano.example.com "smoke test password 1"; do
+  [[ -n "$sent" && "$received" != *"$sent"* ]] || fail "the collector received a value the smoke test sent: ${sent:0:12}..."
+done
+pass "the collector holds none of the smoke test's tokens, keys, cookies, passwords or its email"
 
 # ---------------------------------------------------------------------------------------------------------
 step "Spec 0053: the executor reaches Docker only through the socket proxy and answers only with the token"
