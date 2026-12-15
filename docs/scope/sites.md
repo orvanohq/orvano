@@ -50,11 +50,19 @@ Spec [0083](../specs/0083-custom-domains-https/index.md) · code `server/src/Mod
 - [x] Verify it: `/check verify custom domains & https`
 - [x] Test it: `/test custom domains & https`
 
-### 84. GitHub deploys & preview URLs · needs a decision
+### 84. GitHub deploys & preview URLs · in-progress · Beta
 Deploy on push, and give every branch and pull request its own address.
 **Done when:** a linked repo deploys on push; every branch and pull request deploy gets its own preview URL, posted back to the pull request as a comment.
 **From spec 0066:** reuse the instance's GitHub App: a site link table and an `IGitHubPushTarget` in the Sites module (pushes already fan out to every target); pull request comments need the App to ask for added permissions, which existing installations must accept.
-- [ ] Design it (spec): `/architect github deploys & preview urls`
+Spec [0087](../specs/0087-github-deploys-preview-urls/index.md) · code `server/src/Modules/Orvano.Modules.Sites/GitHub/`, `server/src/Modules/Orvano.Modules.GitHub/`
+- [x] Design it (spec): `/architect github deploys & preview urls`
+- [ ] Build it: `/develop github deploys & preview urls`
+  - [ ] Thread: `GitLinkRules`, the schema (links, aliases, deployment git fields), link set and get, `SitePushTarget`, `sites.deploy_push` for a static site, alias labels and serving (AC-1, AC-2, AC-5 to AC-8, AC-15)
+  - [ ] Deploy job in full: order and races, failures as deployments, the Next.js path and the alias step at ready, deploy now, link delete, alias list (AC-3, AC-6, AC-14, AC-16)
+  - [ ] GitHub side and pull requests: branch deletion and `pull_request` routing, the manifest and installations, comments, `sites.pull_request`, `sites.branch_deleted`, `sites.pr_comment` (AC-4, AC-9 to AC-12)
+  - [ ] Retention and close out: `sites.prune_previews`, events and audit, contract, SDKs, CLI, leak scan, docs, console notice, smoke step (AC-13, AC-17 to AC-21)
+- [ ] Verify it: `/check verify github deploys & preview urls`
+- [ ] Test it: `/test github deploys & preview urls`
 
 ### 85. Sites console & agent tools · needs a decision
 The console pages for sites, plus the CLI commands and MCP tools that waited for this milestone.
