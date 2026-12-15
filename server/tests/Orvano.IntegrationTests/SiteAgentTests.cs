@@ -262,4 +262,33 @@ public sealed class SiteAgentTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(HttpStatusCode.NotFound, (await client.SiteTextAsync("blog")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await client.SiteTextAsync(PreviewLabel(first))).Status);
     }
+
+    // covers: AC-17, AC-22 (spec 0090)
+    [Fact]
+    public async Task A_site_a_person_deleted_first_answers_404_stays_pending_and_its_own_delete_settles_the_request()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Sites", Cancel);
+        await client.CreateSiteAsync(admin, project);
+        var (_, agent) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: SiteScopes);
+        await host.Consumers().RunConsumerOnceAsync("ai_approvals", Cancel);
+        await using var mcp = await host.McpAsync(agent, Cancel);
+
+        // An empty file deploys inline, as a static site's .nojekyll does.
+        Ok(await CallAsync(mcp, "deploy_site", Args(("site", "blog"), ("files", new[] { File("index.html", "<html></html>"), File(".nojekyll", "") }))));
+
+        var gone = Ok(await CallAsync(mcp, "delete_site", Args(("site", "blog")))).GetProperty("pending_approval").GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Sites(HttpMethod.Delete, "/blog", admin, project), Cancel)).StatusCode);
+        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{gone}/approve", admin, project, new { }), Cancel),
+            HttpStatusCode.NotFound, "site.not_found");
+        Assert.Equal("pending:", await ScalarAsync<string>(owner, Decision, Cancel, gone));
+
+        await host.Relay().RelayOnceAsync(Cancel);
+        await host.Consumers().RunConsumerOnceAsync("ai_approvals", Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Equal("voided:target_missing", await ScalarAsync<string>(owner, Decision, Cancel, gone));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.events WHERE type = 'site.deleted' AND payload->>'approval_id' IS NULL", Cancel));
+    }
 }

@@ -6249,7 +6249,7 @@
             }
           },
           "404": {
-            "description": "approval.not_found, function.not_found, project.not_found, storage.bucket_not_found",
+            "description": "approval.not_found, function.not_found, project.not_found, site.not_found, storage.bucket_not_found",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -6377,6 +6377,7 @@
           "db.migration_failed",
           "function.not_found",
           "project.not_found",
+          "site.not_found",
           "storage.bucket_not_found"
         ],
         "x-orvano-sdk": {

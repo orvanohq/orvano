@@ -69,8 +69,8 @@ internal sealed class DeploySiteFile
     [Required]
     public string? Path { get; init; }
 
-    /// <summary>Its content: text when encoding is utf8, else base64.</summary>
-    [Required]
+    /// <summary>Its content: text when encoding is utf8, else base64. It may be empty, as a static site's .nojekyll is.</summary>
+    [Required(AllowEmptyStrings = true)]
     public string? Content { get; init; }
 
     /// <summary>utf8 (the default) or base64.</summary>
