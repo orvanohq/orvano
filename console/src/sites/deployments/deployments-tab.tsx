@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Rocket, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { SiteDeployment } from "@orvano/management";
 
@@ -46,6 +46,8 @@ import {
   siteKey,
   sitesKey,
   sourceText,
+  isFromCommit,
+  startedWaitMs,
   useDeploymentsQuery,
   useSiteSaved,
 } from "../sites";
@@ -65,7 +67,9 @@ function Deployments({ project, site, canChange }: SiteTabProps) {
   const router = useRouter();
   const params = useSearchParams();
   const deployment = params.get("deployment");
-  const started = params.get("started");
+  // A GitHub Deploy now's commit (AC-10), shown only when it is one: the address is anyone's to write.
+  const sent = params.get("started");
+  const started = sent && /^[0-9a-f]{7,40}$/.test(sent) ? sent : null;
   const client = useQueryClient();
   const saved = useSiteSaved(project, site.name);
   const [deploying, setDeploying] = useState(false);
@@ -76,8 +80,41 @@ function Deployments({ project, site, canChange }: SiteTabProps) {
       ? `Started a deployment of commit ${started} from GitHub. It shows below once its download begins.`
       : "",
   );
+  // The list reads again until the commit's deployment shows, for at most startedWaitMs.
+  const [wait, setWait] = useState(() =>
+    started ? { commit: started, since: Date.now() } : null,
+  );
   const deployButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!wait) {
+      return;
+    }
+    const timer = window.setTimeout(
+      () => {
+        setWait(null);
+        setStatus(
+          `Commit ${wait.commit} has not started a deployment yet. See the GitHub tab, or read this list again later.`,
+        );
+      },
+      Math.max(0, startedWaitMs - (Date.now() - wait.since)),
+    );
+    return () => window.clearTimeout(timer);
+  }, [wait]);
+
+  const found = (d: SiteDeployment) => {
+    if (!wait) {
+      return;
+    }
+    setWait(null);
+    setStatus(
+      `Deployment ${shortId(d.id)} of commit ${wait.commit} started. Open it for its build log.`,
+    );
+    router.replace(siteHref(sitesNav.deployments.route, project, site.name), {
+      scroll: false,
+    });
+  };
   // The command palette's Deploy to site opens the same dialog (spec 0090, AC-14).
   usePaletteAction("sites.deploy", () => setDeploying(true), {
     enabled: canChange,
@@ -137,6 +174,8 @@ function Deployments({ project, site, canChange }: SiteTabProps) {
         isStatic={site.framework !== "nextjs"}
         previous={site.previous_production_deployment_id}
         canChange={canChange}
+        waitFor={wait}
+        onFound={found}
         onLog={(d, from) => openSheet(d.id, from)}
         onPromote={setPromoting}
       />
@@ -219,6 +258,8 @@ function DeploymentsList({
   isStatic,
   previous,
   canChange,
+  waitFor,
+  onFound,
   onLog,
   onPromote,
 }: {
@@ -227,11 +268,25 @@ function DeploymentsList({
   isStatic: boolean;
   previous: string | null;
   canChange: boolean;
+  waitFor: { commit: string; since: number } | null;
+  onFound: (d: SiteDeployment) => void;
   onLog: (d: SiteDeployment, from: HTMLElement | null) => void;
   onPromote: (d: SiteDeployment) => void;
 }) {
-  const query = useDeploymentsQuery(project, name);
+  const query = useDeploymentsQuery(project, name, waitFor);
   const list = loaded(query.data?.pages);
+  const started = waitFor
+    ? list.find((d) => isFromCommit(d, waitFor.commit))
+    : undefined;
+  const report = useRef(onFound);
+  useEffect(() => {
+    report.current = onFound;
+  });
+  useEffect(() => {
+    if (started) {
+      report.current(started);
+    }
+  }, [started]);
 
   return (
     <section

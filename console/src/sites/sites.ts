@@ -124,11 +124,25 @@ export function useSite(project: string, name: string) {
   });
 }
 
+/** How long the Deployments tab waits for a GitHub Deploy now's deployment to show (AC-10). */
+export const startedWaitMs = 120_000;
+
+/** Whether a deployment came from the GitHub commit a Deploy now started (`commit` is its first 7 or more characters). */
+export function isFromCommit(d: SiteDeployment, commit: string): boolean {
+  return d.git?.commit.startsWith(commit) ?? false;
+}
+
 /**
  * `site_deployment.list`, newest first, 20 a page (AC-5). While a loaded deployment is queued or building and the
- * browser tab is visible, it reads again every 3 seconds; it stops when none is.
+ * browser tab is visible, it reads again every 3 seconds; it stops when none is. With `waitFor` (a Deploy now's commit
+ * and when it started, AC-10) it also reads every 3 seconds until a deployment of that commit shows, for at most
+ * `startedWaitMs`.
  */
-export function useDeploymentsQuery(project: string, name: string) {
+export function useDeploymentsQuery(
+  project: string,
+  name: string,
+  waitFor?: { commit: string; since: number } | null,
+) {
   return useInfiniteQuery({
     queryKey: deploymentsKey(project, name),
     queryFn: ({ pageParam, signal }) =>
@@ -140,7 +154,15 @@ export function useDeploymentsQuery(project: string, name: string) {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
     retry: false,
-    refetchInterval: (query) => (anyActive(query.state.data) ? 3_000 : false),
+    refetchInterval: (query) =>
+      anyActive(query.state.data) ||
+      (waitFor &&
+        Date.now() - waitFor.since < startedWaitMs &&
+        !loaded(query.state.data?.pages).some((d) =>
+          isFromCommit(d, waitFor.commit),
+        ))
+        ? 3_000
+        : false,
   });
 }
 

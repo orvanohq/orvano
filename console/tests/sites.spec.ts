@@ -750,6 +750,44 @@ test.describe("previews, environment, GitHub and settings (AC-8 to AC-11)", () =
       page.getByRole("status").filter({ hasText: "Started" }),
     ).toContainText("commit abcdef1 from GitHub");
     expect(api.sent(`POST ${base}/github/deploy`)[0].body).toEqual({});
+
+    // The job makes the deployment later: the list reads again until it shows, then the address drops the commit.
+    api.set(`GET ${base}/deployments`, {
+      status: 200,
+      body: listPage([
+        siteDeployment({
+          id: previewId,
+          production: false,
+          status: "queued",
+          source: "github",
+          git: {
+            repository: "acme/web",
+            branch: "trunk",
+            commit: "abcdef1234567",
+            pushed_at: "2026-12-02T10:05:00.000000Z",
+            target: "production",
+          },
+        }),
+        siteDeployment(),
+      ]),
+    });
+    await expect(
+      page.getByRole("status").filter({ hasText: "of commit" }),
+    ).toContainText("of commit abcdef1 started", { timeout: 10_000 });
+    await expect(page).not.toHaveURL(/started=/);
+  });
+
+  test("Deployments shows a started commit only when it is a commit", async ({
+    page,
+    api,
+  }) => {
+    answerSite(api);
+    await page.goto(sitePath("", "web", "&started=%3Cb%3Ehi"));
+    await hydrated(page);
+    await expect(
+      page.getByRole("heading", { name: "Deployments" }),
+    ).toBeVisible();
+    await expect(page.getByText("Started a deployment")).toHaveCount(0);
   });
 
   test("Settings saves the framework and lists the site's domains", async ({
