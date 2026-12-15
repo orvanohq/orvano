@@ -44,7 +44,7 @@ Spec [0089](../specs/0089-install-script-server-init/index.md). Decided: the scr
 - [x] Verify it: `/check verify install script & server init`
 - [x] Test it: `/test install script & server init`
 
-### 94. Setup check · in-progress · Beta
+### 94. Setup check · done · Beta
 The first run page that tells the admin what is working and what still needs a fix.
 **Done when:** the console checks domain DNS, HTTPS, the function runner, database and backups, the admin account, SMTP, wildcard DNS for sites and the optional GitHub connection; each shows as passed, needs attention or optional with the fix beside it, matching the `SetupCheck` mockup.
 Spec [0091](../specs/0091-setup-check/index.md). Decided: shown right after claim, then from Instance settings, the palette and a Projects notice; admins only; checks run live with a short in memory cache, nothing stored; the database row passes with a backup note until feature 96; the domain and HTTPS checks prove themselves with a keyed self probe at the addresses the public resolvers return.
@@ -56,7 +56,7 @@ Spec [0091](../specs/0091-setup-check/index.md). Decided: shown right after clai
   - [x] The host checks: `DomainDns` addresses, the self probe and its route, domain, HTTPS and wildcard (AC-5 to AC-11)
   - [x] The docs page (AC-24)
 - [x] Verify it: `/check verify setup check`
-- [ ] Test it: `/test setup check`
+- [x] Test it: `/test setup check`
 
 ### 95. Upgrades & update notice · needs a decision
 Safe upgrades with a way back.
