@@ -60,11 +60,9 @@ internal sealed class RequestContextMiddleware(RequestDelegate next, IOptions<Ap
             return Task.CompletedTask;
         });
 
-        var scope = new Dictionary<string, object> { ["request_id"] = text };
-        if (context.Features.Get<InProcess.McpToolCallFeature>() is { } tool)
-        {
-            scope["mcp_tool"] = tool.Tool;
-        }
+        // Spec 0093, AC-6: the scope gains the project once RequestTelemetry.SetProject knows it.
+        var scope = new RequestLogScope(text, context.Features.Get<InProcess.McpToolCallFeature>()?.Tool);
+        context.Features.Set(scope);
 
         // Spec 0065, AC-1: the request's tenant log entry, written when the answer is complete, whatever happened.
         var at = (context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
@@ -83,6 +81,9 @@ internal sealed class RequestContextMiddleware(RequestDelegate next, IOptions<Ap
             }
             finally
             {
+                // Spec 0093, AC-6: the exception handler clears the endpoint; its feature keeps the one that failed.
+                var matched = context.GetEndpoint() ?? context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Endpoint;
+                RequestTelemetry.SetOperation(matched?.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IEndpointNameMetadata>()?.EndpointName);
                 TenantLogCapture.Write(context, requestId, at, started, threw);
             }
         }

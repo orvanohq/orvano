@@ -16,6 +16,8 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="$(OpenTelemetryVersion)" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="$(OpenTelemetryVersion)" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="$(OpenTelemetryVersion)" />
+    <!-- The Prometheus scrape endpoint (spec 0093). Still a beta upstream: this is the build that matches the stable SDK above. -->
+    <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="$(OpenTelemetryVersion)-beta.1" />
   </ItemGroup>
   <ItemGroup Label="Data">
     <PackageVersion Include="Npgsql.DependencyInjection" Version="10.0.4" />

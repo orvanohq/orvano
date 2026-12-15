@@ -116,7 +116,8 @@ internal static class FnEndpoint
         }
 
         // Spec 0065, AC-1: the call is logged in the project it found.
-        context.Features.Set(new TenantLogProject(projectId, Guest: !tenant.IsSet));
+        // Spec 0093, AC-5: and in the request's span, metric and log scope.
+        RequestTelemetry.SetProject(context, projectId, guest: !tenant.IsSet);
 
         var calls = services.GetRequiredService<FunctionCalls>();
         var (call, problem) = await calls.PrepareAsync(projectId, name, caller!, CallTrigger.Http, context.RequestAborted).ConfigureAwait(false);

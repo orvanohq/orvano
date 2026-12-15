@@ -79,6 +79,9 @@ internal sealed class WebhookSender : IDisposable
         _timeout = options.Value.Timeout;
     }
 
+    /// <summary>The request option that keeps a request out of traces; the same name <c>Orvano.ServiceDefaults</c> filters on (spec 0093).</summary>
+    public static readonly HttpRequestOptionsKey<bool> Untraced = new("Orvano.Untraced");
+
     /// <summary>Sends one request and says how it ended, with its log record. Throws only when <paramref name="cancellationToken"/> fires.</summary>
     public async Task<SendResult> SendAsync(WebhookRequest request, CancellationToken cancellationToken)
     {
@@ -97,6 +100,8 @@ internal sealed class WebhookSender : IDisposable
         message.Headers.TryAddWithoutValidation("webhook-signature", request.Signature);
         message.Headers.ConnectionClose = true;
         message.Headers.ExpectContinue = false;
+        // Spec 0093, AC-10: a tenant's URL never reaches a span.
+        message.Options.Set(Untraced, true);
         IReadOnlyList<HeaderEntry> sent =
         [
             new("content-type", "application/json"),
