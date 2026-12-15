@@ -8,12 +8,12 @@
 # Try it locally: git diff --name-only origin/main... | .github/scripts/ci-changes.sh
 set -euo pipefail
 
-dotnet=false web=false dart=false csharp_sdk=false flutter=false sdk_integration=false console_e2e=false docs_e2e=false images=false release=false
+dotnet=false web=false dart=false csharp_sdk=false flutter=false sdk_integration=false console_e2e=false docs_e2e=false images=false release=false install=false
 
 if [[ "${1:-}" == --all ]]; then
-  dotnet=true web=true dart=true csharp_sdk=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true
-  printf 'dotnet=%s\nweb=%s\ndart=%s\ncsharp_sdk=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\n' \
-    "$dotnet" "$web" "$dart" "$csharp_sdk" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release"
+  dotnet=true web=true dart=true csharp_sdk=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true install=true
+  printf 'dotnet=%s\nweb=%s\ndart=%s\ncsharp_sdk=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\ninstall=%s\n' \
+    "$dotnet" "$web" "$dart" "$csharp_sdk" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release" "$install"
   exit 0
 fi
 
@@ -38,7 +38,7 @@ while IFS= read -r path; do
   case "$path" in
     # The CI itself: run everything.
     .github/workflows/* | .github/scripts/ci-changes.sh | .gitattributes)
-      dotnet=true web=true dart=true csharp_sdk=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true
+      dotnet=true web=true dart=true csharp_sdk=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true install=true
       continue
       ;;
   esac
@@ -179,7 +179,15 @@ while IFS= read -r path; do
     templates/*) release=true ;;
   esac
   if node_root "$path"; then release=true; fi
+
+  # The install test (spec 0089, AC-18): the script, the harness, the CLI it builds and the stack it starts, so the
+  # image inputs too (but not the docs pages, which change no step of an install).
+  case "$path" in
+    deploy/* | cli/* | server/src/* | console/* | sdks/ts/* | contract/* | runtimes/* | .dockerignore | .github/scripts/release-install.sh) install=true ;;
+    examples/next/package.json | tools/alpha-gate/package.json | tools/skills-eval/package.json) install=true ;;
+  esac
+  if dotnet_root "$path" || node_root "$path"; then install=true; fi
 done
 
-printf 'dotnet=%s\nweb=%s\ndart=%s\ncsharp_sdk=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\n' \
-  "$dotnet" "$web" "$dart" "$csharp_sdk" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release"
+printf 'dotnet=%s\nweb=%s\ndart=%s\ncsharp_sdk=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\ninstall=%s\n' \
+  "$dotnet" "$web" "$dart" "$csharp_sdk" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release" "$install"

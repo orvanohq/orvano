@@ -37,6 +37,7 @@ jobs:
       docs_e2e: ${{ steps.pick.outputs.docs_e2e }}
       images: ${{ steps.pick.outputs.images }}
       release: ${{ steps.pick.outputs.release }}
+      install: ${{ steps.pick.outputs.install }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -793,6 +794,32 @@ jobs:
       - name: Run deploy/smoke-test.sh
         run: deploy/smoke-test.sh
 
+  # The install script on a fresh Ubuntu 24.04 and Debian 12 server in a privileged container capped at 2 CPUs and 4 GB
+  # (spec 0089, AC-18): install.sh installs Docker Engine and the CLI from a release on disk, refuses a tampered
+  # archive, and `orvano server init` starts, claims and checks the stack. Builds the CLI and the images itself.
+  install:
+    name: Install script test (${{ matrix.distro }})
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.install == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [ubuntu, debian]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # The harness builds the CLI with Native AOT, which links with clang on Linux.
+      - name: Install the AOT tools
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends clang zlib1g-dev
+      - name: Run deploy/install-test.sh
+        run: deploy/install-test.sh ${{ matrix.distro }}
+
   # The release machinery (spec 0029, AC-16): every workflow through actionlint with shellcheck, the release scripts'
   # own tests, and the npm and Dart publish dry runs on stamped copies, so a change that would break a release shows
   # here. A new job; it is not one of the required checks unless branch protection adds it.
@@ -816,6 +843,11 @@ jobs:
       # The private alpha gate's server scripts (spec 0040), with the shellcheck the runner image carries.
       - name: Lint the gate scripts
         run: shellcheck tools/alpha-gate/server-up.sh tools/alpha-gate/local.sh
+      # The install script (POSIX sh, by its shebang) and its test harness (spec 0089, AC-19).
+      - name: Lint the install scripts
+        run: |
+          shellcheck deploy/install.sh deploy/install-test.sh
+          sh -n deploy/install.sh
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

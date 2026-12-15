@@ -10,9 +10,23 @@ Everything you need to run Orvano on one Linux server with Docker Compose: Caddy
 | `orvano.Dockerfile`, `orvano-executor.Dockerfile`, `orvano-caddy.Dockerfile` | The three images (`orvano-caddy` is Caddy with five DNS provider plugins, spec 0083). They build with the repo root as context |
 | `.env.example` | Every setting, with no secret value (no password, no master key) |
 | `smoke-test.sh` | The end to end check CI runs on every change |
+| `install.sh` | The install command for a fresh server (spec 0089): installs Docker if you say yes, the `orvano` CLI from the release, then runs `orvano server init`. Each release stamps its version in |
+| `install-test.sh` | Runs `install.sh` and `orvano server init` on a fresh Ubuntu 24.04 or Debian 12 container capped at 2 CPUs and 4 GB, as CI does |
 | `dev/compose.dev.yaml`, `dev/Caddyfile` | The dev layer `orvano dev` puts over `compose.yaml` on your own machine (spec 0059): plain HTTP on `127.0.0.1`, Mailpit at `/mail/`. Never for a server |
 
 To run Orvano on your own machine for development, use `orvano dev` from the CLI instead of these steps: see the [local dev stack](https://orvano.dev/docs/cli/local-dev/) docs.
+
+## Install on a server
+
+On a fresh Ubuntu 24.04 or Debian 12 server, one command installs Docker, the CLI and the stack in `/opt/orvano`, with new secrets in `.env`, and claims the instance for you:
+
+```bash
+curl -fsSL https://get.orvano.dev | sudo sh
+```
+
+Until `get.orvano.dev` is live, use the release's own copy, `https://github.com/orvanohq/orvano/releases/download/v<version>/install.sh`. The [install docs](https://orvano.dev/docs/start/install/) cover the questions it asks, the flags for an unattended install, running it again and backups; [Coolify and Dokploy](https://orvano.dev/docs/start/coolify-and-dokploy/) covers a server where a platform owns ports 80 and 443. To test the script itself, run `deploy/install-test.sh ubuntu` (needs Docker, bash and jq; it removes everything it makes).
+
+The rest of this page is the same stack by hand, from a clone of the repo.
 
 ## Run it
 
