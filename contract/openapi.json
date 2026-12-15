@@ -52958,6 +52958,223 @@
         ]
       }
     },
+    "/v1/sites/{site}/aliases": {
+      "get": {
+        "tags": [
+          "site_alias"
+        ],
+        "summary": "List a site's branch and pull request aliases, the stable preview addresses GitHub deploys move, by label.",
+        "operationId": "site_alias.list",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAliasPage"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.function_key_expired, auth.function_key_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.role_required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, site.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "viewer",
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.function_key_expired",
+          "auth.function_key_invalid",
+          "auth.role_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.not_found",
+          "project.required",
+          "site.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "site_alias",
+          "method": "list",
+          "surface": "management",
+          "pagination": "cursor",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          }
+        ]
+      }
+    },
     "/v1/sites/{site}/deployments": {
       "get": {
         "tags": [
@@ -54214,6 +54431,1054 @@
         "x-orvano-sdk": {
           "group": "site_deployment",
           "method": "promote",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          }
+        ]
+      }
+    },
+    "/v1/sites/{site}/github": {
+      "get": {
+        "tags": [
+          "site_github_link"
+        ],
+        "summary": "Get where a site deploys from on GitHub, with its newest deployment from GitHub.",
+        "operationId": "site_github_link.get",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteGitHubLink"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.function_key_expired, auth.function_key_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.role_required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, site.not_found, site_github_link.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "viewer",
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.function_key_expired",
+          "auth.function_key_invalid",
+          "auth.role_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.not_found",
+          "project.required",
+          "site.not_found",
+          "site_github_link.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "site_github_link",
+          "method": "get",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "site_github_link"
+        ],
+        "summary": "Link a site to a GitHub repository, a production branch and a folder, so pushes deploy it. Replaces any link it had.",
+        "operationId": "site_github_link.set",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSiteGitHubLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteGitHubLink"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/Idempotency-Replayed"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.function_key_expired, auth.function_key_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.csrf_failed, auth.role_required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, site.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "github.app_not_configured",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "github.repository_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited, github.rate_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "github.unavailable",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.csrf_failed",
+          "auth.function_key_expired",
+          "auth.function_key_invalid",
+          "auth.role_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "github.app_not_configured",
+          "github.rate_limited",
+          "github.repository_not_found",
+          "github.unavailable",
+          "project.not_found",
+          "project.required",
+          "site.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "site_github_link",
+          "method": "set",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "site_github_link"
+        ],
+        "summary": "Remove a site's GitHub link and its aliases. Pushes no longer deploy it; its deployments stay.",
+        "operationId": "site_github_link.delete",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/Idempotency-Replayed"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.function_key_expired, auth.function_key_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.csrf_failed, auth.role_required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, site.not_found, site_github_link.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.csrf_failed",
+          "auth.function_key_expired",
+          "auth.function_key_invalid",
+          "auth.role_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.not_found",
+          "project.required",
+          "site.not_found",
+          "site_github_link.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "site_github_link",
+          "method": "delete",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          }
+        ]
+      }
+    },
+    "/v1/sites/{site}/github/deploy": {
+      "post": {
+        "tags": [
+          "site_github_link"
+        ],
+        "summary": "Deploy the head of a linked site's branch from GitHub now: the production branch to production, any other branch as a preview.",
+        "operationId": "site_github_link.deploy",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeploySiteGitHubRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteGitHubDeploy"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/Idempotency-Replayed"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.function_key_expired, auth.function_key_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.csrf_failed, auth.role_required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, site.not_found, site_github_link.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "github.app_not_configured",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "github.branch_not_found, github.repository_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited, github.rate_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "github.unavailable",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.csrf_failed",
+          "auth.function_key_expired",
+          "auth.function_key_invalid",
+          "auth.role_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "github.app_not_configured",
+          "github.branch_not_found",
+          "github.rate_limited",
+          "github.repository_not_found",
+          "github.unavailable",
+          "project.not_found",
+          "project.required",
+          "site.not_found",
+          "site_github_link.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "site_github_link",
+          "method": "deploy",
           "surface": "management",
           "pagination": "none",
           "idempotency_key": true,
@@ -76323,6 +77588,18 @@
         },
         "additionalProperties": false
       },
+      "DeploySiteGitHubRequest": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "DeploymentId": {
         "pattern": "^dpl_[0-9a-hjkmnp-tv-z]{26}$",
         "type": "string"
@@ -78844,7 +80121,8 @@
           "account",
           "account_type",
           "repository_selection",
-          "html_url"
+          "html_url",
+          "pull_request_comments"
         ],
         "type": "object",
         "properties": {
@@ -78863,6 +80141,9 @@
           },
           "html_url": {
             "type": "string"
+          },
+          "pull_request_comments": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -82015,6 +83296,40 @@
         },
         "additionalProperties": false
       },
+      "SetSiteGitHubLinkRequest": {
+        "required": [
+          "repository",
+          "production_branch"
+        ],
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "production_branch": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "folder": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "previews": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "SetupStatus": {
         "required": [
           "claimed",
@@ -82274,6 +83589,83 @@
         },
         "additionalProperties": false
       },
+      "SiteAlias": {
+        "required": [
+          "label",
+          "url",
+          "kind",
+          "branch",
+          "pull_request",
+          "deployment_id",
+          "closed",
+          "updated_at"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "pull_request": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "deployment_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SiteDeploymentId"
+              }
+            ]
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SiteAliasPage": {
+        "required": [
+          "data",
+          "next_cursor"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteAlias"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "SiteArchiveForm": {
         "required": [
           "archive"
@@ -82307,7 +83699,9 @@
           "started_at",
           "finished_at",
           "log_lines",
-          "log_truncated"
+          "log_truncated",
+          "source",
+          "git"
         ],
         "type": "object",
         "properties": {
@@ -82392,6 +83786,19 @@
           },
           "log_truncated": {
             "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "git": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SiteDeploymentGit"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -82412,6 +83819,35 @@
               "integer"
             ],
             "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SiteDeploymentGit": {
+        "required": [
+          "repository",
+          "branch",
+          "commit",
+          "pushed_at",
+          "target"
+        ],
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "pushed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "target": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -82445,6 +83881,109 @@
       "SiteEnvVars": {
         "type": "object",
         "additionalProperties": true
+      },
+      "SiteGitHubDeploy": {
+        "required": [
+          "branch",
+          "commit",
+          "target"
+        ],
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SiteGitHubLastDeployment": {
+        "required": [
+          "id",
+          "status",
+          "git",
+          "created_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/SiteDeploymentId"
+          },
+          "status": {
+            "type": "string"
+          },
+          "git": {
+            "$ref": "#/components/schemas/SiteDeploymentGit"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SiteGitHubLink": {
+        "required": [
+          "site_id",
+          "site",
+          "repository_id",
+          "repository",
+          "production_branch",
+          "folder",
+          "previews",
+          "last_deployment",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object",
+        "properties": {
+          "site_id": {
+            "$ref": "#/components/schemas/SiteId"
+          },
+          "site": {
+            "type": "string"
+          },
+          "repository_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "production_branch": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "previews": {
+            "type": "string"
+          },
+          "last_deployment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SiteGitHubLastDeployment"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
       },
       "SiteId": {
         "pattern": "^sit_[0-9a-hjkmnp-tv-z]{26}$",
@@ -85029,7 +86568,13 @@
       "name": "site"
     },
     {
+      "name": "site_alias"
+    },
+    {
       "name": "site_deployment"
+    },
+    {
+      "name": "site_github_link"
     },
     {
       "name": "skill"

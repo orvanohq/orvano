@@ -295,6 +295,70 @@ public sealed class TenantLogEntry
     }
 
     /// <summary>
+    /// The outcome of one push or pull request event for one linked site (spec 0087, AC-19): service <c>sites</c>, the fields
+    /// <c>site</c>, <c>repository</c>, <c>branch</c>, <c>commit</c>, <c>pull_request</c>, <c>outcome</c> and <c>reason</c>;
+    /// level <c>error</c> for a failed deployment, <c>warn</c> for a comment that could not be posted, <c>info</c> otherwise.
+    /// Every value is a name GitHub or Orvano gave, never a token, URL or comment text.
+    /// </summary>
+    public static TenantLogEntry SitePush(ProjectId projectId, DateTimeOffset at, string site, string repository, string branch, string? commit, int? pullRequest,
+        string outcome, string? reason)
+    {
+        ArgumentNullException.ThrowIfNull(site);
+        ArgumentNullException.ThrowIfNull(repository);
+        ArgumentNullException.ThrowIfNull(branch);
+        ArgumentNullException.ThrowIfNull(outcome);
+        var what = pullRequest is { } number
+            ? string.Create(CultureInfo.InvariantCulture, $"pull request #{number} ({branch}) of {repository}")
+            : $"push of {(commit is null ? "?" : commit.Length > 12 ? commit[..12] : commit)} to {branch} of {repository}";
+        var message = $"site {Clean(site, 64)}: {what}: {outcome}" + (reason is null ? "" : $" ({reason})");
+        using var buffer = new MemoryStream();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteString("site", site);
+            json.WriteString("repository", repository);
+            json.WriteString("branch", branch);
+            WriteOrNull(json, "commit", commit);
+            if (pullRequest is { } n)
+            {
+                json.WriteNumber("pull_request", n);
+            }
+            else
+            {
+                json.WriteNull("pull_request");
+            }
+
+            json.WriteString("outcome", outcome);
+            WriteOrNull(json, "reason", reason);
+            json.WriteEndObject();
+        }
+
+        var level = outcome switch
+        {
+            "failed" => TenantLogLevel.Error,
+            "comment_forbidden" or "comment_not_found" or "alias_cap" or "label_taken" => TenantLogLevel.Warn,
+            _ => TenantLogLevel.Info,
+        };
+        return new TenantLogEntry(projectId, at, TenantLogService.Sites, level, message)
+        {
+            Outcome = Clean(outcome, 32),
+            FieldsJson = CleanFields(Encoding.UTF8.GetString(buffer.ToArray())),
+        };
+    }
+
+    private static void WriteOrNull(Utf8JsonWriter json, string name, string? value)
+    {
+        if (value is null)
+        {
+            json.WriteNull(name);
+        }
+        else
+        {
+            json.WriteString(name, value);
+        }
+    }
+
+    /// <summary>
     /// One line a site instance printed (spec 0082, AC-12): service <c>sites</c>, <c>info</c> for stdout and <c>warn</c> for
     /// stderr, with the fields <c>site</c>, <c>deployment</c>, <c>environment</c>, <c>instance</c> and <c>stream</c>.
     /// </summary>

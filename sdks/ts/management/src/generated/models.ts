@@ -601,6 +601,10 @@ export type DeployRequest = {
   files: DeployFile[] | null;
 };
 
+export type DeploySiteGitHubRequest = {
+  branch?: string | null;
+};
+
 export type DeploymentId = `dpl_${string}`;
 
 export type DocPage = {
@@ -1072,6 +1076,7 @@ export type GitHubInstallation = {
   account_type: string;
   repository_selection: string;
   html_url: string;
+  pull_request_comments: boolean;
 };
 
 export type GitHubManifest = {
@@ -1664,6 +1669,13 @@ export type SetSecretRequest = {
   value: string | null;
 };
 
+export type SetSiteGitHubLinkRequest = {
+  repository: string | null;
+  production_branch: string | null;
+  folder?: string | null;
+  previews?: string | null;
+};
+
 export type SetupStatus = {
   claimed: boolean;
   local_dev: boolean;
@@ -1722,6 +1734,17 @@ export type Site = {
   framework: string;
 };
 
+export type SiteAlias = {
+  label: string;
+  url: string | null;
+  kind: string;
+  branch: string;
+  pull_request: number | null;
+  deployment_id: SiteDeploymentId | null;
+  closed: boolean;
+  updated_at: string;
+};
+
 export type SiteArchiveForm = {
   archive: Blob;
 };
@@ -1746,6 +1769,8 @@ export type SiteDeployment = {
   finished_at: string | null;
   log_lines: number;
   log_truncated: boolean;
+  source: string;
+  git: SiteDeploymentGit | null;
 };
 
 export type SiteDeploymentFailure = {
@@ -1753,9 +1778,43 @@ export type SiteDeploymentFailure = {
   exit_code: number | null;
 };
 
+export type SiteDeploymentGit = {
+  repository: string;
+  branch: string;
+  commit: string;
+  pushed_at: string;
+  target: string;
+};
+
 export type SiteDeploymentId = `sdp_${string}`;
 
 export type SiteEnvVars = Record<string, unknown>;
+
+export type SiteGitHubDeploy = {
+  branch: string;
+  commit: string;
+  target: string;
+};
+
+export type SiteGitHubLastDeployment = {
+  id: SiteDeploymentId;
+  status: string;
+  git: SiteDeploymentGit;
+  created_at: string;
+};
+
+export type SiteGitHubLink = {
+  site_id: SiteId;
+  site: string;
+  repository_id: number;
+  repository: string;
+  production_branch: string;
+  folder: string;
+  previews: string;
+  last_deployment: SiteGitHubLastDeployment | null;
+  created_at: string;
+  updated_at: string;
+};
 
 export type SiteId = `sit_${string}`;
 

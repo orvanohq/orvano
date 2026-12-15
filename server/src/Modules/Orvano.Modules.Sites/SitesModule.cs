@@ -16,6 +16,7 @@ using Orvano.Modules.Sites.Cleanup;
 using Orvano.Modules.Sites.Deployments;
 using Orvano.Modules.Sites.Domains;
 using Orvano.Modules.Sites.Files;
+using Orvano.Modules.Sites.GitHub;
 using Orvano.Modules.Sites.Persistence;
 using Orvano.Modules.Sites.Serving;
 using Orvano.Modules.Sites.Sites;
@@ -38,7 +39,8 @@ public static class SitesModule
         services.AddOptions<SitesOptions>().BindConfiguration(SitesOptions.Section).ValidateOnStart();
         services.AddSingleton<IValidateOptions<SitesOptions>, SitesOptionsValidator>();
         services.AddOrvanoDbContext<SitesDbContext>(SitesDbContext.Schema, functions:
-            [SitesDbContext.FindRoute, SitesDbContext.DomainRoutes, SitesDbContext.DueDomains, SitesDbContext.HolderOf, SitesDbContext.MakeDue]);
+            [SitesDbContext.FindRoute, SitesDbContext.DomainRoutes, SitesDbContext.DueDomains, SitesDbContext.HolderOf, SitesDbContext.MakeDue,
+            SitesDbContext.FindGitHubLinks, SitesDbContext.PrunableSites]);
         services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<SitesMetrics>();
@@ -90,11 +92,23 @@ public static class SitesModule
         services.AddJob<RunSiteBuild, SiteBuildJob>(SitesJobs.RunBuild);
         services.AddJob<DeleteSiteImages, DeleteSiteImagesJob>(SitesJobs.DeleteImages);
         services.AddSchedule(SitesJobs.Sweep.Kind, SitesJobs.SweepCron, SitesJobs.Sweep, NoPayload.Value);
+
+        // Spec 0087: GitHub deploys, aliases and pull request comments.
+        services.AddScoped<PreviewAliases>();
+        services.AddScoped<Contracts.IGitHubPushTarget, SitePushTarget>();
+        services.AddScoped<Contracts.IGitHubRefTarget, SiteRefTarget>();
+        services.AddJob<DeploySitePush, DeployPushJob>(SitesJobs.DeployPush);
+        services.AddJob<SitePullRequestEvent, PullRequestJob>(SitesJobs.PullRequest);
+        services.AddJob<SiteBranchDeleted, BranchDeletedJob>(SitesJobs.BranchDeleted);
+        services.AddJob<SitePrComment, PullRequestCommentJob>(SitesJobs.PrComment);
+        services.AddJob<NoPayload, PrunePreviewsJob>(SitesJobs.PrunePreviews);
+        services.AddSchedule(SitesJobs.PrunePreviews.Kind, SitesJobs.PruneCron, SitesJobs.PrunePreviews, NoPayload.Value);
         services.AddErrors([.. SitesErrors.All]);
         services.AddEvents(SiteChanged.Created, SiteChanged.Updated, SiteDeleted.Definition, SitePointersMoved.Promoted, SitePointersMoved.RolledBack,
             SiteDeploymentCreated.Definition, SiteDeploymentBuildChanged.BuildStarted, SiteDeploymentBuildChanged.Ready, SiteDeploymentBuildChanged.BuildFailed,
             SiteDeploymentBuildChanged.Expired, DomainChanged.Created, DomainChanged.Updated, DomainChanged.Verified, DomainChanged.Unverified,
-            DomainChanged.Deleted);
+            DomainChanged.Deleted, SiteGitHubLinkChanged.Created, SiteGitHubLinkChanged.Updated, SiteGitHubLinkChanged.Deleted, SiteAliasChanged.Created,
+            SiteAliasChanged.Updated, SiteAliasChanged.Deleted, SiteDeploymentDeleted.Definition);
         return services;
     }
 
@@ -107,6 +121,7 @@ public static class SitesModule
         var sites = v1.MapGroup("/sites").WithSurface(ApiSurface.Management).RequiresProject();
         SiteEndpoints.Map(sites);
         DeploymentEndpoints.Map(sites, uploads.MaxUploadBytes + DeploymentEndpoints.MultipartOverhead);
+        SiteGitHubLinkEndpoints.Map(sites);
         DomainEndpoints.Map(v1.MapGroup("/domains").WithSurface(ApiSurface.Management).RequiresProject());
         TlsAskEndpoint.Map(root);
         return v1;

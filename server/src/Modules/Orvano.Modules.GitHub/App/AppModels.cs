@@ -66,7 +66,11 @@ internal sealed record GitHubDelivery(DateTimeOffset DeliveredAt, string Event, 
 /// <param name="AccountType"><c>user</c> or <c>organization</c>.</param>
 /// <param name="RepositorySelection"><c>all</c> or <c>selected</c>.</param>
 /// <param name="HtmlUrl">Where to manage it on GitHub.</param>
-internal sealed record GitHubInstallation(long Id, string Account, string AccountType, string RepositorySelection, string HtmlUrl);
+/// <param name="PullRequestComments">
+/// Whether the installation grants <c>pull_requests: write</c> and sends the <c>pull_request</c> event, which site
+/// previews need for pull request aliases and comments (spec 0087, AC-12); false until its owner accepts them on GitHub.
+/// </param>
+internal sealed record GitHubInstallation(long Id, string Account, string AccountType, string RepositorySelection, string HtmlUrl, bool PullRequestComments);
 
 /// <summary>One repository an installation lets the App read (spec 0066, AC-5).</summary>
 /// <param name="Id">GitHub's repository ID.</param>

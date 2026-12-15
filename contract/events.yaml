@@ -2881,6 +2881,123 @@ events:
         - "env_preview"
         - "framework"
       additionalProperties: false
+  - type: "site_alias.created"
+    summary: "A site alias was made"
+    description: "Sent when a branch or an open pull request of a linked repository gets its own stable address of a site."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        label:
+          type: "string"
+        kind:
+          type: "string"
+        branch:
+          type: "string"
+        pull_request:
+          type:
+            - "integer"
+            - "null"
+        deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        closed:
+          type: "boolean"
+      required:
+        - "site_id"
+        - "site"
+        - "label"
+        - "kind"
+        - "branch"
+        - "pull_request"
+        - "deployment_id"
+        - "closed"
+      additionalProperties: false
+  - type: "site_alias.deleted"
+    summary: "A site alias was removed"
+    description: "Sent when an alias is removed: its branch was deleted, the link changed or went, or the preview prune removed it."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        label:
+          type: "string"
+        kind:
+          type: "string"
+        branch:
+          type: "string"
+        pull_request:
+          type:
+            - "integer"
+            - "null"
+        deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        closed:
+          type: "boolean"
+      required:
+        - "site_id"
+        - "site"
+        - "label"
+        - "kind"
+        - "branch"
+        - "pull_request"
+        - "deployment_id"
+        - "closed"
+      additionalProperties: false
+  - type: "site_alias.updated"
+    summary: "A site alias moved"
+    description: "Sent when an alias moves to a newer deployment, or its pull request closes or opens again."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        label:
+          type: "string"
+        kind:
+          type: "string"
+        branch:
+          type: "string"
+        pull_request:
+          type:
+            - "integer"
+            - "null"
+        deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        closed:
+          type: "boolean"
+      required:
+        - "site_id"
+        - "site"
+        - "label"
+        - "kind"
+        - "branch"
+        - "pull_request"
+        - "deployment_id"
+        - "closed"
+      additionalProperties: false
   - type: "site_deployment.build_failed"
     summary: "A Next.js build failed"
     description: "Sent when a Next.js deployment's build failed, with the reason. Its build log says what went wrong; deploy again once it is fixed."
@@ -2912,6 +3029,12 @@ events:
           type:
             - "integer"
             - "null"
+        source:
+          type: "string"
+        git_commit:
+          type:
+            - "string"
+            - "null"
       required:
         - "site_id"
         - "site"
@@ -2921,6 +3044,8 @@ events:
         - "failure_reason"
         - "exit_code"
         - "duration_ms"
+        - "source"
+        - "git_commit"
       additionalProperties: false
   - type: "site_deployment.build_started"
     summary: "A Next.js build started"
@@ -2953,6 +3078,12 @@ events:
           type:
             - "integer"
             - "null"
+        source:
+          type: "string"
+        git_commit:
+          type:
+            - "string"
+            - "null"
       required:
         - "site_id"
         - "site"
@@ -2962,6 +3093,8 @@ events:
         - "failure_reason"
         - "exit_code"
         - "duration_ms"
+        - "source"
+        - "git_commit"
       additionalProperties: false
   - type: "site_deployment.created"
     summary: "A site deployment was uploaded"
@@ -2992,6 +3125,12 @@ events:
           type: "string"
         status:
           type: "string"
+        source:
+          type: "string"
+        git_commit:
+          type:
+            - "string"
+            - "null"
       required:
         - "deployment_id"
         - "site_id"
@@ -3002,6 +3141,34 @@ events:
         - "fallback"
         - "kind"
         - "status"
+        - "source"
+        - "git_commit"
+      additionalProperties: false
+  - type: "site_deployment.deleted"
+    summary: "A preview deployment was deleted"
+    description: "Sent when the daily preview prune deletes a GitHub preview deployment that no pointer, alias or custom domain names, past the retention."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        deployment_id:
+          type: "string"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        reason:
+          type: "string"
+      required:
+        - "site_id"
+        - "site"
+        - "deployment_id"
+        - "kind"
+        - "reason"
       additionalProperties: false
   - type: "site_deployment.expired"
     summary: "A Next.js deployment expired"
@@ -3034,6 +3201,12 @@ events:
           type:
             - "integer"
             - "null"
+        source:
+          type: "string"
+        git_commit:
+          type:
+            - "string"
+            - "null"
       required:
         - "site_id"
         - "site"
@@ -3043,6 +3216,8 @@ events:
         - "failure_reason"
         - "exit_code"
         - "duration_ms"
+        - "source"
+        - "git_commit"
       additionalProperties: false
   - type: "site_deployment.ready"
     summary: "A Next.js deployment is ready"
@@ -3075,6 +3250,12 @@ events:
           type:
             - "integer"
             - "null"
+        source:
+          type: "string"
+        git_commit:
+          type:
+            - "string"
+            - "null"
       required:
         - "site_id"
         - "site"
@@ -3084,6 +3265,101 @@ events:
         - "failure_reason"
         - "exit_code"
         - "duration_ms"
+        - "source"
+        - "git_commit"
+      additionalProperties: false
+  - type: "site_github_link.created"
+    summary: "A site was linked to GitHub"
+    description: "Sent when a site is linked to a repository, a production branch and a folder, so pushes deploy it."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        repository_id:
+          type: "integer"
+        repository:
+          type: "string"
+        production_branch:
+          type: "string"
+        folder:
+          type: "string"
+        previews:
+          type: "string"
+      required:
+        - "site_id"
+        - "site"
+        - "repository_id"
+        - "repository"
+        - "production_branch"
+        - "folder"
+        - "previews"
+      additionalProperties: false
+  - type: "site_github_link.deleted"
+    summary: "A site's GitHub link was removed"
+    description: "Sent when a site's GitHub link is removed by itself; pushes no longer deploy it. Deleting the site removes its link without this event."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        repository_id:
+          type: "integer"
+        repository:
+          type: "string"
+        production_branch:
+          type: "string"
+        folder:
+          type: "string"
+        previews:
+          type: "string"
+      required:
+        - "site_id"
+        - "site"
+        - "repository_id"
+        - "repository"
+        - "production_branch"
+        - "folder"
+        - "previews"
+      additionalProperties: false
+  - type: "site_github_link.updated"
+    summary: "A site's GitHub link changed"
+    description: "Sent when a site's linked repository, production branch, folder or preview setting changes."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        repository_id:
+          type: "integer"
+        repository:
+          type: "string"
+        production_branch:
+          type: "string"
+        folder:
+          type: "string"
+        previews:
+          type: "string"
+      required:
+        - "site_id"
+        - "site"
+        - "repository_id"
+        - "repository"
+        - "production_branch"
+        - "folder"
+        - "previews"
       additionalProperties: false
   - type: "smtp_settings.deleted"
     summary: "The SMTP settings were removed"

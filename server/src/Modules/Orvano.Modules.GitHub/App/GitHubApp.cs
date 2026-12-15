@@ -79,6 +79,10 @@ internal sealed class GitHubApp(NpgsqlDataSource database, ISecretProtector secr
         string.Create(CultureInfo.InvariantCulture, $$$"""{"repository_ids":[{{{repositoryId}}}],"permissions":{"contents":"read"}}""");
 
     /// <summary>The access token request body for reading one repository's metadata by name.</summary>
+    /// <summary>Spec 0087, AC-12: one repository ID and <c>pull_requests: write</c>, for Orvano's own comment.</summary>
+    public static string PullRequestsOf(long repositoryId) =>
+        string.Create(CultureInfo.InvariantCulture, $$$"""{"repository_ids":[{{{repositoryId}}}],"permissions":{"pull_requests":"write"}}""");
+
     public static string MetadataOf(string repositoryName) =>
         "{\"repositories\":[" + JsonSerializer.Serialize(repositoryName, GitHubJsonContext.Default.String) + "],\"permissions\":{\"metadata\":\"read\"}}";
 

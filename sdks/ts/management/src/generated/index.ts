@@ -51,7 +51,9 @@ import { SecuritySettingsService } from "./services/security-settings.ts";
 import { SetupService } from "./services/setup.ts";
 import { SignInMethodsService } from "./services/sign-in-methods.ts";
 import { SigningKeyService } from "./services/signing-key.ts";
+import { SiteAliasService } from "./services/site-alias.ts";
 import { SiteDeploymentService } from "./services/site-deployment.ts";
+import { SiteGithubLinkService } from "./services/site-github-link.ts";
 import { SiteService } from "./services/site.ts";
 import { SkillService } from "./services/skill.ts";
 import { SmtpSettingsService } from "./services/smtp-settings.ts";
@@ -111,7 +113,9 @@ export * from "./services/security-settings.ts";
 export * from "./services/setup.ts";
 export * from "./services/sign-in-methods.ts";
 export * from "./services/signing-key.ts";
+export * from "./services/site-alias.ts";
 export * from "./services/site-deployment.ts";
+export * from "./services/site-github-link.ts";
 export * from "./services/site.ts";
 export * from "./services/skill.ts";
 export * from "./services/smtp-settings.ts";
@@ -176,7 +180,9 @@ export type ManagementServices = {
   readonly setup: SetupService;
   readonly signingKey: SigningKeyService;
   readonly site: SiteService;
+  readonly siteAlias: SiteAliasService;
   readonly siteDeployment: SiteDeploymentService;
+  readonly siteGithubLink: SiteGithubLinkService;
   readonly skill: SkillService;
   readonly bucket: BucketService;
   readonly bucketFile: BucketFileService;
@@ -240,7 +246,9 @@ export function createManagementServices(transport: Transport): ManagementServic
     setup: new SetupService(transport),
     signingKey: new SigningKeyService(transport),
     site: new SiteService(transport),
+    siteAlias: new SiteAliasService(transport),
     siteDeployment: new SiteDeploymentService(transport),
+    siteGithubLink: new SiteGithubLinkService(transport),
     skill: new SkillService(transport),
     bucket: new BucketService(transport),
     bucketFile: new BucketFileService(transport),

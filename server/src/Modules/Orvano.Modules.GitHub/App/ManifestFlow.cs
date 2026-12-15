@@ -58,9 +58,11 @@ internal static class ManifestFlow
             json.WriteStartObject("default_permissions");
             json.WriteString("contents", "read");
             json.WriteString("metadata", "read");
+            json.WriteString("pull_requests", "write");
             json.WriteEndObject();
             json.WriteStartArray("default_events");
             json.WriteStringValue("push");
+            json.WriteStringValue("pull_request");
             json.WriteEndArray();
             json.WriteEndObject();
         }

@@ -42,6 +42,18 @@ internal sealed record DeploymentRow(SiteDeploymentId Id, SiteId SiteId, string 
 
     public DateTimeOffset? FinishedAt { get; init; }
 
+    /// <summary><c>upload</c> or <c>github</c> (spec 0087).</summary>
+    public string Source { get; init; } = SiteDeploymentSources.Upload;
+
+    /// <summary>Where a deployment from GitHub took its source, or null.</summary>
+    public SiteDeploymentGit? Git { get; init; }
+
+    /// <summary>GitHub's repository ID of a deployment from GitHub, or null.</summary>
+    public long? GitRepositoryId { get; init; }
+
+    /// <summary>When it first went to production, or null (spec 0087, AC-16).</summary>
+    public DateTimeOffset? PromotedAt { get; init; }
+
     public bool IsNextJs => Kind == SiteFrameworks.NextJsName;
 
     /// <summary>Whether its build may still change: <c>queued</c> or <c>building</c>.</summary>
@@ -50,17 +62,17 @@ internal sealed record DeploymentRow(SiteDeploymentId Id, SiteId SiteId, string 
     public SiteDeployment ToWire(string site, SitesBase? sites, bool production) =>
         new(Id, SiteId, site, sites?.DeploymentUrl(site, Id), production, ArchiveFormat, FileCount, TotalBytes, Fallback, EventActor.From(ActorType, ActorId), CreatedAt,
             Kind, Status, FailureReason is null ? null : new SiteDeploymentFailure(FailureReason, ExitCode), PromoteOnReady, StartedAt,
-            FinishedAt ?? (IsNextJs ? null : CreatedAt), LogLines, LogTruncated);
+            FinishedAt ?? (IsNextJs ? null : CreatedAt), LogLines, LogTruncated, Source, Git);
 
     public IReadOnlyList<(string Name, object? Value)> Fields() =>
         [("archive_format", ArchiveFormat), ("file_count", FileCount), ("total_bytes", TotalBytes), ("fallback", Fallback), ("kind", Kind), ("status", Status),
-            ("promote_on_ready", PromoteOnReady)];
+            ("promote_on_ready", PromoteOnReady), ("source", Source), ("git_branch", Git?.Branch), ("git_commit", Git?.Commit), ("git_target", Git?.Target)];
 
-    public SiteDeploymentCreated Created(string site) => new(Id, SiteId, site, ArchiveFormat, FileCount, TotalBytes, Fallback, Kind, Status);
+    public SiteDeploymentCreated Created(string site) => new(Id, SiteId, site, ArchiveFormat, FileCount, TotalBytes, Fallback, Kind, Status, Source, Git?.Commit);
 
     /// <summary>The build event payload: <c>duration_ms</c> from the start to the end, when both are known.</summary>
     public SiteDeploymentBuildChanged BuildChanged(string site) => new(SiteId, site, Id, Kind, Status, FailureReason, ExitCode,
-        StartedAt is { } start && FinishedAt is { } end ? (long)(end - start).TotalMilliseconds : null);
+        StartedAt is { } start && FinishedAt is { } end ? (long)(end - start).TotalMilliseconds : null, Source, Git?.Commit);
 }
 
 /// <summary>Reads and writes <c>sites.deployments</c>, <c>deployment_files</c> and <c>blobs</c> with raw SQL in the caller's transaction.</summary>
@@ -69,7 +81,8 @@ internal static class DeploymentStore
     private const string Select = """
         SELECT d.id, d.site_id, d.archive_format, d.file_count, d.total_bytes, d.fallback, d.actor_type, d.actor_id, d.created_at,
                d.project_id, d.kind, d.status, d.failure_reason, d.exit_code, d.image_id, d.base_image, d.base_image_id, d.source_sha256,
-               d.log_lines, d.log_bytes, d.log_truncated, d.promote_on_ready, d.started_at, d.finished_at
+               d.log_lines, d.log_bytes, d.log_truncated, d.promote_on_ready, d.started_at, d.finished_at,
+               d.source, d.git_repository, d.git_repository_id, d.git_branch, d.git_commit, d.git_pushed_at, d.git_target, d.promoted_at
           FROM sites.deployments d
         """;
 
@@ -84,6 +97,15 @@ internal static class DeploymentStore
     {
         await using var command = SitesSql.Command($"{Select} WHERE d.site_id = $1 AND d.id = $2 {lockClause}", connection, transaction,
             SitesSql.Uuid(siteId.Value), SitesSql.Uuid(id.Value));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? Read(reader) : null;
+    }
+
+    /// <summary>The first deployment matching <paramref name="tail"/> (a <c>WHERE</c> clause on <c>d</c>, with its order and limit), or null.</summary>
+    public static async Task<DeploymentRow?> FindFirstAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string tail, CancellationToken cancellationToken,
+        params NpgsqlParameter[] parameters)
+    {
+        await using var command = SitesSql.Command($"{Select} {tail}", connection, transaction, parameters);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? Read(reader) : null;
     }
@@ -163,12 +185,16 @@ internal static class DeploymentStore
     {
         await using (var insert = SitesSql.Command("""
             INSERT INTO sites.deployments (id, project_id, site_id, archive_format, file_count, total_bytes, fallback, actor_type, actor_id, created_at,
-                                           kind, status, base_image, source_sha256, promote_on_ready)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                                           kind, status, base_image, source_sha256, promote_on_ready, failure_reason, finished_at,
+                                           source, git_repository, git_repository_id, git_branch, git_commit, git_pushed_at, git_target)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
             """, connection, transaction, SitesSql.Uuid(row.Id.Value), SitesSql.Uuid(projectId.Value), SitesSql.Uuid(row.SiteId.Value),
             SitesSql.Text(row.ArchiveFormat), SitesSql.Int(row.FileCount), SitesSql.Long(row.TotalBytes), SitesSql.Text(row.Fallback),
             SitesSql.Text(row.ActorType.ToName()), SitesSql.UuidOrNull(row.ActorId), SitesSql.Time(row.CreatedAt), SitesSql.Text(row.Kind),
-            SitesSql.Text(row.Status), SitesSql.Text(row.BaseImage), SitesSql.Text(row.SourceSha256), SitesSql.Bool(row.PromoteOnReady)))
+            SitesSql.Text(row.Status), SitesSql.Text(row.BaseImage), SitesSql.Text(row.SourceSha256), SitesSql.Bool(row.PromoteOnReady),
+            SitesSql.Text(row.FailureReason), SitesSql.TimeOrNull(row.FinishedAt), SitesSql.Text(row.Source), SitesSql.Text(row.Git?.Repository),
+            SitesSql.LongOrNull(row.GitRepositoryId), SitesSql.Text(row.Git?.Branch), SitesSql.Text(row.Git?.Commit), SitesSql.TimeOrNull(row.Git?.PushedAt),
+            SitesSql.Text(row.Git?.Target)))
         {
             await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -219,6 +245,11 @@ internal static class DeploymentStore
             PromoteOnReady = r.GetBoolean(21),
             StartedAt = r.IsDBNull(22) ? null : r.GetFieldValue<DateTimeOffset>(22),
             FinishedAt = r.IsDBNull(23) ? null : r.GetFieldValue<DateTimeOffset>(23),
+            Source = r.GetString(24),
+            Git = r.IsDBNull(25) ? null
+                : new SiteDeploymentGit(r.GetString(25), r.GetString(27), r.GetString(28), r.GetFieldValue<DateTimeOffset>(29), r.GetString(30)),
+            GitRepositoryId = r.IsDBNull(26) ? null : r.GetInt64(26),
+            PromotedAt = r.IsDBNull(31) ? null : r.GetFieldValue<DateTimeOffset>(31),
         };
     }
 }

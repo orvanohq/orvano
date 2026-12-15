@@ -100,15 +100,15 @@ internal sealed class RouteCache(NpgsqlDataSource database, IOptions<SitesOption
     private async Task<SiteRoute?> LoadAsync(SiteLabel label, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = SitesSql.Command("SELECT project_id, site_id, deployment_id, fallback, env::text, kind, status, image_id FROM sites.find_route($1, $2)", connection, null,
-            SitesSql.Text(label.Name), SitesSql.UuidOrNull(label.Deployment?.Value));
+        await using var command = SitesSql.Command("SELECT project_id, site_id, deployment_id, fallback, env::text, kind, status, image_id FROM sites.find_route($1, $2, $3)", connection, null,
+            SitesSql.Text(label.Name), SitesSql.UuidOrNull(label.Deployment?.Value), SitesSql.Text(label.Alias));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
 
-        var production = label.Deployment is null;
+        var production = !label.IsPreview;
         var env = SiteEnv.FromJson(reader.GetString(4));
         return new SiteRoute(ProjectId.From(reader.GetGuid(0)), SiteId.From(reader.GetGuid(1)), SiteDeploymentId.From(reader.GetGuid(2)),
             SitesSql.TextOrNull(reader, 3), production, SiteEnv.Texts(env, production))

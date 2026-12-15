@@ -25,7 +25,8 @@ internal sealed class WebhookEndpointLog;
 /// <c>POST /github/webhook</c> (spec 0066, AC-6, AC-7): GitHub's deliveries. Outside <c>/v1</c> and the contract, with no
 /// credential: the signature is its only authority. Size first, then the per address limit, the headers, the App, the
 /// signature against the raw body; only then is the body parsed. One transaction records the delivery and routes a push
-/// to every <see cref="IGitHubPushTarget"/>; a failure rolls both back so GitHub's redelivery is acted on.
+/// to every <see cref="IGitHubPushTarget"/>, and (spec 0087, AC-4) a branch deletion or a <c>pull_request</c> event to every
+/// <see cref="IGitHubRefTarget"/>; a failure rolls both back so GitHub's redelivery is acted on.
 /// </summary>
 internal static partial class WebhookEndpoint
 {
@@ -40,6 +41,7 @@ internal static partial class WebhookEndpoint
         GitHubApp github,
         GitHubLimiters limiters,
         IEnumerable<IGitHubPushTarget> targets,
+        IEnumerable<IGitHubRefTarget> refTargets,
         TenantContextHolder tenant,
         GitHubMetrics metrics,
         IOptions<GitHubOptions> options,
@@ -86,7 +88,8 @@ internal static partial class WebhookEndpoint
 
         try
         {
-            await HandleVerifiedAsync(context, writer, eventName, deliveryId, signature!, body, database, github, targets, tenant, metrics, settings, time, logger)
+            await HandleVerifiedAsync(context, writer, eventName, deliveryId, signature!, body, database, github, new Targets(targets, refTargets), tenant, metrics, settings,
+                    time, logger)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is NpgsqlException or TimeoutException || exception.InnerException is NpgsqlException or TimeoutException)
@@ -97,7 +100,7 @@ internal static partial class WebhookEndpoint
     }
 
     private static async Task HandleVerifiedAsync(HttpContext context, ProblemWriter writer, string eventName, Guid deliveryId, string signature, byte[] body,
-        NpgsqlDataSource database, GitHubApp github, IEnumerable<IGitHubPushTarget> targets, TenantContextHolder tenant, GitHubMetrics metrics,
+        NpgsqlDataSource database, GitHubApp github, Targets targets, TenantContextHolder tenant, GitHubMetrics metrics,
         GitHubOptions settings, TimeProvider time, ILogger logger)
     {
         var app = await github.FindAsync(context.RequestAborted).ConfigureAwait(false);
@@ -163,32 +166,94 @@ internal static partial class WebhookEndpoint
             return;
         }
 
+        if (eventName == "push" && RefParser.IsDeletion(payload))
+        {
+            var deletionReading = RefParser.ReadBranchDeletion(payload, deliveryId, receivedAt, settings.MaxPushAge);
+            if (deletionReading.Deletion is not { } deletion)
+            {
+                await IgnoreAsync(context, transaction, metrics, eventName, deletionReading.Outcome).ConfigureAwait(false);
+                return;
+            }
+
+            await RouteAsync(context, writer, transaction, metrics, eventName, deletionReading.Outcome, deletion.RepositoryId, logger,
+                async () =>
+                {
+                    var n = 0;
+                    foreach (var target in targets.Refs)
+                    {
+                        n += await target.BranchDeletedAsync(connection, transaction, deletion, context.RequestAborted).ConfigureAwait(false);
+                    }
+
+                    return n;
+                }).ConfigureAwait(false);
+            return;
+        }
+
+        if (eventName == "pull_request")
+        {
+            var pullReading = RefParser.ReadPullRequest(payload, deliveryId, receivedAt, settings.MaxPushAge);
+            if (pullReading.PullRequest is not { } pullRequest)
+            {
+                await IgnoreAsync(context, transaction, metrics, eventName, pullReading.Outcome).ConfigureAwait(false);
+                return;
+            }
+
+            await RouteAsync(context, writer, transaction, metrics, eventName, pullReading.Outcome, pullRequest.RepositoryId, logger,
+                async () =>
+                {
+                    var n = 0;
+                    foreach (var target in targets.Refs)
+                    {
+                        n += await target.PullRequestAsync(connection, transaction, pullRequest, context.RequestAborted).ConfigureAwait(false);
+                    }
+
+                    return n;
+                }).ConfigureAwait(false);
+            return;
+        }
+
         if (eventName != "push")
         {
-            await transaction.CommitAsync(context.RequestAborted).ConfigureAwait(false);
-            metrics.Webhook(eventName, "ignored");
-            await AnswerAsync(context, StatusCodes.Status202Accepted, "ignored").ConfigureAwait(false);
+            await IgnoreAsync(context, transaction, metrics, eventName, "ignored").ConfigureAwait(false);
             return;
         }
 
         var reading = PushParser.Read(payload, deliveryId, receivedAt, settings.MaxPushAge);
         if (reading.Push is not { } push)
         {
-            await transaction.CommitAsync(context.RequestAborted).ConfigureAwait(false);
-            metrics.Webhook(eventName, reading.Outcome);
-            await AnswerAsync(context, StatusCodes.Status202Accepted, "ignored").ConfigureAwait(false);
+            await IgnoreAsync(context, transaction, metrics, eventName, reading.Outcome).ConfigureAwait(false);
             return;
         }
 
+        await RouteAsync(context, writer, transaction, metrics, eventName, "accepted", push.RepositoryId, logger,
+            async () =>
+            {
+                var n = 0;
+                foreach (var pushTarget in targets.Pushes)
+                {
+                    n += await pushTarget.QueueAsync(connection, transaction, push, context.RequestAborted).ConfigureAwait(false);
+                }
+
+                return n;
+            }).ConfigureAwait(false);
+    }
+
+    /// <summary>Commits the recorded delivery and answers <c>202</c> <c>ignored</c>.</summary>
+    private static async Task IgnoreAsync(HttpContext context, NpgsqlTransaction transaction, GitHubMetrics metrics, string eventName, string outcome)
+    {
+        await transaction.CommitAsync(context.RequestAborted).ConfigureAwait(false);
+        metrics.Webhook(eventName, outcome);
+        await AnswerAsync(context, StatusCodes.Status202Accepted, "ignored").ConfigureAwait(false);
+    }
+
+    /// <summary>Runs the targets in the delivery's transaction; a target that throws rolls the delivery back.</summary>
+    private static async Task RouteAsync(HttpContext context, ProblemWriter writer, NpgsqlTransaction transaction, GitHubMetrics metrics,
+        string eventName, string outcome, long repositoryId, ILogger logger, Func<Task<int>> route)
+    {
         int queued;
         try
         {
-            queued = 0;
-            foreach (var pushTarget in targets)
-            {
-                queued += await pushTarget.QueueAsync(connection, transaction, push, context.RequestAborted).ConfigureAwait(false);
-            }
-
+            queued = await route().ConfigureAwait(false);
             await transaction.CommitAsync(context.RequestAborted).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException
@@ -196,15 +261,18 @@ internal static partial class WebhookEndpoint
         {
             await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             metrics.Webhook(eventName, "failed");
-            Log.RoutingFailed(logger, push.RepositoryId, exception.GetType().Name);
-            await writer.WriteAsync(context, GitHubErrors.DeliveryFailed, "The push could not be routed; nothing from it was kept.").ConfigureAwait(false);
+            Log.RoutingFailed(logger, eventName, repositoryId, exception.GetType().Name);
+            await writer.WriteAsync(context, GitHubErrors.DeliveryFailed, "The delivery could not be routed; nothing from it was kept.").ConfigureAwait(false);
             return;
         }
 
-        metrics.Webhook(eventName, "accepted");
-        Log.Accepted(logger, push.RepositoryId, queued);
+        metrics.Webhook(eventName, outcome);
+        Log.Accepted(logger, eventName, repositoryId, queued);
         await AnswerAsync(context, StatusCodes.Status202Accepted, "accepted", queued).ConfigureAwait(false);
     }
+
+    /// <summary>The targets a verified delivery may reach.</summary>
+    private sealed record Targets(IEnumerable<IGitHubPushTarget> Pushes, IEnumerable<IGitHubRefTarget> Refs);
 
     /// <summary>Records the delivery ID; false when it was already recorded.</summary>
     private static async Task<bool> RecordAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid deliveryId, string eventName, DateTimeOffset receivedAt,
@@ -255,11 +323,11 @@ internal static partial class WebhookEndpoint
 
     private static partial class Log
     {
-        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "GitHub push for repository {RepositoryId} queued {Queued} deploys")]
-        public static partial void Accepted(ILogger logger, long repositoryId, int queued);
+        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "GitHub {Event} for repository {RepositoryId} queued {Queued} jobs")]
+        public static partial void Accepted(ILogger logger, string @event, long repositoryId, int queued);
 
-        [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "Routing a GitHub push for repository {RepositoryId} failed ({Kind}); rolled back")]
-        public static partial void RoutingFailed(ILogger logger, long repositoryId, string kind);
+        [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "Routing a GitHub {Event} for repository {RepositoryId} failed ({Kind}); rolled back")]
+        public static partial void RoutingFailed(ILogger logger, string @event, long repositoryId, string kind);
 
         [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = "The GitHub App's webhook secret could not be opened")]
         public static partial void SecretUnreadable(ILogger logger);

@@ -77,7 +77,7 @@ internal static class InstallationEndpoints
                 var login = String(account, "login") ?? "";
                 var type = String(account, "type") == "Organization" ? "organization" : "user";
                 var selection = String(item, "repository_selection") == "selected" ? "selected" : "all";
-                rows.Add(new GitHubInstallation(id.Value, login, type, selection, String(item, "html_url") ?? ""));
+                rows.Add(new GitHubInstallation(id.Value, login, type, selection, String(item, "html_url") ?? "", PullRequestComments(item)));
             }
 
             return TypedResults.Ok(ToPage(page, rows, seen >= perPage, number));
@@ -179,6 +179,27 @@ internal static class InstallationEndpoints
         }
 
         return new Page<T>(rows, null);
+    }
+
+    /// <summary>Spec 0087, AC-12: the installation accepted <c>pull_requests: write</c> and the <c>pull_request</c> event.</summary>
+    private static bool PullRequestComments(JsonElement item)
+    {
+        var write = item.TryGetProperty("permissions", out var permissions) && permissions.ValueKind == JsonValueKind.Object
+            && permissions.TryGetProperty("pull_requests", out var value) && value.ValueKind == JsonValueKind.String && value.GetString() == "write";
+        if (!write || !item.TryGetProperty("events", out var events) || events.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        foreach (var name in events.EnumerateArray())
+        {
+            if (name.ValueKind == JsonValueKind.String && name.GetString() == "pull_request")
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string? String(JsonElement body, string property) =>

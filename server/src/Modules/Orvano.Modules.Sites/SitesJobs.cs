@@ -17,6 +17,23 @@ internal sealed record RunSiteBuild(ProjectId ProjectId, SiteDeploymentId Deploy
 /// <summary>The payload of <c>sites.delete_images</c> (spec 0082, AC-6): the deployments whose images go.</summary>
 internal sealed record DeleteSiteImages(ProjectId ProjectId, IReadOnlyList<SiteDeploymentId> Deployments);
 
+/// <summary>
+/// The payload of <c>sites.deploy_push</c> (spec 0087, AC-6): one commit of one branch for one site. No token, ever.
+/// <see cref="FromPush"/> is true for a push, which also checks push order by <see cref="ReceivedAt"/>.
+/// </summary>
+internal sealed record DeploySitePush(ProjectId ProjectId, SiteId SiteId, Guid DeliveryId, long InstallationId, long RepositoryId, string Repository,
+    string Branch, string Commit, DateTimeOffset ReceivedAt, string Target, bool FromPush);
+
+/// <summary>The payload of <c>sites.pull_request</c> (spec 0087, AC-9): one pull request event for one site.</summary>
+internal sealed record SitePullRequestEvent(ProjectId ProjectId, SiteId SiteId, Guid DeliveryId, long InstallationId, long RepositoryId, string Repository,
+    string Action, int Number, string HeadBranch, string HeadCommit, DateTimeOffset UpdatedAt, DateTimeOffset ReceivedAt);
+
+/// <summary>The payload of <c>sites.branch_deleted</c> (spec 0087, AC-10).</summary>
+internal sealed record SiteBranchDeleted(ProjectId ProjectId, SiteId SiteId, long RepositoryId, string Repository, string Branch, DateTimeOffset ReceivedAt);
+
+/// <summary>The payload of <c>sites.pr_comment</c> (spec 0087, AC-11): which comment to bring up to date; the body comes from what the job reads.</summary>
+internal sealed record SitePrComment(ProjectId ProjectId, SiteId SiteId, int Number);
+
 /// <summary>The module's job kinds (spec 0076, AC-12; spec 0082 adds the build and the image removal).</summary>
 internal static class SitesJobs
 {
@@ -58,6 +75,39 @@ internal static class SitesJobs
         MaxRetryDelay = TimeSpan.FromMinutes(15),
     });
 
+    /// <summary>At most 2 at once per process, 20 tries from 30 seconds doubling to 10 minutes apart, 15 minutes a try (spec 0087, AC-6).</summary>
+    public static readonly JobDefinition<DeploySitePush> DeployPush = new("sites.deploy_push", SitesJsonContext.Default.DeploySitePush, new JobOptions
+    {
+        MaxConcurrency = 2,
+        MaxAttempts = 20,
+        Timeout = TimeSpan.FromMinutes(15),
+        FirstRetryDelay = TimeSpan.FromSeconds(30),
+        BackoffFactor = 2,
+        MaxRetryDelay = TimeSpan.FromMinutes(10),
+    });
+
+    public static readonly JobDefinition<SitePullRequestEvent> PullRequest = new("sites.pull_request", SitesJsonContext.Default.SitePullRequestEvent,
+        new JobOptions { MaxAttempts = 20, FirstRetryDelay = TimeSpan.FromSeconds(10), BackoffFactor = 2, MaxRetryDelay = TimeSpan.FromMinutes(10) });
+
+    public static readonly JobDefinition<SiteBranchDeleted> BranchDeleted = new("sites.branch_deleted", SitesJsonContext.Default.SiteBranchDeleted,
+        new JobOptions { MaxAttempts = 20, FirstRetryDelay = TimeSpan.FromSeconds(10), BackoffFactor = 2, MaxRetryDelay = TimeSpan.FromMinutes(10) });
+
+    /// <summary>At most 4 at once per process, 8 tries from 30 seconds doubling to 10 minutes apart (spec 0087, AC-11).</summary>
+    public static readonly JobDefinition<SitePrComment> PrComment = new("sites.pr_comment", SitesJsonContext.Default.SitePrComment, new JobOptions
+    {
+        MaxConcurrency = 4,
+        MaxAttempts = 8,
+        FirstRetryDelay = TimeSpan.FromSeconds(30),
+        BackoffFactor = 2,
+        MaxRetryDelay = TimeSpan.FromMinutes(10),
+    });
+
+    /// <summary>The daily preview prune, at 05:17 UTC (spec 0087, AC-13).</summary>
+    public const string PruneCron = "17 5 * * *";
+
+    public static readonly JobDefinition<NoPayload> PrunePreviews = new("sites.prune_previews", SitesJsonContext.Default.NoPayload,
+        new JobOptions { Timeout = TimeSpan.FromHours(1) });
+
     public static readonly JobDefinition<NoPayload> Sweep = new("sites.sweep", SitesJsonContext.Default.NoPayload, new JobOptions { Timeout = TimeSpan.FromHours(1) });
 }
 
@@ -67,4 +117,8 @@ internal static class SitesJobs
 [JsonSerializable(typeof(RunSiteBuild))]
 [JsonSerializable(typeof(DeleteSiteImages))]
 [JsonSerializable(typeof(NoPayload))]
+[JsonSerializable(typeof(DeploySitePush))]
+[JsonSerializable(typeof(SitePullRequestEvent))]
+[JsonSerializable(typeof(SiteBranchDeleted))]
+[JsonSerializable(typeof(SitePrComment))]
 internal sealed partial class SitesJsonContext : JsonSerializerContext;

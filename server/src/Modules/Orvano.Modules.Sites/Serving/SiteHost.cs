@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
+using Orvano.Modules.Sites.GitHub;
 using Orvano.Modules.Sites.Sites;
 using Orvano.Wire.Ids;
 
@@ -81,6 +82,9 @@ internal sealed class SitesBase
     /// <summary>The preview address of a deployment.</summary>
     public string DeploymentUrl(string name, SiteDeploymentId deployment) => Url(SiteLabel.PreviewLabel(name, deployment));
 
+    /// <summary>The address of an alias of a site (spec 0087, AC-15).</summary>
+    public string AliasUrl(string name, string alias) => Url(SiteLabel.AliasLabel(name, alias));
+
     /// <summary>
     /// The site label of a request's <c>Host</c> header (port and a trailing dot ignored, without case), or null when the
     /// host is not exactly one label below the sites host or the label is not a site address.
@@ -128,18 +132,29 @@ internal sealed class SitesBase
         host == "localhost" || host.EndsWith(".localhost", StringComparison.Ordinal) || (IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address));
 }
 
-/// <summary>A site address's one label (spec 0076, AC-6): <c>&lt;name&gt;</c> for production, <c>&lt;id&gt;--&lt;name&gt;</c> for a preview.</summary>
+/// <summary>
+/// A site address's one label (spec 0076, AC-6; spec 0087, AC-15): <c>&lt;name&gt;</c> for production,
+/// <c>&lt;id&gt;--&lt;name&gt;</c> for a deployment's preview, <c>&lt;alias&gt;--&lt;name&gt;</c> for a branch or pull
+/// request alias.
+/// </summary>
 /// <param name="Name">The site's name.</param>
-/// <param name="Deployment">The previewed deployment, or null for the production address.</param>
-internal sealed record SiteLabel(string Name, SiteDeploymentId? Deployment)
+/// <param name="Deployment">The previewed deployment, or null.</param>
+/// <param name="Alias">The alias part of an alias label, or null.</param>
+internal sealed record SiteLabel(string Name, SiteDeploymentId? Deployment, string? Alias = null)
 {
     /// <summary>The label of a deployment's preview address: its ID without <c>sdp_</c>, two hyphens, the site's name.</summary>
     public static string PreviewLabel(string name, SiteDeploymentId deployment) => deployment.ToString()[4..] + "--" + name;
 
-    /// <summary>The label as text.</summary>
-    public string Text => Deployment is { } d ? PreviewLabel(Name, d) : Name;
+    /// <summary>The label of an alias address.</summary>
+    public static string AliasLabel(string name, string alias) => alias + "--" + name;
 
-    /// <summary>Parses a lowercase label, or null when it is neither form.</summary>
+    /// <summary>Whether the label is a preview address: a deployment's or an alias's.</summary>
+    public bool IsPreview => Deployment is not null || Alias is not null;
+
+    /// <summary>The label as text.</summary>
+    public string Text => Deployment is { } d ? PreviewLabel(Name, d) : Alias is { } a ? AliasLabel(Name, a) : Name;
+
+    /// <summary>Parses a lowercase label, or null when it is none of the three forms.</summary>
     public static SiteLabel? Parse(string label)
     {
         var split = label.IndexOf("--", StringComparison.Ordinal);
@@ -149,11 +164,17 @@ internal sealed record SiteLabel(string Name, SiteDeploymentId? Deployment)
         }
 
         var name = label[(split + 2)..];
-        if (!SiteNames.IsValid(name) || !SiteDeploymentId.TryParse("sdp_" + label[..split], null, out var deployment))
+        if (!SiteNames.IsValid(name))
         {
             return null;
         }
 
-        return new SiteLabel(name, deployment);
+        var head = label[..split];
+        if (SiteDeploymentId.TryParse("sdp_" + head, null, out var deployment))
+        {
+            return new SiteLabel(name, deployment);
+        }
+
+        return AliasLabels.IsValid(head) ? new SiteLabel(name, null, head) : null;
     }
 }

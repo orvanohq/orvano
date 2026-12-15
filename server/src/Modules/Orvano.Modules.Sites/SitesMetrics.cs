@@ -18,6 +18,9 @@ internal sealed class SitesMetrics
     private readonly Counter<long> _ssrRequests;
     private readonly Histogram<double> _ssrDuration;
     private readonly Counter<long> _cookiesDropped;
+    private readonly Counter<long> _pushDeploys;
+    private readonly Counter<long> _prComments;
+    private readonly Counter<long> _previewsPruned;
 
     public SitesMetrics(IMeterFactory meterFactory)
     {
@@ -37,6 +40,11 @@ internal sealed class SitesMetrics
             description: "From a forwarded request to its answer's head, by whether the instance was cold.");
         _cookiesDropped = meter.CreateCounter<long>("orvano.sites.ssr.cookies_dropped",
             description: "Set-Cookie headers of a Next.js answer dropped for naming another domain or an Orvano cookie.");
+        _pushDeploys = meter.CreateCounter<long>("orvano.sites.push_deploys",
+            description: "GitHub push deploys of sites, by outcome (queued, skipped, superseded, link_changed, duplicate_commit, ready, failed).");
+        _prComments = meter.CreateCounter<long>("orvano.sites.pr_comments",
+            description: "Pull request comment updates, by outcome (created, updated, forbidden, skipped, failed).");
+        _previewsPruned = meter.CreateCounter<long>("orvano.sites.previews_pruned", description: "Preview deployments and aliases the prune deleted, by kind.");
     }
 
     public void Request(string environment, int status, string address) =>
@@ -50,6 +58,15 @@ internal sealed class SitesMetrics
     /// <summary>One TLS ask (spec 0083): <c>kind</c> <c>site</c> or <c>domain</c>, and the answer.</summary>
     public void TlsAsk(string kind, bool approved) =>
         _tlsAsks.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("answer", approved ? "ok" : "no"));
+
+    /// <summary>One push deploy outcome for a site (spec 0087, AC-19).</summary>
+    public void PushDeploy(string outcome) => _pushDeploys.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    /// <summary>One pull request comment outcome (spec 0087, AC-19).</summary>
+    public void PrComment(string outcome) => _prComments.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    /// <summary>Rows the preview prune deleted (spec 0087, AC-19): <c>kind</c> <c>alias</c>, <c>static</c> or <c>nextjs</c>.</summary>
+    public void PreviewsPruned(string kind, long count) => _previewsPruned.Add(count, new KeyValuePair<string, object?>("kind", kind));
 
     public void Deployment(string result) => _deployments.Add(1, new KeyValuePair<string, object?>("result", result));
 

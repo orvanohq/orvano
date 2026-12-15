@@ -36,6 +36,8 @@ internal sealed record ArchiveLimits(long MaxUploadBytes, long MaxSiteBytes, int
 /// In source mode (spec 0082, AC-2: a <c>nextjs</c> upload, <paramref name="source"/> set) the same rules apply but no
 /// blob is written: every folder and file goes into <paramref name="source"/>, file modes kept, and the root must hold
 /// <c>package.json</c>; the caller then finishes the tar with <see cref="Strip"/>.
+/// In GitHub mode (spec 0087, AC-7, <see cref="ReadGitHubAsync"/>) the input is a commit's archive: one gzip tar with
+/// exactly one top folder, read only below the linked folder, which becomes the root (nothing is stripped again).
 /// </summary>
 internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId siteId, IReadOnlySet<string> knownBlobs, long storedBefore,
     ArchiveLimits limits, bool dryRun, SourceTar? source = null)
@@ -52,6 +54,7 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
     private readonly List<byte[]> _fresh = [];
     private readonly HashSet<string> _topFolders = new(StringComparer.Ordinal);
     private bool _rootHasFile;
+    private bool _noStrip;
     private int _entries;
     private long _inflated;
 
@@ -95,6 +98,124 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
         return Finish();
     }
 
+    /// <summary>
+    /// GitHub mode (spec 0087, AC-7): reads a commit's archive (GitHub's tarball, one top folder), keeping only the entries
+    /// under <paramref name="folder"/> (empty for the repository root), with that prefix and the top folder removed. Every
+    /// entry counts against <paramref name="maxEntries"/> and every inflated byte against <paramref name="maxInflated"/>;
+    /// kept entries pass every rule of an upload, and their bytes count against the limits' site cap.
+    /// </summary>
+    public async Task<IReadOnlyList<ArchiveFile>> ReadGitHubAsync(Stream archive, string folder, long maxInflated, int maxEntries,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(archive);
+        ArgumentNullException.ThrowIfNull(folder);
+        Format = "tar_gz";
+        _noStrip = true;
+        var where = folder.Length == 0 ? "the repository root" : folder;
+        var gzip = new GZipStream(archive, CompressionMode.Decompress, leaveOpen: true);
+        await using (gzip.ConfigureAwait(false))
+        {
+            var inflated = new CappedReadStream(gzip, maxInflated,
+                () => new SiteArchiveTooLargeException($"The commit's archive is over {maxInflated / SiteUploadOptions.Mib} MiB unpacked (Sites:GitHub:MaxArchiveInflatedMb)."));
+            try
+            {
+                var reader = new TarReader(inflated, leaveOpen: true);
+                await using (reader.ConfigureAwait(false))
+                {
+                    string? top = null;
+                    var entries = 0;
+                    var prefix = folder.Length == 0 ? null : folder + "/";
+                    while (await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false) is { } entry)
+                    {
+                        if (++entries > maxEntries)
+                        {
+                            throw new SiteArchiveTooLargeException($"The commit's archive has more than {maxEntries} entries (Sites:GitHub:MaxArchiveEntries).");
+                        }
+
+                        if (entry.EntryType is TarEntryType.GlobalExtendedAttributes)
+                        {
+                            continue;
+                        }
+
+                        var name = entry.Name;
+                        var slash = name.IndexOf('/', StringComparison.Ordinal);
+                        var head = slash < 0 ? name : name[..slash];
+                        if (head.Length == 0)
+                        {
+                            throw new SiteArchiveRefusedException("The commit's archive has an entry with an absolute path.");
+                        }
+
+                        top ??= head;
+                        if (!string.Equals(head, top, StringComparison.Ordinal))
+                        {
+                            throw new SiteArchiveRefusedException("The commit's archive has more than one top folder.");
+                        }
+
+                        var rest = slash < 0 ? "" : name[(slash + 1)..];
+                        if (prefix is not null)
+                        {
+                            if (!rest.StartsWith(prefix, StringComparison.Ordinal))
+                            {
+                                // Outside the linked folder: counted above, skipped with no other check.
+                                continue;
+                            }
+
+                            rest = rest[prefix.Length..];
+                        }
+
+                        if (rest.Length == 0 || rest == "/")
+                        {
+                            continue;
+                        }
+
+                        switch (entry.EntryType)
+                        {
+                            case TarEntryType.Directory:
+                                CountEntry();
+                                AddFolder(rest);
+                                break;
+                            case TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile:
+                                CountEntry();
+                                await AddFileAsync(rest, entry.DataStream ?? Stream.Null, countInflated: true, entry.Mode, cancellationToken).ConfigureAwait(false);
+                                break;
+                            case TarEntryType.SymbolicLink:
+                                throw new SiteArchiveRefusedException($"The folder {where} holds a symbolic link; only files and folders are allowed.");
+                            case TarEntryType.HardLink:
+                                throw new SiteArchiveRefusedException($"The folder {where} holds a hard link; only files and folders are allowed.");
+                            default:
+                                throw new SiteArchiveRefusedException($"The folder {where} holds a {entry.EntryType} entry; only files and folders are allowed.");
+                        }
+                    }
+                }
+
+                var tail = new byte[64 * 1024];
+                int n;
+                while ((n = await inflated.ReadAsync(tail, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    if (tail.AsSpan(0, n).ContainsAnyExcept((byte)0))
+                    {
+                        throw new SiteArchiveRefusedException("The commit's archive holds data after the end of the tar.");
+                    }
+                }
+            }
+            catch (NotSupportedException)
+            {
+                throw new SiteArchiveRefusedException("The commit's archive holds an entry type that is not allowed, such as a sparse file.");
+            }
+            catch (Exception e) when (e is InvalidDataException or FormatException or EndOfStreamException or ArgumentException)
+            {
+                throw new SiteArchiveRefusedException("The commit's archive is not a readable gzipped tar.");
+            }
+        }
+
+        if (_files.Count == 0)
+        {
+            throw new SiteArchiveRefusedException($"The commit holds no file in {where}.");
+        }
+
+        return Finish();
+    }
+
     /// <summary>Deletes the blobs this upload wrote fresh (no row of the site named them when it started).</summary>
     public void DeleteFresh()
     {
@@ -122,7 +243,7 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
             throw new SiteArchiveRefusedException("The archive holds no file.");
         }
 
-        var strip = !_rootHasFile && _topFolders.Count == 1 ? _topFolders.First() + "/" : null;
+        var strip = !_noStrip && !_rootHasFile && _topFolders.Count == 1 ? _topFolders.First() + "/" : null;
         Strip = strip;
         var result = new List<ArchiveFile>(_files.Count);
         foreach (var file in _files)

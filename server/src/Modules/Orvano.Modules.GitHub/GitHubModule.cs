@@ -45,6 +45,7 @@ public static class GitHubModule
         services.AddSingleton<GitHubClient>();
         services.AddScoped<GitHubApp>();
         services.AddScoped<IGitHubSource, GitHubSource>();
+        services.AddScoped<IGitHubPullRequests, GitHubPullRequests>();
         services.AddSingleton<PublicUrlCheck>();
         services.AddSingleton<GitHubLimiters>();
         services.AddJob<NoPayload, GitHubTrimJob>(GitHubJobs.Trim);

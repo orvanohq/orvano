@@ -55,7 +55,7 @@ internal sealed partial class SiteServer(SiteAddresses addresses, RouteCache rou
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(label);
         var response = context.Response;
-        var environment = label.Deployment is null ? "production" : "preview";
+        var environment = !label.IsPreview ? "production" : "preview";
         response.OnCompleted(() =>
         {
             metrics.Request(environment, response.StatusCode, address);
@@ -164,7 +164,7 @@ internal sealed partial class SiteServer(SiteAddresses addresses, RouteCache rou
     {
         response.Headers[HeaderNames.XContentTypeOptions] = "nosniff";
         response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-        if (label.Deployment is not null)
+        if (label.IsPreview)
         {
             response.Headers["X-Robots-Tag"] = "noindex";
         }

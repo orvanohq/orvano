@@ -513,6 +513,8 @@ export type OrvanoErrorCode =
   | "site_deployment.not_ready"
   /** Upload busy */
   | "site_deployment.upload_busy"
+  /** Site not linked to GitHub */
+  | "site_github_link.not_found"
   /** Skill not found */
   | "skills.skill_not_found"
   /** Bucket name taken */

@@ -1979,6 +1979,13 @@ errors:
     default_hint: "Wait for the other upload to finish, then try again after Retry-After seconds."
     docs_path: "/docs/sites/static-sites/"
     type: "https://orvano.dev/errors/site_deployment.upload_busy"
+  - code: "site_github_link.not_found"
+    status: 404
+    title: "Site not linked to GitHub"
+    description: "The site is not linked to a GitHub repository (spec 0087)."
+    default_hint: "Link it with POST /v1/sites/{site}/github, naming the repository and its production branch."
+    docs_path: "/docs/sites/github-deploys/"
+    type: "https://orvano.dev/errors/site_github_link.not_found"
   - code: "skills.skill_not_found"
     status: 404
     title: "Skill not found"

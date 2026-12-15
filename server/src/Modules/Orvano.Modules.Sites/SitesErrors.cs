@@ -72,6 +72,11 @@ internal static class SitesErrors
         "Wait for the other upload to finish, then try again after Retry-After seconds.",
         Docs);
 
+    public static readonly ErrorDefinition GitHubLinkNotFound = new("site_github_link.not_found", 404, "Site not linked to GitHub",
+        "The site is not linked to a GitHub repository (spec 0087).",
+        "Link it with POST /v1/sites/{site}/github, naming the repository and its production branch.",
+        "/docs/sites/github-deploys/");
+
     private const string DomainDocs = "/docs/sites/custom-domains/";
 
     public static readonly ErrorDefinition DomainInvalid = new("domain.invalid", 422, "Domain name not valid",
@@ -123,6 +128,6 @@ internal static class SitesErrors
     [
         DomainInvalid, DomainReserved, DomainAlreadyAdded, DomainLimitReached, DomainTargetNotFound, DomainNotFound, DomainVerifyTooSoon,
         SiteNotFound, NameTaken, NameReserved, LimitReached, EnvInvalid, NoPreviousDeployment, StorageLimitReached, DeploymentNotFound, ArchiveInvalid,
-        ArchiveTooLarge, FallbackNotFound, DeploymentLimitReached, UploadBusy, NotReady, BuildLimitReached,
+        ArchiveTooLarge, FallbackNotFound, DeploymentLimitReached, UploadBusy, NotReady, BuildLimitReached, GitHubLinkNotFound,
     ];
 }
