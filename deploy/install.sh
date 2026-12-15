@@ -21,6 +21,8 @@ ORVANO_INSTALL_VERSION=""
 DOCKER_KEY_FINGERPRINT="9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
 DEFAULT_DOWNLOAD_URL="https://github.com/orvanohq/orvano/releases/download"
 BIN_DIR="/usr/local/bin"
+# Present when systemd runs this server; the tests point it elsewhere.
+SYSTEMD_RUN_DIR="/run/systemd/system"
 
 say() { printf 'orvano install: %s\n' "$*" >&2; }
 fail() {
@@ -167,11 +169,7 @@ install_docker() {
   apt_get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin \
     || fail "could not install Docker's packages; see apt-get's output above."
 
-  if [ -d /run/systemd/system ]; then
-    systemctl enable --now docker >/dev/null 2>&1 || fail "Docker is installed but did not start: systemctl status docker"
-  else
-    service docker start >/dev/null 2>&1 || fail "Docker is installed but did not start: start dockerd, then run this again."
-  fi
+  start_docker
   waited=0
   while ! docker version >/dev/null 2>&1; do
     waited=$((waited + 1))
@@ -179,6 +177,15 @@ install_docker() {
     sleep 1
   done
   say "Docker $(docker version --format '{{.Server.Version}}') is running"
+}
+
+# systemd where it runs, else the init script (a server or container without systemd).
+start_docker() {
+  if [ -d "$SYSTEMD_RUN_DIR" ]; then
+    systemctl enable --now docker >/dev/null 2>&1 || fail "Docker is installed but did not start: systemctl status docker"
+  else
+    service docker start >/dev/null 2>&1 || fail "Docker is installed but did not start: start dockerd, then run this again."
+  fi
 }
 
 check_docker() {
