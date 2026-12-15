@@ -36,11 +36,11 @@ One command from a bare server to a running Orvano.
 **Done when:** the install script and `orvano server init` check Docker, ask for the domain, admin email and SMTP, write the Compose file and `.env` with generated secrets to `/opt/orvano`, and start the stack on a clean server with 2 vCPU and 4 GB; running under Coolify or Dokploy is documented.
 Spec [0089](../specs/0089-install-script-server-init/index.md). Decided: the script is a release asset behind a `get.orvano.dev` redirect, checked by SHA-256 now (signatures in feature 98); glibc Linux, tested on Ubuntu 24.04 and Debian 12; Docker installed from Docker's apt repository only after a yes; `orvano server init` claims the instance and saves SMTP (optional) through the Docker network.
 - [x] Design it (spec): `/architect install script & server init`
-- [ ] Build it: `/develop install script & server init`
+- [x] Build it: `/develop install script & server init`
   - [x] `orvano server init`: checks, the folder and `.env`, start and health wait, claim, SMTP, HTTPS check, rerun and redaction (AC-7 to AC-17)
   - [x] `deploy/install.sh`: checks, version, verified download, Docker install, hand over (AC-1 to AC-5)
   - [x] The harness on Ubuntu and Debian and its CI job (AC-18, AC-19)
-  - [ ] Release stamping, docs and the Coolify and Dokploy page with the Traefik check (AC-6, AC-20, AC-21)
+  - [x] Release stamping, docs and the Coolify and Dokploy page with the Traefik check (AC-6, AC-20, AC-21)
 - [ ] Verify it: `/check verify install script & server init`
 - [ ] Test it: `/test install script & server init`
 
