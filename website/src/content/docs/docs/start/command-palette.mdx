@@ -1,0 +1,86 @@
+---
+title: The command palette
+description: Open any console page, table, bucket, function, template, webhook or project, and start any action, from the keyboard.
+---
+
+The console has a command palette: one search box that opens any page, finds the things in your project by name, and starts the same actions the pages' buttons start. You never need the mouse to get around.
+
+## Open it
+
+Press **⌘K** on macOS or **Ctrl+K** on Windows and Linux, from any console page, even while you type in a field or the SQL editor. The same keys close it. You can also click **Search or run…** in the top bar (a search icon on narrow screens).
+
+The shortcut does nothing while another dialog, sheet or menu is open, so it never steals the keys of what you are doing. It is not there on the sign in pages.
+
+Inside the palette:
+
+| Key                       | What it does                                          |
+| ------------------------- | ----------------------------------------------------- |
+| ↑ and ↓, Home and End     | Move through the results                              |
+| Enter                     | Open the page or run the action                       |
+| ⌘ Enter or Ctrl+Enter     | Open the page in a new tab, and keep the palette open |
+| Escape                    | Go back a step, or close the palette                  |
+| Backspace in an empty box | Go back a step                                        |
+
+Screen readers hear the number of results a moment after you stop typing.
+
+## What it finds
+
+- **Pages**: every console page you can open with your role. Project pages show only inside a project and open in that project.
+- **Your project's things**, once you type: tables, buckets, functions, email templates and webhooks, by name. Choosing one opens it (a table opens on its rows). Choose **Open posts in…** to pick another tab, such as Indexes or Permissions. The palette reads the first 200 of each kind; past that it says so and links to the full list.
+- **Projects**, once you type: choosing one opens the same area in that project.
+- **Actions**: the list below.
+
+## Actions
+
+An action never runs inside the palette. It opens the page that owns it and starts that page's own button, so you get the same dialog, the same checks and the same confirm as when you click it yourself. An action that works on one thing (Add column needs a table) first asks you to choose it; the thing open on the page is listed first.
+
+You see only the actions your role allows on the pages. The server still checks every call.
+
+| Action                 | Lowest role | Where                               |
+| ---------------------- | ----------- | ----------------------------------- |
+| Use system theme       | viewer      | Anywhere                            |
+| Use light theme        | viewer      | Anywhere                            |
+| Use dark theme         | viewer      | Anywhere                            |
+| Toggle sidebar         | viewer      | Pages with a sidebar (⌘B or Ctrl+B) |
+| Change password        | viewer      | Anywhere                            |
+| Sign out               | viewer      | Anywhere                            |
+| Sign out everywhere…   | viewer      | Anywhere                            |
+| Copy project ID        | viewer      | In a project                        |
+| New project            | developer   | Anywhere                            |
+| Invite member          | admin       | Anywhere (opens Members)            |
+| New table              | developer   | In a project                        |
+| Add column             | developer   | In a project, on a table            |
+| Add index              | developer   | In a project, on a table            |
+| Insert row             | developer   | In a project, on a table            |
+| Rename table           | developer   | In a project, on a table            |
+| Drop table…            | developer   | In a project, on a table            |
+| New bucket             | developer   | In a project                        |
+| Upload files           | developer   | In a project, on a bucket           |
+| Delete bucket…         | developer   | In a project, on a bucket           |
+| New function           | developer   | In a project                        |
+| Deploy function        | developer   | In a project, on a function         |
+| Add trigger            | developer   | In a project, on a function         |
+| Add secret             | developer   | In a project                        |
+| Delete function…       | developer   | In a project, on a function         |
+| New email template     | developer   | In a project                        |
+| New email topic        | developer   | In a project                        |
+| Delete email template… | developer   | In a project, on a template         |
+| Add webhook            | developer   | In a project                        |
+| Send test event        | developer   | In a project, on a webhook          |
+| Rotate webhook secret  | developer   | In a project, on a webhook          |
+| Delete webhook…        | developer   | In a project, on a webhook          |
+| Add room rule          | developer   | In a project                        |
+| Issue agent token      | developer   | In a project                        |
+| Add platform           | developer   | In a project                        |
+| Create API key         | developer   | In a project                        |
+| Rotate signing key     | developer   | In a project                        |
+| Rename project         | developer   | In a project                        |
+| Delete project…        | admin       | In a project                        |
+
+Actions that end in **…** delete or replace something. They are marked with a trash icon and the word "Destructive" for screen readers, and they only ever open the page's own confirm: Drop table shows the migration review, Delete project asks you to type its name. The palette deletes nothing itself.
+
+If you have unsaved changes (an email template you are editing), the console asks before the palette leaves the page, as it does for any other move.
+
+## Recent
+
+With an empty box the palette starts with the last 5 pages and things you opened. They are kept in this browser only, per account, so another person signed in on the same browser does not see yours. Outside a project you see only instance pages. Signing out (or **Sign out everywhere**) clears them; a session that simply expires keeps them for your next sign in. Nothing about the palette is sent to the server.
