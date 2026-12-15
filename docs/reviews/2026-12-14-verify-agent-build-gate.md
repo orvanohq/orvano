@@ -8,6 +8,8 @@
 
 **Every step met. The reference app passed 3 of 3 runs (2 needed) on commit `1037a202` for 1.50 USD, which closes Phase 2 (AC-15). The four real runs today cost 2.52 USD in total.**
 
+After these runs the branch was rebased onto `main`, so `1037a202` is now `961bb7ed`. Between the two, `tools/skills-eval/`, `skills/`, the TypeScript client and server SDKs, `release-eval-gate.sh` and `skills-eval.yml` are byte identical; `main` changed only the CLI's site and log commands and the management SDK, which the board app does not use. The release gate checks the commit of every tag again in CI.
+
 ### Free self tests (AC-1, AC-5, AC-6)
 
 - `--agent golden --only reference-app`: every step passed (isolation, inputs used, build, start, then the check's 16 steps).

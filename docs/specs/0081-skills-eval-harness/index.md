@@ -2,6 +2,7 @@
 
 **Date**: 2026-12-14
 **Status**: Accepted
+**Amended by**: [0086](../0086-agent-build-gate/index.md): a `skill: null` scenario with `gate` (the reference app) runs in every full run and counts at the release gate, `--no-skills` adds a baseline run, and the run budget default becomes 20 USD.
 
 ## Summary
 
@@ -281,7 +282,7 @@ Tracer Bullet: one scenario end to end through runner, agent, checks, results an
 
 ## Follow-up
 
-- [ ] Feature 80: add `scenarios/reference-app/` (`skill: null`) and run it with `--only reference-app`.
+- [x] Feature 80: add `scenarios/reference-app/` (`skill: null`) and run it with `--only reference-app`. Done in [spec 0086](../0086-agent-build-gate/index.md), as a gate scenario that runs in every full run.
 - [ ] An executor for the test server (or a Compose backend) so the functions scenario can deploy and call its function; enroll it with the v1.0 gate work, when site and function deploys join the agent build test.
 - [ ] Keep the model key out of the agent's process: a runner side forwarding proxy (`ANTHROPIC_BASE_URL`) that adds the key.
 - [ ] `orvano-functions`: its `orvano.json` sample has no `"version": 1`, which the schema requires; found while writing the functions scenario's golden solution.

@@ -147,7 +147,7 @@ Spec [0080](../specs/0080-ai-console-pages/index.md). Decided: the AI item opens
 - [x] Verify it: `/check verify ai console pages`
 - [x] Test it: `/test ai console pages`
 
-### 80. Gate: agent build test · in-progress · Beta
+### 80. Gate: agent build test · done · Beta
 The gate that closes Phase 2: an agent builds the reference app on its own.
 **Done when:** a coding agent, given only the skills and the MCP server, builds a reference app with auth, a table with permissions, uploads and live updates, with no human edits; the run can be repeated. Site deploy joins this test at the v1.0 gate.
 Spec [0086](../specs/0086-agent-build-gate/index.md). Decided: the reference app is a Next.js shared board (sign up and in, posts with an image, everyone signed in reads, only the author changes, live across users) built from the bare seed on an empty project; it is a gate scenario of the skills eval (`scenarios/reference-app/`, `gate: {runs: 3, passes: 2}`), run three times per eval run with the pinned Claude Code and Sonnet 5.5 at 3 USD per run (run budget 20 USD); the prompt names no skill; each run must pass `isolation` (never names the checkout or reaches the web) and `inputs_used` (a skill load and an MCP call) and keeps a redacted copy of the app; the release gate requires two of three.

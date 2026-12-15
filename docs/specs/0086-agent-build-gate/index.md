@@ -1,7 +1,7 @@
 # 0086. Agent build gate: a coding agent builds the reference board app from the skills and the MCP server alone, three times, and a release needs two passes
 
 **Date**: 2026-12-14
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
