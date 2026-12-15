@@ -14,23 +14,35 @@ export const noticeMaxAge = 300;
 const keyOf = (maxAge: number) => [...setupChecksKey, maxAge] as const;
 
 /**
- * Set by `forgetSetupChecks`: the next read asks for a fresh run (`max_age=0`), since the server's own last run may
- * still be younger than `max_age` and predate the change (spec 0091 verify).
+ * Bumped by `forgetSetupChecks`. Until a read made after the latest bump succeeds with `max_age=0`, every read asks for
+ * a fresh run, since the server's own last run may still be younger than `max_age` and predate the change (spec 0091
+ * verify). A failed or aborted read leaves it pending; any successful fresh read clears it for every key, because the
+ * server then holds a run made after the change.
  */
-let changedSinceLastRun = false;
+let changes = 0;
+let freshThrough = 0;
+
+async function readChecks(
+  maxAge: number,
+  signal?: AbortSignal,
+): Promise<SetupCheckReport> {
+  const generation = changes;
+  const fresh = maxAge === 0 || freshThrough < generation;
+  const report = await management.setup.getChecks(
+    { max_age: fresh ? 0 : maxAge },
+    { signal },
+  );
+  if (fresh) {
+    freshThrough = Math.max(freshThrough, generation);
+  }
+  return report;
+}
 
 /** `GET /v1/setup/checks?max_age=`: the server reuses a run younger than `maxAge` seconds. Admins only; off otherwise. */
 export function useSetupChecksQuery(maxAge: number, enabled: boolean) {
   return useQuery({
     queryKey: keyOf(maxAge),
-    queryFn: ({ signal }) => {
-      const fresh = changedSinceLastRun;
-      changedSinceLastRun = false;
-      return management.setup.getChecks(
-        { max_age: fresh ? 0 : maxAge },
-        { signal },
-      );
-    },
+    queryFn: ({ signal }) => readChecks(maxAge, signal),
     enabled,
     staleTime: maxAge * 1000,
     refetchOnWindowFocus: false,
@@ -42,7 +54,7 @@ export function useSetupChecksQuery(maxAge: number, enabled: boolean) {
 export async function checkAgain(
   client: QueryClient,
 ): Promise<SetupCheckReport> {
-  const report = await management.setup.getChecks({ max_age: 0 });
+  const report = await readChecks(0);
   client.setQueryData(keyOf(pageMaxAge), report);
   void client.invalidateQueries({
     queryKey: keyOf(noticeMaxAge),
@@ -53,7 +65,7 @@ export async function checkAgain(
 
 /** After a change that a check reads (SMTP saved or removed, the GitHub App made or removed). */
 export function forgetSetupChecks(client: QueryClient) {
-  changedSinceLastRun = true;
+  changes += 1;
   void client.invalidateQueries({ queryKey: setupChecksKey });
 }
 

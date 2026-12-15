@@ -243,6 +243,45 @@ test.describe("setup check", () => {
     ).toEqual(["?max_age=15", "?max_age=0"]);
   });
 
+  test("Check again is announced even when the server answers the same run", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/setup/checks", { status: 200, body: attention });
+    await page.goto(checkPath);
+    await hydrated(page);
+    await expect(
+      page.getByRole("status").filter({ hasText: "Checks finished: 4 of 7" }),
+    ).toHaveCount(1);
+    await page.evaluate(() => {
+      const said: string[] = [];
+      (window as unknown as { said: string[] }).said = said;
+      const region = [...document.querySelectorAll('[role="status"]')].find(
+        (node) => node.textContent?.startsWith("Checks finished") === true,
+      );
+      if (!region) {
+        return;
+      }
+      new MutationObserver(() => {
+        if (region.textContent) {
+          said.push(region.textContent);
+        }
+      }).observe(region, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+    await page
+      .getByRole("button", { name: "Check again", exact: true })
+      .click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { said: string[] }).said),
+      )
+      .toEqual(["Checks finished: 4 of 7 required checks passed."]);
+  });
+
   test("Send test email reports success and the server's error inline", async ({
     page,
     api,
@@ -340,18 +379,56 @@ test.describe("setup check around the console", () => {
     ).toEqual(["?max_age=15", "?max_age=0"]);
   });
 
+  test("a fresh read that fails leaves the next read fresh too", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/setup/checks", { status: 200, body: attention });
+    api.set(
+      "GET /v1/setup/checks?max_age=0",
+      problem(500, "internal.error", "Something failed.", {
+        hint: "Try again.",
+      }),
+      { status: 200, body: attention },
+    );
+    api.set("PATCH /v1/email/smtp", { status: 200, body: savedSmtpSettings });
+    await page.goto(checkPath);
+    await page.getByRole("link", { name: "Edit SMTP" }).click();
+    const email = page.getByRole("region", { name: "Email", exact: true });
+    await email.getByLabel("Host").fill("smtp.example.com");
+    await email.getByLabel("Port").fill("587");
+    await email.getByLabel("From address").fill("auth@example.com");
+    await email.getByRole("button", { name: "Save" }).click();
+    await expect(email.getByRole("status").first()).toHaveText("Saved.");
+    await page.getByRole("link", { name: "Open setup check" }).click();
+    await expect.poll(() => api.sent("GET /v1/setup/checks").length).toBe(2);
+
+    // The failed fresh read did not use up the change: the Projects notice asks for a fresh run as well.
+    await page.getByRole("link", { name: "Go to projects" }).click();
+    await expect(
+      page.getByText("3 setup checks need attention.", { exact: true }).last(),
+    ).toBeVisible();
+    expect(
+      api.sent("GET /v1/setup/checks").map((request) => request.search),
+    ).toEqual(["?max_age=15", "?max_age=0", "?max_age=0"]);
+  });
+
   test("the Projects page tells an admin how many checks need attention", async ({
     page,
     api,
   }) => {
     api.set("GET /v1/setup/checks", { status: 200, body: attention });
     await page.goto(path("/"));
-    const notice = page
-      .getByRole("status")
-      .filter({ hasText: "3 setup checks need attention." });
-    await expect(notice).toBeVisible();
     await expect(
-      notice.getByRole("link", { name: "Open setup check" }),
+      page.getByRole("status").filter({
+        hasText: "3 setup checks need attention.",
+      }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByText("3 setup checks need attention.", { exact: true }).last(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Open setup check" }),
     ).toHaveAttribute("href", "/console/setup-check/");
     expect(api.sent("GET /v1/setup/checks")[0].search).toBe("?max_age=300");
     await axe(page);
