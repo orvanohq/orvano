@@ -33,6 +33,8 @@ internal sealed class SitesOptions
     public SiteSsrOptions Ssr { get; set; } = new();
 
     public SiteDomainOptions Domains { get; set; } = new();
+
+    public SiteGitHubOptions GitHub { get; set; } = new();
 }
 
 /// <summary>The <c>Sites:Domains</c> settings (spec 0083, "Configuration required").</summary>
@@ -91,6 +93,38 @@ internal sealed class SiteDomainDnsOptions
 
     /// <summary>Queries at once on this process: 1 to 256, default 8.</summary>
     public int MaxConcurrent { get; set; } = 8;
+}
+
+/// <summary>The <c>Sites:GitHub</c> settings (spec 0087, "Configuration required").</summary>
+internal sealed class SiteGitHubOptions
+{
+    /// <summary>A commit's archive as GitHub sends it, 1 to 1,024 MiB, default 100.</summary>
+    public int MaxArchiveMb { get; set; } = 100;
+
+    /// <summary>The archive unpacked, at least the site and source caps, at most 8,192 MiB, default 1,024.</summary>
+    public int MaxArchiveInflatedMb { get; set; } = 1_024;
+
+    /// <summary>Entries in the archive, kept or not, 1,000 to 1,000,000, default 100,000.</summary>
+    public int MaxArchiveEntries { get; set; } = 100_000;
+
+    /// <summary>Linked sites one push queues, 1 to 10,000, default 200.</summary>
+    public int MaxLinksPerPush { get; set; } = 200;
+
+    /// <summary>Aliases a site holds before new branches get none, 1 to 1,000, default 100.</summary>
+    public int MaxAliasesPerSite { get; set; } = 100;
+
+    /// <summary>How long a closed preview and its unnamed deployments stay, 1 to 90 days, default 7.</summary>
+    public TimeSpan PreviewRetention { get; set; } = TimeSpan.FromDays(7);
+
+    /// <summary>How long an unchanged alias stays, at least <see cref="PreviewRetention"/>, at most 365 days, default 30.</summary>
+    public TimeSpan IdleAliasRetention { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>Deployments one prune run deletes, 10 to 100,000, default 1,000.</summary>
+    public int PrunePerRun { get; set; } = 1_000;
+
+    public long MaxArchiveBytes => MaxArchiveMb * SiteUploadOptions.Mib;
+
+    public long MaxArchiveInflatedBytes => MaxArchiveInflatedMb * SiteUploadOptions.Mib;
 }
 
 /// <summary>The <c>Sites:Builds</c> settings (spec 0082, "Configuration required").</summary>
@@ -316,6 +350,15 @@ internal sealed class SitesOptionsValidator(IOptions<PublicUrlOptions> publicUrl
         }
 
         ValidateDomains(errors, options.Domains);
+        var github = options.GitHub;
+        Range(errors, "Sites:GitHub:MaxArchiveMb", github.MaxArchiveMb, 1, 1_024);
+        Range(errors, "Sites:GitHub:MaxArchiveInflatedMb", github.MaxArchiveInflatedMb, Math.Max(options.Uploads.MaxSiteMb, builds.MaxSourceMb), 8_192);
+        Range(errors, "Sites:GitHub:MaxArchiveEntries", github.MaxArchiveEntries, 1_000, 1_000_000);
+        Range(errors, "Sites:GitHub:MaxLinksPerPush", github.MaxLinksPerPush, 1, 10_000);
+        Range(errors, "Sites:GitHub:MaxAliasesPerSite", github.MaxAliasesPerSite, 1, 1_000);
+        Span(errors, "Sites:GitHub:PreviewRetention", github.PreviewRetention, TimeSpan.FromDays(1), TimeSpan.FromDays(90));
+        Span(errors, "Sites:GitHub:IdleAliasRetention", github.IdleAliasRetention, github.PreviewRetention, TimeSpan.FromDays(365));
+        Range(errors, "Sites:GitHub:PrunePerRun", github.PrunePerRun, 10, 100_000);
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
 

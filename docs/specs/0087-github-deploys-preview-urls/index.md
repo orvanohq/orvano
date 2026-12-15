@@ -1,7 +1,7 @@
 # 0087. GitHub deploys and preview URLs: a site links a repository through the instance's GitHub App, every push deploys (the production branch to production, every other branch to a preview), branches and pull requests get stable alias addresses, and one comment per pull request shows the preview
 
 **Date**: 2026-12-14
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

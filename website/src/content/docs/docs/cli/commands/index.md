@@ -1590,6 +1590,20 @@ Calls `realtime_stats.get` (`GET /v1/realtime/stats`).
 
 ## sites
 
+### orvano sites aliases list
+
+List a site's branch and pull request aliases, the stable preview addresses GitHub deploys move, by label.
+
+```bash
+orvano sites aliases list <site>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+
+Calls `site_alias.list` (`GET /v1/sites/{site}/aliases`). A list: `--limit`, `--cursor` and `--all`.
+
 ### orvano sites create
 
 Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.
@@ -1696,6 +1710,67 @@ orvano sites get <site>
 | `<site>` | The site. |
 
 Calls `site.get` (`GET /v1/sites/{site}`).
+
+### orvano sites github delete
+
+Remove a site's GitHub link and its aliases. Pushes no longer deploy it; its deployments stay.
+
+```bash
+orvano sites github delete <site>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+
+Calls `site_github_link.delete` (`DELETE /v1/sites/{site}/github`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
+
+### orvano sites github deploy
+
+Deploy the head of a linked site's branch from GitHub now: the production branch to production, any other branch as a preview.
+
+```bash
+orvano sites github deploy <site>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `--branch <string>` | - |
+
+Calls `site_github_link.deploy` (`POST /v1/sites/{site}/github/deploy`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
+
+### orvano sites github get
+
+Get where a site deploys from on GitHub, with its newest deployment from GitHub.
+
+```bash
+orvano sites github get <site>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+
+Calls `site_github_link.get` (`GET /v1/sites/{site}/github`).
+
+### orvano sites github set
+
+Link a site to a GitHub repository, a production branch and a folder, so pushes deploy it. Replaces any link it had.
+
+```bash
+orvano sites github set <site>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `--repository <string>` | Required. |
+| `--production-branch <string>` | Required. |
+| `--folder <string>` | - |
+| `--previews <string>` | - |
+
+Calls `site_github_link.set` (`POST /v1/sites/{site}/github`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
 ### orvano sites list
 

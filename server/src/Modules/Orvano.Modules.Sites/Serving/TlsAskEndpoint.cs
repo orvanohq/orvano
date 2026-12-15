@@ -39,7 +39,7 @@ internal static class TlsAskEndpoint
             return approved ? Plain(StatusCodes.Status200OK, "ok") : Plain(StatusCodes.Status404NotFound, "no");
         }
 
-        if (label.Deployment is not null && !options.Value.Tls.AskPreviews && !sites.IsLocalHost)
+        if (label.IsPreview && !options.Value.Tls.AskPreviews && !sites.IsLocalHost)
         {
             return Plain(StatusCodes.Status404NotFound, "no");
         }

@@ -12,7 +12,7 @@ using Orvano.Modules.Sites.Persistence;
 namespace Orvano.Modules.Sites.Persistence.Migrations
 {
     [DbContext(typeof(SitesDbContext))]
-    [Migration("20261214195732_InitialSites")]
+    [Migration("20261215023343_InitialSites")]
     partial class InitialSites
     {
         /// <inheritdoc />
@@ -25,6 +25,95 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("Orvano.Modules.Sites.Persistence.AliasRecord", b =>
+                {
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_id");
+
+                    b.Property<string>("Label")
+                        .HasColumnType("text")
+                        .HasColumnName("label");
+
+                    b.Property<string>("Branch")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("branch");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<long?>("CommentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("comment_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<DateTimeOffset?>("EventAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("event_at");
+
+                    b.Property<long?>("InstallationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("installation_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<int?>("PullRequest")
+                        .HasColumnType("integer")
+                        .HasColumnName("pull_request");
+
+                    b.Property<string>("Repository")
+                        .HasColumnType("text")
+                        .HasColumnName("repository");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("SiteId", "Label")
+                        .HasName("pk_aliases");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_aliases_project_id");
+
+                    b.HasIndex("SiteId", "Branch")
+                        .IsUnique()
+                        .HasDatabaseName("ux_aliases_site_id_branch")
+                        .HasFilter("kind = 'branch'");
+
+                    b.HasIndex("SiteId", "DeploymentId")
+                        .HasDatabaseName("ix_aliases_site_id_deployment_id");
+
+                    b.HasIndex("SiteId", "PullRequest")
+                        .IsUnique()
+                        .HasDatabaseName("ux_aliases_site_id_pull_request")
+                        .HasFilter("kind = 'pull_request'");
+
+                    b.ToTable("aliases", "sites", t =>
+                        {
+                            t.HasCheckConstraint("ck_aliases_closed", "closed_at IS NULL OR deployment_id IS NULL");
+
+                            t.HasCheckConstraint("ck_aliases_kind", "(kind = 'branch' AND pull_request IS NULL AND closed_at IS NULL) OR (kind = 'pull_request' AND pull_request >= 1)");
+
+                            t.HasCheckConstraint("ck_aliases_label", "label ~ '^[a-z0-9]([a-z0-9-]{0,59}[a-z0-9])?$' AND position('--' in label) = 0");
+                        });
+                });
 
             modelBuilder.Entity("Orvano.Modules.Sites.Persistence.BlobRecord", b =>
                 {
@@ -194,6 +283,30 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
 
+                    b.Property<string>("GitBranch")
+                        .HasColumnType("text")
+                        .HasColumnName("git_branch");
+
+                    b.Property<string>("GitCommit")
+                        .HasColumnType("text")
+                        .HasColumnName("git_commit");
+
+                    b.Property<DateTimeOffset?>("GitPushedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("git_pushed_at");
+
+                    b.Property<string>("GitRepository")
+                        .HasColumnType("text")
+                        .HasColumnName("git_repository");
+
+                    b.Property<long?>("GitRepositoryId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("git_repository_id");
+
+                    b.Property<string>("GitTarget")
+                        .HasColumnType("text")
+                        .HasColumnName("git_target");
+
                     b.Property<string>("ImageId")
                         .HasColumnType("text")
                         .HasColumnName("image_id");
@@ -233,9 +346,20 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("promote_on_ready");
 
+                    b.Property<DateTimeOffset?>("PromotedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("promoted_at");
+
                     b.Property<Guid>("SiteId")
                         .HasColumnType("uuid")
                         .HasColumnName("site_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("upload")
+                        .HasColumnName("source");
 
                     b.Property<string>("SourceSha256")
                         .HasColumnType("text")
@@ -263,6 +387,10 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .HasDatabaseName("ix_deployments_active_project_id")
                         .HasFilter("status IN ('queued', 'building')");
 
+                    b.HasIndex("SiteId", "CreatedAt")
+                        .HasDatabaseName("ix_deployments_preview_site_id_created_at")
+                        .HasFilter("git_target = 'preview'");
+
                     b.HasIndex("SiteId", "Id")
                         .IsUnique()
                         .HasDatabaseName("ux_deployments_site_id_id");
@@ -275,19 +403,28 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .IsDescending(false, true, true)
                         .HasDatabaseName("ix_deployments_site_id_created_at");
 
+                    b.HasIndex("SiteId", "GitBranch", "GitPushedAt")
+                        .IsDescending(false, false, true)
+                        .HasDatabaseName("ix_deployments_site_id_git_branch")
+                        .HasFilter("git_branch IS NOT NULL");
+
                     b.ToTable("deployments", "sites", t =>
                         {
                             t.HasCheckConstraint("ck_deployments_archive_format", "archive_format IN ('zip', 'tar_gz')");
 
-                            t.HasCheckConstraint("ck_deployments_failure", "(status = 'failed') = (failure_reason IS NOT NULL) AND (exit_code IS NULL OR failure_reason = 'exit_code') AND (failure_reason IS NULL OR failure_reason IN ('exit_code', 'timeout', 'out_of_memory', 'disk_limit', 'start_failed', 'source_invalid', 'source_too_large', 'source_missing', 'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal'))");
+                            t.HasCheckConstraint("ck_deployments_failure", "(status = 'failed') = (failure_reason IS NOT NULL) AND (exit_code IS NULL OR failure_reason = 'exit_code') AND (failure_reason IS NULL OR failure_reason IN ('exit_code', 'timeout', 'out_of_memory', 'disk_limit', 'start_failed', 'source_invalid', 'source_too_large', 'source_missing', 'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal', 'source_unavailable', 'limit_reached'))");
 
-                            t.HasCheckConstraint("ck_deployments_file_count", "total_bytes >= 0 AND ((kind = 'static' AND file_count >= 1) OR (kind = 'nextjs' AND file_count = 0))");
+                            t.HasCheckConstraint("ck_deployments_file_count", "total_bytes >= 0 AND ((kind = 'static' AND status = 'ready' AND file_count >= 1) OR (kind = 'static' AND status = 'failed' AND file_count = 0) OR (kind = 'nextjs' AND file_count = 0))");
+
+                            t.HasCheckConstraint("ck_deployments_git", "(source = 'upload' AND git_repository IS NULL AND git_repository_id IS NULL AND git_branch IS NULL AND git_commit IS NULL AND git_pushed_at IS NULL AND git_target IS NULL) OR (source = 'github' AND git_repository IS NOT NULL AND git_repository_id > 0 AND git_branch IS NOT NULL AND git_commit ~ '^[0-9a-f]{40}$' AND git_pushed_at IS NOT NULL AND git_target IN ('production', 'preview'))");
 
                             t.HasCheckConstraint("ck_deployments_kind", "kind IN ('static', 'nextjs')");
 
                             t.HasCheckConstraint("ck_deployments_log", "log_lines >= 0 AND log_bytes >= 0");
 
-                            t.HasCheckConstraint("ck_deployments_status", "status IN ('queued', 'building', 'ready', 'failed', 'expired') AND (kind = 'nextjs' OR status = 'ready')");
+                            t.HasCheckConstraint("ck_deployments_source", "source IN ('upload', 'github')");
+
+                            t.HasCheckConstraint("ck_deployments_status", "status IN ('queued', 'building', 'ready', 'failed', 'expired') AND (kind = 'nextjs' OR status = 'ready' OR (status = 'failed' AND source = 'github'))");
                         });
                 });
 
@@ -392,6 +529,71 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Sites.Persistence.GitHubLinkRecord", b =>
+                {
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Folder")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("folder");
+
+                    b.Property<string>("Previews")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("all")
+                        .HasColumnName("previews");
+
+                    b.Property<string>("ProductionBranch")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("production_branch");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Repository")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("repository");
+
+                    b.Property<long>("RepositoryId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("repository_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("SiteId")
+                        .HasName("pk_github_links");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_github_links_project_id");
+
+                    b.HasIndex("RepositoryId")
+                        .HasDatabaseName("ix_github_links_repository_id");
+
+                    b.ToTable("github_links", "sites", t =>
+                        {
+                            t.HasCheckConstraint("ck_github_links_branch", "octet_length(production_branch) BETWEEN 1 AND 255");
+
+                            t.HasCheckConstraint("ck_github_links_folder", "octet_length(folder) <= 1024");
+
+                            t.HasCheckConstraint("ck_github_links_previews", "previews IN ('all', 'pull_requests', 'none')");
+
+                            t.HasCheckConstraint("ck_github_links_repository_id", "repository_id > 0");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Sites.Persistence.SiteRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -464,6 +666,16 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Sites.Persistence.AliasRecord", b =>
+                {
+                    b.HasOne("Orvano.Modules.Sites.Persistence.SiteRecord", null)
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_aliases_sites_site_id");
+                });
+
             modelBuilder.Entity("Orvano.Modules.Sites.Persistence.BlobRecord", b =>
                 {
                     b.HasOne("Orvano.Modules.Sites.Persistence.SiteRecord", null)
@@ -511,6 +723,16 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .HasForeignKey("SiteId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .HasConstraintName("fk_domains_sites_site_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Sites.Persistence.GitHubLinkRecord", b =>
+                {
+                    b.HasOne("Orvano.Modules.Sites.Persistence.SiteRecord", null)
+                        .WithOne()
+                        .HasForeignKey("Orvano.Modules.Sites.Persistence.GitHubLinkRecord", "SiteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_github_links_sites_site_id");
                 });
 #pragma warning restore 612, 618
         }

@@ -91,4 +91,6 @@ internal static class GitHubOperations
     public const string BranchHead = "branch_head";
     public const string Archive = "archive";
     public const string HookDeliveries = "hook_deliveries";
+    public const string EditComment = "edit_comment";
+    public const string CreateComment = "create_comment";
 }

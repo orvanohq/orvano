@@ -9,6 +9,7 @@ using Orvano.Infrastructure.Executor;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Sites.Deployments;
 using Orvano.Modules.Sites.Files;
+using Orvano.Modules.Sites.GitHub;
 using Orvano.Modules.Sites.Persistence;
 using Orvano.Modules.Sites.Serving;
 using Orvano.Modules.Sites.Sites;
@@ -62,6 +63,7 @@ internal sealed partial class SiteBuildJob(
     ITenantLog tenantLog,
     SiteBuildGate gate,
     RouteCache routes,
+    PreviewAliases aliases,
     SitesMetrics metrics,
     IOptions<SitesOptions> options,
     TimeProvider time,
@@ -78,6 +80,8 @@ internal sealed partial class SiteBuildJob(
     ];
 
     private IAuditWriter Audit => audit;
+
+    private PreviewAliases Aliases => aliases;
 
     private SitesDbContext Db => db;
 
@@ -453,6 +457,12 @@ internal sealed partial class SiteBuildJob(
                     await QueueRemovalAsync(connection, raw, [DeploymentId], cancellationToken).ConfigureAwait(false);
                 }
 
+                if (final.Git is { Target: SiteDeploymentSources.Preview } git)
+                {
+                    // Spec 0087, AC-11: the pull requests of the branch show the build's end.
+                    await owner.Aliases.QueueCommentsAsync(connection, raw, organizationId, ProjectId, SiteId, git.Branch, cancellationToken).ConfigureAwait(false);
+                }
+
                 return final;
             }, cancellationToken).ConfigureAwait(false);
 
@@ -481,7 +491,7 @@ internal sealed partial class SiteBuildJob(
         /// <summary>
         /// The ready step under the site row lock (AC-5 and AC-6): moves the production pointer when <c>promote_on_ready</c>
         /// and no newer deployment holds it, then expires the site's ready Next.js deployments past <c>KeepImages</c>
-        /// that neither pointer names. Answers whether the pointer moved.
+        /// that neither pointer nor an alias names (spec 0087). Answers whether a pointer or an alias moved.
         /// </summary>
         private async Task<bool> PromoteAndTrimAsync(NpgsqlConnection connection, NpgsqlTransaction raw, DeploymentRow ready, DateTimeOffset now,
             CancellationToken cancellationToken)
@@ -502,6 +512,12 @@ internal sealed partial class SiteBuildJob(
                 moved = true;
             }
 
+            if (ready.Git is { Target: SiteDeploymentSources.Preview })
+            {
+                // Spec 0087, AC-8: a GitHub preview moves its branch and pull request aliases once it is ready.
+                moved |= await owner.Aliases.MoveAsync(connection, raw, organizationId, site, ready, now, cancellationToken).ConfigureAwait(false);
+            }
+
             var expired = new List<DeploymentRow>();
             await using (var expire = SitesSql.Command("""
                 UPDATE sites.deployments d SET status = 'expired'
@@ -510,6 +526,7 @@ internal sealed partial class SiteBuildJob(
                      WHERE x.site_id = $1 AND x.kind = 'nextjs' AND x.status = 'ready'
                      ORDER BY x.created_at DESC, x.id DESC OFFSET $2)
                    AND d.id IS DISTINCT FROM $3 AND d.id IS DISTINCT FROM $4
+                   AND NOT EXISTS (SELECT 1 FROM sites.aliases a WHERE a.site_id = $1 AND a.deployment_id = d.id)
                 RETURNING d.id, d.started_at, d.finished_at
                 """, connection, raw, SitesSql.Uuid(SiteId.Value), SitesSql.Int(owner.Options.Value.Builds.KeepImages), SitesSql.UuidOrNull(site.Production?.Value),
                 SitesSql.UuidOrNull(site.Previous?.Value)))

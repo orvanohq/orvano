@@ -461,6 +461,14 @@ internal static class SiteEndpoints
             await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        if (after.Production is { } production)
+        {
+            // Spec 0087, AC-16: a deployment that was ever in production is never pruned. Set once, riding on this move's event.
+            await using var promoted = SitesSql.Command("UPDATE sites.deployments SET promoted_at = $3 WHERE site_id = $1 AND id = $2 AND promoted_at IS NULL",
+                connection, raw, SitesSql.Uuid(before.Id.Value), SitesSql.Uuid(production.Value), SitesSql.Time(now));
+            await promoted.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         await outbox.WriteAsync(connection, raw, definition, organizationId, before.ProjectId, null, after.Moved(), now, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, raw, new AuditEntry(definition.Type, "site", before.Id.ToString(), AuditDiff.Of(before.Pointers(), after.Pointers()),
             organizationId, before.ProjectId, now), cancellationToken).ConfigureAwait(false);

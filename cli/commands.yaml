@@ -50,6 +50,8 @@ groups:
 
   site: { command: sites, description: "Static sites of the project in use." }
   site_deployment: { command: sites deployments, description: "A site's deployments: each upload, kept and never changed." }
+  site_github_link: { command: sites github, description: "Where a site deploys from on GitHub: its repository, production branch, folder and previews." }
+  site_alias: { command: sites aliases, description: "A site's branch and pull request preview addresses." }
   domain: { command: domains, description: "Custom domains of the project in use, for its sites and functions." }
 
   webhook: { command: webhooks, description: "Webhook endpoints of the project in use." }
@@ -150,6 +152,7 @@ operations:
   site.delete: { confirm: true }
   domain.delete: { confirm: true }
   site_deployment.create: { handwritten: sites deploy }
+  site_github_link.delete: { confirm: true }
 
   # Webhooks: the hand written commands of spec 0057 and 0058.
   webhook.list: { handwritten: webhooks list }

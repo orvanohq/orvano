@@ -2251,7 +2251,7 @@ internal static class GeneratedOperations
             Confirm = false,
             Agent = null,
             Table = "data",
-            Columns = ["id", "account", "account_type", "repository_selection", "html_url"],
+            Columns = ["id", "account", "account_type", "repository_selection", "html_url", "pull_request_comments"],
         },
         new()
         {
@@ -3187,6 +3187,30 @@ internal static class GeneratedOperations
         },
         new()
         {
+            Id = "site_alias.list",
+            Method = "GET",
+            Path = "/v1/sites/{site}/aliases",
+            Command = ["sites", "aliases", "list"],
+            Summary = "List a site's branch and pull request aliases, the stable preview addresses GitHub deploys move, by label.",
+            Arguments =
+            [
+                new("site", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = true,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = "data",
+            Columns = ["label", "url", "kind", "branch", "pull_request", "deployment_id"],
+        },
+        new()
+        {
             Id = "site_deployment.list",
             Method = "GET",
             Path = "/v1/sites/{site}/deployments",
@@ -3276,6 +3300,113 @@ internal static class GeneratedOperations
             ],
             Query =
             [
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "site_github_link.get",
+            Method = "GET",
+            Path = "/v1/sites/{site}/github",
+            Command = ["sites", "github", "get"],
+            Summary = "Get where a site deploys from on GitHub, with its newest deployment from GitHub.",
+            Arguments =
+            [
+                new("site", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "site_github_link.set",
+            Method = "POST",
+            Path = "/v1/sites/{site}/github",
+            Command = ["sites", "github", "set"],
+            Summary = "Link a site to a GitHub repository, a production branch and a folder, so pushes deploy it. Replaces any link it had.",
+            Arguments =
+            [
+                new("site", false, ""),
+            ],
+            Query =
+            [
+            ],
+            Body =
+            [
+                new("repository", "repository", FieldKind.String, [], true, ""),
+                new("production_branch", "production-branch", FieldKind.String, [], true, ""),
+                new("folder", "folder", FieldKind.String, [], false, ""),
+                new("previews", "previews", FieldKind.String, [], false, ""),
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "site_github_link.delete",
+            Method = "DELETE",
+            Path = "/v1/sites/{site}/github",
+            Command = ["sites", "github", "delete"],
+            Summary = "Remove a site's GitHub link and its aliases. Pushes no longer deploy it; its deployments stay.",
+            Arguments =
+            [
+                new("site", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = true,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "site_github_link.deploy",
+            Method = "POST",
+            Path = "/v1/sites/{site}/github/deploy",
+            Command = ["sites", "github", "deploy"],
+            Summary = "Deploy the head of a linked site's branch from GitHub now: the production branch to production, any other branch as a preview.",
+            Arguments =
+            [
+                new("site", false, ""),
+            ],
+            Query =
+            [
+            ],
+            Body =
+            [
+                new("branch", "branch", FieldKind.String, [], false, ""),
             ],
             NeedsProject = true,
             DryRun = true,
@@ -3906,7 +4037,9 @@ internal static class GeneratedOperations
         new("platforms", "The apps that may sign users in to the project in use."),
         new("projects", "Projects of the instance."),
         new("realtime inspector", "Watch the project's events live, past every rule."),
+        new("sites aliases", "A site's branch and pull request preview addresses."),
         new("sites deployments", "A site's deployments: each upload, kept and never changed."),
+        new("sites github", "Where a site deploys from on GitHub: its repository, production branch, folder and previews."),
         new("skills", "Orvano skills: read them from the server, or install them for your coding agent."),
         new("storage buckets", "Buckets of the project in use."),
         new("storage files", "Files of a bucket, by ID."),

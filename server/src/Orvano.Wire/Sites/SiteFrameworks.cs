@@ -55,3 +55,25 @@ public static class SiteDeploymentStates
     /// <summary>Its image was removed by retention; final.</summary>
     public const string Expired = "expired";
 }
+
+/// <summary>The sources and the GitHub failure reasons of a site deployment (spec 0087, AC-16).</summary>
+public static class SiteDeploymentSources
+{
+    /// <summary>Uploaded through <c>site_deployment.create</c>.</summary>
+    public const string Upload = "upload";
+
+    /// <summary>Deployed from a push or deploy now of a linked repository.</summary>
+    public const string GitHub = "github";
+
+    /// <summary>A deployment from GitHub whose download GitHub refused for good.</summary>
+    public const string SourceUnavailable = "source_unavailable";
+
+    /// <summary>A deployment from GitHub that met a deployment cap or the project's quota.</summary>
+    public const string LimitReached = "limit_reached";
+
+    /// <summary>The target of the link's production branch.</summary>
+    public const string Production = "production";
+
+    /// <summary>The target of every other branch.</summary>
+    public const string Preview = "preview";
+}

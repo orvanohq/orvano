@@ -6,7 +6,7 @@ namespace Orvano.Modules.Sites.Persistence;
 
 /// <summary>
 /// The <c>sites</c> schema (spec 0076, "Data model"; spec 0082 adds <c>framework</c>, the build fields and
-/// <c>build_logs</c>, spec 0083 <c>domains</c>): <c>sites</c>, <c>deployments</c>, <c>deployment_files</c>, <c>blobs</c>,
+/// <c>build_logs</c>, spec 0083 <c>domains</c>, spec 0087 <c>github_links</c>, <c>aliases</c> and the deployments' git fields): <c>sites</c>, <c>deployments</c>, <c>deployment_files</c>, <c>blobs</c>,
 /// <c>build_logs</c> and <c>domains</c>, every table behind the project wall. The module reads and writes them with plain Npgsql
 /// (<see cref="SitesSql"/>); this context describes the tables for the one baseline migration, whose hand written part
 /// adds the wall, the pointers' composite foreign keys and <c>sites.find_route</c>.
@@ -33,6 +33,18 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
     /// <summary>Makes a pending domain due now across projects (spec 0083, AC-6), granted to the app login.</summary>
     public const string MakeDue = "make_due";
 
+    /// <summary>The sites linked to a repository across projects, for a push (spec 0087, AC-5), granted to the app login.</summary>
+    public const string FindGitHubLinks = "find_github_links";
+
+    /// <summary>The sites holding preview prune candidates across projects (spec 0087, AC-13), granted to the app login.</summary>
+    public const string PrunableSites = "prunable_sites";
+
+    /// <summary>One branch alias per site and branch (spec 0087, AC-8).</summary>
+    public const string BranchAliasIndex = "ux_aliases_site_id_branch";
+
+    /// <summary>One pull request alias per site and number (spec 0087, AC-9).</summary>
+    public const string PullRequestAliasIndex = "ux_aliases_site_id_pull_request";
+
     /// <summary>A name once per project (spec 0083, AC-2).</summary>
     public const string DomainIndex = "ux_domains_project_domain";
 
@@ -50,6 +62,10 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
     public DbSet<DomainRecord> Domains => Set<DomainRecord>();
 
     public DbSet<BuildLogRecord> BuildLogs => Set<BuildLogRecord>();
+
+    public DbSet<GitHubLinkRecord> GitHubLinks => Set<GitHubLinkRecord>();
+
+    public DbSet<AliasRecord> Aliases => Set<AliasRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -79,14 +95,20 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
             {
                 table.HasCheckConstraint("ck_deployments_archive_format", "archive_format IN ('zip', 'tar_gz')");
                 table.HasCheckConstraint("ck_deployments_file_count",
-                    "total_bytes >= 0 AND ((kind = 'static' AND file_count >= 1) OR (kind = 'nextjs' AND file_count = 0))");
+                    "total_bytes >= 0 AND ((kind = 'static' AND status = 'ready' AND file_count >= 1) OR (kind = 'static' AND status = 'failed' AND file_count = 0) "
+                    + "OR (kind = 'nextjs' AND file_count = 0))");
                 table.HasCheckConstraint("ck_deployments_kind", "kind IN ('static', 'nextjs')");
                 table.HasCheckConstraint("ck_deployments_status",
-                    "status IN ('queued', 'building', 'ready', 'failed', 'expired') AND (kind = 'nextjs' OR status = 'ready')");
+                    "status IN ('queued', 'building', 'ready', 'failed', 'expired') AND (kind = 'nextjs' OR status = 'ready' OR (status = 'failed' AND source = 'github'))");
+                table.HasCheckConstraint("ck_deployments_source", "source IN ('upload', 'github')");
+                table.HasCheckConstraint("ck_deployments_git",
+                    "(source = 'upload' AND git_repository IS NULL AND git_repository_id IS NULL AND git_branch IS NULL AND git_commit IS NULL AND git_pushed_at IS NULL "
+                    + "AND git_target IS NULL) OR (source = 'github' AND git_repository IS NOT NULL AND git_repository_id > 0 AND git_branch IS NOT NULL "
+                    + "AND git_commit ~ '^[0-9a-f]{40}$' AND git_pushed_at IS NOT NULL AND git_target IN ('production', 'preview'))");
                 table.HasCheckConstraint("ck_deployments_failure",
                     "(status = 'failed') = (failure_reason IS NOT NULL) AND (exit_code IS NULL OR failure_reason = 'exit_code') AND (failure_reason IS NULL OR failure_reason IN "
                     + "('exit_code', 'timeout', 'out_of_memory', 'disk_limit', 'start_failed', 'source_invalid', 'source_too_large', 'source_missing', "
-                    + "'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal'))");
+                    + "'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal', 'source_unavailable', 'limit_reached'))");
                 table.HasCheckConstraint("ck_deployments_log", "log_lines >= 0 AND log_bytes >= 0");
             });
             entity.HasKey(d => d.Id);
@@ -98,6 +120,7 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
             entity.Property(d => d.LogBytes).HasDefaultValue(0L);
             entity.Property(d => d.LogTruncated).HasDefaultValue(false);
             entity.Property(d => d.PromoteOnReady).HasDefaultValue(false);
+            entity.Property(d => d.Source).IsRequired().HasDefaultValue("upload");
             entity.Property(d => d.ActorType).IsRequired();
             entity.HasOne<SiteRecord>().WithMany().HasForeignKey(d => d.SiteId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(d => d.ProjectId).HasDatabaseName("ix_deployments_project_id");
@@ -106,6 +129,48 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
             entity.HasIndex(d => d.ProjectId).HasDatabaseName("ix_deployments_active_project_id").HasFilter("status IN ('queued', 'building')");
             entity.HasIndex(d => new { d.Status, d.CreatedAt }).HasDatabaseName("ix_deployments_active_status_created_at")
                 .HasFilter("status IN ('queued', 'building')");
+            entity.HasIndex(d => new { d.SiteId, d.GitBranch, d.GitPushedAt }).IsDescending(false, false, true).HasDatabaseName("ix_deployments_site_id_git_branch")
+                .HasFilter("git_branch IS NOT NULL");
+            entity.HasIndex(d => new { d.SiteId, d.CreatedAt }).HasDatabaseName("ix_deployments_preview_site_id_created_at").HasFilter("git_target = 'preview'");
+        });
+
+        modelBuilder.Entity<GitHubLinkRecord>(entity =>
+        {
+            entity.ToTable("github_links", table =>
+            {
+                table.HasCheckConstraint("ck_github_links_previews", "previews IN ('all', 'pull_requests', 'none')");
+                table.HasCheckConstraint("ck_github_links_repository_id", "repository_id > 0");
+                table.HasCheckConstraint("ck_github_links_branch", "octet_length(production_branch) BETWEEN 1 AND 255");
+                table.HasCheckConstraint("ck_github_links_folder", "octet_length(folder) <= 1024");
+            });
+            entity.HasKey(l => l.SiteId);
+            entity.Property(l => l.Repository).IsRequired();
+            entity.Property(l => l.ProductionBranch).IsRequired();
+            entity.Property(l => l.Folder).IsRequired();
+            entity.Property(l => l.Previews).IsRequired().HasDefaultValue("all");
+            entity.HasOne<SiteRecord>().WithOne().HasForeignKey<GitHubLinkRecord>(l => l.SiteId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(l => l.ProjectId).HasDatabaseName("ix_github_links_project_id");
+            entity.HasIndex(l => l.RepositoryId).HasDatabaseName("ix_github_links_repository_id");
+        });
+
+        modelBuilder.Entity<AliasRecord>(entity =>
+        {
+            entity.ToTable("aliases", table =>
+            {
+                table.HasCheckConstraint("ck_aliases_label", "label ~ '^[a-z0-9]([a-z0-9-]{0,59}[a-z0-9])?$' AND position('--' in label) = 0");
+                table.HasCheckConstraint("ck_aliases_kind",
+                    "(kind = 'branch' AND pull_request IS NULL AND closed_at IS NULL) OR (kind = 'pull_request' AND pull_request >= 1)");
+                table.HasCheckConstraint("ck_aliases_closed", "closed_at IS NULL OR deployment_id IS NULL");
+            });
+            entity.HasKey(a => new { a.SiteId, a.Label });
+            entity.Property(a => a.Label).IsRequired();
+            entity.Property(a => a.Kind).IsRequired();
+            entity.Property(a => a.Branch).IsRequired();
+            entity.HasOne<SiteRecord>().WithMany().HasForeignKey(a => a.SiteId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(a => a.ProjectId).HasDatabaseName("ix_aliases_project_id");
+            entity.HasIndex(a => new { a.SiteId, a.Branch }).IsUnique().HasFilter("kind = 'branch'").HasDatabaseName(BranchAliasIndex);
+            entity.HasIndex(a => new { a.SiteId, a.PullRequest }).IsUnique().HasFilter("kind = 'pull_request'").HasDatabaseName(PullRequestAliasIndex);
+            entity.HasIndex(a => new { a.SiteId, a.DeploymentId }).HasDatabaseName("ix_aliases_site_id_deployment_id");
         });
 
         modelBuilder.Entity<BuildLogRecord>(entity =>
@@ -209,6 +274,60 @@ internal sealed class DomainRecord
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>A <c>sites.github_links</c> row (spec 0087, AC-2): the one repository a site deploys from.</summary>
+internal sealed class GitHubLinkRecord
+{
+    public Guid SiteId { get; set; }
+
+    public Guid ProjectId { get; set; }
+
+    public long RepositoryId { get; set; }
+
+    public string Repository { get; set; } = "";
+
+    public string ProductionBranch { get; set; } = "";
+
+    public string Folder { get; set; } = "";
+
+    public string Previews { get; set; } = "all";
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>A <c>sites.aliases</c> row (spec 0087, AC-8): a branch's or pull request's stable address of a site.</summary>
+internal sealed class AliasRecord
+{
+    public Guid SiteId { get; set; }
+
+    public string Label { get; set; } = "";
+
+    public Guid ProjectId { get; set; }
+
+    public string Kind { get; set; } = "";
+
+    public string Branch { get; set; } = "";
+
+    public int? PullRequest { get; set; }
+
+    public Guid? DeploymentId { get; set; }
+
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    public DateTimeOffset? EventAt { get; set; }
+
+    public long? InstallationId { get; set; }
+
+    public string? Repository { get; set; }
+
+    public long? CommentId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 /// <summary>A <c>sites.sites</c> row.</summary>
 internal sealed class SiteRecord
 {
@@ -283,6 +402,22 @@ internal sealed class DeploymentRecord
     public DateTimeOffset? StartedAt { get; set; }
 
     public DateTimeOffset? FinishedAt { get; set; }
+
+    public string Source { get; set; } = "upload";
+
+    public string? GitRepository { get; set; }
+
+    public long? GitRepositoryId { get; set; }
+
+    public string? GitBranch { get; set; }
+
+    public string? GitCommit { get; set; }
+
+    public DateTimeOffset? GitPushedAt { get; set; }
+
+    public string? GitTarget { get; set; }
+
+    public DateTimeOffset? PromotedAt { get; set; }
 }
 
 /// <summary>A <c>sites.build_logs</c> row: one line of a <c>nextjs</c> deployment's build (spec 0082, AC-7).</summary>
