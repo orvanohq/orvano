@@ -75,6 +75,15 @@ public sealed class SetupHostCheckUnitTests
     [InlineData("169.254.169.254", "NotReached")]
     [InlineData("fe80::1", "NotReached")]
     [InlineData("255.255.255.255", "NotReached")]
+    [InlineData("100.100.100.200", "NotReached")]
+    [InlineData("fd00:ec2::254", "NotReached")]
+    [InlineData("64:ff9b::a9fe:a9fe", "NotReached")]
+    [InlineData("2002:a9fe:a9fe::1", "NotReached")]
+    [InlineData("::169.254.169.254", "NotReached")]
+    [InlineData("::ffff:169.254.169.254", "NotReached")]
+    [InlineData("64:ff9b::7f00:1", "Loopback")]
+    [InlineData("2002:7f00:1::", "Loopback")]
+    [InlineData("::127.0.0.1", "Loopback")]
     public void Loopback_link_local_multicast_and_unspecified_addresses_are_never_probed(string address, string verdict) =>
         Assert.Equal(Enum.Parse<ProbeVerdict>(verdict), InstanceProbe.Screen(IPAddress.Parse(address)));
 
@@ -85,6 +94,8 @@ public sealed class SetupHostCheckUnitTests
     [InlineData("172.16.4.4")]
     [InlineData("fd00::5")]
     [InlineData("2001:db8::10")]
+    [InlineData("100.64.0.10")]
+    [InlineData("64:ff9b::cb00:710a")]
     public void Public_and_private_addresses_are_probed(string address) => Assert.Null(InstanceProbe.Screen(IPAddress.Parse(address)));
 
     [Fact]
