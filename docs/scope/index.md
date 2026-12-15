@@ -116,7 +116,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 93 | Install script & server init | M10 | done |
 | 94 | Setup check | M10 | done |
 | 95 | Upgrades & update notice | M10 | planned |
-| 96 | Backups & restore | M10 | in-progress |
+| 96 | Backups & restore | M10 | done |
 | 97 | Metrics & tracing export | M10 | done |
 | 98 | Supply chain hardening | M10 | planned |
 | 99 | Security review & threat model | M10 | planned |

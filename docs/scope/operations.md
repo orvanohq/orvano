@@ -63,19 +63,19 @@ Safe upgrades with a way back.
 **Done when:** `orvano server upgrade` takes a backup, pulls new images, runs platform migrations and restarts; rollback (restore that backup and pin the previous tag) is tested; the console shows when an update exists; `orvano server status` reports health.
 - [ ] Design it (spec): `/architect upgrades & update notice`
 
-### 96. Backups & restore · in-progress · Beta
+### 96. Backups & restore · done · Beta
 Nightly backups for the instance and for each project database, and a restore that is proven to work.
 **Done when:** a nightly backup of Postgres and local files goes to a local folder or S3 and is kept 7 days by default; `orvano server backup|restore` and `orvano db backup|restore` work; a restore onto a fresh server brings back a working instance; the console shows backup status and offers restore.
 Spec [0092](../specs/0092-backups-restore/index.md). Decided: no master key in a backup (restore needs the same key in `.env`); every file encrypted under a data key wrapped by the master key; full copies nightly to `/opt/orvano/backups` or a bucket of its own, 7 days; a project restore is rows only with the same schema, online, admins only; an instance restore only from the server (`orvano server restore`), the console shows the command; every restore backs up first; function and Next.js images rebuild after a restore.
 - [x] Design it (spec): `/architect backups & restore`
-- [ ] Build it: `/develop backups & restore`
-  - [ ] The engine: module, schema, `PgTools` in the image, encryption, local target, the fence and lock, nightly job, events (AC-1 to AC-6, AC-8)
-  - [ ] Reads, Back up now, setup check, Instance settings section and palette (AC-9, AC-19, AC-20, AC-22)
-  - [ ] The instance restore: image commands, `orvano server backup|backups|restore`, Compose and init, the restore proof job, image rebuild (AC-14 to AC-16, AC-18, AC-23, AC-24)
-  - [ ] Project backups and rows restore: S3 target, fingerprint, restore job, MCP tools, `orvano db backup|restore`, Database Backups tab (AC-10 to AC-13, AC-17, AC-21)
-  - [ ] Retention, cleanup, docs, pinned lists and secrets sweep (AC-7, AC-25, AC-26)
-- [ ] Verify it: `/check verify backups & restore`
-- [ ] Test it: `/test backups & restore`
+- [x] Build it: `/develop backups & restore`
+  - [x] The engine: module, schema, `PgTools` in the image, encryption, local target, the fence and lock, nightly job, events (AC-1 to AC-6, AC-8)
+  - [x] Reads, Back up now, setup check, Instance settings section and palette (AC-9, AC-19, AC-20, AC-22)
+  - [x] The instance restore: image commands, `orvano server backup|backups|restore`, Compose and init, the restore proof job, image rebuild (AC-14 to AC-16, AC-18, AC-23, AC-24)
+  - [x] Project backups and rows restore: S3 target, fingerprint, restore job, MCP tools, `orvano db backup|restore`, Database Backups tab (AC-10 to AC-13, AC-17, AC-21)
+  - [x] Retention, cleanup, docs, pinned lists and secrets sweep (AC-7, AC-25, AC-26)
+- [x] Verify it: `/check verify backups & restore`
+- [x] Test it: `/test backups & restore`
 
 ### 97. Metrics & tracing export · done
 Optional monitoring outputs for people who run their own dashboards.
