@@ -41,7 +41,7 @@ Spec [0089](../specs/0089-install-script-server-init/index.md). Decided: the scr
   - [x] `deploy/install.sh`: checks, version, verified download, Docker install, hand over (AC-1 to AC-5)
   - [x] The harness on Ubuntu and Debian and its CI job (AC-18, AC-19)
   - [x] Release stamping, docs and the Coolify and Dokploy page with the Traefik check (AC-6, AC-20, AC-21)
-- [ ] Verify it: `/check verify install script & server init`
+- [x] Verify it: `/check verify install script & server init`
 - [x] Test it: `/test install script & server init`
 
 ### 94. Setup check · needs a decision
