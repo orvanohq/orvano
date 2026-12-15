@@ -61,7 +61,7 @@ Spec [0071](../specs/0071-unified-logs-page/index.md) · code in `console/src/lo
 - [x] Verify it: `/check verify unified logs page`
 - [x] Test it: `/test unified logs page` (Alpha)
 
-### 88. Command palette · in-progress
+### 88. Command palette · done
 `⌘K` to reach any page or action from the keyboard.
 **Done when:** the palette opens any page and runs any action the signed in role is allowed to use.
 Spec [0088](../specs/0088-command-palette/index.md) · code in `console/src/palette/`, `console/src/shell/`, the owning components of the action catalog

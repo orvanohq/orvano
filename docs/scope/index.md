@@ -108,7 +108,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 85 | Sites console & agent tools | M8 | planned |
 | 86 | Project overview page | M9 | done |
 | 87 | Unified logs page | M9 | done |
-| 88 | Command palette | M9 | in-progress |
+| 88 | Command palette | M9 | done |
 | 89 | Console completeness pass | M9 | planned |
 | 90 | Docs site complete | M9 | planned |
 | 91 | Machine readable docs | M9 | done |

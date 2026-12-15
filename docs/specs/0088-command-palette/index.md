@@ -1,7 +1,7 @@
 # 0088. Command palette: ⌘K opens every page, the project's named resources and every page level action the signed in role may use, through the dialogs the pages already own
 
 **Date**: 2026-12-14
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
