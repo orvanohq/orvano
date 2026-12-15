@@ -651,6 +651,14 @@ public static class ContractCases
             ["function_github_link.get"] = async (c, ct) => await GitHubLinkCaseAsync(c, (admin, project) => FunctionsTestSupport.Fn(HttpMethod.Get, "/hello/github", admin, project), ct),
             ["function_github_link.delete"] = async (c, ct) => await GitHubLinkCaseAsync(c, (admin, project) => FunctionsTestSupport.Fn(HttpMethod.Delete, "/hello/github", admin, project), ct),
             ["function_github_link.deploy"] = async (c, ct) => await GitHubLinkCaseAsync(c, (admin, project) => FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/github/deploy", admin, project), ct),
+            // Spec 0087: a site's GitHub link and its aliases, on the same App and repository.
+            ["site_github_link.set"] = async (c, ct) => await SiteGitHubCaseAsync(c, (admin, project) => SitesTestSupport.Sites(HttpMethod.Post, "/blog/github", admin, project,
+                new { repository = GitHubRepository, production_branch = "main", folder = "functions/hello", previews = "pull_requests" }), ct, linked: false),
+            ["site_github_link.get"] = async (c, ct) => await SiteGitHubCaseAsync(c, (admin, project) => SitesTestSupport.Sites(HttpMethod.Get, "/blog/github", admin, project), ct),
+            ["site_github_link.delete"] = async (c, ct) => await SiteGitHubCaseAsync(c, (admin, project) => SitesTestSupport.Sites(HttpMethod.Delete, "/blog/github", admin, project), ct),
+            ["site_github_link.deploy"] = async (c, ct) => await SiteGitHubCaseAsync(c, (admin, project) => SitesTestSupport.Sites(HttpMethod.Post, "/blog/github/deploy", admin, project,
+                new { branch = "main" }), ct),
+            ["site_alias.list"] = async (c, ct) => await SiteGitHubCaseAsync(c, (admin, project) => SitesTestSupport.Sites(HttpMethod.Get, "/blog/aliases?limit=5", admin, project), ct),
             ["secret.set"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/secrets", admin, project, new { name = "STRIPE_KEY", value = "sk_test_contract" }), ct),
             ["secret.list"] = async (c, ct) => await SecretCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/secrets?limit=5", admin, project), ct),
             ["secret.delete"] = async (c, ct) => await SecretCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Delete, "/v1/secrets/STRIPE_KEY", admin, project), ct),
@@ -1101,6 +1109,23 @@ public static class ContractCases
         {
             using var link = await c.Client.SendAsync(FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/github", admin, project,
                 new { repository = GitHubRepository, branch = "main", folder = "functions/hello" }), ct);
+            Assert.Equal(HttpStatusCode.OK, link.StatusCode);
+        }
+
+        return await c.Client.SendAsync(request(admin, project), ct);
+    }
+
+    /// <summary>An App, a site <c>blog</c> and, unless <paramref name="linked"/> is false, its link to the stub's repository.</summary>
+    private static async Task<HttpResponseMessage> SiteGitHubCaseAsync(ContractCaseContext c, Func<TestSession, string, HttpRequestMessage> request, CancellationToken ct,
+        bool linked = true)
+    {
+        var admin = await GitHubAppAsync(c, ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Site GitHub", ct);
+        await c.Client.CreateSiteAsync(admin, project);
+        if (linked)
+        {
+            using var link = await c.Client.SendAsync(SitesTestSupport.Sites(HttpMethod.Post, "/blog/github", admin, project,
+                new { repository = GitHubRepository, production_branch = "main", folder = "functions/hello" }), ct);
             Assert.Equal(HttpStatusCode.OK, link.StatusCode);
         }
 
