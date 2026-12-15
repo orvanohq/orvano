@@ -88,6 +88,8 @@ Every module adds its own `orvano_<module>_*` metrics. Read the full list from y
 - `ORVANO_METRICS_PROJECT_LABEL=false` drops the label from metrics. Traces and logs still carry the project.
 - Every metric keeps at most 2,000 series. Past that, new label sets fold into one series marked `otel_metric_overflow="true"`, so memory stays bounded however many projects you have. Set `Telemetry__Metrics__CardinalityLimit` on the `orvano` service (100 to 100,000) to change the limit.
 
+Overflow is first come, first served: once a metric is full, a series it has not seen yet, such as the first `500` on a route, lands in the overflow series instead of its own, and an alert on it stays quiet. If you see `otel_metric_overflow="true"` series, raise the limit or turn the project label off.
+
 No metric ever carries a request ID.
 
 ### Requests per project
@@ -168,7 +170,7 @@ A bad `ORVANO_OTLP_ENDPOINT` (not an absolute `http` or `https` address) or prot
 
 ## What leaves and what does not
 
-Spans keep only a fixed list of attributes: the method, the route template, the status code, the scheme, the protocol, the error type, and Orvano's own `orvano.request_id`, `orvano.project_id`, `orvano.operation` (the endpoint, such as `bucket.list`) and `orvano.mcp.tool`. A span for a request Orvano made also keeps the server it called and the address cut to `scheme://host:port`. Paths, queries, headers, the user agent and client addresses are removed before any exporter sees the span. Exceptions are never recorded on spans. Requests to an address a tenant chose, such as a webhook, record no span at all.
+Spans keep only a fixed list of attributes: the method, the route template, the status code, the scheme, the protocol, the error type, and Orvano's own `orvano.request_id`, `orvano.project_id`, `orvano.operation` (the endpoint, such as `bucket.list`) and `orvano.mcp.tool`. A span for a request Orvano made also keeps the server it called and the address cut to `scheme://host:port`. Paths, queries, headers, the user agent and client addresses are removed before any exporter sees the span. A caller's `tracestate` header is dropped from the span too. Exceptions are never recorded on spans. Requests to an address a tenant chose, such as a webhook, record no span at all.
 
 Metric labels come from fixed lists the same way, as the table above shows.
 

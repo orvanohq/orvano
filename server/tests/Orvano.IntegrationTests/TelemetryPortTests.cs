@@ -53,6 +53,51 @@ public sealed partial class TelemetryPortTests(PostgresFixture postgres) : IClas
     }
 
     [Fact]
+    public async Task No_host_or_forwarded_header_makes_the_main_port_serve_metrics() // covers: AC-2, AC-3
+    {
+        await using var telemetry = await StartTelemetryAsync(postgres, Cancel);
+        using var main = telemetry.Main();
+        var port = telemetry.MetricsPort.ToString(CultureInfo.InvariantCulture);
+        (string Name, string Value)[][] spoofs =
+        [
+            [("Host", $"127.0.0.1:{port}")],
+            [("Host", $"localhost:{port}"), ("X-Forwarded-Host", $"localhost:{port}")],
+            [("X-Forwarded-Port", port), ("X-Forwarded-Proto", "http"), ("X-Forwarded-For", "127.0.0.1")],
+            [("Forwarded", $"for=127.0.0.1;host=localhost:{port};proto=http")],
+        ];
+
+        foreach (var headers in spoofs)
+        {
+            var metrics = await SpoofedAsync(main, "/metrics", headers);
+            var other = await SpoofedAsync(main, "/metrics-x", headers);
+
+            Assert.Equal(other.Status, metrics.Status);
+            Assert.Equal(other.Body.Replace("metrics-x", "metrics", StringComparison.Ordinal), metrics.Body);
+            Assert.DoesNotContain("# TYPE", metrics.Body, StringComparison.Ordinal);
+        }
+    }
+
+    private static async Task<(HttpStatusCode Status, string Body)> SpoofedAsync(HttpClient client, string path, (string Name, string Value)[] headers)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        foreach (var (name, value) in headers)
+        {
+            if (name == "Host")
+            {
+                request.Headers.Host = value;
+            }
+            else
+            {
+                request.Headers.TryAddWithoutValidation(name, value);
+            }
+        }
+
+        using var response = await client.SendAsync(request, Cancel);
+        var body = await response.Content.ReadAsStringAsync(Cancel);
+        return (response.StatusCode, RequestIds().Replace(body, "<id>"));
+    }
+
+    [Fact]
     public async Task With_the_port_off_nothing_listens_on_it() // covers: AC-1
     {
         var port = FreePort();

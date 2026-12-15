@@ -123,17 +123,16 @@ public static class Extensions
                 }
             });
 
-        if (redactLogText is not null)
+        // Spec 0093, AC-12: logs leave only through the redactor, and only when something exports them, so an
+        // install with export off pays nothing per log line.
+        if (redactLogText is not null && telemetry.ExportsOtlp)
         {
             otel.WithLogging(
                 logging =>
                 {
                     // Spec 0093, AC-12: first, so every exporter added after it sees redacted records only.
                     logging.AddProcessor(new LogScrubber(redactLogText));
-                    if (telemetry.ExportsOtlp)
-                    {
-                        logging.AddOtlpExporter();
-                    }
+                    logging.AddOtlpExporter();
                 },
                 options =>
                 {

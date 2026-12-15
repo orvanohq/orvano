@@ -66,6 +66,10 @@ internal static class TelemetryTestSupport
             ["urls"] = $"http://127.0.0.1:{main}",
             ["Telemetry:Prometheus:Enabled"] = "true",
             ["Telemetry:Prometheus:Port"] = metrics.ToString(CultureInfo.InvariantCulture),
+            // Export on, as in production, so the host wires its own log pipeline (logs leave only with an endpoint,
+            // AC-12); the endpoint is a free port with no listener, so every export fails at once and nothing leaves.
+            ["OTEL_EXPORTER_OTLP_ENDPOINT"] = $"http://127.0.0.1:{FreePort()}",
+            ["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf",
         };
         foreach (var (key, value) in more ?? new Dictionary<string, string>())
         {
@@ -126,6 +130,7 @@ internal static class TelemetryTestSupport
         const string FnQuery = "LEAKFNQUERY7731";
         const string Agent = "LeakAgent/7731 (LEAKUSERAGENT7731)";
         const string Cookie = "LEAKCOOKIEVALUE7731";
+        const string TraceState = "LEAKTRACESTATE7731";
         const string HookPath = "LEAKHOOKPATH7731";
         const string HookQuery = "LEAKHOOKQUERY7731";
         const string HookUserInfo = "LEAKUSERINFO7731";
@@ -169,6 +174,9 @@ internal static class TelemetryTestSupport
         using var main = telemetry.Main();
         main.DefaultRequestHeaders.UserAgent.ParseAdd(Agent);
         main.DefaultRequestHeaders.Add("Cookie", $"{CookieName}={Cookie}");
+        // A caller's trace context: the server span adopts it, and its tracestate is a raw header value (AC-10).
+        main.DefaultRequestHeaders.Add("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+        main.DefaultRequestHeaders.Add("tracestate", $"leak={TraceState}");
 
         await SendAsync(main, HttpMethod.Get, $"/v1/no_such_{PathSecret}/thing?token={QuerySecret}&email={Uri.EscapeDataString(QueryEmail)}", "Bearer", Jwt, cancellationToken);
         await SendAsync(main, HttpMethod.Get, "/v1/storage/buckets", "Bearer", MadeUpKey, cancellationToken);
@@ -193,7 +201,7 @@ internal static class TelemetryTestSupport
 
         return new LeakScript(
             [Jwt, MadeUpKey, Webhook, QueryEmail, BodyEmail, UserEmail, SignUpEmail, PathSecret, QuerySecret, FnPath, FnQuery, "LEAKUSERAGENT7731",
-             Cookie, HookPath, HookQuery, HookUserInfo, key, webhookSecret, accessToken, refreshToken, admin.Cookie, Email, Password,
+             Cookie, TraceState, HookPath, HookQuery, HookUserInfo, key, webhookSecret, accessToken, refreshToken, admin.Cookie, Email, Password,
              SetupToken, "SECRET_TEXT"],
             project, requestId, logRequestId, receiver.Port);
     }
@@ -260,11 +268,11 @@ internal static class TelemetryTestSupport
     }
 
     /// <summary>Every attribute key and value, the name, the status description and the events of an exported span.</summary>
-    internal sealed record SpanSnapshot(string Name, ActivityKind Kind, IReadOnlyList<KeyValuePair<string, string>> Tags, string? StatusDescription, int Events)
+    internal sealed record SpanSnapshot(string Name, ActivityKind Kind, IReadOnlyList<KeyValuePair<string, string>> Tags, string? StatusDescription, int Events, string? TraceState)
     {
         public string? Tag(string key) => Tags.FirstOrDefault(tag => tag.Key == key).Value;
 
-        public override string ToString() => $"{Name} {Kind} [{string.Join(", ", Tags.Select(t => $"{t.Key}={t.Value}"))}] {StatusDescription} events={Events}";
+        public override string ToString() => $"{Name} {Kind} [{string.Join(", ", Tags.Select(t => $"{t.Key}={t.Value}"))}] {StatusDescription} events={Events} tracestate={TraceState}";
     }
 
     /// <summary>Every text of an exported log record.</summary>
@@ -288,7 +296,7 @@ internal static class TelemetryTestSupport
             {
                 _spans.Enqueue(new SpanSnapshot(activity.DisplayName, activity.Kind,
                     [.. activity.TagObjects.Select(tag => new KeyValuePair<string, string>(tag.Key, Text(tag.Value)))],
-                    activity.StatusDescription, activity.Events.Count()));
+                    activity.StatusDescription, activity.Events.Count(), activity.TraceStateString));
             }
 
             return ExportResult.Success;
