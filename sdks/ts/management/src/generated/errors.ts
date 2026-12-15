@@ -485,6 +485,8 @@ export type OrvanoErrorCode =
   | "signing_key.not_found"
   /** Environment variables not valid */
   | "site.env_invalid"
+  /** A site's environment values are set by people */
+  | "site.env_people_only"
   /** Too many sites */
   | "site.limit_reached"
   /** Site name reserved */

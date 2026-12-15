@@ -128,6 +128,21 @@ The agent sees only the tools its token's scopes allow. `admin` alone adds none:
 | `set_secret`                   | `functions.write` | Sets a secret every function gets              |
 | `delete_function`              | `functions.write` | Asks a person to delete a function (see below) |
 
+### Sites
+
+| Tool                      | Scope         | What it does                                                                               |
+| ------------------------- | ------------- | ------------------------------------------------------------------------------------------ |
+| `list_sites`              | `sites.read`  | Lists the project's sites with their production addresses                                  |
+| `get_site`                | `sites.read`  | Reads one site; environment values come back empty, names only                             |
+| `create_site`             | `sites.write` | Creates a static or Next.js site (without environment values)                              |
+| `deploy_site`             | `sites.write` | Deploys a site from files; a Next.js deployment queues a build                             |
+| `list_site_deployments`   | `sites.read`  | Lists a site's deployments, newest first                                                   |
+| `get_deployment_status`   | `sites.read`  | Reads one deployment: its status, failure, preview address and whether it is on production |
+| `get_site_build_logs`     | `sites.read`  | Reads a Next.js deployment's build log                                                     |
+| `promote_site_deployment` | `sites.write` | Puts a ready deployment on production at once                                              |
+| `rollback_site`           | `sites.write` | Swaps production back to the deployment before it                                          |
+| `delete_site`             | `sites.write` | Asks a person to delete a site (see below)                                                 |
+
 ### Realtime
 
 | Tool                 | Scope            | What it does            |
@@ -172,7 +187,9 @@ Each tool is an API operation, so its arguments are the operation's path, query 
 
 - **Drop data.** `apply_migration` on a plan that drops a table or column, for every agent token, returns a normal result whose `pending_approval` holds an approval ID (`apr_…`); pass `reason` to say why. Nothing runs until a developer or admin approves it on the [Approvals](/docs/start/approvals/) page; the agent follows it with `list_pending_approvals`.
 - **Change permission rules without `admin`.** An agent without `admin` works under your table rules, as a guest. A new table is closed to it until its rules let guests in. The agent plans the rules with `set_table_permissions`; applying that plan waits for your approval the same way.
-- **Delete a bucket or a function.** `delete_bucket` and `delete_function` only ask: they answer a `pending_approval` and delete nothing. A person approves on the [Approvals](/docs/start/approvals/) page, and the delete then runs once, as that person. Deleting a secret, a deployment or a build, and rotating a webhook secret, stay with people.
+- **Delete a bucket, a function or a site.** `delete_bucket`, `delete_function` and `delete_site` only ask: they answer a `pending_approval` and delete nothing. A person approves on the [Approvals](/docs/start/approvals/) page, and the delete then runs once, as that person. Deleting a secret, a deployment or a build, and rotating a webhook secret, stay with people.
+- **Run code with your secrets without `admin`.** A Next.js site's server reads the project's secrets, so `deploy_site`, `promote_site_deployment` and `rollback_site` on a Next.js site need `admin` and answer `agent.approval_required` without it. A static site needs only `sites.write`.
+- **Set or read a site's environment values.** Every site an agent reads shows its environment names with empty values and `env_withheld: true`, and `create_site` with values answers `403` `site.env_people_only`. A person sets values in the console or with `orvano sites update`. Changing a site's settings, its domains and its GitHub link stays with people too.
 - **Turn sign in methods or sign up on or off without `admin`.** `configure_auth` refuses that with `agent.approval_required`; a person makes the change.
 - **Read a secret.** `create_webhook` answers `secret: null` to an agent, `list_secrets` lists names only, and `send_test_email` hides the address it sent to.
 - **Change anything with a dry run only token** unless it passes `dry_run: true`.

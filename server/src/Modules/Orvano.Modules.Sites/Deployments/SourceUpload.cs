@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Access;
@@ -30,8 +29,8 @@ internal sealed record SourceUploadServices(SitesDbContext Db, ITenantContext Te
 internal static class SourceUpload
 {
     /// <summary>A <c>nextjs</c> upload takes no fallback.</summary>
-    public static ProblemResult FallbackRefused() =>
-        PlatformErrors.ValidationFailed.Problem(new FieldError("query", "fallback", "not_allowed", "fallback applies to static deployments only; a Next.js app routes itself."));
+    public static ProblemResult FallbackRefused(string location) =>
+        PlatformErrors.ValidationFailed.Problem(new FieldError(location, "fallback", "not_allowed", "fallback applies to static deployments only; a Next.js app routes itself."));
 
     public static ProblemResult LimitReached(SitesOptions settings) =>
         SitesErrors.BuildLimitReached.Problem(
@@ -46,7 +45,7 @@ internal static class SourceUpload
             < settings.Builds.MaxActivePerProject;
     }
 
-    public static async Task<Results<Created<SiteDeployment>, ProblemResult>> CreateAsync(HttpContext context, SourceUploadServices s, SiteRow site,
+    public static async Task<Results<Created<SiteDeployment>, ProblemResult>> CreateAsync(ArchiveInput input, SourceUploadServices s, SiteRow site,
         bool promote, CancellationToken cancellationToken)
     {
         var settings = s.Settings;
@@ -58,7 +57,7 @@ internal static class SourceUpload
             s.DryRun.Active, tar);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(settings.Uploads.Timeout);
-        var read = await DeploymentEndpoints.ReadArchiveAsync(context, archive, settings, s.Metrics, cancellationToken, deadline.Token).ConfigureAwait(false);
+        var read = await DeploymentEndpoints.ReadArchiveAsync(input, archive, settings, s.Metrics, cancellationToken, deadline.Token).ConfigureAwait(false);
         if (read.Problem is { } refused)
         {
             return refused;

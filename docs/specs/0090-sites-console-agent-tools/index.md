@@ -1,7 +1,7 @@
 # 0090. Sites console and agent tools: a Sites area like the Functions area, a Domains page, `orvano sites promote`, and site MCP tools with a `site_delete` approval
 
 **Date**: 2026-12-15
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

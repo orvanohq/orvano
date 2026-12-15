@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Wire.Events;
@@ -37,7 +38,9 @@ public sealed record SiteChanged(SiteId SiteId, string Name, IReadOnlyList<strin
 /// <param name="SiteId">The deleted site.</param>
 /// <param name="Name">Its name, free again for any project.</param>
 /// <param name="DeploymentsDeleted">How many deployments were deleted with it; none of them sends its own event.</param>
-public sealed record SiteDeleted(SiteId SiteId, string Name, long DeploymentsDeleted)
+/// <param name="ApprovalId">The approval this delete ran for (spec 0090), or <see langword="null"/> (left out) for a direct delete.</param>
+public sealed record SiteDeleted(SiteId SiteId, string Name, long DeploymentsDeleted,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ApprovalId? ApprovalId = null)
 {
     /// <summary>The event type.</summary>
     public const string Type = "site.deleted";

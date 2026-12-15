@@ -149,10 +149,13 @@ operations:
   function_runtime.list: { command: functions runtimes }
   github_app.start: { none: "The GitHub App manifest flow needs a browser; start it in the console." }
 
-  # Sites (spec 0076): the upload is the hand written deploy; the rest is generated.
-  site.delete: { confirm: true }
+  # Sites (spec 0076): the upload is the hand written deploy; the rest is generated. Spec 0090 adds the agent operations.
+  site.delete: { confirm: true, agent_operation: site.request_delete }
+  site.request_delete: { none: "orvano sites delete calls it when an agent token runs it." }
+  site.deploy: { none: "The inline deploy is for agents through MCP; orvano sites deploy uploads the folder as an archive instead." }
   domain.delete: { confirm: true }
   site_deployment.create: { handwritten: sites deploy }
+  site_deployment.promote: { command: sites promote }
   site_github_link.delete: { confirm: true }
 
   # Webhooks: the hand written commands of spec 0057 and 0058.

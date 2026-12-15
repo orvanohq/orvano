@@ -136,4 +136,4 @@ Credentials in a line are redacted like every log entry. A forwarded request wri
 - Incremental static regeneration shared across instances: each instance keeps its own cache in `/tmp`, lost when it stops.
 - Middleware on the edge runtime outside Node: middleware runs in the instance, on Node.
 - Image optimization caching past `/tmp`: optimized images are made again after an instance stops.
-- Custom domains, the console's sites pages, API keys and agent tokens for sites.
+- API keys for sites. An agent token reaches a Next.js site's deploy, promote and rollback only with the `admin` scope, since its server runs with your secrets.

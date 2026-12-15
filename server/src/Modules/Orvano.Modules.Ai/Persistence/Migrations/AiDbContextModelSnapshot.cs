@@ -245,7 +245,7 @@ namespace Orvano.Modules.Ai.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_approvals_digest", "octet_length(digest) = 32");
 
-                            t.HasCheckConstraint("ck_approvals_kind", "kind IN ('migration', 'bucket_delete', 'function_delete')");
+                            t.HasCheckConstraint("ck_approvals_kind", "kind IN ('migration', 'bucket_delete', 'function_delete', 'site_delete')");
 
                             t.HasCheckConstraint("ck_approvals_note", "note IS NULL OR char_length(note) BETWEEN 1 AND 500");
 

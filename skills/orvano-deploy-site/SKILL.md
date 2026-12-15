@@ -15,12 +15,12 @@ A site is a name in a project. Each upload of a built folder becomes a deploymen
 - You need a preview of a change, a promote, a rollback, or different settings for previews and production.
 - A CI job must deploy a built folder.
 
-Use another skill when: the front end needs server code (`orvano-functions`), or users must sign in on the deployed site (`orvano-auth-nextjs` or `orvano-auth-flutter`, then come back here). Server rendered Next.js, custom domains, API keys and agent tokens for sites, and MCP tools for sites are not in this release: there is no site tool on the MCP server.
+Use another skill when: the front end needs server code (`orvano-functions`), or users must sign in on the deployed site (`orvano-auth-nextjs` or `orvano-auth-flutter`, then come back here). API keys do not reach sites in this release. A server rendered Next.js site deploys its source the same way (see the Next.js sites docs page); this skill covers static output.
 
 ## Before you deploy
 
 - The person needs the developer role or higher in the project, and the server needs a sites domain (`ORVANO_SITES_DOMAIN` in Compose, default `sites.<ORVANO_DOMAIN>`, with a wildcard DNS record). If you are not sure the server has one, ask the person: only whoever runs the server can set it.
-- Sites take a member's console session or CLI login (`orvano login`). An agent token does not work for sites, so run the CLI with the person's login, or ask them to run the deploy.
+- Sites take a member's console session, a CLI login (`orvano login`) or an agent token with the sites write scope (the sites read scope to read only). Through MCP, use the site tools below; with the CLI, an agent token works for `sites deploy`, `promote` and `rollback`.
 - Build first, then point the command at the build output, never at the project folder: the CLI does not read `.gitignore` and leaves out only `.git/`, `.orvano/`, `node_modules/` and `.DS_Store`.
 
 | Framework                 | Build                                      | Folder to deploy |
@@ -169,6 +169,22 @@ if (deployment.production) {
 
 What to take from it: one `multipart/form-data` part named `archive` (a `.zip` or `.tar.gz`) to the site's deployments, `promote=true` for production, `fallback=index.html` for a single page app, and an `Idempotency-Key` so a retried upload answers the same deployment instead of making a second one. Errors are problem+json with a stable `code` and a `hint`.
 
+## From an agent over MCP
+
+With the Orvano MCP server connected, deploy without the CLI or an archive:
+
+| Tool                      | Use it to                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------ |
+| `create_site`             | Make the site once: `name` and `framework` (`static`); set environment values with the CLI |
+| `deploy_site`             | Send the built files: `site`, `files` (each `path` and `content`), `fallback`, `promote`   |
+| `get_deployment_status`   | Read `status`, `failure`, `url` (the preview) and `production` for `site` and `deployment` |
+| `get_site_build_logs`     | Follow a Next.js build until it ends                                                       |
+| `promote_site_deployment` | Put a ready deployment on production at once                                               |
+| `rollback_site`           | Undo the last promote                                                                      |
+| `list_sites`, `get_site`  | Read the production address                                                                |
+
+Each file in `files` is text as it is, or base64 with `"encoding": "base64"` for images and fonts. Read the files from the build output folder, never the project folder. One call takes at most 1,000 files, and the MCP server caps a whole call at 1 MiB by default (about 700 KiB of files, `request.too_large`); a larger build goes through `orvano sites deploy` instead. Pass `fallback: "index.html"` for a client side router, and `promote: true` only when the person asked for production. A static deployment is `ready` at once; read `get_deployment_status` and give the person its `url`. A Next.js site needs the token's `admin` scope to deploy, promote or roll back (`agent.approval_required` without it). `delete_site` only asks: the delete waits for a person on the Approvals page.
+
 ## Addresses
 
 With the sites domain sites.example.com:
@@ -208,7 +224,8 @@ Site hosts never reach `/v1`, `/console` or `/mcp`, read no credential and set n
 - Putting a secret, a server key `ork_`, an agent token `ora_` or a password in `env_production` or `env_preview`. Anyone who opens the site can read them; secrets belong in function secrets (`orvano-functions`).
 - Forgetting `--spa` for a client side router, so a reload on `/users/7` answers `404`. The fallback applies only to a path whose last part has no dot.
 - Expecting a deploy without `--prod` to change production. It only makes a preview; promote it, or deploy with `--prod`.
-- Trying the deploy with an agent token or an API key. Sites take a member's CLI login in this release.
+- Trying the deploy with an API key. Sites take a member's login or an agent token with the sites write scope, never a server key.
+- Setting environment values as an agent. `create_site` with `env_production` or `env_preview` answers `403` `site.env_people_only`, and every site an agent reads shows names with empty values (`env_withheld: true`). Create the site without them, then set them with `orvano sites update` when the CLI runs under the person's own login, or ask the person.
 - Calling the API from the site with no `web` platform for its origin, so every answer is hidden by the browser.
 - Uploading past the caps: 100 MiB zipped (`413` `site_deployment.archive_too_large`), 512 MiB or 20,000 files unpacked, 20 sites and 5,120 MiB stored per project (`409` `site.storage_limit_reached`). A link, a `..` path, a duplicate path or a file under `/__orvano/` answers `422` `site_deployment.archive_invalid`.
 - Running two uploads to one site at once. The second answers `429` `site_deployment.upload_busy`; wait a few seconds and send it again.

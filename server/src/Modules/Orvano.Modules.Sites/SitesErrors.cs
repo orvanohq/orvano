@@ -124,10 +124,16 @@ internal static class SitesErrors
         "Wait for a build to finish, then upload again.",
         Docs);
 
+    public static readonly ErrorDefinition EnvPeopleOnly = new("site.env_people_only", 403, "A site's environment values are set by people",
+        "An agent token sees a site's environment names only and never sets a value (spec 0090), so a site an agent creates starts with empty environments.",
+        "Create the site without env_production and env_preview; a person sets values in the console or with orvano sites update.",
+        "/docs/sites/console/");
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
         DomainInvalid, DomainReserved, DomainAlreadyAdded, DomainLimitReached, DomainTargetNotFound, DomainNotFound, DomainVerifyTooSoon,
         SiteNotFound, NameTaken, NameReserved, LimitReached, EnvInvalid, NoPreviousDeployment, StorageLimitReached, DeploymentNotFound, ArchiveInvalid,
         ArchiveTooLarge, FallbackNotFound, DeploymentLimitReached, UploadBusy, NotReady, BuildLimitReached, GitHubLinkNotFound,
+        EnvPeopleOnly,
     ];
 }

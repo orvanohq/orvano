@@ -624,6 +624,14 @@ public static class ContractCases
             ["site.delete"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Delete, "/blog", admin, project), ct),
             ["site.rollback"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Post, "/blog/rollback", admin, project), ct,
                 twice: true),
+            // Spec 0090: the inline deploy, and an agent's delete request.
+            ["site.deploy"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Post, "/blog/deploy", admin, project,
+                new
+                {
+                    files = new object[] { new { path = "index.html", content = "<h1>v3</h1>" }, new { path = "app.js", content = "Y29uc29sZS5sb2coMSk=", encoding = "base64" } },
+                    fallback = "index.html"
+                }), ct),
+            ["site.request_delete"] = async (c, ct) => await DeleteRequestCaseAsync(c, Orvano.Wire.Api.ApiScopes.SitesWrite, "/v1/sites/blog/request_delete", ct),
             ["site_deployment.create"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Post, "/blog/deployments?fallback=index.html", admin,
                 project, content: SitesTestSupport.ArchiveForm(SitesTestSupport.SpaArchive("v2"))), ct),
             ["site_deployment.list"] = async (c, ct) => await SiteCaseAsync(c, (admin, project, _) => SitesTestSupport.Sites(HttpMethod.Get, "/blog/deployments?limit=5", admin, project), ct),
@@ -1344,6 +1352,7 @@ public static class ContractCases
         var project = await c.Client.CreateProjectIdAsync(admin, "Deletes", ct);
         await c.Client.CreateBucketAsync(admin, project, new { name = "photos" });
         await c.Client.CreateFunctionAsync(admin, project);
+        await c.Client.CreateSiteAsync(admin, project);
         var (_, token) = await c.Client.IssueAgentTokenAsync(admin, project, ct, scopes: [scope]);
         return await c.Client.SendAsync(AgentTestSupport.AsAgent(HttpMethod.Post, path, token, json: new { reason = "No longer used." }), ct);
     }

@@ -199,7 +199,7 @@ public static class ApprovalVoidReasons
             TargetMissing, TargetChanged];
 }
 
-/// <summary>The kinds of target an approval can hold (spec 0061; spec 0067 adds the deletes); a new kind is added here and in the table's check.</summary>
+/// <summary>The kinds of target an approval can hold (spec 0061; spec 0067 and 0090 add the deletes); a new kind is added here and in the table's check.</summary>
 public static class ApprovalKinds
 {
     /// <summary><c>migration</c>: a planned schema migration.</summary>
@@ -211,11 +211,14 @@ public static class ApprovalKinds
     /// <summary><c>function_delete</c>: deleting a function with its builds, deployments and triggers.</summary>
     public const string FunctionDelete = "function_delete";
 
+    /// <summary><c>site_delete</c>: deleting a site with its deployments, files and GitHub link (spec 0090).</summary>
+    public const string SiteDelete = "site_delete";
+
     /// <summary>Every kind.</summary>
-    public static IReadOnlyList<string> All { get; } = [Migration, BucketDelete, FunctionDelete];
+    public static IReadOnlyList<string> All { get; } = [Migration, BucketDelete, FunctionDelete, SiteDelete];
 
     /// <summary>Whether the kind is a delete, whose target's own delete event settles it (spec 0067, AC-13).</summary>
-    public static bool IsDelete(string kind) => kind is BucketDelete or FunctionDelete;
+    public static bool IsDelete(string kind) => kind is BucketDelete or FunctionDelete or SiteDelete;
 }
 
 /// <summary>How long a target waits for a person (spec 0067).</summary>

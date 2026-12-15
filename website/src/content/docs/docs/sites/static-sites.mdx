@@ -44,7 +44,15 @@ Any HTTP client can deploy: send the archive, a `.zip` or a `.tar.gz` of the bui
 
 <Sample file="typescript/deploy-site.ts" />
 
-Query parameters: `promote=true` sends the deployment to production in the same step, and `fallback=<path>` names the fallback file. Send an `Idempotency-Key` header, so a retried upload answers the same deployment instead of making a second one. In this release the site operations take a member's console session or CLI login token (`orl_...`); API keys and agent tokens come in a later release.
+Query parameters: `promote=true` sends the deployment to production in the same step, and `fallback=<path>` names the fallback file. Send an `Idempotency-Key` header, so a retried upload answers the same deployment instead of making a second one. The site operations take a member's console session, a CLI login token (`orl_...`) or an [agent token](/docs/start/agent-tokens/) with `sites.read` or `sites.write`; API keys do not reach them.
+
+## Deploy from an agent
+
+A coding agent deploys through MCP without making an archive: `deploy_site` (`POST /v1/sites/{site}/deploy`) takes the files themselves, each a `path` and its `content` as text, or as base64 with `encoding: "base64"`, plus `fallback` and `promote`. Orvano packs them under the same rules as an upload: at most 1,000 files and a 5 MiB body (`Sites:Uploads:MaxInlineMb`), no path that leaves the folder, no file twice. Through MCP the whole tool call is also capped at 1 MiB by default (`Ai:Mcp:MaxRequestBytes`, `413` `request.too_large`), so roughly 700 KiB of files. A larger site goes through `orvano sites deploy`, which works with an agent token too. The agent then reads `get_deployment_status`, and for a Next.js site follows the build with `get_site_build_logs`. A Next.js site runs with your secrets, so an agent deploys, promotes or rolls one back only with the `admin` scope.
+
+An agent never sees environment values: every site it reads lists the names with empty values and `env_withheld: true`, and it may create a site only without values. Keep secret values in the project's [secrets](/docs/functions/deployments-and-secrets/#secrets) anyway, since a static site's environment is served to every visitor.
+
+<Sample file="typescript/mcp-deploy-site.ts" />
 
 ## Addresses
 
@@ -62,7 +70,7 @@ A site name is 1 to 30 lowercase letters, digits and hyphens, starts and ends wi
 ## Promote and roll back
 
 ```bash
-orvano sites deployments promote shop sdp_01jf8x6y0r0m7s5k2b9c3d4e5f
+orvano sites promote shop sdp_01jf8x6y0r0m7s5k2b9c3d4e5f
 orvano sites rollback shop
 ```
 
@@ -136,4 +144,4 @@ Site pages run on their own host names, apart from the console and the API: a re
 
 ## Not here yet
 
-Custom domains, the console's sites pages, API keys, agent tokens and MCP tools for sites, and pruning of old deployments come in later releases.
+API keys for sites come in a later release. The console's pages are on [Sites in the console](/docs/sites/console/).

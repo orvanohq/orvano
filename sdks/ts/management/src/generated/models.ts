@@ -601,8 +601,20 @@ export type DeployRequest = {
   files: DeployFile[] | null;
 };
 
+export type DeploySiteFile = {
+  path: string | null;
+  content: string | null;
+  encoding?: string | null;
+};
+
 export type DeploySiteGitHubRequest = {
   branch?: string | null;
+};
+
+export type DeploySiteRequest = {
+  files: DeploySiteFile[] | null;
+  fallback?: string | null;
+  promote?: boolean | null;
 };
 
 export type DeploymentId = `dpl_${string}`;
@@ -1754,6 +1766,7 @@ export type Site = {
   created_at: string;
   updated_at: string;
   framework: string;
+  env_withheld: boolean;
 };
 
 export type SiteAlias = {

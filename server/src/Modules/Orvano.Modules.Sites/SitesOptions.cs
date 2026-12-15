@@ -232,7 +232,12 @@ internal sealed class SiteUploadOptions
     /// <summary>How long one upload may take: 1 to 60 minutes, default 10 minutes.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>The JSON body of <c>site.deploy</c>, the deploy from inline files, in MiB: 1 to 32, default 5 (spec 0090).</summary>
+    public int MaxInlineMb { get; set; } = 5;
+
     public long MaxUploadBytes => MaxUploadMb * Mib;
+
+    public long MaxInlineBytes => MaxInlineMb * Mib;
 
     public long MaxSiteBytes => MaxSiteMb * Mib;
 
@@ -298,6 +303,7 @@ internal sealed class SitesOptionsValidator(IOptions<PublicUrlOptions> publicUrl
         Range(errors, "Sites:Deployments:MaxPerSite", options.Deployments.MaxPerSite, 1, 100_000);
         var uploads = options.Uploads;
         Range(errors, "Sites:Uploads:MaxUploadMb", uploads.MaxUploadMb, 1, 5_120);
+        Range(errors, "Sites:Uploads:MaxInlineMb", uploads.MaxInlineMb, 1, 32);
         Range(errors, "Sites:Uploads:MaxSiteMb", uploads.MaxSiteMb, 1, 10_240);
         Range(errors, "Sites:Uploads:MaxFiles", uploads.MaxFiles, 1, 100_000);
         Range(errors, "Sites:Uploads:MaxStoredMbPerProject", uploads.MaxStoredMbPerProject, uploads.MaxSiteMb, 1_048_576);
