@@ -144,9 +144,12 @@ public sealed class ProjectWallTests(PostgresFixture postgres) : IClassFixture<P
     // project_wall policy with row level security on, and an index that leads with project_id. Exempt (spec 0008):
     // the pipeline's worker reads every project by design, and PipelineTableAllowListTests guards who names them. Spec
     // 0009 adds core.data_keys, guarded by SecretsAllowListTests. Spec 0014 adds core.audit_events, guarded by
-    // AuditTableAllowListTests.
+    // AuditTableAllowListTests. Spec 0092 adds the backup record (backups.runs, run_projects and restores), guarded by BackupTablesAllowListTests.
     internal static readonly string[] Exempt =
     [
+        "backups.restores",     // one run lock orders backups and restores instance wide, so a request checks open restores of every project
+        "backups.run_projects", // which projects an instance backup holds; written for every project at once by the backup run
+        "backups.runs",         // the instance's backup record: instance runs belong to no project, project reads filter in code
         "core.audit_events", // admins read the audit log across every project; append only, and only the Audit folder names it
         "core.data_keys",    // the instance key has no project, the rewrap job reads every project; useless without the master key
         "core.dead_events",  // parked events of every project, replayed by the consumer that parked them
@@ -156,8 +159,8 @@ public sealed class ProjectWallTests(PostgresFixture postgres) : IClassFixture<P
     ];
 
     [Fact]
-    public void The_exempt_list_names_exactly_the_four_pipeline_tables_the_data_keys_and_the_audit_log() =>
-        Assert.Equal(["core.audit_events", "core.data_keys", "core.dead_events", "core.events", "core.jobs", "core.schedules"], Exempt);
+    public void The_exempt_list_names_exactly_the_four_pipeline_tables_the_data_keys_the_audit_log_and_the_backup_record() =>
+        Assert.Equal(["backups.restores", "backups.run_projects", "backups.runs", "core.audit_events", "core.data_keys", "core.dead_events", "core.events", "core.jobs", "core.schedules"], Exempt);
 
     private async Task<List<string>> FindUnwalledTablesAsync() =>
         await ColumnAsync(_owner, """

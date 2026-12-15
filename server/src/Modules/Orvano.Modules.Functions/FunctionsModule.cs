@@ -47,6 +47,7 @@ public static class FunctionsModule
         services.AddOrvanoExecutorClient();
 
         services.AddOptions<FunctionsOptions>().BindConfiguration(FunctionsOptions.Section).ValidateOnStart();
+        services.AddSingleton<IBackedUpRoot, Backups.FunctionsBackedUpRoot>();
         services.AddSingleton<IValidateOptions<FunctionsOptions>, FunctionsOptionsValidator>();
         services.AddOrvanoDbContext<FunctionsDbContext>(FunctionsDbContext.Schema, functions: [FunctionsDbContext.FindGitHubLinks]);
         services.AddMetrics();

@@ -1,0 +1,396 @@
+using System.Diagnostics;
+using System.Reflection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Npgsql;
+using Orvano.Contracts;
+using Orvano.Infrastructure.Audit;
+using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Secrets;
+using Orvano.Modules.Backups.Persistence;
+using Orvano.Modules.Backups.Targets;
+using Orvano.Wire.Events;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Modules.Backups.Engine;
+
+/// <summary>A backup to run.</summary>
+/// <param name="Id">Its ID.</param>
+/// <param name="Kind"><c>nightly</c>, <c>manual</c>, <c>pre_restore</c> or <c>project</c>.</param>
+/// <param name="ProjectId">The project of a project backup or a project's safety backup.</param>
+/// <param name="Queued">Whether its row exists as <c>queued</c> (a request); otherwise the run inserts it as running.</param>
+/// <param name="RequestedBy">Who asked, or null for the system.</param>
+internal sealed record BackupRequest(BackupId Id, string Kind, ProjectId? ProjectId, bool Queued, RequestedBy? RequestedBy);
+
+/// <summary>How a run ended: its row after the end, or null when it was no longer queued.</summary>
+internal sealed record BackupOutcome(BackupRun? Run)
+{
+    public bool Succeeded => Run?.Status == RunStatuses.Succeeded;
+}
+
+/// <summary>The lock names that order this feature's work (spec 0092, AC-6).</summary>
+internal static class BackupLocks
+{
+    /// <summary>Held by every backup and project restore for its whole run.</summary>
+    public const string Run = "orvano.backups.run";
+
+    /// <summary>The transaction lock a request takes before it checks that nothing is open.</summary>
+    public const string Request = "orvano.backups.request";
+
+    /// <summary>How long a job waits in place for the run lock before it gives its worker back and retries later.</summary>
+    public static readonly TimeSpan RunWait = TimeSpan.FromMinutes(10);
+
+    /// <summary>How long a job that gave up waiting sleeps before its next try (100 tries cover about a day).</summary>
+    public static readonly TimeSpan RunRetry = TimeSpan.FromMinutes(15);
+
+    /// <summary>How long a backup waits for the fence before it fails with <c>fence_busy</c>.</summary>
+    public static readonly TimeSpan FenceWait = TimeSpan.FromMinutes(10);
+
+    /// <summary>Tries the run lock on a connection of its own; null while another backup or restore holds it.</summary>
+    public static Task<IAsyncDisposable?> TryTakeRunAsync(NpgsqlDataSource database, CancellationToken cancellationToken) =>
+        BackupFence.TryTakeAsync(database, Run, shared: false, cancellationToken);
+
+    /// <summary>Waits up to <see cref="RunWait"/> for the run lock, trying every two seconds; null when it stayed taken.</summary>
+    public static async Task<IAsyncDisposable?> WaitForRunAsync(NpgsqlDataSource database, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        var until = clock.GetUtcNow() + RunWait;
+        while (true)
+        {
+            if (await TryTakeRunAsync(database, cancellationToken).ConfigureAwait(false) is { } held)
+            {
+                return held;
+            }
+
+            if (clock.GetUtcNow() >= until)
+            {
+                return null;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2), clock, cancellationToken).ConfigureAwait(false);
+        }
+    }
+}
+
+/// <summary>The Orvano version a backup records and a restore compares (spec 0092, AC-15).</summary>
+internal static class OrvanoVersion
+{
+    public static string Current { get; } = Read();
+
+    private static string Read()
+    {
+        var version = (Assembly.GetEntryAssembly() ?? typeof(OrvanoVersion).Assembly).GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
+        var plus = version.IndexOf('+', StringComparison.Ordinal);
+        return plus < 0 ? version : version[..plus];
+    }
+}
+
+/// <summary>A run step failed with a stable reason; the message is safe to log.</summary>
+internal sealed class BackupFailedException(string reason, string message, Exception? inner = null) : Exception(message, inner)
+{
+    public string Reason { get; } = reason;
+}
+
+/// <summary>
+/// The one backup engine (spec 0092, AC-2 to AC-6), for the nightly job, a request, the CLI's <c>backup create</c>, a
+/// project restore's safety backup and feature 95's upgrade. The caller holds the run lock (<see cref="BackupLocks.Run"/>).
+/// It marks the row running, takes the fence, records the projects' fingerprints and the migrations, dumps the database
+/// with <c>pg_dump</c>, archives the three folders (instance kinds), releases the fence, writes the manifest last and marks
+/// the row succeeded; any failure deletes what it wrote and marks the row failed with a stable reason. Every row change
+/// writes its event and audit row in the same transaction.
+/// </summary>
+internal sealed partial class BackupRunner(
+    NpgsqlDataSource database,
+    IOptions<BackupsOptions> options,
+    IBackupTarget target,
+    BackupKeys keys,
+    BackupFence fence,
+    PgTools tools,
+    BackupDatabase platform,
+    IProjectDirectory projects,
+    ISchemaFingerprint fingerprints,
+    IStoreIdentity store,
+    IEnumerable<IBackedUpRoot> roots,
+    IOutboxWriter outbox,
+    IAuditWriter audit,
+    TimeProvider time,
+    ILogger<BackupRunner> logger)
+{
+    private static readonly string[] RoleOrder = ["storage", "functions", "sites"];
+
+    /// <summary>Runs one backup to its end. Answers the row as it ended, or a null row when a queued request was no longer queued.</summary>
+    public async Task<BackupOutcome> RunAsync(BackupRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var settings = options.Value;
+        var started = time.GetUtcNow();
+        using var key = keys.Create(request.Id.Value);
+        if (!await StartAsync(request, started, key.MasterKeyId, cancellationToken).ConfigureAwait(false))
+        {
+            return new BackupOutcome(null);
+        }
+
+        LogStarted(logger, request.Id, request.Kind);
+        using var timeout = new CancellationTokenSource(settings.Timeout);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        var token = linked.Token;
+        var clock = Stopwatch.StartNew();
+        IBackupWriter? writer = null;
+        try
+        {
+            writer = await target.BeginAsync(request.Id, token).ConfigureAwait(false);
+            var manifest = await WriteContentAsync(request, started, writer, key, token).ConfigureAwait(false);
+            await writer.WriteManifestAsync(manifest.Sign(key), token).ConfigureAwait(false);
+            return await SucceedAsync(request, manifest, clock.Elapsed, settings.RetentionDays, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (Classify(exception, timeout, cancellationToken) is { } reason)
+        {
+            LogFailed(logger, request.Id, request.Kind, reason, exception is PostgresException postgres ? $"{nameof(PostgresException)} {postgres.SqlState}" : exception.GetType().Name);
+            if (writer is not null)
+            {
+                try
+                {
+                    await writer.AbortAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (BackupTargetException abort)
+                {
+                    LogAbortFailed(logger, request.Id, abort.Reason);
+                }
+            }
+
+            return await FailAsync(request, reason, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (writer is not null)
+            {
+                await writer.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Ends a run that a crash left queued or running as <c>interrupted</c>, deleting what it wrote. Holds no lock itself.</summary>
+    public async Task<BackupOutcome> FailInterruptedAsync(BackupRun run, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        try
+        {
+            await target.DeleteAsync(run.Id, cancellationToken).ConfigureAwait(false);
+        }
+        catch (BackupTargetException exception)
+        {
+            LogAbortFailed(logger, run.Id, exception.Reason);
+        }
+
+        return await FailAsync(new BackupRequest(run.Id, run.Kind, run.ProjectId, true, run.RequestedBy), FailureReasons.Interrupted, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> StartAsync(BackupRequest request, DateTimeOffset now, string masterKeyId, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (request.Queued)
+        {
+            if (!await RunStore.StartAsync(connection, transaction, request.Id, now, masterKeyId, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            await RunStore.InsertAsync(connection, transaction, new BackupRun(request.Id, request.Kind, request.ProjectId, RunStatuses.Running, target.Name,
+                request.RequestedBy, now, now, null, null, null, null, null, OrvanoVersion.Current, masterKeyId, null), cancellationToken).ConfigureAwait(false);
+        }
+
+        var payload = new BackupChanged(request.Id, request.Kind, target.Name, request.ProjectId);
+        await outbox.WriteAsync(connection, transaction, BackupChanged.Started, null, request.ProjectId, null, payload, now, cancellationToken).ConfigureAwait(false);
+        await audit.WriteAsync(connection, transaction, new AuditEntry(BackupChanged.StartedType, "backup", request.Id.ToString(),
+            AuditDiff.Of(null, [("kind", request.Kind), ("target", target.Name)]), null, request.ProjectId, now), cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task<BackupManifest> WriteContentAsync(BackupRequest request, DateTimeOffset createdAt, IBackupWriter writer, BackupKey key, CancellationToken cancellationToken)
+    {
+        var settings = options.Value;
+        var files = new List<ManifestFile>();
+        long skipped = 0;
+        List<ManifestProject> held;
+        IReadOnlyList<KeyValuePair<string, string>> migrations;
+        StoreFacts facts;
+
+        var handle = await TakeFenceAsync(cancellationToken).ConfigureAwait(false);
+        await using (handle.ConfigureAwait(false))
+        {
+            await CheckServerAsync(cancellationToken).ConfigureAwait(false);
+            held = await FingerprintsAsync(request.ProjectId, cancellationToken).ConfigureAwait(false);
+            migrations = await platform.NewestMigrationsAsync(cancellationToken).ConfigureAwait(false);
+            facts = await store.ReadAsync(cancellationToken).ConfigureAwait(false);
+
+            List<string> arguments = ["--format=custom", "--compress=zstd:3", "--no-password"];
+            if (request.ProjectId is { } projectId)
+            {
+                arguments.Add($"--schema={ProjectSchema.SchemaName(projectId)}");
+            }
+            else
+            {
+                arguments.Add("--exclude-table-data-and-children=logs.entries");
+            }
+
+            files.Add(await WriteFileAsync(writer, key, BackupManifest.DatabaseFile, "database", async (output, token) =>
+            {
+                var exit = await tools.RunAsync(settings.PgToolsPath, "pg_dump", arguments, null,
+                    (stdout, t) => stdout.CopyToAsync(output, 1024 * 1024, t), token).ConfigureAwait(false);
+                if (exit != 0)
+                {
+                    LogToolExit(logger, request.Id, "pg_dump", exit);
+                    throw new BackupFailedException(FailureReasons.DumpFailed, $"pg_dump ended with exit code {exit}.");
+                }
+            }, cancellationToken).ConfigureAwait(false));
+
+            if (BackupKinds.IsInstance(request.Kind, request.ProjectId))
+            {
+                foreach (var root in roots.OrderBy(r => Array.IndexOf(RoleOrder, r.Role)))
+                {
+                    if (!FolderArchive.HasContent(root))
+                    {
+                        continue;
+                    }
+
+                    files.Add(await WriteFileAsync(writer, key, BackupManifest.ArchiveFile(root.Role), root.Role, async (output, token) =>
+                        skipped += await FolderArchive.WriteAsync(root, output, token).ConfigureAwait(false), cancellationToken).ConfigureAwait(false));
+                }
+            }
+        }
+
+        return new BackupManifest(BackupManifest.CurrentFormat, request.Id, request.Kind, request.ProjectId, createdAt, time.GetUtcNow(), OrvanoVersion.Current,
+            [.. migrations.Select(m => new ManifestMigration(m.Key, m.Value))], key.MasterKeyId, key.WrappedKey, facts.Backend, facts.StoreId,
+            held, files, skipped);
+    }
+
+    private async Task<IAsyncDisposable> TakeFenceAsync(CancellationToken cancellationToken)
+    {
+        var deadline = time.GetUtcNow() + BackupLocks.FenceWait;
+        while (true)
+        {
+            if (await fence.TryEnterExclusiveAsync(cancellationToken).ConfigureAwait(false) is { } handle)
+            {
+                return handle;
+            }
+
+            if (time.GetUtcNow() >= deadline)
+            {
+                throw new BackupFailedException(FailureReasons.FenceBusy, "A file delete held the backup fence for 10 minutes.");
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2), time, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task CheckServerAsync(CancellationToken cancellationToken)
+    {
+        await using var command = database.CreateCommand("SELECT current_setting('server_version_num')::int");
+        var number = (int)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        if (number / 10000 != PgTools.SupportedMajor)
+        {
+            throw new BackupFailedException(FailureReasons.DumpFailed, $"The database server's major version {number / 10000} is not {PgTools.SupportedMajor}, which the bundled pg_dump reads.");
+        }
+    }
+
+    private async Task<List<ManifestProject>> FingerprintsAsync(ProjectId? only, CancellationToken cancellationToken)
+    {
+        var ids = only is { } projectId ? [projectId] : (await projects.ListAsync(cancellationToken).ConfigureAwait(false)).Select(p => p.Id).ToList();
+        var held = new List<ManifestProject>();
+        foreach (var id in ids)
+        {
+            held.Add(new ManifestProject(id, await fingerprints.ComputeAsync(id, cancellationToken).ConfigureAwait(false)));
+        }
+
+        return held;
+    }
+
+    private static async Task<ManifestFile> WriteFileAsync(IBackupWriter writer, BackupKey key, string name, string role,
+        Func<Stream, CancellationToken, Task> produce, CancellationToken cancellationToken)
+    {
+        var file = await writer.CreateFileAsync(name, cancellationToken).ConfigureAwait(false);
+        await using (file.ConfigureAwait(false))
+        {
+            using var hashing = new HashingStream(file.Stream);
+            var encrypt = key.Encrypt(hashing, name);
+            await using (encrypt.ConfigureAwait(false))
+            {
+                await produce(encrypt, cancellationToken).ConfigureAwait(false);
+                await encrypt.FinishAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await file.CompleteAsync(cancellationToken).ConfigureAwait(false);
+            return new ManifestFile(name, role, hashing.BytesWritten, hashing.Finish());
+        }
+    }
+
+    private async Task<BackupOutcome> SucceedAsync(BackupRequest request, BackupManifest manifest, TimeSpan duration, int retentionDays, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var databaseBytes = manifest.Files.Where(f => f.Role == "database").Sum(f => f.Bytes);
+        var filesBytes = manifest.Files.Where(f => f.Role != "database").Sum(f => f.Bytes);
+        var result = new RunSucceeded(now, now.AddDays(retentionDays), databaseBytes, filesBytes, databaseBytes + filesBytes);
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await RunStore.SucceedAsync(connection, transaction, request.Id, result, cancellationToken).ConfigureAwait(false);
+        await RunStore.AddProjectsAsync(connection, transaction, request.Id, manifest.Projects, cancellationToken).ConfigureAwait(false);
+        var payload = new BackupSucceeded(request.Id, request.Kind, target.Name, result.TotalBytes, databaseBytes, filesBytes, (long)duration.TotalMilliseconds, request.ProjectId);
+        await outbox.WriteAsync(connection, transaction, BackupSucceeded.Definition, null, request.ProjectId, null, payload, now, cancellationToken).ConfigureAwait(false);
+        await audit.WriteAsync(connection, transaction, new AuditEntry(BackupSucceeded.Type, "backup", request.Id.ToString(),
+            AuditDiff.Of([("status", RunStatuses.Running)], [("status", RunStatuses.Succeeded), ("total_bytes", result.TotalBytes), ("expires_at", result.ExpiresAt)]),
+            null, request.ProjectId, now), cancellationToken).ConfigureAwait(false);
+        var run = await RunStore.FindAsync(connection, transaction, request.Id, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        LogSucceeded(logger, request.Id, request.Kind, result.TotalBytes, (long)duration.TotalMilliseconds);
+        return new BackupOutcome(run);
+    }
+
+    private async Task<BackupOutcome> FailAsync(BackupRequest request, string reason, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await RunStore.FailAsync(connection, transaction, request.Id, now, reason, cancellationToken).ConfigureAwait(false))
+        {
+            var payload = new BackupFailed(request.Id, request.Kind, target.Name, reason, request.ProjectId);
+            await outbox.WriteAsync(connection, transaction, BackupFailed.Definition, null, request.ProjectId, null, payload, now, cancellationToken).ConfigureAwait(false);
+            await audit.WriteAsync(connection, transaction, new AuditEntry(BackupFailed.Type, "backup", request.Id.ToString(),
+                AuditDiff.Of(null, [("status", RunStatuses.Failed), ("failure_reason", reason)]), null, request.ProjectId, now), cancellationToken).ConfigureAwait(false);
+        }
+
+        var run = await RunStore.FindAsync(connection, transaction, request.Id, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new BackupOutcome(run);
+    }
+
+    /// <summary>The stable reason of a failure, or null for one that must not be caught (none today).</summary>
+    internal static string? Classify(Exception exception, CancellationTokenSource timeout, CancellationToken caller) => exception switch
+    {
+        BackupFailedException failed => failed.Reason,
+        BackupTargetException target => target.Reason,
+        OperationCanceledException when caller.IsCancellationRequested => FailureReasons.Interrupted,
+        OperationCanceledException when timeout.IsCancellationRequested => FailureReasons.Timeout,
+        PgToolsMissingException => FailureReasons.DumpFailed,
+        IOException io when LocalTarget.IsOutOfSpace(io) => FailureReasons.OutOfSpace,
+        _ => FailureReasons.Internal,
+    };
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Backup {BackupId} ({Kind}) started")]
+    private static partial void LogStarted(ILogger logger, BackupId backupId, string kind);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Backup {BackupId} ({Kind}) succeeded: {Bytes} bytes in {DurationMs} ms")]
+    private static partial void LogSucceeded(ILogger logger, BackupId backupId, string kind, long bytes, long durationMs);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Backup {BackupId} ({Kind}) failed: {Reason} ({ErrorType})")]
+    private static partial void LogFailed(ILogger logger, BackupId backupId, string kind, string reason, string errorType);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Backup {BackupId}: {Tool} ended with exit code {ExitCode}")]
+    private static partial void LogToolExit(ILogger logger, BackupId backupId, string tool, int exitCode);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Backup {BackupId}: deleting its partial files failed ({Reason}); the trim removes them later")]
+    private static partial void LogAbortFailed(ILogger logger, BackupId backupId, string reason);
+}

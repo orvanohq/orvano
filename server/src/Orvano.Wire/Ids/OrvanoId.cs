@@ -66,6 +66,8 @@ public static class OrvanoId
         Describe<SiteId>(),
         Describe<SiteDeploymentId>(),
         Describe<DomainId>(),
+        Describe<BackupId>(),
+        Describe<RestoreId>(),
     ];
 
     /// <summary>

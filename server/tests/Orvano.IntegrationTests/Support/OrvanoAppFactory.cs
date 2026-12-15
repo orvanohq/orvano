@@ -69,6 +69,20 @@ public sealed class OrvanoAppFactory(
         ? sites
         : Path.Combine(Path.GetTempPath(), "orvano-sites-tests", Guid.NewGuid().ToString("N"));
 
+    /// <summary>
+    /// The <c>Backups:LocalPath</c> this host writes backups under (spec 0092): a fresh temporary folder per factory,
+    /// deleted on dispose, unless the test sets its own.
+    /// </summary>
+    public string BackupsRoot { get; } = settings is not null && settings.TryGetValue("Backups:LocalPath", out var backups)
+        ? backups
+        : Path.Combine(Path.GetTempPath(), "orvano-backups-tests", Guid.NewGuid().ToString("N"));
+
+    /// <summary>
+    /// The <c>Backups:PgToolsPath</c> test hosts use: <c>tools/pgtools-docker</c>, whose <c>pg_dump</c> and <c>pg_restore</c>
+    /// run the official Postgres 17 image (spec 0092, AC-8).
+    /// </summary>
+    public static string TestPgToolsPath => Path.Combine(ContractCases.RepoRoot, "tools", "pgtools-docker");
+
     /// <summary>The <c>Sites:BaseUrl</c> test hosts serve sites under unless a test sets its own (spec 0076).</summary>
     public const string TestSitesBaseUrl = "http://sites.test.localhost";
 
@@ -242,6 +256,18 @@ public sealed class OrvanoAppFactory(
             }
         }
 
+        if (settings?.ContainsKey("Backups:LocalPath") != true)
+        {
+            try
+            {
+                Directory.Delete(BackupsRoot, recursive: true);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // The host never started.
+            }
+        }
+
         if (missing is { Count: > 0 })
         {
             throw new InvalidOperationException(
@@ -341,6 +367,17 @@ public sealed class OrvanoAppFactory(
         if (!given.ContainsKey("Sites:RootPath"))
         {
             builder.UseSetting("Sites:RootPath", SitesRoot);
+        }
+
+        // Spec 0092: and its backups in a fourth, made with the Docker wrapped Postgres 17 tools.
+        if (!given.ContainsKey("Backups:LocalPath"))
+        {
+            builder.UseSetting("Backups:LocalPath", BackupsRoot);
+        }
+
+        if (!given.ContainsKey("Backups:PgToolsPath"))
+        {
+            builder.UseSetting("Backups:PgToolsPath", TestPgToolsPath);
         }
 
         if (!given.ContainsKey("Sites:BaseUrl"))

@@ -36,6 +36,8 @@ public static class StorageModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddOptions<StorageOptions>().BindConfiguration(StorageOptions.Section).ValidateOnStart();
         services.AddSingleton<IValidateOptions<StorageOptions>, StorageOptionsValidator>();
+        services.AddSingleton<IBackedUpRoot, Backups.StorageBackedUpRoot>();
+        services.AddSingleton<IStoreIdentity, Backups.StoreIdentity>();
         services.AddScoped<StoreCheck>();
         services.AddOrvanoDbContext<StorageDbContext>(
             StorageDbContext.Schema,

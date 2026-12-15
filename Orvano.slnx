@@ -22,6 +22,7 @@
   <Folder Name="/server/src/Modules/">
     <Project Path="server/src/Modules/Orvano.Modules.Ai/Orvano.Modules.Ai.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Auth/Orvano.Modules.Auth.csproj" />
+    <Project Path="server/src/Modules/Orvano.Modules.Backups/Orvano.Modules.Backups.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Database/Orvano.Modules.Database.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Email/Orvano.Modules.Email.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Functions/Orvano.Modules.Functions.csproj" />

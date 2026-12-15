@@ -77,6 +77,10 @@ public static class DatabaseServiceCollectionExtensions
         services.AddSingleton(new DatabaseSchemaRegistry());
         services.AddSingleton<AppLoginEnsurer>();
         services.AddSingleton<ProjectSqlLogin>();
+        services.AddSingleton<BackupFence>();
+        services.AddSingleton<IBackupFence>(provider => provider.GetRequiredService<BackupFence>());
+        services.AddSingleton<PgTools>();
+        services.AddSingleton(provider => new BackupDatabase(provider.GetRequiredService<OwnerDataSource>(), provider.GetRequiredService<DatabaseSchemaRegistry>()));
         services.AddSingleton<MigrationRunner>();
         services.AddHostedService<DatabaseBootstrapService>();
 
