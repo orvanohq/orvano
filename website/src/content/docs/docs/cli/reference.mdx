@@ -70,6 +70,7 @@ This page is the full reference for the `orvano` command line tool. Start with t
 | `orvano dev status`                                 | Shows the local stack's state, services, URL and admin; `--show-password` shows the admin password again.                                                                                                                       |
 | `orvano dev logs [service ...]`                     | Shows the local stack's logs; `--follow`, `--tail <n>` (default 200).                                                                                                                                                           |
 | `orvano dev reset`                                  | Deletes the local stack with all of its data, after asking; `--yes` without a terminal.                                                                                                                                         |
+| `orvano server init`                                | [Sets up a Linux server](/docs/start/install/) in `/opt/orvano`: settings with new secrets, the stack, the claim and SMTP; `--domain`, `--no-input`, `--dry-run`.                                                               |
 | `orvano storage ls [<bucket>:[<prefix>]]`           | Lists the buckets, or one level of folders and files in a bucket. See [Storage from the CLI](/docs/cli/storage/).                                                                                                               |
 | `orvano storage cp <source> <target>`               | Uploads a file or folder (`-r`) to `<bucket>:[<path>]`, over tus above 10 MiB, or downloads one to a path or `-`.                                                                                                               |
 | `orvano storage rm <bucket>:<path> ...`             | Deletes files by name or `fil_` ID, after one confirmation; `--yes` without a terminal.                                                                                                                                         |
@@ -219,59 +220,71 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 
 ## CLI error codes
 
-| Code                          | Exit | Hint                                                                                                 |
-| ----------------------------- | ---- | ---------------------------------------------------------------------------------------------------- |
-| `cli.usage`                   | 2    | Run `orvano --help` to see the commands and options                                                  |
-| `cli.input_required`          | 2    | Pass the flag the message names                                                                      |
-| `cli.input_invalid`           | 6    | Fix the value the message names, such as an `--out` that is a folder                                 |
-| `cli.no_instance`             | 2    | Run `orvano login --url https://...`, or set `ORVANO_URL`                                            |
-| `cli.url_invalid`             | 2    | Give the server's address alone, such as `https://orvano.example.com`                                |
-| `cli.https_required`          | 2    | Use `https`; plain `http` works only on `localhost`                                                  |
-| `cli.not_signed_in`           | 3    | Run `orvano login`, or set `ORVANO_TOKEN`                                                            |
-| `cli.token_unsupported`       | 2    | Only CLI login and agent tokens work here; make one with `orvano login --print-token`                |
-| `cli.project_mismatch`        | 2    | Leave the project out, or name the agent token's own project                                         |
-| `cli.agent_token_not_allowed` | 4    | This command needs a person's CLI login (`orvano login`)                                             |
-| `cli.build_failed`            | 1    | Read the build's log; its last lines say which step failed                                           |
-| `cli.deploy_not_active`       | 1    | Activate the deployment it names, or delete old deployments if none was made                         |
-| `cli.nothing_to_roll_back`    | 1    | List the function's deployments with `orvano functions deployments list`                             |
-| `cli.not_linked`              | 2    | Run `orvano link`, or pass `--project`                                                               |
-| `cli.project_not_found`       | 5    | Check the name or ID; `orvano link` lists your projects                                              |
-| `cli.project_ambiguous`       | 2    | Pass the project's `prj_` ID instead of its name                                                     |
-| `cli.migration_file_invalid`  | 2    | Name files `<yyyyMMddHHmmss>_<name>.json` holding `{"operations": [...]}`, at most 500               |
-| `cli.migration_exists`        | 2    | Pick another name, or wait a second                                                                  |
-| `cli.confirmation_required`   | 8    | Pass `--yes`, or for a migration run the printed command, which names each drop                      |
-| `cli.approval_pending`        | 10   | Ask a person to approve the `apr_` ID in the console (then run `db migrate up` again)                |
-| `cli.file_not_found`          | 5    | Check the bucket and the name with `orvano storage ls`, or the path the message names                |
-| `cli.file_ambiguous`          | 2    | Name the file by its `fil_` ID, which the message lists                                              |
-| `cli.orvano_json_invalid`     | 2    | Fix each path of `orvano.json` the error lists                                                       |
-| `cli.env_missing`             | 2    | Set the environment variable the message names                                                       |
-| `cli.plan_invalid`            | 6    | Fix the values the server refused, listed with each change of the plan                               |
-| `cli.drift_detected`          | 7    | Run `orvano apply`, or change your files to match the project                                        |
-| `cli.plan_stale`              | 7    | Run `orvano plan` again and review it                                                                |
-| `cli.migrations_not_in_files` | 7    | Run `orvano db pull` to add them to your files, then plan again                                      |
-| `cli.file_exists`             | 7    | Pass `--force` to replace `orvano.json`, or the files `orvano init` lists                            |
-| `cli.unsafe_path`             | 6    | Remove the link the message names, or pick another folder: `orvano init` never writes through a link |
-| `cli.write_failed`            | 1    | Check that you can write the path the message names, then run the same command again                 |
-| `cli.config_ambiguous`        | 7    | Remove one of the two project entries the file cannot tell apart                                     |
-| `cli.person_required`         | 10   | Ask a person to run `orvano apply` for the changes left                                              |
-| `cli.config_invalid`          | 1    | Fix `credentials.json`, or delete it and sign in again                                               |
-| `cli.network`                 | 9    | Check the address and your connection, then try again                                                |
-| `cli.timeout`                 | 9    | Try again; check the server's logs if it keeps happening                                             |
-| `cli.login_expired`           | 3    | Run `orvano login` again and approve the code in time (10 minutes by default)                        |
-| `cli.login_denied`            | 3    | Run `orvano login` again if denying was a mistake                                                    |
-| `cli.instance_unclaimed`      | 2    | Open `<url>/console/setup/` to set the server up first                                               |
-| `cli.interrupted`             | 130  | None                                                                                                 |
-| `cli.unexpected`              | 1    | Check the address is an Orvano server and that the CLI and server versions match                     |
-| `cli.docker_unavailable`      | 9    | Install Docker, start it (with Linux containers), and run the command again                          |
-| `cli.docker_compose_too_old`  | 9    | Update Docker Desktop or the Compose plugin to 2.24.4 or newer                                       |
-| `cli.dev_port_in_use`         | 7    | Stop what listens on the port, or pass `--port`                                                      |
-| `cli.dev_busy`                | 7    | Wait for the other `orvano dev` command on that stack to finish                                      |
-| `cli.dev_start_failed`        | 1    | Read `orvano dev logs`, then run `orvano dev` again; it carries on                                   |
-| `cli.dev_version_changed`     | 7    | Run `orvano dev reset` (deletes local data), or pass `--image-tag <old version>`                     |
-| `cli.dev_images_missing`      | 5    | Build the dev images with the printed command, or pass a released `--image-tag`                      |
-| `cli.dev_state_lost`          | 7    | Run `orvano dev reset` to start over (deletes local data)                                            |
-| `cli.dev_not_created`         | 5    | Start the local stack with `orvano dev`                                                              |
-| `cli.dev_login_failed`        | 3    | Run `orvano login --url http://localhost:<port>`, or `orvano dev reset`                              |
+| Code                             | Exit | Hint                                                                                                                |
+| -------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------- |
+| `cli.usage`                      | 2    | Run `orvano --help` to see the commands and options                                                                 |
+| `cli.input_required`             | 2    | Pass the flag the message names                                                                                     |
+| `cli.input_invalid`              | 6    | Fix the value the message names, such as an `--out` that is a folder                                                |
+| `cli.no_instance`                | 2    | Run `orvano login --url https://...`, or set `ORVANO_URL`                                                           |
+| `cli.url_invalid`                | 2    | Give the server's address alone, such as `https://orvano.example.com`                                               |
+| `cli.https_required`             | 2    | Use `https`; plain `http` works only on `localhost`                                                                 |
+| `cli.not_signed_in`              | 3    | Run `orvano login`, or set `ORVANO_TOKEN`                                                                           |
+| `cli.token_unsupported`          | 2    | Only CLI login and agent tokens work here; make one with `orvano login --print-token`                               |
+| `cli.project_mismatch`           | 2    | Leave the project out, or name the agent token's own project                                                        |
+| `cli.agent_token_not_allowed`    | 4    | This command needs a person's CLI login (`orvano login`)                                                            |
+| `cli.build_failed`               | 1    | Read the build's log; its last lines say which step failed                                                          |
+| `cli.deploy_not_active`          | 1    | Activate the deployment it names, or delete old deployments if none was made                                        |
+| `cli.nothing_to_roll_back`       | 1    | List the function's deployments with `orvano functions deployments list`                                            |
+| `cli.not_linked`                 | 2    | Run `orvano link`, or pass `--project`                                                                              |
+| `cli.project_not_found`          | 5    | Check the name or ID; `orvano link` lists your projects                                                             |
+| `cli.project_ambiguous`          | 2    | Pass the project's `prj_` ID instead of its name                                                                    |
+| `cli.migration_file_invalid`     | 2    | Name files `<yyyyMMddHHmmss>_<name>.json` holding `{"operations": [...]}`, at most 500                              |
+| `cli.migration_exists`           | 2    | Pick another name, or wait a second                                                                                 |
+| `cli.confirmation_required`      | 8    | Pass `--yes`, or for a migration run the printed command, which names each drop                                     |
+| `cli.approval_pending`           | 10   | Ask a person to approve the `apr_` ID in the console (then run `db migrate up` again)                               |
+| `cli.file_not_found`             | 5    | Check the bucket and the name with `orvano storage ls`, or the path the message names                               |
+| `cli.file_ambiguous`             | 2    | Name the file by its `fil_` ID, which the message lists                                                             |
+| `cli.orvano_json_invalid`        | 2    | Fix each path of `orvano.json` the error lists                                                                      |
+| `cli.env_missing`                | 2    | Set the environment variable the message names                                                                      |
+| `cli.plan_invalid`               | 6    | Fix the values the server refused, listed with each change of the plan                                              |
+| `cli.drift_detected`             | 7    | Run `orvano apply`, or change your files to match the project                                                       |
+| `cli.plan_stale`                 | 7    | Run `orvano plan` again and review it                                                                               |
+| `cli.migrations_not_in_files`    | 7    | Run `orvano db pull` to add them to your files, then plan again                                                     |
+| `cli.file_exists`                | 7    | Pass `--force` to replace `orvano.json`, or the files `orvano init` lists                                           |
+| `cli.unsafe_path`                | 6    | Remove the link the message names, or pick another folder: `orvano init` never writes through a link                |
+| `cli.write_failed`               | 1    | Check that you can write the path the message names, then run the same command again                                |
+| `cli.config_ambiguous`           | 7    | Remove one of the two project entries the file cannot tell apart                                                    |
+| `cli.person_required`            | 10   | Ask a person to run `orvano apply` for the changes left                                                             |
+| `cli.config_invalid`             | 1    | Fix `credentials.json`, or delete it and sign in again                                                              |
+| `cli.network`                    | 9    | Check the address and your connection, then try again                                                               |
+| `cli.timeout`                    | 9    | Try again; check the server's logs if it keeps happening                                                            |
+| `cli.login_expired`              | 3    | Run `orvano login` again and approve the code in time (10 minutes by default)                                       |
+| `cli.login_denied`               | 3    | Run `orvano login` again if denying was a mistake                                                                   |
+| `cli.instance_unclaimed`         | 2    | Open `<url>/console/setup/` to set the server up first                                                              |
+| `cli.interrupted`                | 130  | None                                                                                                                |
+| `cli.unexpected`                 | 1    | Check the address is an Orvano server and that the CLI and server versions match                                    |
+| `cli.docker_unavailable`         | 9    | Install Docker, start it (with Linux containers), and run the command again                                         |
+| `cli.docker_compose_too_old`     | 9    | Update Docker Desktop or the Compose plugin to 2.24.4 or newer                                                      |
+| `cli.dev_port_in_use`            | 7    | Stop what listens on the port, or pass `--port`                                                                     |
+| `cli.dev_busy`                   | 7    | Wait for the other `orvano dev` command on that stack to finish                                                     |
+| `cli.dev_start_failed`           | 1    | Read `orvano dev logs`, then run `orvano dev` again; it carries on                                                  |
+| `cli.dev_version_changed`        | 7    | Run `orvano dev reset` (deletes local data), or pass `--image-tag <old version>`                                    |
+| `cli.dev_images_missing`         | 5    | Build the dev images with the printed command, or pass a released `--image-tag`                                     |
+| `cli.dev_state_lost`             | 7    | Run `orvano dev reset` to start over (deletes local data)                                                           |
+| `cli.dev_not_created`            | 5    | Start the local stack with `orvano dev`                                                                             |
+| `cli.dev_login_failed`           | 3    | Run `orvano login --url http://localhost:<port>`, or `orvano dev reset`                                             |
+| `cli.docker_engine_too_old`      | 9    | Update Docker Engine to 25.0 or newer                                                                               |
+| `cli.server_unsupported`         | 9    | Run it on a Linux server whose Docker Engine is run by root, without rootless mode or `userns-remap`                |
+| `cli.server_needs_root`          | 4    | Run `sudo orvano server init`, or pick a folder you can write with `--dir`                                          |
+| `cli.server_state_exists`        | 7    | Put the old `.env` back in the folder, or remove the old stack and its data with `docker compose -p orvano down -v` |
+| `cli.server_port_in_use`         | 7    | Stop what listens on port 80 or 443, or see [Coolify and Dokploy](/docs/start/coolify-and-dokploy/)                 |
+| `cli.server_dir_not_empty`       | 7    | Pick an empty folder with `--dir`, or move the other files away                                                     |
+| `cli.server_busy`                | 7    | Wait for the other `orvano server init` on that folder to finish                                                    |
+| `cli.server_already_initialized` | 7    | Leave out `--domain`, or edit `ORVANO_DOMAIN` in `.env` and run the command again                                   |
+| `cli.server_claim_needs_token`   | 7    | Claim the instance in the console with the setup token from its logs ([First run](/docs/start/first-run/))          |
+| `cli.server_images_unavailable`  | 9    | Check the version is released and its images at `ghcr.io/orvanohq` can be pulled from the server                    |
+| `cli.server_unreachable`         | 9    | Finish in your browser at `https://<domain>/console/setup/` with the `ORVANO_SETUP_TOKEN` from `.env`               |
+| `cli.server_start_failed`        | 1    | Read `docker compose -p orvano logs`, then run `orvano server init` again; it keeps your settings                   |
 
 The server's own codes for CLI sign in (`auth.cli_login_*` and `auth.cli_token_invalid`) are on the [errors page](/docs/api/errors/).
 

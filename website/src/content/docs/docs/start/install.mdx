@@ -1,0 +1,119 @@
+---
+title: Install on a server
+description: Install Orvano on a fresh Linux server with one command that sets up Docker, the orvano CLI, your settings with new secrets, and a claimed instance with SMTP.
+---
+
+One command takes a fresh Linux server to a running Orvano that is already claimed for you:
+
+```bash
+curl -fsSL https://get.orvano.dev | sudo sh
+```
+
+The script is small. It checks the machine, offers to install Docker, downloads the `orvano` command line tool from the release and checks it against the release's `SHA256SUMS`, then hands over to `orvano server init`, which asks a few questions and does the rest. Before you start, read [Known gaps in the alpha](/docs/start/known-gaps/).
+
+Until `get.orvano.dev` is live, download the script from the release you want instead. Each release carries its own copy, set to that version:
+
+```bash
+VERSION=0.3.0-alpha.1
+curl -fsSLO "https://github.com/orvanohq/orvano/releases/download/v$VERSION/install.sh"
+sudo sh install.sh
+```
+
+## What you need
+
+- A Linux server with 2 vCPUs, 4 GB of memory and 10 GB of free disk or more, on x64 or arm64.
+- Ubuntu 24.04 or Debian 12, which are tested on every change. Other Linux systems with glibc work too when you install Docker Engine 25 or newer and Docker Compose 2.24.4 or newer first; Alpine and other musl systems do not.
+- Ports 80 and 443 free and open to the internet, so Caddy can get a certificate.
+- A domain whose A (and AAAA, if any) record points at the server, or `localhost` to try it out.
+
+Docker must be Docker Engine run by root. Rootless Docker and `userns-remap` are refused, because Orvano's socket proxy needs the root Docker socket.
+
+## What it asks
+
+When Docker is missing, the script asks before it installs Docker Engine and Compose from Docker's own apt repository (Ubuntu and Debian only). It checks the repository's signing key by its fingerprint first.
+
+Then `orvano server init` asks, in this order:
+
+1. Your domain, such as `orvano.example.com`, or `localhost`.
+2. The admin's email, name (default `Admin`) and organization (default `Orvano`).
+3. The admin's password, twice. It needs 12 characters or more, and a known breached password is refused while the server can reach the internet.
+4. Whether to set up SMTP now. On yes: the host, the security (`starttls`, `tls` or `none`), the port, an optional username and password, and the from address (default `no-reply@<your domain>`) and name.
+
+For a real domain it then shows the domain's A and AAAA records, so you can check they point at this server.
+
+It then writes the files, starts the stack, waits until every service is healthy, claims the instance for you, saves SMTP and sends a test email to the admin. It finishes with a summary: the console address, the version, whether SMTP and HTTPS are ready, and your next steps.
+
+SMTP is optional. Skip it and set it later on the console's Instance settings page; until then Orvano cannot send invitations or password reset emails.
+
+## Without prompts
+
+For an unattended install, pass every answer as a flag and keep passwords in files, never in a flag value. The script passes every flag it does not know itself to `orvano server init`:
+
+```bash
+curl -fsSL https://get.orvano.dev | sudo sh -s -- --install-docker \
+  --domain orvano.example.com --admin-email you@example.com --admin-password-file /root/admin-password \
+  --smtp-host smtp.example.com --smtp-username orvano --smtp-password-file /root/smtp-password \
+  --smtp-from no-reply@orvano.example.com --no-input
+```
+
+With no terminal (or with `--no-input`), `orvano server init` needs `--domain`, `--admin-email`, `--admin-password-file`, and either `--smtp-host` with `--smtp-from` or `--no-smtp`. A missing one stops the run with `cli.input_required`, naming the flag. A password file holds the password alone; one trailing newline is removed. Delete the files once the install is done.
+
+| Script flag        | What it does                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------- |
+| `--version <v>`    | Installs another release than the one the script came with.                                       |
+| `--install-docker` | Installs Docker without asking, when it is missing.                                               |
+| `--no-init`        | Installs the CLI (and Docker) and stops, so you can run `sudo orvano server init` yourself later. |
+| `--help`           | Shows the script's own flags.                                                                     |
+
+`orvano server init --help` lists the rest: `--admin-name`, `--organization`, `--no-smtp`, `--smtp-port`, `--smtp-security`, `--smtp-from-name`, `--dir` (default `/opt/orvano`) and `--image-tag`. `--json` prints one JSON document instead of the summary, and `--dry-run` runs the checks and shows the plan without changing anything:
+
+```bash
+sudo orvano server init --domain orvano.example.com --dry-run
+```
+
+## What lands in /opt/orvano
+
+| File           | Mode   | What it is                                                                                                      |
+| -------------- | ------ | --------------------------------------------------------------------------------------------------------------- |
+| the folder     | `0700` | Readable by root only.                                                                                          |
+| `.env`         | `0600` | Your settings, with a database password, master key, executor token and setup token made for this server alone. |
+| `compose.yaml` | `0644` | The release's Compose file, as it is.                                                                           |
+| `Caddyfile`    | `0644` | The release's Caddyfile, as it is.                                                                              |
+
+The stack runs as the Compose project `orvano`. To see it, or its logs:
+
+```bash
+sudo docker compose -p orvano ps
+sudo docker compose -p orvano logs orvano
+```
+
+No secret is printed, logged or passed to a command line. It stays in `.env`.
+
+## Back it up
+
+Copy `/opt/orvano/.env` somewhere safe, apart from your database backups. `ORVANO_MASTER_KEY` protects the secrets Orvano stores: a database backup without it cannot open them (see [Secrets encryption](/docs/concepts/secrets-encryption/)). Back up the database, and the `orvano-storage` and `orvano-sites` volumes, as [Install a release](/docs/start/install-a-release/) shows.
+
+## Run it again
+
+Running the command again is safe. It never writes `.env` again and never makes a new secret. It writes `compose.yaml` or the `Caddyfile` only when one is missing, starts the stack, and when the instance is claimed already it changes nothing else. So when a run stopped part way (a slow pull, a lost connection), run the same command again and it carries on.
+
+To change the domain, edit `ORVANO_DOMAIN` in `/opt/orvano/.env` and run `sudo orvano server init` again.
+
+## After the install
+
+- Sign in at `https://<your domain>/console/` with the admin's email and password.
+- Install the CLI on your own machine and sign in with `orvano login --url https://orvano.example.com`.
+- To host [static sites](/docs/sites/static-sites/), point a wildcard DNS record such as `*.sites.orvano.example.com` at the server.
+
+When the summary says HTTPS is pending, DNS for your domain does not point at this server yet, or ports 80 and 443 are closed. Caddy keeps trying and gets the certificate once they do. A domain whose AAAA record points elsewhere fails Let's Encrypt's check, so remove or fix that record.
+
+## When something stops it
+
+Each stop names what went wrong and what to do; the [CLI reference](/docs/cli/reference/#cli-error-codes) lists every code. The common ones:
+
+- `cli.server_port_in_use`: another web server or proxy holds port 80 or 443. Stop it, or, when a platform such as Coolify or Dokploy owns the ports, follow [Coolify and Dokploy](/docs/start/coolify-and-dokploy/).
+- `cli.server_state_exists`: the folder has no `.env`, but Docker still holds an earlier `orvano` stack. Put the old `.env` back, or remove the old stack and all of its data with `docker compose -p orvano down -v`.
+- `cli.server_unreachable`: the stack runs, but the CLI cannot reach it on Docker's network (Docker Desktop, a remote Docker host). Finish in your browser at `https://<your domain>/console/setup/` with the `ORVANO_SETUP_TOKEN` from `.env`.
+- `cli.server_start_failed`: a service did not become healthy within 10 minutes. Read its logs, then run the command again.
+
+To install by hand instead, with Compose and the release bundle, see [Install a release](/docs/start/install-a-release/).

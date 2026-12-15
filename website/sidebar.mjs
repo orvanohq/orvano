@@ -8,7 +8,9 @@ export const sidebar = [
     label: "Start here",
     items: [
       { slug: "docs" },
+      { slug: "docs/start/install" },
       { slug: "docs/start/install-a-release" },
+      { slug: "docs/start/coolify-and-dokploy" },
       { slug: "docs/start/known-gaps" },
       { slug: "docs/start/check-your-server" },
       { slug: "docs/start/function-sandbox" },

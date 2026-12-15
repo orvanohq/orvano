@@ -1,0 +1,71 @@
+---
+title: Coolify and Dokploy
+description: Run Orvano under a platform such as Coolify or Dokploy that owns ports 80 and 443, with its proxy in front of orvano and without Orvano's own Caddy.
+---
+
+The [install command](/docs/start/install/) needs ports 80 and 443 for Orvano's own Caddy. When a platform such as Coolify or Dokploy already runs on the server, it owns those ports, and its own proxy (Traefik or Caddy) handles HTTPS for every app. Orvano runs there in one shape: the platform's proxy takes the Orvano domain and forwards it straight to the `orvano` service on port `8080`.
+
+## What works, and what does not
+
+In this shape the console, the API, the CLI, the SDKs, realtime, storage, functions, email and MCP all work.
+
+Two things need Orvano's own Caddy, so they do not work here:
+
+- [Static sites](/docs/sites/static-sites/) on the wildcard sites domain (`*.sites.<your domain>`), which Caddy serves with certificates it gets on demand.
+- [Custom domains](/docs/sites/custom-domains/), which Caddy's catch all block takes and asks orvano about before it gets a certificate.
+
+If you need them, give the server's ports 80 and 443 to Orvano instead and use the [install command](/docs/start/install/), or run Orvano on a server of its own.
+
+## Set it up
+
+1. Download the release bundle and check it, as [Install a release](/docs/start/install-a-release/#download-and-check-the-bundle) shows. Use its `compose.yaml`.
+2. Delete the whole `caddy` service from `compose.yaml`, and the `caddy-data` and `caddy-config` volumes under `volumes:`. Change nothing else: keep port `8080` of `orvano` unpublished, with no `ports:` on it.
+3. Create a Docker Compose app on the platform from that file (Coolify: a Docker Compose resource; Dokploy: a Compose service).
+4. Give it the settings below in the platform's environment variables.
+5. Point the Orvano domain at the `orvano` service, port `8080`, with HTTPS on. In Coolify, set the domain of the `orvano` service to `https://orvano.example.com:8080`. In Dokploy, add a domain to the Compose service with service `orvano` and container port `8080`.
+6. Deploy, wait until every service is healthy, then claim the instance as [First run](/docs/start/first-run/) shows, with the `ORVANO_SETUP_TOKEN` you set.
+
+## Settings
+
+Set these six, the last four each a new random value, and keep a copy of them somewhere safe:
+
+| Setting                 | Value                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| `ORVANO_VERSION`        | The release you downloaded, such as `0.3.0-alpha.1`.                                      |
+| `ORVANO_DOMAIN`         | Your domain, such as `orvano.example.com`.                                                |
+| `POSTGRES_PASSWORD`     | 64 hex characters: `openssl rand -hex 32`.                                                |
+| `ORVANO_MASTER_KEY`     | 32 random bytes in base64: `openssl rand -base64 32`. Back it up apart from the database. |
+| `ORVANO_EXECUTOR_TOKEN` | 64 hex characters: `openssl rand -hex 32`.                                                |
+| `ORVANO_SETUP_TOKEN`    | 32 hex characters: `openssl rand -hex 16`. You claim the instance with it once.           |
+
+Make each value on your own machine and paste it into the platform:
+
+```bash
+openssl rand -hex 32
+openssl rand -base64 32
+```
+
+`.env.example` in the bundle explains every other setting. `ORVANO_DOMAIN` sets the address Orvano puts in its emails and links (`https://<ORVANO_DOMAIN>`); set `ORVANO_PUBLIC_URL` when that is not right.
+
+## The proxy
+
+Orvano reads the client's address from `X-Forwarded-For` and the scheme from `X-Forwarded-Proto`, but only from a proxy that reaches it from a private address one hop away, such as the platform's proxy on a Docker network. Both platforms set those headers. A proxy that reached Orvano from a public address would not be trusted: every request would look like it came from the proxy, and sign in limits would count every visitor as one.
+
+That trust is safe only while nothing but the proxy can reach port `8080`. Keep it unpublished, and keep other apps off the Orvano networks.
+
+Have the proxy remove any `Orvano-Custom-Domain` header a client sends, as Orvano's own Caddy does. In Traefik, a headers middleware on the Orvano route does it:
+
+```yaml
+http:
+  middlewares:
+    orvano-strip:
+      headers:
+        customRequestHeaders:
+          Orvano-Custom-Domain: ""
+```
+
+Attach `orvano-strip` to the Orvano router, through the platform's custom labels or its dynamic configuration.
+
+## Updates and backups
+
+Upgrade by changing `ORVANO_VERSION` and deploying again, after reading the release notes and backing up the database ([Install a release](/docs/start/install-a-release/#pin-upgrade-and-roll-back)). When a release changes `compose.yaml`, take the new file and delete its `caddy` service again. Back up the database, the `orvano-storage` volume and your settings, `ORVANO_MASTER_KEY` above all.

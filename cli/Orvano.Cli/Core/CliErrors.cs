@@ -304,7 +304,7 @@ internal static class CliErrors
 
     public static CliException ServerClaimNeedsToken(string dir) =>
         new("cli.server_claim_needs_token", $"The instance in {dir} is not claimed yet, and its .env holds no ORVANO_SETUP_TOKEN.",
-            "Claim it in the console with the setup token from its logs: https://orvano.dev/docs/start/install-a-release/#first-run", ExitCodes.Conflict);
+            "Claim it in the console with the setup token from its logs: https://orvano.dev/docs/start/first-run/", ExitCodes.Conflict);
 
     public static CliException ServerBusy(string dir) =>
         new("cli.server_busy", $"Another orvano server init is running for {dir}.", "Wait for it to finish, then run the command again.", ExitCodes.Conflict);
