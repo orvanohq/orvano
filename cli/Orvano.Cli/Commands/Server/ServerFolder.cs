@@ -16,6 +16,9 @@ internal sealed partial class ServerFolder(CliHost host, string dir)
     public const string CaddyFile = "Caddyfile";
     public const string LockFile = ".init.lock";
 
+    /// <summary>The backup folder a fresh install makes inside this one and names in <c>.env</c> (spec 0092, AC-23).</summary>
+    public const string BackupsFolder = "backups";
+
 
     public const UnixFileMode FolderMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     public const UnixFileMode SecretMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -134,9 +137,14 @@ internal sealed partial class ServerFolder(CliHost host, string dir)
     /// Whether the folder holds nothing but the lock and this command's own files of a run cut short (AC-10), so a
     /// fresh install may write it.
     /// </summary>
+    /// <remarks>
+    /// The backup folder <c>backups/</c> (spec 0092) counts as this command's own: it may hold another server's
+    /// backups, copied in for a restore, which a fresh install leaves alone.
+    /// </remarks>
     public bool HoldsOnlyOwnFiles() =>
-        !Exists || Directory.EnumerateFileSystemEntries(Dir).Select(Path.GetFileName)
-            .All(name => name is LockFile or ComposeFile or CaddyFile || OwnTemp().IsMatch(name ?? ""));
+        !Exists || Directory.EnumerateFileSystemEntries(Dir)
+            .All(path => Path.GetFileName(path) is LockFile or ComposeFile or CaddyFile || OwnTemp().IsMatch(Path.GetFileName(path))
+                || (Path.GetFileName(path) == BackupsFolder && Directory.Exists(path) && !IsLink(path)));
 
     /// <summary>A file written whole or not at all: a new temporary file, its mode set explicitly, then a move.</summary>
     public void Write(string name, byte[] bytes, UnixFileMode mode)

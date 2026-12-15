@@ -155,6 +155,60 @@ public sealed class ServerInitCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_fresh_install_makes_the_backup_folder_for_the_image_user_before_the_start()
+    {
+        FreshApi();
+        _cli.TlsOk = true;
+
+        var code = await RunAsync([.. Flags("--no-smtp"), "--json"]);
+
+        Assert.Equal(0, code);
+        var backups = Path.Combine(Dir, "backups");
+        Assert.Equal(backups, Env["ORVANO_BACKUP_PATH"]);
+        Assert.True(Directory.Exists(backups));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(ServerFolder.FolderMode, File.GetUnixFileMode(backups));
+        }
+
+        // chown 1654:1654 as an argument list, before Compose could make the folder itself as root.
+        var chown = _cli.Docker.Runs.FindIndex(r => r.File == "chown");
+        Assert.True(chown >= 0);
+        Assert.Equal(["1654:1654", backups], _cli.Docker.Runs[chown].Arguments);
+        Assert.True(chown < _cli.Docker.Runs.FindIndex(r => string.Join(' ', r.Arguments).EndsWith("up --detach --remove-orphans", StringComparison.Ordinal)));
+        AssertNoSecretLeaked();
+    }
+
+    [Fact]
+    public async Task A_rerun_repairs_the_backup_folder_owner_and_a_failed_chown_stops_it()
+    {
+        ExistingFolder();
+        var backups = Path.Combine(Dir, "backups");
+        Directory.CreateDirectory(backups);
+        FreshApi(claimed: true);
+        _cli.Docker.On($"1654:1654 {backups}", 1, "", "chown: Operation not permitted\n");
+
+        var code = await RunAsync("server", "init", "--dir", Dir, "--json");
+
+        Assert.Equal(ExitCodes.Failed, code);
+        Assert.Equal("cli.server_backup_folder", (string?)_cli.ErrorJson["error"]!["code"]);
+        Assert.Contains(_cli.Docker.Runs, r => r.File == "chown" && r.Arguments.SequenceEqual(["1654:1654", backups]));
+        Assert.DoesNotContain(_cli.Docker.Lines, line => line.EndsWith("up --detach --remove-orphans", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_folder_holding_only_a_backups_folder_is_still_a_fresh_install()
+    {
+        Directory.CreateDirectory(Path.Combine(Dir, "backups", "bkp_copied"));
+        FreshApi();
+
+        var code = await RunAsync([.. Flags("--no-smtp"), "--json"]);
+
+        Assert.Equal(0, code);
+        Assert.True(Directory.Exists(Path.Combine(Dir, "backups", "bkp_copied")));
+    }
+
+    [Fact]
     public async Task The_text_summary_names_the_next_steps_and_the_backup()
     {
         FreshApi();
@@ -727,6 +781,7 @@ public sealed class ServerInitCommandTests : IDisposable
             ORVANO_EXECUTOR_TOKEN=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2
             {(setupToken ? "ORVANO_SETUP_TOKEN=0123456789ABCDEFGHJKMNPQRSTVWXYZ" : "")}
             ORVANO_DOMAIN={domain}
+            ORVANO_BACKUP_PATH={Path.Combine(Dir, "backups")}
 
             """);
     }

@@ -1,0 +1,64 @@
+using Orvano.Cli.Core;
+
+namespace Orvano.Cli.Commands.Server;
+
+/// <summary>
+/// The host folder of the local backup target (spec 0092, AC-16, AC-23): <c>ORVANO_BACKUP_PATH</c> from <c>.env</c>, else
+/// <c>/opt/orvano/backups</c>, the same rule as Compose's <c>${ORVANO_BACKUP_PATH:-/opt/orvano/backups}</c>. It is
+/// <c>0700</c> and owned by <c>1654:1654</c>, the <c>orvano</c> image's user, which cannot start without writing there.
+/// </summary>
+internal static class BackupFolder
+{
+    public const string Default = "/opt/orvano/backups";
+
+    /// <summary>The image's user and group (<c>$APP_UID</c> of the .NET chiseled images).</summary>
+    public const string Owner = "1654:1654";
+
+    /// <summary>The folder Compose mounts: a relative value is relative to the server folder, as Compose reads it.</summary>
+    public static string Resolve(ServerFolder folder, IReadOnlyDictionary<string, string> env)
+    {
+        if (env.GetValueOrDefault(ServerEnv.BackupPath) is not { Length: > 0 } value)
+        {
+            return Default;
+        }
+
+        var path = Path.IsPathFullyQualified(value) ? value : Path.Combine(folder.Dir, value);
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+    }
+
+    /// <summary>
+    /// Makes the folder when it is missing (<c>0700</c>, whatever the umask) and sets its owner to <see cref="Owner"/>
+    /// every time, so a rerun repairs it. A link is refused. Answers whether it made the folder.
+    /// </summary>
+    public static async Task<bool> EnsureAsync(CliHost host, string path, CancellationToken cancellationToken)
+    {
+        if (new FileInfo(path).LinkTarget is not null)
+        {
+            throw CliErrors.InputInvalid($"The backup folder {path} is a link.", $"Make {path} a real folder, or point ORVANO_BACKUP_PATH in .env at one.");
+        }
+
+        if (File.Exists(path))
+        {
+            throw CliErrors.InputInvalid($"The backup folder {path} is a file.", $"Move the file away, or point ORVANO_BACKUP_PATH in .env at a folder.");
+        }
+
+        var made = !Directory.Exists(path);
+        if (made)
+        {
+            Directory.CreateDirectory(path);
+            if (host.UnixModes && !OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(path, ServerFolder.FolderMode);
+            }
+        }
+
+        // An argument list, never a shell; the path is absolute, so it is never read as an option.
+        var chown = await host.RunProcess(new ProcessRun("chown", [Owner, path], KeepVariable: DockerChecks.KeepVariable), cancellationToken).ConfigureAwait(false);
+        if (!chown.Succeeded)
+        {
+            throw BackupErrors.FolderOwner(path, DockerChecks.FirstLine(chown.Error));
+        }
+
+        return made;
+    }
+}
