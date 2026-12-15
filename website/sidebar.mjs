@@ -15,6 +15,7 @@ export const sidebar = [
       { slug: "docs/start/check-your-server" },
       { slug: "docs/start/function-sandbox" },
       { slug: "docs/start/first-run" },
+      { slug: "docs/start/setup-check" },
       { slug: "docs/start/members-and-roles" },
       { slug: "docs/start/projects-and-platforms" },
       { slug: "docs/start/project-overview" },

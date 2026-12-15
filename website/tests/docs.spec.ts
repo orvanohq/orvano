@@ -398,7 +398,7 @@ test.describe("AC-6: the docs home", () => {
   // spec 0079 adds Start a project after CLI quickstart.
   // spec 0084 adds The project overview after Projects and platforms; spec 0088 adds The command palette after it.
   // spec 0089 adds Install on a server before Install a release, and Coolify and Dokploy after it.
-  test("the sidebar starts with Start here, holding Overview, Install on a server, Install a release, Coolify and Dokploy, Known gaps in the alpha, Check your server, Function sandbox, First run, Members and roles, Projects and platforms, The project overview, The command palette, API keys, Agent tokens, MCP server, MCP sign in with OAuth, MCP resources and prompts, Local MCP server, Skills for coding agents, Docs for agents, Approvals, The AI area, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Database, then Storage, then Realtime, then Functions, then Sites, then Webhooks, then CLI (quickstart, start a project, config as code, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
+  test("the sidebar starts with Start here, holding Overview, Install on a server, Install a release, Coolify and Dokploy, Known gaps in the alpha, Check your server, Function sandbox, First run, Setup check, Members and roles, Projects and platforms, The project overview, The command palette, API keys, Agent tokens, MCP server, MCP sign in with OAuth, MCP resources and prompts, Local MCP server, Skills for coding agents, Docs for agents, Approvals, The AI area, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Database, then Storage, then Realtime, then Functions, then Sites, then Webhooks, then CLI (quickstart, start a project, config as code, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -425,6 +425,7 @@ test.describe("AC-6: the docs home", () => {
       "Check your server",
       "Function sandbox",
       "First run",
+      "Setup check",
       "Members and roles",
       "Projects and platforms",
       "The project overview",
@@ -701,6 +702,45 @@ test.describe("the command palette page", () => {
       });
       await expect(row, `${text} is on the page`).toHaveCount(1);
       await expect(row.getByRole("cell").nth(1)).toHaveText(role);
+    }
+  });
+});
+
+// Spec 0091, AC-19 and AC-24: every console "How to fix" link lands on a section, and every reason has a row.
+test.describe("setup check page", () => {
+  test("has a section per check and a row per reason", async ({ page }) => {
+    const source = readFileSync(
+      path.join(
+        websiteRoot,
+        "..",
+        "docs",
+        "specs",
+        "0091-setup-check",
+        "index.md",
+      ),
+      "utf8",
+    );
+    const table = source.slice(
+      source.indexOf("| Check | `passed` |"),
+      source.indexOf("**Details**"),
+    );
+    const rows = [...table.matchAll(/^\| `([a-z_]+)` \|(.+)$/gm)];
+    expect(rows).toHaveLength(8);
+
+    await page.goto("/docs/start/setup-check/");
+    for (const [, id, rest] of rows) {
+      const section = page.locator(`h2#${id!.replaceAll("_", "-")}`);
+      await expect(section, `${id} has its section`).toHaveCount(1);
+      const reasons = [...rest!.matchAll(/`([a-z_]+)`/g)].map(([, r]) => r!);
+      const sectionTable = page.locator(
+        `xpath=(//h2[@id="${id!.replaceAll("_", "-")}"]/following::table)[1]`,
+      );
+      for (const reason of reasons) {
+        await expect(
+          sectionTable.getByRole("cell", { name: reason, exact: true }),
+          `${id} explains ${reason}`,
+        ).toHaveCount(1);
+      }
     }
   });
 });

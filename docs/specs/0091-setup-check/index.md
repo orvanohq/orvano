@@ -54,7 +54,7 @@ The console:
 Delivery:
 
 - **AC-23**: The contract, the TypeScript, Dart and C# SDKs and the CLI are regenerated. The CLI command is `orvano setup check` (`cli/commands.yaml`: `setup.get_checks: { command: setup check }`, with the `setup` path's help line; the generator tables only a `data` array, so the command prints the answer's fields as they are), and the generated CLI docs list it.
-- **AC-24**: A docs page, `/docs/start/setup-check/` (after First run in `website/sidebar.mjs`), explains each check with a section per ID (the console's "How to fix" anchors), every `reason` and its fix, "Back up by hand" for the database row, the hairpin case, why the GitHub reachability and the domain check can disagree, the read and its `max_age`, and a compiling TypeScript sample that reads the checks with the management SDK.
+- **AC-24**: A docs page, `/docs/start/setup-check/` (after First run in `website/sidebar.mjs`), explains each check with a section per ID (the console's "How to fix" anchors), every `reason` and its fix, "Back up by hand" for the database row, the hairpin case, why the GitHub reachability and the domain check can disagree, the read and its `max_age`, and a compiling TypeScript sample that reads the checks (through `orvano setup check --json`, since `@orvano/management` is never published, like the other admin samples).
 
 ## Decision
 

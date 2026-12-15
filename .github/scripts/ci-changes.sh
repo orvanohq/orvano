@@ -63,8 +63,9 @@ while IFS= read -r path; do
     case "$path" in
       sdks/dart/* | examples/flutter/* | website/samples/flutter/*) flutter=true ;;
     esac
+    # The setup check page's docs test reads the reasons table of spec 0091.
     case "$path" in
-      website/*) docs_e2e=true ;;
+      website/* | docs/specs/0091-setup-check/index.md) docs_e2e=true ;;
     esac
     # The CLI test reads every page's commands (spec 0085, AC-12), and the server's docs pack embeds the pages (spec
     # 0069), so the .NET tests and the image need them.
