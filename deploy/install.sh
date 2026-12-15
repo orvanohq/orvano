@@ -291,7 +291,8 @@ main() {
   rm -rf "$WORK"
   trap - EXIT
   say "starting orvano server init"
-  # No core dump of a run that holds passwords.
+  # No core dump of a run that holds passwords. dash and bash both have ulimit -c, and a shell without it goes on.
+  # shellcheck disable=SC3045
   ulimit -c 0 2>/dev/null || true
   if (: </dev/tty) 2>/dev/null; then
     exec "$BIN_DIR/orvano" server init "$@" </dev/tty

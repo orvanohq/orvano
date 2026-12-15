@@ -36,6 +36,9 @@ POSTGRES_IMAGE="postgres:17"
 PROXY_IMAGE="wollomatic/socket-proxy:1.14.0"
 ADMIN_EMAIL="admin@example.com"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/$NAME.XXXXXX")"
+# mktemp makes it 0700 and owned by you; the server mounts it as /release and checks a plain user's refusal, so that
+# user must be able to read it (Docker Desktop ignores the mode, a Linux runner does not). It holds no secret.
+chmod 0755 "$WORK"
 TAGGED=()
 
 step() { printf '\n==> %s\n' "$*"; }
