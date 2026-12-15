@@ -107,7 +107,12 @@ function SetupCheckView() {
     setRechecking(true);
     setRecheckError(null);
     try {
-      await checkAgain(client);
+      const fresh = await checkAgain(client);
+      // Inside the server's 5 second interval the same run comes back, which the effect above never says again: say it
+      // here, so every finished Check again is heard (AC-18).
+      if (fresh.checked_at === announced.current) {
+        announce?.(`Checks finished: ${progressText(fresh)}.`);
+      }
     } catch (error) {
       setRecheckError(error);
     } finally {

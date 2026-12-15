@@ -19,24 +19,31 @@ export function SetupCheckNotice() {
   const isAdmin = hasRole(useRole(), "admin");
   const query = useSetupChecksQuery(noticeMaxAge, isAdmin);
   const count = isAdmin && query.data ? attentionCount(query.data) : 0;
-  if (count === 0) {
-    return null;
-  }
+  const text =
+    count === 0
+      ? ""
+      : count === 1
+        ? "1 setup check needs attention."
+        : `${count} setup checks need attention.`;
   return (
-    <div
-      role="status"
-      className="flex flex-wrap items-center gap-3 rounded-md border border-warning bg-warning-subtle p-3 text-small text-ink"
-    >
-      <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
-      <p className="flex-1">
-        {count === 1
-          ? "1 setup check needs attention."
-          : `${count} setup checks need attention.`}
+    <>
+      {/* Always mounted and empty until the count is known, so a screen reader hears it fill (an inserted, already
+          filled region is often not announced). Absolutely placed, so the page's gap does not count it. */}
+      <p role="status" className="sr-only">
+        {text}
       </p>
-      <Button asChild variant="secondary" size="sm">
-        <Link href={pages.setupCheck.path}>Open setup check</Link>
-      </Button>
-    </div>
+      {count > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-warning bg-warning-subtle p-3 text-small text-ink">
+          <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+          <p aria-hidden="true" className="flex-1">
+            {text}
+          </p>
+          <Button asChild variant="secondary" size="sm">
+            <Link href={pages.setupCheck.path}>Open setup check</Link>
+          </Button>
+        </div>
+      )}
+    </>
   );
 }
 

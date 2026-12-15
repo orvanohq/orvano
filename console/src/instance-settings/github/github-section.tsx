@@ -1,4 +1,3 @@
-import { forgetSetupChecks } from "@/setup-check/setup-check";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "@/router/navigation";
 import { Suspense, useEffect, useId, useRef, useState } from "react";
@@ -9,6 +8,7 @@ import { hasRole, useRole } from "@/auth/roles";
 import { LoadError } from "@/components/states/load-error";
 import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
+import { forgetSetupChecks } from "@/setup-check/setup-check";
 
 import { AppDetails } from "./app-details";
 import { CreateAppForm } from "./create-app-form";
