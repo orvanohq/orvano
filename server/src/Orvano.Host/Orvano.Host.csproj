@@ -29,4 +29,14 @@
     <ProjectReference Include="..\Modules\Orvano.Modules.Sites\Orvano.Modules.Sites.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The Prometheus scrape on the metrics port (spec 0093). Only the Host references it. -->
+    <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The metrics port's pure parts (spec 0093) are tested in process. -->
+    <InternalsVisibleTo Include="Orvano.IntegrationTests" />
+  </ItemGroup>
+
 </Project>

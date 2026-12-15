@@ -118,6 +118,9 @@ internal sealed partial class ClientMetadataFetcher : IDisposable
             || segment.Equals("%2e.", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>The request option that keeps a request out of traces; the same name <c>Orvano.ServiceDefaults</c> filters on (spec 0093).</summary>
+    public static readonly HttpRequestOptionsKey<bool> Untraced = new("Orvano.Untraced");
+
     /// <summary>The client for a metadata document URL: the cached row within its lifetime, else a fetch under the limits.</summary>
     public async Task<(MetadataOutcome Outcome, OAuthClient? Client)> GetAsync(string url, IPAddress? caller, CancellationToken cancellationToken)
     {
@@ -190,6 +193,8 @@ internal sealed partial class ClientMetadataFetcher : IDisposable
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            // Spec 0093, AC-10: the URL an agent's client chose never reaches a span.
+            request.Options.Set(Untraced, true);
             using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK)
             {

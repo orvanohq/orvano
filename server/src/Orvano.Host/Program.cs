@@ -3,10 +3,12 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Orvano.Host.ConsoleFiles;
 using Orvano.Host.Contract;
+using Orvano.Host.Telemetry;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Infrastructure.Redaction;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Infrastructure.Setup;
 using Orvano.Modules.Ai;
@@ -55,7 +57,9 @@ if (contract.Options is not null)
     ContractCommand.UseContractConfiguration(builder);
 }
 
-builder.AddServiceDefaults();
+// Spec 0093: exported log records pass the credential patterns and the email pattern; the optional metrics port.
+builder.AddServiceDefaults(TelemetryText.Redact);
+builder.AddOrvanoMetricsPort();
 
 // The database comes first: its startup steps are the first hosted service, and core migrates before any module.
 builder.Services.AddOrvanoDatabase(builder.Configuration);
@@ -125,6 +129,9 @@ if (contract.Options is not null)
 }
 
 var app = builder.Build();
+
+// Spec 0093: the metrics port, when on, answers only on its own socket port, before anything else.
+app.UseOrvanoMetricsPort();
 
 // The WebSocket upgrade for /v1/realtime (spec 0042): it only adds the upgrade feature and writes no response, so it
 // may come before the pipeline.

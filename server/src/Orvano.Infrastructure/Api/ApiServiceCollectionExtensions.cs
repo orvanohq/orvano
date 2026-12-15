@@ -57,6 +57,8 @@ public static class ApiServiceCollectionExtensions
         services.AddOptions<PublicUrlOptions>().Bind(configuration.GetSection(ApiOptions.Section)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<PublicUrlOptions>, PublicUrlOptionsValidator>();
         services.AddSingleton<PublicUrl>();
+        // Spec 0093, AC-7: whether the request metric carries the project.
+        services.AddOptions<Requests.RequestTelemetryOptions>().Bind(configuration.GetSection(Requests.RequestTelemetryOptions.Section)).ValidateOnStart();
 
         services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);

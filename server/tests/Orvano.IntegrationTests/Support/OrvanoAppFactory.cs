@@ -87,6 +87,12 @@ public sealed class OrvanoAppFactory(
     /// <summary>Every log entry the host wrote, for tests that check startup messages.</summary>
     public RecordingLoggerProvider Logs { get; } = new();
 
+    /// <summary>
+    /// The address clients use when the host runs on Kestrel (spec 0093): the main address the test bound, instead of
+    /// the in memory server's <c>http://localhost</c>.
+    /// </summary>
+    public Uri? KestrelAddress { get; set; }
+
     /// <summary>A client with the redirect and cookie handlers it has always had, and the response check closest to the server.</summary>
     public new HttpClient CreateClient() => CreateClient(new WebApplicationFactoryClientOptions());
 
@@ -106,7 +112,8 @@ public sealed class OrvanoAppFactory(
         }
 
         handlers.Add(new ContractCheckingHandler(() => StrictContract.Value));
-        return CreateDefaultClient(options.BaseAddress, [.. handlers]);
+        var baseAddress = KestrelAddress is { } kestrel && options.BaseAddress == new WebApplicationFactoryClientOptions().BaseAddress ? kestrel : options.BaseAddress;
+        return CreateDefaultClient(baseAddress, [.. handlers]);
     }
 
     /// <summary>This host's contract, built once on first use, as the response check's strict copy.</summary>

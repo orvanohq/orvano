@@ -66,7 +66,8 @@ internal sealed partial class ProjectIdentifyStage(RequestDelegate next, NpgsqlD
         // Spec 0065, AC-1: only a resolved project gets the request's tenant log entry.
         if (resolution is ProjectResolution.Found found)
         {
-            context.Features.Set(new TenantLogProject(found.ProjectId));
+            // Spec 0093, AC-5: and the request's span, metric and log scope.
+            RequestTelemetry.SetProject(context, found.ProjectId);
         }
 
         await next(context).ConfigureAwait(false);

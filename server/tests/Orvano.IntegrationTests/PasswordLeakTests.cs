@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -115,7 +116,10 @@ public sealed class PasswordLeakTests(PostgresFixture postgres, MailpitFixture m
             using var _ = await control.GetAsync(new Uri(range.Url + "CONTROL"), Cancel);
         }
 
-        Assert.Contains(spans, s => s.Recorded && s.DisplayName.StartsWith("GET", StringComparison.Ordinal) && Tags(s).Contains("CONTROL", StringComparison.Ordinal));
+        // The span scrubber (spec 0093) cuts url.full to its origin, so the control span is the one to the range's port.
+        var rangePort = new Uri(range.Url).Port.ToString(CultureInfo.InvariantCulture);
+        Assert.Contains(spans, s => s.Recorded && s.DisplayName.StartsWith("GET", StringComparison.Ordinal)
+            && Convert.ToString(s.GetTagItem("server.port"), CultureInfo.InvariantCulture) == rangePort);
 
         var secrets = new List<string> { First, Second, Third, Wrong, Breached, Fallback, verifyLink, resetLink, TokenOf(verifyLink), TokenOf(resetLink) };
         foreach (var password in new[] { First, Second, Third, Wrong, Breached, Fallback })
