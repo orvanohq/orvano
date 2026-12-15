@@ -1,0 +1,202 @@
+using System.Text.RegularExpressions;
+using Orvano.Cli.Commands.Dev;
+using Orvano.Cli.Core;
+
+namespace Orvano.Cli.Commands.Server;
+
+/// <summary>
+/// The server folder (spec 0089, AC-10, AC-16): its files, the lock that keeps two runs apart, what counts as empty,
+/// and the writes (a new temporary file, its mode set, then a move; never through a link).
+/// </summary>
+internal sealed partial class ServerFolder(CliHost host, string dir)
+{
+    public const string DefaultDir = "/opt/orvano";
+    public const string EnvFile = ".env";
+    public const string ComposeFile = "compose.yaml";
+    public const string CaddyFile = "Caddyfile";
+    public const string LockFile = ".init.lock";
+
+    public const UnixFileMode FolderMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+    public const UnixFileMode SecretMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    public const UnixFileMode SharedMode = SecretMode | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+
+    [GeneratedRegex(@"^(\.env|compose\.yaml|Caddyfile)\.[0-9a-f]{32}\.tmp$", RegexOptions.CultureInvariant)]
+    private static partial Regex OwnTemp();
+
+    public string Dir { get; } = dir;
+
+    public string EnvPath => Path.Combine(Dir, EnvFile);
+
+    public string ComposePath => Path.Combine(Dir, ComposeFile);
+
+    public string CaddyPath => Path.Combine(Dir, CaddyFile);
+
+    public bool Exists => Directory.Exists(Dir);
+
+    public bool HasEnv => File.Exists(EnvPath);
+
+    /// <summary>Refuses the folder or any of its files when it is a link (AC-10).</summary>
+    public void RefuseLinks()
+    {
+        if (IsLink(Dir))
+        {
+            throw CliErrors.InputInvalid($"--dir {Dir} is a link.", "Pass the real folder, not a link to it.");
+        }
+
+        foreach (var name in new[] { EnvFile, ComposeFile, CaddyFile, LockFile })
+        {
+            var path = Path.Combine(Dir, name);
+            if (IsLink(path))
+            {
+                throw CliErrors.InputInvalid($"{path} is a link.", "Replace it with the file itself, or remove it, then run the command again.");
+            }
+        }
+    }
+
+    // A link to a file or a folder, broken or not (readlink on the path itself).
+    private static bool IsLink(string path) => new FileInfo(path).LinkTarget is not null;
+
+    /// <summary>The folder when it exists, else its nearest existing parent (AC-7: what must be writable).</summary>
+    public string NearestExisting()
+    {
+        var path = Path.GetFullPath(Dir);
+        while (!Directory.Exists(path))
+        {
+            var parent = Path.GetDirectoryName(path);
+            if (parent is null || parent == path)
+            {
+                return path;
+            }
+
+            path = parent;
+        }
+
+        return path;
+    }
+
+    /// <summary>Whether this user can create a file in the nearest existing folder; the probe file is deleted at once.</summary>
+    public bool CanWrite()
+    {
+        try
+        {
+            var probe = Path.Combine(NearestExisting(), $".orvano-probe-{Guid.NewGuid():N}");
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+            {
+            }
+
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Creates the folder and sets it to <c>0700</c>, whatever the umask.</summary>
+    public void EnsureFolder()
+    {
+        Directory.CreateDirectory(Dir);
+        if (host.UnixModes && !OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(Dir, FolderMode);
+        }
+    }
+
+    /// <summary>The lock (AC-16): <c>.init.lock</c> held open with no sharing, or <c>cli.server_busy</c>.</summary>
+    public IDisposable Lock()
+    {
+        try
+        {
+            var options = new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = FileShare.None };
+            if (host.UnixModes && !OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = SecretMode;
+            }
+
+            return new FileStream(Path.Combine(Dir, LockFile), options);
+        }
+        catch (IOException)
+        {
+            throw CliErrors.ServerBusy(Dir);
+        }
+    }
+
+    /// <summary>
+    /// Whether the folder holds nothing but the lock and this command's own files of a run cut short (AC-10), so a
+    /// fresh install may write it.
+    /// </summary>
+    public bool HoldsOnlyOwnFiles() =>
+        !Exists || Directory.EnumerateFileSystemEntries(Dir).Select(Path.GetFileName)
+            .All(name => name is LockFile or ComposeFile or CaddyFile || OwnTemp().IsMatch(name ?? ""));
+
+    /// <summary>A file written whole or not at all: a new temporary file, its mode set explicitly, then a move.</summary>
+    public void Write(string name, byte[] bytes, UnixFileMode mode)
+    {
+        var path = Path.Combine(Dir, name);
+        if (IsLink(path))
+        {
+            throw CliErrors.InputInvalid($"{path} is a link.", "Replace it with the file itself, or remove it, then run the command again.");
+        }
+
+        var temp = Path.Combine(Dir, $"{name}.{Guid.NewGuid():N}.tmp");
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (host.UnixModes && !OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = mode & SecretMode;
+        }
+
+        try
+        {
+            using (var stream = new FileStream(temp, options))
+            {
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
+
+            if (host.UnixModes && !OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(temp, mode);
+            }
+
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
+    }
+
+    /// <summary>Removes this command's temporary files left by a run cut short.</summary>
+    public void RemoveOwnTemps()
+    {
+        if (!Exists)
+        {
+            return;
+        }
+
+        foreach (var entry in Directory.EnumerateFiles(Dir).Where(path => OwnTemp().IsMatch(Path.GetFileName(path))))
+        {
+            File.Delete(entry);
+        }
+    }
+}
+
+/// <summary>The files <c>orvano server init</c> writes, compiled into the binary (spec 0089, AC-10).</summary>
+internal static class ServerAssets
+{
+    public static byte[] Compose => DevAssets.Compose;
+
+    public static byte[] Caddyfile => Read("orvano.server.Caddyfile");
+
+    public static byte[] EnvExample => Read("orvano.server.env.example");
+
+    private static byte[] Read(string name)
+    {
+        using var stream = typeof(ServerAssets).Assembly.GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"The CLI was built without its embedded {name}.");
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
+    }
+}

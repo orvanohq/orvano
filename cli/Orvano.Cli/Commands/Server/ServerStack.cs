@@ -1,0 +1,146 @@
+using System.Globalization;
+using Orvano.Cli.Commands.Dev;
+using Orvano.Cli.Core;
+
+namespace Orvano.Cli.Commands.Server;
+
+/// <summary>
+/// The stack in the server folder (spec 0089, AC-11, AC-12): every <c>docker compose</c> argument list, the pull, the
+/// start, the health wait and orvano's address on the <c>edge</c> network. Every run takes <c>--env-file</c> and the
+/// scrubbed environment of <see cref="DockerChecks.KeepVariable"/>, never a value.
+/// </summary>
+internal sealed class ServerStack(CliContext context, ServerFolder folder, Redactor redactor)
+{
+    public static readonly IReadOnlyList<string> Services = ["caddy", "docker-socket-proxy", "orvano", "orvano-executor", "postgres"];
+    public static readonly TimeSpan HealthTimeout = TimeSpan.FromSeconds(600);
+    public static readonly TimeSpan HealthPoll = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long a start that failed waits before it runs <c>up</c> again (a dependency still starting).</summary>
+    public static readonly TimeSpan UpRetry = TimeSpan.FromSeconds(20);
+
+    private CliHost Host => context.Host;
+
+    public IReadOnlyList<string> Compose(params IEnumerable<string> rest) =>
+    [
+        "compose", "--project-name", ServerProbe.Project,
+        "--project-directory", folder.Dir,
+        "--file", folder.ComposePath,
+        "--env-file", folder.EnvPath,
+        .. rest,
+    ];
+
+    public IReadOnlyList<string> PullArguments => Compose("pull", "--policy", "missing");
+
+    public IReadOnlyList<string> UpArguments => Compose("up", "--detach", "--remove-orphans");
+
+    // Compose's progress goes to stderr through the redactor (AC-17); with --json it is kept off the terminal.
+    private Task<ProcessResult> RunAsync(IReadOnlyList<string> arguments, bool passThrough, CancellationToken cancellationToken) =>
+        DockerChecks.RunAsync(Host, arguments, cancellationToken,
+            errorTo: passThrough && !context.Json ? Host.Error : null, outputTo: passThrough && !context.Json ? Host.Error : null);
+
+    /// <summary><c>pull --policy missing</c> (AC-11): a failure is <c>cli.server_images_unavailable</c>.</summary>
+    public async Task PullAsync(string tag, CancellationToken cancellationToken)
+    {
+        context.Output.Notice($"Pulling the Orvano {tag} images. This can take a few minutes.");
+        var pull = await RunAsync(PullArguments, passThrough: true, cancellationToken).ConfigureAwait(false);
+        if (!pull.Succeeded)
+        {
+            throw CliErrors.ServerImagesUnavailable(tag, redactor.Clean(DockerChecks.FirstLine(pull.Error) ?? $"docker compose pull exited with {pull.ExitCode}"));
+        }
+    }
+
+    /// <summary>
+    /// <c>up --detach</c>, then <c>ps</c> every 2 seconds until all five services run healthy (AC-11). An unhealthy
+    /// service, or an <c>up</c> that stopped on a dependency still starting, is waited out until the deadline; a
+    /// service that exited, or the deadline, is <c>cli.server_start_failed</c>.
+    /// </summary>
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        context.Output.Notice("Starting Orvano. The first start runs the database migrations and can take a few minutes.");
+        var deadline = Host.Time.GetUtcNow() + HealthTimeout;
+        var up = await RunAsync(UpArguments, passThrough: true, cancellationToken).ConfigureAwait(false);
+        var lastUp = Host.Time.GetUtcNow();
+        var upError = up.Succeeded ? null : DockerChecks.LastLine(up.Error) ?? $"docker compose up exited with {up.ExitCode}";
+        while (true)
+        {
+            var services = await ServicesAsync(cancellationToken).ConfigureAwait(false);
+            if (upError is not null && services.Count == 0)
+            {
+                throw CliErrors.ServerStartFailed(redactor.Clean(upError), folder.Dir);
+            }
+
+            var exited = services.Where(s => s.State is "exited" or "dead").Select(s => s.Service).ToList();
+            if (exited.Count > 0)
+            {
+                throw CliErrors.ServerStartFailed($"{Join(exited)} stopped.", folder.Dir);
+            }
+
+            var waiting = Services.Where(name => services.FirstOrDefault(s => s.Service == name) is not { Healthy: true }).ToList();
+            if (waiting.Count == 0)
+            {
+                return;
+            }
+
+            var now = Host.Time.GetUtcNow();
+            if (now >= deadline)
+            {
+                throw CliErrors.ServerStartFailed(
+                    $"{Join(waiting)} {(waiting.Count == 1 ? "was" : "were")} not healthy within {HealthTimeout.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} seconds.", folder.Dir);
+            }
+
+            // A service Compose never created: its dependency was not healthy yet when up ran. Run up again.
+            if (waiting.Any(name => services.All(s => s.Service != name)) && now - lastUp >= UpRetry)
+            {
+                up = await RunAsync(UpArguments, passThrough: false, cancellationToken).ConfigureAwait(false);
+                lastUp = Host.Time.GetUtcNow();
+                upError = up.Succeeded ? null : DockerChecks.LastLine(up.Error) ?? upError;
+            }
+
+            await Host.Delay(HealthPoll, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<IReadOnlyList<ComposeService>> ServicesAsync(CancellationToken cancellationToken)
+    {
+        var ps = await RunAsync(Compose("ps", "--all", "--format", "json"), passThrough: false, cancellationToken).ConfigureAwait(false);
+        if (!ps.Succeeded)
+        {
+            throw CliErrors.DockerUnavailable($"docker compose ps failed: {redactor.Clean(DockerChecks.FirstLine(ps.Error) ?? "no reason given")}.");
+        }
+
+        return DevDocker.ParseServices(ps.Output);
+    }
+
+    /// <summary>
+    /// orvano's address on the <c>edge</c> network (AC-12): the container from <c>ps -q orvano</c>, the network by its
+    /// Compose labels, and only that network's <c>IPAddress</c> from <c>inspect --format</c>; <see langword="null"/> when any
+    /// step answers nothing.
+    /// </summary>
+    public async Task<string?> OrvanoAddressAsync(CancellationToken cancellationToken)
+    {
+        var container = await RunAsync(Compose("ps", "--quiet", "orvano"), passThrough: false, cancellationToken).ConfigureAwait(false);
+        var id = container.Succeeded ? DockerChecks.FirstLine(container.Output) : null;
+        var network = await DockerChecks.RunAsync(Host,
+            ["network", "ls", "--filter", $"label=com.docker.compose.project={ServerProbe.Project}", "--filter", "label=com.docker.compose.network=edge", "--format", "{{.Name}}"],
+            cancellationToken).ConfigureAwait(false);
+        var name = network.Succeeded ? DockerChecks.FirstLine(network.Output) : null;
+        if (id is null || name is null || !IsDockerName(id) || !IsDockerName(name))
+        {
+            return null;
+        }
+
+        var inspect = await DockerChecks.RunAsync(Host,
+            ["inspect", "--format", $"{{{{with index .NetworkSettings.Networks \"{name}\"}}}}{{{{.IPAddress}}}}{{{{end}}}}", id], cancellationToken).ConfigureAwait(false);
+        var address = inspect.Succeeded ? DockerChecks.FirstLine(inspect.Output) : null;
+        return address is not null && System.Net.IPAddress.TryParse(address, out var parsed) ? parsed.ToString() : null;
+    }
+
+    // A container ID or network name as Docker writes them; anything else never reaches a template.
+    private static bool IsDockerName(string text) => text.Length is > 0 and <= 128 && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
+
+    private static string Join(List<string> names) => names.Count switch
+    {
+        1 => names[0],
+        _ => $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}",
+    };
+}

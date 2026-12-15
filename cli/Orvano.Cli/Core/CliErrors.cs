@@ -218,7 +218,7 @@ internal static class CliErrors
         new("cli.docker_unavailable", detail, "Install Docker (Docker Desktop on macOS and Windows), start it, and run the command again.", ExitCodes.Unavailable);
 
     public static CliException DockerComposeTooOld(string? found) =>
-        new("cli.docker_compose_too_old", found is null ? "Docker Compose v2 is not installed." : $"Docker Compose {found} is too old; orvano dev needs 2.24.4 or newer.",
+        new("cli.docker_compose_too_old", found is null ? "Docker Compose v2 is not installed." : $"Docker Compose {found} is too old; Orvano needs 2.24.4 or newer.",
             "Update Docker Desktop, or install the current Docker Compose plugin.", ExitCodes.Unavailable);
 
     public static CliException DevPortInUse(int port) =>
@@ -254,6 +254,64 @@ internal static class CliErrors
     public static CliException DevResetConfirmation(string name) =>
         new("cli.confirmation_required", $"Resetting the local stack {name} deletes all of its data, so it needs your confirmation.",
             $"Run {DevCommandFor("reset", name)} --yes", ExitCodes.ConfirmationRequired);
+
+    // ---- Spec 0089: orvano server init ----------------------------------------------------------------------------
+
+    public const string ServerDocsUrl = "https://orvano.dev/docs/start/install/";
+
+    public static CliException DockerEngineTooOld(string found) =>
+        new("cli.docker_engine_too_old", $"Docker Engine {found} is too old; Orvano needs Docker Engine 25.0 or newer.",
+            "Update Docker Engine: https://docs.docker.com/engine/install/", ExitCodes.Unavailable);
+
+    public static CliException ServerUnsupported(string os) =>
+        new("cli.server_unsupported", $"orvano server init sets up a Linux server; this is {os}.",
+            "For a local Orvano on this machine, run orvano dev. To install a server, run the command on the server.", ExitCodes.Unavailable);
+
+    public static CliException ServerDockerUnsupported(string mode) =>
+        new("cli.server_unsupported", $"Docker runs {mode} here, and Orvano's socket proxy needs the root Docker socket.",
+            "Use Docker Engine run by root, without userns-remap: https://docs.docker.com/engine/install/", ExitCodes.Unavailable);
+
+    public static CliException ServerStateExists(string dir) =>
+        new("cli.server_state_exists", $"{dir} has no .env, but Docker still holds containers or volumes of the Compose project orvano.",
+            $"New secrets would not open the old database. Put the old .env back in {dir} and run the command again, or remove the old stack and all its data with: docker compose -p orvano down -v",
+            ExitCodes.Conflict);
+
+    public static CliException ServerImagesUnavailable(string tag, string? reason) =>
+        new("cli.server_images_unavailable", $"Docker could not pull the Orvano images tagged {tag}{(reason is null ? "." : $": {reason}")}",
+            $"Check the tag is a released version and that ghcr.io/orvanohq/orvano:{tag} can be pulled from this server (the packages must be public), then run orvano server init again.",
+            ExitCodes.Unavailable);
+
+    public static CliException ServerUnreachable(string detail, string domain, string dir) =>
+        new("cli.server_unreachable", detail,
+            $"The stack is running. Finish in your browser at https://{domain}/console/setup/ with the ORVANO_SETUP_TOKEN from {Path.Combine(dir, ".env")}.",
+            ExitCodes.Unavailable);
+
+    public static CliException ServerNeedsRoot(string dir) =>
+        new("cli.server_needs_root", $"Setting up {dir} needs root.", "Run sudo orvano server init, or pick a folder you can write with --dir.", ExitCodes.Forbidden);
+
+    public static CliException ServerPortInUse(int port) =>
+        new("cli.server_port_in_use", $"Port {port} on this server is already in use, and Orvano's Caddy needs ports 80 and 443.",
+            "Stop what listens there (another web server or proxy). If a platform such as Coolify or Dokploy owns the ports, follow https://orvano.dev/docs/start/coolify-and-dokploy/ instead.",
+            ExitCodes.Conflict);
+
+    public static CliException ServerDirNotEmpty(string dir) =>
+        new("cli.server_dir_not_empty", $"{dir} already holds files, but no .env from orvano server init.",
+            "Pick an empty folder with --dir, or move those files away and run the command again.", ExitCodes.Conflict);
+
+    public static CliException ServerAlreadyInitialized(string dir, string domain) =>
+        new("cli.server_already_initialized", $"{dir} is already set up for {domain}.",
+            $"To change the domain, edit ORVANO_DOMAIN in {Path.Combine(dir, ".env")} and run orvano server init again. Leave out --domain to keep it.", ExitCodes.Conflict);
+
+    public static CliException ServerClaimNeedsToken(string dir) =>
+        new("cli.server_claim_needs_token", $"The instance in {dir} is not claimed yet, and its .env holds no ORVANO_SETUP_TOKEN.",
+            "Claim it in the console with the setup token from its logs: https://orvano.dev/docs/start/install-a-release/#first-run", ExitCodes.Conflict);
+
+    public static CliException ServerBusy(string dir) =>
+        new("cli.server_busy", $"Another orvano server init is running for {dir}.", "Wait for it to finish, then run the command again.", ExitCodes.Conflict);
+
+    public static CliException ServerStartFailed(string detail, string dir) =>
+        new("cli.server_start_failed", detail,
+            $"See what went wrong with docker compose --project-directory {dir} logs, then run orvano server init again: it keeps your settings.", ExitCodes.Failed);
 
     /// <summary>The command to suggest for a local stack, with <c>--name</c> only when it is not the default.</summary>
     public static string DevCommandFor(string verb, string name) =>

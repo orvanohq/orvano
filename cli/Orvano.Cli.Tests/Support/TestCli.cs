@@ -90,11 +90,48 @@ internal sealed class TestCli : IDisposable
 
     public JsonNode ErrorJson => JsonNode.Parse(Error.Trim().Split('\n')[^1])!;
 
-    public CliHost Host(TextWriter output, TextWriter error) => new()
+    // ---- Spec 0089: the machine orvano server init reads ----------------------------------------------------------
+
+    public string Os { get; set; } = "linux";
+
+    public string CliVersion { get; set; } = "1.2.3";
+
+    public int Cpus { get; set; } = 4;
+
+    public long? Memory { get; set; } = 8L * 1024 * 1024 * 1024;
+
+    public long? Free { get; set; } = 100L * 1024 * 1024 * 1024;
+
+    public List<System.Net.IPAddress> Interfaces { get; } = [System.Net.IPAddress.Parse("192.0.2.10")];
+
+    /// <summary>Ports that cannot be bound, as (port, udp).</summary>
+    public HashSet<(int Port, bool Udp)> BusyBinds { get; } = [];
+
+    public List<System.Net.IPAddress> Dns { get; } = [];
+
+    /// <summary>Whether the HTTPS check through Caddy passes.</summary>
+    public bool TlsOk { get; set; }
+
+    public CliHost Host(TextWriter output, TextWriter error)
+    {
+        var input = new StringReader(Input);
+        return HostOver(output, error, input);
+    }
+
+    private CliHost HostOver(TextWriter output, TextWriter error, StringReader input) => new()
     {
         Out = output,
         Error = error,
-        In = new StringReader(Input),
+        In = input,
+        ReadSecret = input.ReadLine,
+        Os = Os,
+        ProcessorCount = Cpus,
+        MemoryBytes = () => Memory,
+        FreeBytes = _ => Free,
+        InterfaceAddresses = () => Interfaces,
+        CanBind = (port, udp) => !BusyBinds.Contains((port, udp)),
+        ResolveHost = (_, _) => Task.FromResult<IReadOnlyList<System.Net.IPAddress>>([.. Dns]),
+        CheckTls = (_, _, _) => Task.FromResult(TlsOk ? null : "tlsv1 alert internal error"),
         InputIsTerminal = Terminal,
         GetEnvironment = name => Env.TryGetValue(name, out var value) ? value : null,
         WorkingDirectory = Work,
@@ -122,7 +159,7 @@ internal sealed class TestCli : IDisposable
         },
         Jitter = () => TimeSpan.Zero,
         NewIdempotencyKey = () => $"key-{++_keys}",
-        Version = "1.2.3",
+        Version = CliVersion,
         RunProcess = Docker.RunAsync,
         IsPortFree = port => !BusyPorts.Contains(port),
         OpenStandardOutput = () => Stdout?.Invoke() ?? new KeepOpenStream(OutBytes),

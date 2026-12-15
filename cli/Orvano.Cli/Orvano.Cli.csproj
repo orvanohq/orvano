@@ -28,6 +28,12 @@
     <EmbeddedResource Include="..\..\deploy\dev\Caddyfile" LogicalName="orvano.dev.Caddyfile" />
   </ItemGroup>
 
+  <!-- Spec 0089: orvano server init writes these, with compose.yaml above, into /opt/orvano. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\deploy\Caddyfile" LogicalName="orvano.server.Caddyfile" />
+    <EmbeddedResource Include="..\..\deploy\.env.example" LogicalName="orvano.server.env.example" />
+  </ItemGroup>
+
   <!-- The starters orvano functions create writes (spec 0055, AC-4), from runtimes/<id>/template/. -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\runtimes\node22\template\**\*" Exclude="..\..\runtimes\node22\template\**\node_modules\**" LogicalName="templates/node22/%(RecursiveDir)%(Filename)%(Extension)" />

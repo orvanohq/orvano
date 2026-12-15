@@ -68,12 +68,16 @@ internal sealed class ApiClient : IDisposable
     private readonly HttpClient _http;
     private readonly string? _token;
 
-    public ApiClient(CliHost host, string baseUrl, string? token)
+    /// <param name="host">The machine the CLI runs on.</param>
+    /// <param name="baseUrl">The instance, with no trailing slash.</param>
+    /// <param name="token">The bearer token, or none.</param>
+    /// <param name="handler">Another handler than <see cref="CliHost.Handler"/> (spec 0089: the container address, no proxy).</param>
+    public ApiClient(CliHost host, string baseUrl, string? token, HttpMessageHandler? handler = null)
     {
         _host = host;
         _token = token;
         BaseUrl = baseUrl;
-        _http = new HttpClient(host.Handler, disposeHandler: false) { BaseAddress = new Uri(baseUrl + "/"), Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        _http = new HttpClient(handler ?? host.Handler, disposeHandler: false) { BaseAddress = new Uri(baseUrl + "/"), Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     }
 
     public string BaseUrl { get; }

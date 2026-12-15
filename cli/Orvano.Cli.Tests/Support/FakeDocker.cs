@@ -33,6 +33,25 @@ internal sealed class FakeDocker
 
     public bool Installed { get; set; } = true;
 
+    // ---- Spec 0089: the server stack (Compose project orvano) ----------------------------------------------------
+
+    public string EngineVersion { get; set; } = "28.1.1";
+
+    public string SecurityOptions { get; set; } = """["name=apparmor","name=seccomp,profile=builtin","name=cgroupns"]""";
+
+    /// <summary>Whether Docker holds containers or volumes of the project orvano before the run (a removed folder's leftovers).</summary>
+    public bool ServerLeftovers { get; set; }
+
+    /// <summary>orvano's address on the edge network.</summary>
+    public string OrvanoAddress { get; set; } = "172.18.0.5";
+
+    /// <summary>The health of each server service, in turn per <c>ps</c>; the last one repeats.</summary>
+    public Queue<Dictionary<string, (string State, string Health)>> ServerStates { get; } = [];
+
+    private Dictionary<string, (string State, string Health)>? _serverState;
+
+    private static readonly string[] ServerServices = ["caddy", "docker-socket-proxy", "orvano", "orvano-executor", "postgres"];
+
     public bool ImagesPresent { get; set; } = true;
 
     /// <summary>Lines <c>docker ps -aq --filter label=...</c> answers, the sandbox containers.</summary>
@@ -90,6 +109,28 @@ internal sealed class FakeDocker
 
     private ProcessResult Default(string line)
     {
+        if (line.Contains("--project-name orvano ", StringComparison.Ordinal) || line.StartsWith("network ls", StringComparison.Ordinal)
+            || line.StartsWith("inspect --format", StringComparison.Ordinal))
+        {
+            return Server(line);
+        }
+
+        if (line == "version --format {{.Server.Version}}")
+        {
+            return Ok(EngineVersion + "\n");
+        }
+
+        if (line == "info --format {{json .SecurityOptions}}")
+        {
+            return Ok(SecurityOptions + "\n");
+        }
+
+        if (line.StartsWith("ps --all --quiet --filter label=com.docker.compose.project=orvano", StringComparison.Ordinal)
+            || line.StartsWith("volume ls --quiet --filter label=com.docker.compose.project=orvano", StringComparison.Ordinal))
+        {
+            return Ok(ServerLeftovers ? "leftover\n" : "");
+        }
+
         if (line.StartsWith("version", StringComparison.Ordinal))
         {
             return Ok(ServerOs + "\n");
@@ -140,6 +181,51 @@ internal sealed class FakeDocker
         if (line.StartsWith("ps -aq", StringComparison.Ordinal))
         {
             return Ok(SandboxContainers);
+        }
+
+        return Ok("");
+    }
+
+    private ProcessResult Server(string line)
+    {
+        if (line.EndsWith(" up --detach --remove-orphans", StringComparison.Ordinal))
+        {
+            Containers = Running = Volumes = true;
+            return new ProcessResult(0, "", " Container orvano-orvano-1  Started\n");
+        }
+
+        if (line.EndsWith(" ps --all --format json", StringComparison.Ordinal))
+        {
+            if (!Containers)
+            {
+                return Ok("");
+            }
+
+            if (ServerStates.TryDequeue(out var next))
+            {
+                _serverState = next;
+            }
+
+            var lines = ServerServices
+                .Select(name => _serverState is { } states && states.TryGetValue(name, out var s) ? (name, s.State, s.Health) : (name, State: "running", Health: Health))
+                .Where(service => service.State != "missing")
+                .Select(service => $$"""{"Name":"orvano-{{service.name}}-1","Service":"{{service.name}}","State":"{{service.State}}","Health":"{{service.Health}}","Publishers":[]}""");
+            return Ok(string.Join('\n', lines) + "\n");
+        }
+
+        if (line.EndsWith(" ps --quiet orvano", StringComparison.Ordinal))
+        {
+            return Ok(Running ? "c0ffee0123\n" : "");
+        }
+
+        if (line.StartsWith("network ls", StringComparison.Ordinal))
+        {
+            return Ok(Containers ? "orvano_edge\n" : "");
+        }
+
+        if (line.StartsWith("inspect --format", StringComparison.Ordinal))
+        {
+            return Ok(OrvanoAddress + "\n");
         }
 
         return Ok("");
