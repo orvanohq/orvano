@@ -369,12 +369,37 @@ public sealed class ServerInitCommandTests : IDisposable
     {
         Directory.CreateDirectory(Dir);
         File.WriteAllText(Path.Combine(Dir, "notes.txt"), "mine");
+        var mode = OperatingSystem.IsWindows() ? default : File.GetUnixFileMode(Dir);
 
         var code = await RunAsync([.. Flags("--no-smtp"), "--json"]);
 
         Assert.Equal(ExitCodes.Conflict, code);
         Assert.Equal("cli.server_dir_not_empty", (string?)_cli.ErrorJson["error"]!["code"]);
         Assert.False(File.Exists(EnvPath));
+
+        // Refused before anything changed: no lock file, the folder's mode as it was, and Docker never started.
+        Assert.Equal(["notes.txt"], Directory.EnumerateFileSystemEntries(Dir).Select(Path.GetFileName));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(mode, File.GetUnixFileMode(Dir));
+        }
+
+        Assert.DoesNotContain(_cli.Docker.Lines, line => line.Contains(" pull ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_folder_with_other_files_is_refused_before_any_prompt()
+    {
+        Directory.CreateDirectory(Dir);
+        File.WriteAllText(Path.Combine(Dir, "notes.txt"), "mine");
+        _cli.Terminal = true;
+        _cli.Input = "";
+
+        var code = await RunAsync("server", "init", "--dir", Dir, "--image-tag", "0.4.0", "--json");
+
+        Assert.Equal(ExitCodes.Conflict, code);
+        Assert.Equal("cli.server_dir_not_empty", (string?)_cli.ErrorJson["error"]!["code"]);
+        Assert.DoesNotContain("Domain", _cli.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -643,6 +668,21 @@ public sealed class ServerInitCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Failed, code);
         Assert.Contains("caddy and orvano were not healthy within 600 seconds", (string?)_cli.ErrorJson["error"]!["detail"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_deadline_keeps_the_error_of_a_failed_up()
+    {
+        FreshApi();
+        _cli.Docker.UpError = "Error response from daemon: Bind for 0.0.0.0:443 failed: port is already allocated";
+        _cli.Docker.ServerStates.Enqueue(new() { ["caddy"] = ("missing", "") });
+
+        var code = await RunAsync([.. Flags("--no-smtp"), "--json"]);
+
+        Assert.Equal(ExitCodes.Failed, code);
+        var detail = (string?)_cli.ErrorJson["error"]!["detail"];
+        Assert.Contains("caddy was not healthy within 600 seconds", detail, StringComparison.Ordinal);
+        Assert.Contains("port is already allocated", detail, StringComparison.Ordinal);
     }
 
     [Fact]

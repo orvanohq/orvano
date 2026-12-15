@@ -307,7 +307,7 @@ internal static class CliErrors
             "Claim it in the console with the setup token from its logs: https://orvano.dev/docs/start/first-run/", ExitCodes.Conflict);
 
     public static CliException ServerBusy(string dir) =>
-        new("cli.server_busy", $"Another orvano server init is running for {dir}.", "Wait for it to finish, then run the command again.", ExitCodes.Conflict);
+        new("cli.server_busy", $"Another orvano server init is running for {dir}, or set it up while this one ran.", "Wait for it to finish, then run the command again.", ExitCodes.Conflict);
 
     public static CliException ServerStartFailed(string detail, string dir) =>
         new("cli.server_start_failed", detail,

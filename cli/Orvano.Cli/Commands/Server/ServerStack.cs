@@ -84,8 +84,9 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
             var now = Host.Time.GetUtcNow();
             if (now >= deadline)
             {
+                var said = upError is null ? "" : $" docker compose up said: {redactor.Clean(upError)}";
                 throw CliErrors.ServerStartFailed(
-                    $"{Join(waiting)} {(waiting.Count == 1 ? "was" : "were")} not healthy within {HealthTimeout.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} seconds.", folder.Dir);
+                    $"{Join(waiting)} {(waiting.Count == 1 ? "was" : "were")} not healthy within {HealthTimeout.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} seconds.{said}", folder.Dir);
             }
 
             // A service Compose never created: its dependency was not healthy yet when up ran. Run up again.

@@ -45,6 +45,12 @@ internal static class ServerInit
         var fresh = !File.Exists(folder.EnvPath) && new FileInfo(folder.EnvPath).LinkTarget is null;
         var probe = new ServerProbe(context, folder);
         await probe.CheckAsync(fresh, cancellationToken).ConfigureAwait(false);
+
+        // A folder of someone else's files is refused before any prompt, and before its mode or contents change.
+        if (fresh && !folder.HoldsOnlyOwnFiles())
+        {
+            throw CliErrors.ServerDirNotEmpty(folder.Dir);
+        }
         var warnings = probe.Warnings;
         foreach (var warning in warnings)
         {
@@ -188,7 +194,13 @@ internal static class ServerInit
         {
             if (fresh)
             {
-                if (folder.HasEnv || !folder.HoldsOnlyOwnFiles())
+                // Another run wrote .env while this one asked its questions: run again, as a rerun.
+                if (folder.HasEnv)
+                {
+                    throw CliErrors.ServerBusy(folder.Dir);
+                }
+
+                if (!folder.HoldsOnlyOwnFiles())
                 {
                     throw CliErrors.ServerDirNotEmpty(folder.Dir);
                 }

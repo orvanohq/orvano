@@ -16,6 +16,7 @@ internal sealed partial class ServerFolder(CliHost host, string dir)
     public const string CaddyFile = "Caddyfile";
     public const string LockFile = ".init.lock";
 
+
     public const UnixFileMode FolderMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     public const UnixFileMode SecretMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     public const UnixFileMode SharedMode = SecretMode | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
@@ -115,11 +116,19 @@ internal sealed partial class ServerFolder(CliHost host, string dir)
 
             return new FileStream(Path.Combine(Dir, LockFile), options);
         }
-        catch (IOException)
+        catch (IOException e) when (HeldElsewhere(e))
         {
             throw CliErrors.ServerBusy(Dir);
         }
     }
+
+    // An open refused because another handle holds the lock: on Unix .NET's flock fails with EWOULDBLOCK and the raw
+    // errno becomes the HResult (11 on Linux, 35 on macOS); on Windows it is a sharing violation. Any other failure
+    // (a full disk, an I/O error) is reported as itself, not as a busy folder.
+    private static bool HeldElsewhere(IOException e) =>
+        e.HResult == unchecked((int)0x80070020)
+        || (OperatingSystem.IsLinux() && e.HResult == 11)
+        || (OperatingSystem.IsMacOS() && e.HResult == 35);
 
     /// <summary>
     /// Whether the folder holds nothing but the lock and this command's own files of a run cut short (AC-10), so a
