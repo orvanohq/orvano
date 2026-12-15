@@ -28,6 +28,8 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
     private const string Privileges = "privileges";
     private const string SchemaChanged = "schema_changed";
     private const string LoadFailed = "load_failed";
+    private const string Timeout = "timeout";
+    private const string LockWait = "30s";
 
     public async Task<IReadOnlyList<string>> TableNamesAsync(ProjectId projectId, CancellationToken cancellationToken)
     {
@@ -90,8 +92,21 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
             var quotedSchema = ProjectSchema.Quote(schemaName);
             if (tables.Count > 0)
             {
-                await ExecuteAsync(connection, transaction,
-                    "TRUNCATE TABLE " + string.Join(", ", tables.Select(t => quotedSchema + "." + SqlText.Quote(t))), cancellationToken).ConfigureAwait(false);
+                // A queued ACCESS EXCLUSIVE lock holds every new query on these tables behind it, so the wait for the
+                // project's open writes is short; the admin tries again later. The load after it holds the locks already.
+                await ExecuteAsync(connection, transaction, "SET LOCAL lock_timeout = '" + LockWait + "'", cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await ExecuteAsync(connection, transaction,
+                        "TRUNCATE TABLE " + string.Join(", ", tables.Select(t => quotedSchema + "." + SqlText.Quote(t))), cancellationToken).ConfigureAwait(false);
+                }
+                catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.LockNotAvailable)
+                {
+                    throw new ProjectRowsRestoreException(Timeout,
+                        "The project's tables stayed busy with open writes for " + LockWait + ", so nothing changed. Try again when they are quieter.");
+                }
+
+                await ExecuteAsync(connection, transaction, "SET LOCAL lock_timeout = 0", cancellationToken).ConfigureAwait(false);
             }
 
             var loader = new Loader(connection, transaction, schemaName, [.. tables]);
@@ -134,7 +149,7 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, CancellationToken cancellationToken)
     {
-        // No command timeout: the TRUNCATE waits for the project's open writes, and the job bounds the whole restore.
+        // No command timeout: the TRUNCATE's wait is bounded by lock_timeout, and the job bounds the whole restore.
         await using var command = new NpgsqlCommand(sql, connection, transaction) { CommandTimeout = 0 };
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }

@@ -170,7 +170,7 @@ export function notRestorableReason(
   if (backup.expires_at !== null && Date.parse(backup.expires_at) <= now) {
     return "This backup has expired.";
   }
-  return "This server no longer has the key this backup was encrypted with.";
+  return "This backup cannot be restored on this server.";
 }
 
 /** One sentence for each reason a restore fails (spec 0092, AC-13). */
@@ -190,7 +190,7 @@ export const restoreFailureText: Record<string, string> = {
   out_of_space:
     "The server ran out of disk space to unpack the backup, so nothing was replaced.",
   timeout:
-    "It ran longer than the backup timeout and rolled back, so your rows are as they were.",
+    "It ran too long, or your tables stayed busy with open writes, so it rolled back and your rows are as they were. Try again later.",
   interrupted:
     "Orvano stopped while it ran. The load rolled back, so your rows are as they were.",
   internal:

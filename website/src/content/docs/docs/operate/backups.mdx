@@ -25,16 +25,18 @@ Built function and Next.js images are not backed up either. After a restore Orva
 
 You need to change nothing: backups are on from the first start.
 
-| Setting in `.env`              | Default               | What it does                                                                       |
-| ------------------------------ | --------------------- | ---------------------------------------------------------------------------------- |
-| `ORVANO_BACKUPS_ENABLED`       | `true`                | Turns the nightly backup on or off. You can still back up by hand while it is off. |
-| `ORVANO_BACKUP_SCHEDULE`       | `0 2 * * *`           | When the nightly backup runs, a five field cron line.                              |
-| `ORVANO_BACKUP_TIME_ZONE`      | `UTC`                 | The time zone of the schedule, an IANA name such as `Europe/Berlin`.               |
-| `ORVANO_BACKUP_RETENTION_DAYS` | `7`                   | How many days a backup is kept, 1 to 365. The newest good backup is always kept.   |
-| `ORVANO_BACKUP_TARGET`         | `local`               | `local` for the folder below, `s3` for a bucket.                                   |
-| `ORVANO_BACKUP_PATH`           | `/opt/orvano/backups` | The folder on the server. Owned by uid 1654 (the user Orvano runs as), mode 0700.  |
+| Setting in `.env`              | Default               | What it does                                                                                                |
+| ------------------------------ | --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `ORVANO_BACKUPS_ENABLED`       | `true`                | Turns the nightly backup on or off. You can still back up by hand while it is off.                          |
+| `ORVANO_BACKUP_SCHEDULE`       | `0 2 * * *`           | When the nightly backup runs, a five field cron line.                                                       |
+| `ORVANO_BACKUP_TIME_ZONE`      | `UTC`                 | The time zone of the schedule, an IANA name such as `Europe/Berlin`.                                        |
+| `ORVANO_BACKUP_RETENTION_DAYS` | `7`                   | How many days a backup is kept, 1 to 365. The newest good backup is always kept.                            |
+| `ORVANO_BACKUP_TARGET`         | `local`               | `local` for the folder below, `s3` for a bucket.                                                            |
+| `ORVANO_BACKUP_PATH`           | `/opt/orvano/backups` | A folder of its own on the server: the CLI makes it owned by uid 1654 (the user Orvano runs as), mode 0700. |
 
 After you change `.env`, run `sudo docker compose up -d` in `/opt/orvano` so Orvano picks the new values up.
+
+If you upgraded a server that was set up before backups existed, Docker makes the folder for you, owned by root, and every backup fails with `target_unwritable` (the [setup check](/docs/start/setup-check/) shows it too). Run `sudo orvano server backup` once: the CLI gives the folder to uid 1654 with mode 0700, then backs up.
 
 A backup on the same disk as the server does not survive that disk. Copy the folder somewhere else regularly (with `rsync`, for example), or send backups to S3.
 
@@ -93,8 +95,8 @@ Add `--backup bkp_...` to pick a backup, and `--yes` to skip the typed word in a
 To move to a new server, or to recover after losing one:
 
 1. Install Orvano on the new server with the [install script](/docs/start/install/), the same version or newer than the backup.
-2. Put the old server's `ORVANO_MASTER_KEY` into the new `/opt/orvano/.env`, then run `sudo docker compose up -d` in `/opt/orvano`.
-3. Copy the backup folder (`bkp_...`) to the new server, for example into `/srv/old-backups/`, and make it readable by uid 1654.
+2. Copy the backup folder (`bkp_...`) to the new server, for example into `/srv/old-backups/`, and make it readable by uid 1654.
+3. Put the old server's `ORVANO_MASTER_KEY` into the new `/opt/orvano/.env` in place of the new one. Do not restart Orvano yourself: with the old key and the new database it would refuse to start. The restore stops it and starts it again once the old database is back.
 4. Restore it:
 
 ```sh

@@ -113,6 +113,61 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
     }
 
     [Fact]
+    public async Task An_owner_login_that_may_not_recreate_the_database_is_refused_before_anything_changes()
+    {
+        // The test owner login has no CREATEDB until a test grants it, like an external Postgres's limited login.
+        var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        var (exit, lines) = await RunAsync(host, "backup", "create");
+        Assert.Equal(0, exit);
+        var backupId = Result(lines).GetProperty("backup_id").GetString()!;
+        var projects = await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.projects", Cancel);
+
+        (exit, lines) = await RunAsync(host, "backup", "restore", backupId);
+        Assert.Equal(1, exit);
+        var error = Error(lines);
+        Assert.Equal("privileges", error.GetProperty("reason").GetString());
+        Assert.Contains("--into-empty", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Equal(projects, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.projects", Cancel));
+        Assert.False(File.Exists(Path.Combine(host.BackupsRoot, "tmp", "restore-in-progress.json")));
+    }
+
+    [Fact]
+    public async Task A_rerun_takes_the_safety_backup_again_unless_the_run_before_reached_the_database()
+    {
+        // No CREATEDB, so each restore stops at the drop: the test sees what it did before it.
+        var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        var (exit, lines) = await RunAsync(host, "backup", "create");
+        Assert.Equal(0, exit);
+        var backupId = Result(lines).GetProperty("backup_id").GetString()!;
+        var marker = Path.Combine(host.BackupsRoot, "tmp", "restore-in-progress.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+
+        // A run that stopped during its safety backup changed nothing: this one takes the safety backup again.
+        await File.WriteAllTextAsync(marker,
+            $$"""{"backup_id":"{{backupId}}","started_at":"2026-12-15T12:00:00+00:00","safety_backup_id":null,"database_changing":false}""", Cancel);
+        (exit, lines) = await RunAsync(host, "backup", "restore", backupId);
+        Assert.Equal(1, exit);
+        Assert.Equal("privileges", Error(lines).GetProperty("reason").GetString());
+        Assert.Contains("""{"stage":"safety_backup"}""", lines);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM backups.runs WHERE kind = 'pre_restore' AND status = 'succeeded'", Cancel));
+        Assert.False(File.Exists(marker));
+
+        // A run that reached the database keeps its safety backup and its marker, and takes no second one.
+        var planted = BackupId.New().ToString();
+        await File.WriteAllTextAsync(marker,
+            $$"""{"backup_id":"{{backupId}}","started_at":"2026-12-15T12:00:00+00:00","safety_backup_id":"{{planted}}","database_changing":true}""", Cancel);
+        (exit, lines) = await RunAsync(host, "backup", "restore", backupId);
+        Assert.Equal(1, exit);
+        Assert.Equal("privileges", Error(lines).GetProperty("reason").GetString());
+        Assert.Equal(planted, Error(lines).GetProperty("safety_backup_id").GetString());
+        Assert.DoesNotContain("""{"stage":"safety_backup"}""", lines);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM backups.runs WHERE kind = 'pre_restore'", Cancel));
+        Assert.True(File.Exists(marker));
+    }
+
+    [Fact]
     public async Task Orvano_refuses_to_start_while_a_restore_marker_exists_until_it_is_abandoned()
     {
         var (host, _, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);

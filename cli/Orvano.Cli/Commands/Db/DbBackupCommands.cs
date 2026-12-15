@@ -69,7 +69,7 @@ internal static class DbBackupCommands
                 context.Output.Notice($"Backing up the rows of {Name(project)} ({id}).");
                 (body, backup) = await FollowAsync(context, backup.Status, () => api.GetAsync($"/v1/db/backups/{Uri.EscapeDataString(id)}",
                     DbBackupJsonContext.Default.JsonElement, cancellationToken, options), b => Read(b, DbBackupJsonContext.Default.DbBackupFields, api), b => b.Status,
-                    cancellationToken).ConfigureAwait(false);
+                    $"Backup {id} keeps running on the server; see it with orvano db backups list.", cancellationToken).ConfigureAwait(false);
                 if (backup.Status == "failed")
                 {
                     throw BackupFailed(id, backup.FailureReason);
@@ -167,7 +167,7 @@ internal static class DbBackupCommands
                 context.Output.Notice($"Restoring the rows of {Name(project)} from {backupId} ({id}).");
                 (body, restore) = await FollowAsync(context, restore.Status, () => api.GetAsync($"/v1/db/restores/{Uri.EscapeDataString(id)}",
                     DbBackupJsonContext.Default.JsonElement, cancellationToken, options), b => Read(b, DbBackupJsonContext.Default.DbRestoreFields, api), r => r.Status,
-                    cancellationToken).ConfigureAwait(false);
+                    $"Restore {id} keeps running on the server; do not start it again. See it on the project's Database Backups page.", cancellationToken).ConfigureAwait(false);
                 if (restore.Status == "failed")
                 {
                     throw RestoreFailed(backupId, restore);
@@ -194,15 +194,29 @@ internal static class DbBackupCommands
 
     // ---- Shared --------------------------------------------------------------------------------------------------
 
-    /// <summary>Reads again every <see cref="PollInterval"/> until the status is <c>succeeded</c> or <c>failed</c>, noting each new status.</summary>
+    /// <summary>
+    /// Reads again every <see cref="PollInterval"/> until the status is <c>succeeded</c> or <c>failed</c>, noting each new status.
+    /// A read that still fails after the client's retries keeps its code and exit, with <paramref name="goesOn"/> as its hint:
+    /// the work runs on the server whether or not this command is still watching it.
+    /// </summary>
     private static async Task<(JsonElement Body, T Fields)> FollowAsync<T>(CliContext context, string? status, Func<Task<JsonElement>> read, Func<JsonElement, T> fields,
-        Func<T, string?> statusOf, CancellationToken cancellationToken)
+        Func<T, string?> statusOf, string goesOn, CancellationToken cancellationToken)
     {
         var last = status;
         while (true)
         {
             await context.Host.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
-            var body = await read().ConfigureAwait(false);
+            JsonElement body;
+            try
+            {
+                body = await read().ConfigureAwait(false);
+            }
+            catch (CliException e)
+            {
+                throw new CliException(e.Code, e.Detail, e.Hint is null ? goesOn : $"{goesOn} {e.Hint}", e.ExitCode, e.Status, e.RequestId, e.DocsUrl, e.Title, e.Errors,
+                    e.RetryAfter);
+            }
+
             var current = fields(body);
             var now = statusOf(current);
             if (now is "succeeded" or "failed")

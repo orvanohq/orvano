@@ -6,10 +6,12 @@ namespace Orvano.Modules.Backups.Restore;
 
 /// <summary>
 /// <c>&lt;LocalPath&gt;/tmp/restore-in-progress.json</c> (spec 0092, AC-15 step 0): written before a restore changes
-/// anything and deleted at its end. While it exists, <c>orvano</c> refuses to start, and a restore run again skips the
-/// safety backup, which the first run already took.
+/// anything and deleted at its end. While it exists, <c>orvano</c> refuses to start. <see cref="DatabaseChanging"/> is set
+/// only after the safety step ended, right before the database is dropped: a restore run again skips the safety backup
+/// only then, and takes it again when the first run stopped before (a <see langword="null"/> <see cref="SafetyBackupId"/>
+/// alone cannot say which, since an unclaimed server takes none).
 /// </summary>
-internal sealed record RestoreMarker(BackupId BackupId, DateTimeOffset StartedAt, BackupId? SafetyBackupId)
+internal sealed record RestoreMarker(BackupId BackupId, DateTimeOffset StartedAt, BackupId? SafetyBackupId, bool DatabaseChanging)
 {
     public const string FileName = "restore-in-progress.json";
 
@@ -32,8 +34,9 @@ internal sealed record RestoreMarker(BackupId BackupId, DateTimeOffset StartedAt
         }
         catch (JsonException)
         {
-            // An unreadable marker still marks an unfinished restore; only its details are lost.
-            return new RestoreMarker(default, DateTimeOffset.MinValue, null);
+            // An unreadable marker still marks an unfinished restore; only its details are lost. The database may have
+            // been dropped already, so it counts as changing.
+            return new RestoreMarker(default, DateTimeOffset.MinValue, null, DatabaseChanging: true);
         }
     }
 

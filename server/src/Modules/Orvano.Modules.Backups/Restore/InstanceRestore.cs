@@ -58,19 +58,22 @@ internal sealed partial class InstanceRestore(
         stage("space");
         CheckSpace(manifest, work);
 
+        // A rerun skips the safety backup only when the run before reached the database; one that stopped during the
+        // safety backup changed nothing, so this run starts over.
         var marker = RestoreMarker.Read(work);
-        var safety = marker?.SafetyBackupId;
-        new RestoreMarker(id, time.GetUtcNow(), safety).Write(work);
-
-        if (marker is null)
+        var firstRun = marker is not { DatabaseChanging: true };
+        var safety = firstRun ? null : marker!.SafetyBackupId;
+        if (firstRun)
         {
+            new RestoreMarker(id, time.GetUtcNow(), null, DatabaseChanging: false).Write(work);
             stage("safety_backup");
             safety = await SafetyBackupAsync(work, cancellationToken).ConfigureAwait(false);
-            new RestoreMarker(id, time.GetUtcNow(), safety).Write(work);
         }
 
+        new RestoreMarker(id, time.GetUtcNow(), safety, DatabaseChanging: true).Write(work);
+
         stage("database");
-        await RecreateAsync(intoEmpty, marker is null, work, safety, cancellationToken).ConfigureAwait(false);
+        await RecreateAsync(intoEmpty, firstRun, work, safety, cancellationToken).ConfigureAwait(false);
         LogStep(logger, id, "database");
 
         try

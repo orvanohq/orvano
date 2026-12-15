@@ -210,6 +210,20 @@ public sealed class DbBackupTests : IDisposable
     }
 
     [Fact]
+    public async Task A_read_that_fails_while_following_says_the_restore_keeps_running()
+    {
+        ScriptRestoreRequest();
+        _cli.Api.On(HttpMethod.Get, RestoreGet, _ => Problem(403, "auth.role_required"));
+
+        Assert.Equal(ExitCodes.Forbidden, await _cli.RunAsync("db", "restore", BackupId, "--yes", "--json"));
+
+        Assert.Equal("auth.role_required", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        var hint = _cli.ErrorJson["error"]!["hint"]!.GetValue<string>();
+        Assert.Contains($"Restore {RestoreId} keeps running on the server; do not start it again.", hint, StringComparison.Ordinal);
+        Assert.Single(_cli.Api.To(HttpMethod.Post, RestorePath), sent => sent.Header("Orvano-Dry-Run") != "true");
+    }
+
+    [Fact]
     public async Task Restore_with_no_wait_prints_the_queued_restore()
     {
         ScriptRestoreRequest();

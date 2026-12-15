@@ -173,6 +173,7 @@ export function BackupsPage() {
                     key={backup.id}
                     backup={backup}
                     canRestore={canRestore}
+                    ready={projectName !== null}
                     onRestore={(button) => {
                       opener.current = button;
                       setRestoring(backup);
@@ -227,10 +228,13 @@ export function BackupsPage() {
 function BackupRow({
   backup,
   canRestore,
+  ready,
   onRestore,
 }: {
   backup: DbBackup;
   canRestore: boolean;
+  /** The project's name has loaded, so the restore dialog can ask for it. */
+  ready: boolean;
   onRestore: (button: HTMLButtonElement) => void;
 }) {
   const now = useNow();
@@ -269,7 +273,7 @@ function BackupRow({
               type="button"
               variant="secondary"
               size="sm"
-              disabled={reason !== null}
+              disabled={reason !== null || !ready}
               aria-describedby={reason ? reasonId : undefined}
               aria-label={`Restore the rows from the backup of ${whenText(backup.created_at)}…`}
               onClick={(event) => onRestore(event.currentTarget)}
