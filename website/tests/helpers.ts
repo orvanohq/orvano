@@ -29,6 +29,7 @@ export const pages = [
   ["Known gaps in the alpha", "/docs/start/known-gaps/"],
   ["Check your server", "/docs/start/check-your-server/"],
   ["Docs for agents", "/docs/start/docs-for-agents/"],
+  ["The command palette", "/docs/start/command-palette/"],
   ["CLI quickstart", "/docs/cli/quickstart/"],
   ["Start a project", "/docs/cli/init/"],
   ["Config as code", "/docs/cli/config-as-code/"],

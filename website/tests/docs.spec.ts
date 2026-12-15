@@ -672,3 +672,29 @@ async function expectRing(
   expect(ring.right).toBeLessThanOrEqual(bounds.right);
   expect(ring.bottom).toBeLessThanOrEqual(bounds.bottom);
 }
+
+// Spec 0088, AC-20: the command palette page lists every action of the console's catalog, with its lowest role.
+test.describe("the command palette page", () => {
+  test("lists every palette action with its lowest role", async ({ page }) => {
+    const source = readFileSync(
+      path.join(websiteRoot, "..", "console", "src", "palette", "actions.ts"),
+      "utf8",
+    );
+    const actions = [
+      ...source.matchAll(
+        /\n {2}"[a-z_.]+": action\(\{[^}]*?text: "([^"]+)",[^}]*?minRole: "(\w+)"/g,
+      ),
+    ].map(([, text, role]) => ({ text: text!, role: role! }));
+    expect(actions.length).toBeGreaterThan(30);
+
+    await page.goto("/docs/start/command-palette/");
+    const rows = page.locator("table").filter({ hasText: "Lowest role" });
+    for (const { text, role } of actions) {
+      const row = rows.getByRole("row").filter({
+        has: page.getByRole("cell", { name: text, exact: true }),
+      });
+      await expect(row, `${text} is on the page`).toHaveCount(1);
+      await expect(row.getByRole("cell").nth(1)).toHaveText(role);
+    }
+  });
+});
