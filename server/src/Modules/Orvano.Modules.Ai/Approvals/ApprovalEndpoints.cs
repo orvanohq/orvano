@@ -62,7 +62,7 @@ internal static class ApprovalEndpoints
             .WithSummary("Approve a pending approval: its change runs now, once, as you, after the agent's token, issuer and scope are checked again. A change that went stale or changed is voided and never runs.")
             .WithErrors(ApprovalErrors.NotFound, ApprovalErrors.Decided, ApprovalErrors.Expired, ApprovalErrors.Stale, ApprovalErrors.InProgress,
                 ApprovalRunErrors.MigrationFailed, ApprovalRunErrors.ApplyInProgress, ApprovalRunErrors.BucketNotFound, ApprovalRunErrors.FunctionNotFound,
-                ProjectErrors.ProjectNotFound, AccessErrors.CsrfFailed);
+                ApprovalRunErrors.SiteNotFound, ProjectErrors.ProjectNotFound, AccessErrors.CsrfFailed);
 
         approvals.MapPost("/{approval_id}/reject", RejectAsync)
             .RequiresRole(ApiRole.Developer)
@@ -239,4 +239,10 @@ internal static class ApprovalRunErrors
         "The project has no function with this name, or, on a call, the function's invoke rule does not let this caller call it (spec 0062): the two answer alike.",
         "List the project's functions. A function name is lowercase letters, digits and hyphens. To call a function, open its invoke rule or call with a server key holding functions.write.",
         "/docs/functions/runtimes-and-builds/");
+
+    /// <summary>The Sites module's <c>site.not_found</c>, as the contract names it: a site delete's target is gone (spec 0090).</summary>
+    public static readonly ErrorDefinition SiteNotFound = new("site.not_found", 404, "Site not found",
+        "The project has no site with this name.",
+        "List the project's sites. A site name is lowercase letters, digits and single hyphens.",
+        "/docs/sites/static-sites/");
 }
