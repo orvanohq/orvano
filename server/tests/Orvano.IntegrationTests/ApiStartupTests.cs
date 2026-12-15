@@ -331,6 +331,7 @@ public sealed class ApiStartupTests
             ["site.name_reserved"] = 422,
             ["site.limit_reached"] = 409,
             ["site.env_invalid"] = 422,
+            ["site.env_people_only"] = 403,
             ["site.no_previous_deployment"] = 409,
             ["site.storage_limit_reached"] = 409,
             ["site_deployment.not_found"] = 404,
