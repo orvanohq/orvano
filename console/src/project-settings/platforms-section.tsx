@@ -34,6 +34,7 @@ import {
 } from "./platforms";
 import { SettingsSection } from "./settings-section";
 import { When } from "@/components/when";
+import { usePaletteAction } from "@/palette/intent";
 
 /**
  * Platforms (spec 0012, AC-17): the project's registered apps, oldest first, with add, edit and remove for a
@@ -50,6 +51,12 @@ export function PlatformsSection({ project }: { project: string }) {
   }>({ open: false, editing: null });
   const [removing, setRemoving] = useState<Platform | null>(null);
   const [problem, setProblem] = useState<ActionProblem | null>(null);
+  // The command palette's Add platform opens the same dialog (spec 0088).
+  usePaletteAction(
+    "settings.add_platform",
+    () => setDialog({ open: true, editing: null }),
+    { enabled: canChange },
+  );
 
   const remove = async (platform: Platform) => {
     setProblem(null);

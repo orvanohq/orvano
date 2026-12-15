@@ -39,6 +39,7 @@ export function FunctionPanel({ project }: { project: string }) {
             variant="ghost"
             size="icon-sm"
             aria-label="New function"
+            data-palette-opener="functions.new"
             onClick={() => setCreating(true)}
           >
             <Plus aria-hidden="true" />

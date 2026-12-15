@@ -5,6 +5,8 @@ import type { Bucket } from "@orvano/management";
 
 import { Button } from "@/components/ui/button";
 import { useProject } from "@/projects/projects";
+import { usePaletteAction } from "@/palette/intent";
+import { announce } from "@/palette/store";
 
 import { TooManyFiles, entriesOf, picksOf, walk } from "./drop";
 import { enqueue, type UploadPick } from "./queue";
@@ -43,10 +45,25 @@ export function UploadButton({
   onProblem: (text: string | null) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const send = useSend(target);
+  // The command palette's Upload files opens the same picker; a browser that wants a fresh click for it gets the
+  // Upload button focused instead (spec 0088).
+  usePaletteAction(
+    "storage.upload",
+    () => {
+      try {
+        input.current?.showPicker();
+      } catch {
+        button.current?.focus();
+        announce("Press Enter to choose files.");
+      }
+    },
+    { enabled: true, target: target.bucket.name },
+  );
   return (
     <>
-      <Button onClick={() => input.current?.click()}>
+      <Button ref={button} onClick={() => input.current?.click()}>
         <Upload aria-hidden="true" />
         Upload
       </Button>

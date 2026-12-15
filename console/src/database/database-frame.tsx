@@ -2,7 +2,9 @@ import { CheckCircle2, Loader2, X } from "lucide-react";
 import { Link, useSearchParams } from "@/router/navigation";
 import type { ReactNode } from "react";
 
+import { hasRole, useRole } from "@/auth/roles";
 import { Button } from "@/components/ui/button";
+import { usePaletteDialog } from "@/palette/intent";
 import { useGuardedProjectId } from "@/shell/project-guard";
 import { SecondaryPanel } from "@/shell/secondary-panel";
 
@@ -11,6 +13,7 @@ import {
   MigrationFlowProvider,
   useMigrationFlow,
 } from "./review/use-migration-flow";
+import { NewTableDialog } from "./new-table-dialog";
 import { TablePanel } from "./table-panel";
 
 /**
@@ -29,9 +32,27 @@ export function DatabaseFrame({ children }: { children: ReactNode }) {
         </SecondaryPanel>
         <FlowMessages project={project} />
         {children}
+        <PaletteNewTable project={project} />
       </div>
     </MigrationFlowProvider>
   );
+}
+
+/**
+ * The command palette's New table (spec 0088): its own copy of the dialog, since the panel's is not mounted while its
+ * sheet is closed below 1024px. Focus goes back to the panel's New table button when it is on screen.
+ */
+function PaletteNewTable({ project }: { project: string }) {
+  const canChange = hasRole(useRole(), "developer");
+  const dialog = usePaletteDialog("database.new_table", canChange);
+  return canChange ? (
+    <NewTableDialog
+      project={project}
+      open={dialog.open}
+      onOpenChange={dialog.setOpen}
+      opener={dialog.opener}
+    />
+  ) : null;
 }
 
 function FlowMessages({ project }: { project: string }) {

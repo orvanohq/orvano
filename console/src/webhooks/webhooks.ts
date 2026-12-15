@@ -34,17 +34,22 @@ export function useWebhooksQuery(project: string) {
   });
 }
 
-/** `GET /v1/webhooks/{webhook_id}` (spec 0058, AC-18): the endpoint a deliveries view shows. */
-export function useWebhookQuery(project: string, webhook: string) {
-  return useQuery({
+/** `GET /v1/webhooks/{webhook_id}`: one endpoint's query, for the deliveries view and the command palette. */
+export function webhookQuery(project: string, webhook: string) {
+  return {
     queryKey: [...webhooksKey(project), "one", webhook],
-    queryFn: ({ signal }) =>
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
       management.webhook.get(webhook as WebhookId, {
         signal,
         project: project as ProjectId,
       }),
     retry: false,
-  });
+  } as const;
+}
+
+/** `GET /v1/webhooks/{webhook_id}` (spec 0058, AC-18): the endpoint a deliveries view shows. */
+export function useWebhookQuery(project: string, webhook: string) {
+  return useQuery(webhookQuery(project, webhook));
 }
 
 /** The statuses a message can have, in the order the filter lists them (spec 0058, AC-9). */

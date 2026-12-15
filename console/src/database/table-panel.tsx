@@ -45,6 +45,7 @@ export function TablePanel({ project }: { project: string }) {
             variant="ghost"
             size="icon-sm"
             aria-label="New table"
+            data-palette-opener="database.new_table"
             onClick={() => setCreating(true)}
           >
             <Plus aria-hidden="true" />

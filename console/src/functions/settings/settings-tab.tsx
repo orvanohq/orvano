@@ -37,6 +37,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { keywordLabels, maxPrincipals } from "@/database/rules";
+import { usePaletteAction } from "@/palette/intent";
 
 import {
   FunctionPage,
@@ -404,6 +405,11 @@ function DeleteFunction({ project, fn }: FunctionTabProps) {
   const [error, setError] = useState<unknown>(null);
   const [left, setLeft] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  // The command palette's Delete function opens this same confirm (spec 0088).
+  usePaletteAction("functions.delete", () => setOpen(true), {
+    enabled: true,
+    target: fn.name,
+  });
 
   const confirm = async () => {
     setError(null);

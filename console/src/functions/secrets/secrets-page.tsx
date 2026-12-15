@@ -26,6 +26,7 @@ import { ProblemAlert } from "../problem-alert";
 import { SecretDialog } from "./secret-dialog";
 import { deleteSecret, secretsKey, useSecretsQuery } from "./secrets";
 import { When } from "@/components/when";
+import { usePaletteAction } from "@/palette/intent";
 
 /**
  * The Secrets page (spec 0068, AC-15): the project's secret names with their dates, Add secret, Change value and
@@ -51,6 +52,18 @@ export function SecretsPage() {
     setError(null);
     setEditing({ name });
   };
+
+  // The command palette's Add secret runs the button's own function (spec 0088).
+  usePaletteAction(
+    "functions.add_secret",
+    () => {
+      const from = addButton.current ?? heading.current;
+      if (from) {
+        open(null, from);
+      }
+    },
+    { enabled: canChange },
+  );
 
   const remove = async (name: string) => {
     setError(null);

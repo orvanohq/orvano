@@ -23,6 +23,7 @@ import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadError } from "@/components/states/load-error";
 import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
+import { usePaletteAction } from "@/palette/intent";
 
 import { RoomRuleDialog } from "./room-rule-dialog";
 import {
@@ -58,6 +59,12 @@ export function RoomRulesSection({ project }: { project: string }) {
   }>({ open: false, editing: null });
   const [removing, setRemoving] = useState<RoomRule | null>(null);
   const [problem, setProblem] = useState<ActionProblem | null>(null);
+  // The command palette's Add room rule opens the same dialog (spec 0088).
+  usePaletteAction(
+    "realtime.add_rule",
+    () => setDialog({ open: true, editing: null }),
+    { enabled: canChange },
+  );
 
   const remove = async (rule: RoomRule) => {
     setProblem(null);

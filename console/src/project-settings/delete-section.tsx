@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { deleteProject, projectKey, projectsKey } from "@/projects/projects";
+import { usePaletteAction } from "@/palette/intent";
 
 import { platformsKey } from "./platforms";
 import { SettingsSection } from "./settings-section";
@@ -30,6 +31,10 @@ export function DeleteSection({ project }: { project: Project }) {
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState<FormMessage | null>(null);
+  // Shown to admins only; the command palette's Delete project opens this same typed confirm (spec 0088).
+  usePaletteAction("settings.delete_project", () => setOpen(true), {
+    enabled: true,
+  });
 
   const change = (next: boolean) => {
     if (deleting) {

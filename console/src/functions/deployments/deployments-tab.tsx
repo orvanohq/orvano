@@ -46,6 +46,7 @@ import {
 } from "./builds";
 import { DeployDialog } from "./deploy-dialog";
 import { When } from "@/components/when";
+import { usePaletteAction } from "@/palette/intent";
 
 /** The Deployments tab (spec 0068, AC-4 to AC-7): Deploy, the deployments, the builds and the build log sheet. */
 export function DeploymentsTab() {
@@ -76,6 +77,11 @@ function Deployments({ project, fn, canChange }: FunctionTabProps) {
   const [status, setStatus] = useState("");
   const deployButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  // The command palette's Deploy function opens the same dialog (spec 0088).
+  usePaletteAction("functions.deploy", () => setDeploying(true), {
+    enabled: canChange,
+    target: fn.name,
+  });
 
   const refresh = async () => {
     await Promise.all([

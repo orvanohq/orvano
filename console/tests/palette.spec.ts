@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, sampleSchema, test } from "./fixtures";
 import { hydrated, path, projectPath } from "./helpers";
 import {
   openPalette,
@@ -57,5 +57,54 @@ test.describe("opening and closing (spec 0088, AC-1 to AC-3)", () => {
     await expect(page).toHaveURL(/\/console\/project\/logs\/\?project=/);
     await expect(page.locator("#route-announcer")).toHaveText("Logs");
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  });
+});
+
+test.describe("page actions through an intent (spec 0088, AC-13, AC-14)", () => {
+  test("New table opens the Database frame's dialog from another area", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+    await openPalette(page, projectPath("/project/overview/"));
+    await paletteInput(page).fill("new table");
+    await palette(page).getByRole("option", { name: "New table" }).click();
+    await expect(page).toHaveURL(/\/console\/project\/database\/\?project=/);
+    const dialog = page.getByRole("dialog", { name: "New table" });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
+  test("Add column asks for a table, then opens its Schema tab and dialog; closing returns focus to Add column", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+    await openPalette(page, projectPath("/project/overview/"));
+    await paletteInput(page).fill("add col");
+    await page.keyboard.press("Enter");
+    const input = paletteInput(page);
+    await expect(input).toHaveAttribute(
+      "aria-label",
+      "Add column. Choose a table",
+    );
+    await expect(input).toHaveValue("");
+    // Backspace on the empty input goes back with the earlier query.
+    await page.keyboard.press("Backspace");
+    await expect(input).toHaveValue("add col");
+    await page.keyboard.press("Enter");
+    await palette(page)
+      .getByRole("option", { name: /^posts/ })
+      .click();
+    await expect(page).toHaveURL(
+      /\/console\/project\/database\/schema\/\?project=.*&table=posts$/,
+    );
+    const dialog = page.getByRole("dialog", { name: "Add column to posts" });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("button", { name: "Add column", exact: true }),
+    ).toBeFocused();
   });
 });

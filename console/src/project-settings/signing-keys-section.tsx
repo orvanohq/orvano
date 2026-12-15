@@ -33,6 +33,7 @@ import {
   useSigningKeysQuery,
 } from "./signing-keys";
 import { When } from "@/components/when";
+import { usePaletteAction } from "@/palette/intent";
 
 /**
  * Signing keys (spec 0016, AC-21): the keys that sign the project's end user access tokens, current and retiring,
@@ -49,6 +50,10 @@ export function SigningKeysSection({ project }: { project: string }) {
   const opener = useRef<HTMLElement | null>(null);
   const [revoking, setRevoking] = useState<SigningKey | null>(null);
   const [problem, setProblem] = useState<ActionProblem | null>(null);
+  // The command palette's Rotate signing key opens the same dialog (spec 0088).
+  usePaletteAction("settings.rotate_signing_key", () => setRotating(true), {
+    enabled: canChange,
+  });
 
   const revoke = async (key: SigningKey) => {
     setProblem(null);

@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
 import { ConfirmDialog } from "@/members/confirm-dialog";
+import { usePaletteAction } from "@/palette/intent";
 
 import {
   BucketPage,
@@ -237,6 +238,11 @@ function DeleteBucket({ project, bucket }: BucketTabProps) {
   const [message, setMessage] = useState<FormMessage | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [left, setLeft] = useState(false);
+  // The command palette's Delete bucket opens this same typed confirm (spec 0088).
+  usePaletteAction("storage.delete_bucket", () => setOpen(true), {
+    enabled: true,
+    target: bucket.name,
+  });
 
   const confirm = async () => {
     setMessage(null);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { useSearchParams } from "@/router/navigation";
 
@@ -208,4 +208,33 @@ export function usePaletteAction(
     }
     latest.current(intent.target);
   }, [intent, action, project, target, enabled, ready]);
+}
+
+/**
+ * Where a dialog the palette opened gives focus back (AC-13): the page's own button for the action when it is on screen
+ * (marked `data-palette-opener` with the action's ID), else the page's `h1`.
+ */
+export function paletteOpener(action: PaletteActionId): HTMLElement | null {
+  return (
+    document.querySelector<HTMLElement>(`[data-palette-opener~="${action}"]`) ??
+    document.querySelector<HTMLElement>("main#main h1")
+  );
+}
+
+/**
+ * A dialog of its own for an action whose page has no always mounted button (New table, New bucket, New function: the
+ * area frame renders a second copy beside the panel's, AC-13). Opens on the action's intent.
+ */
+export function usePaletteDialog(action: PaletteActionId, enabled: boolean) {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  usePaletteAction(
+    action,
+    () => {
+      opener.current = paletteOpener(action);
+      setOpen(true);
+    },
+    { enabled },
+  );
+  return { open, setOpen, opener };
 }
