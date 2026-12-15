@@ -313,3 +313,41 @@ for (const colorScheme of ["light", "dark"] as const) {
     await noViolations(page);
   });
 }
+
+// The command palette (spec 0088, AC-18, AC-19): open, in the target step and with no results, in both themes, at
+// 1440px and at 375px (the icon trigger).
+for (const colorScheme of ["light", "dark"] as const) {
+  for (const width of [1440, 375]) {
+    test(`axe finds no violations in the command palette in ${colorScheme} at ${width}px`, async ({
+      page,
+      api,
+    }) => {
+      api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto(projectPath("/project/overview/"));
+      await hydrated(page);
+      await page
+        .getByRole("button", { name: "Search or run a command" })
+        .click();
+      const palette = page.getByRole("dialog", { name: "Command palette" });
+      await expect(palette).toBeVisible();
+      await noViolations(page);
+
+      const input = palette.getByRole("combobox");
+      await input.fill("add col");
+      await page.keyboard.press("Enter");
+      await expect(input).toHaveAttribute(
+        "aria-label",
+        "Add column. Choose a table",
+      );
+      await expect(palette.getByRole("option").first()).toBeVisible();
+      await noViolations(page);
+
+      await page.keyboard.press("Escape");
+      await input.fill("zzzz qqqq");
+      await expect(palette).toContainText("No results for “zzzz qqqq”.");
+      await noViolations(page);
+    });
+  }
+}

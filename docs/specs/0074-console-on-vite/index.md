@@ -308,7 +308,7 @@ Ordered as a tracer bullet: the first slice proves the whole path (Vite build, p
 - [ ] Filter bars as one 32 px toolbar with chips and "More filters" (research report, finding 10), on Logs and Auth Users.
 - [ ] Move New table, Edit column and Add webhook into a 640 px right sheet (research report, finding 11).
 - [ ] An enabled Save that validates, or helper text, instead of a disabled primary (research report, finding 13).
-- [ ] Add ⌘B to the command palette when feature 88 builds it.
+- [x] Add ⌘B to the command palette when feature 88 builds it (spec 0088, "Toggle sidebar").
 - [ ] Feature 99: hash the inline theme script in the console's `script-src`.
 - [ ] Feature 86: switch the project landing from Database back to Overview, and drop its `stub` flag.
 - [ ] Split the console's main chunk (about 880 KB, 250 KB gzipped) by area, so a first visit loads less.
