@@ -142,10 +142,31 @@ services:
       OTEL_EXPORTER_OTLP_PROTOCOL: ${ORVANO_OTLP_PROTOCOL:-grpc}
       OTEL_EXPORTER_OTLP_HEADERS: ${ORVANO_OTLP_HEADERS:-}
       OTEL_SERVICE_NAME: orvano
+      # Backups (spec 0092): every night at 02:00 UTC, kept 7 days, encrypted under the master key, written to the host
+      # folder below (mounted at /var/lib/orvano/backups) or to an S3 compatible bucket of their own. Restore with
+      # orvano server restore. https://orvano.dev/docs/operate/backups/
+      Backups__Enabled: ${ORVANO_BACKUPS_ENABLED:-true}
+      Backups__Schedule: "${ORVANO_BACKUP_SCHEDULE:-0 2 * * *}"
+      Backups__TimeZone: ${ORVANO_BACKUP_TIME_ZONE:-UTC}
+      Backups__RetentionDays: ${ORVANO_BACKUP_RETENTION_DAYS:-7}
+      Backups__Target: ${ORVANO_BACKUP_TARGET:-local}
+      Backups__Local__DisplayPath: ${ORVANO_BACKUP_PATH:-/opt/orvano/backups}
+      # The backups' own bucket, never the storage bucket. These go to orvano only.
+      Backups__S3__ServiceUrl: ${ORVANO_BACKUP_S3_ENDPOINT:-}
+      Backups__S3__Region: ${ORVANO_BACKUP_S3_REGION:-}
+      Backups__S3__Bucket: ${ORVANO_BACKUP_S3_BUCKET:-}
+      Backups__S3__Prefix: ${ORVANO_BACKUP_S3_PREFIX:-}
+      Backups__S3__AccessKeyId: ${ORVANO_BACKUP_S3_ACCESS_KEY_ID:-}
+      Backups__S3__SecretAccessKey: ${ORVANO_BACKUP_S3_SECRET_ACCESS_KEY:-}
+      Backups__S3__ForcePathStyle: ${ORVANO_BACKUP_S3_FORCE_PATH_STYLE:-}
+      Backups__S3__AllowHttp: ${ORVANO_BACKUP_S3_ALLOW_HTTP:-false}
     volumes:
       - orvano-storage:/var/lib/orvano/storage
       - orvano-functions:/var/lib/orvano/functions
       - orvano-sites:/var/lib/orvano/sites
+      # A host folder, not a volume, so the backups outlive docker compose down -v. orvano server init makes it, owned
+      # by uid 1654, mode 0700.
+      - ${ORVANO_BACKUP_PATH:-/opt/orvano/backups}:/var/lib/orvano/backups
     # To keep the key in a file instead of .env, uncomment this and the top level "secrets:" below, put the key in
     # ./orvano_master_key (readable by uid 1654), and set ORVANO_MASTER_KEY_FILE=/run/secrets/orvano_master_key in .env.
     # secrets:

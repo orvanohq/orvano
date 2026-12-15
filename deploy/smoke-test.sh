@@ -68,6 +68,11 @@ services:
   orvano:
     environment:
       Sites__Domains__AllowLocalNames: "true"
+    # Backups (spec 0092) go to a volume of this stack, so down -v removes them and no root owned host folder is made.
+    volumes:
+      - smoke-backups:/var/lib/orvano/backups
+volumes:
+  smoke-backups: {}
 YAML
 COMPOSE_FILES+=(-f "$WORK/domains.yaml")
 HTTP_PORT=

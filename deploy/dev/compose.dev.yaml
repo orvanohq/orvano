@@ -22,6 +22,13 @@ services:
       Api__LocalDev: "true"
       # Static sites at http://<site>.sites.localhost:<port> (spec 0076); the dev Caddyfile passes every *.localhost on.
       Sites__BaseUrl: http://sites.localhost:${ORVANO_DEV_PORT:?ORVANO_DEV_PORT is required}
+      # Backups (spec 0092) go to this stack's own volume, not the server folder /opt/orvano/backups.
+      Backups__Local__DisplayPath: the orvano-backups volume of this dev stack
+    volumes:
+      # Same target as compose.yaml's host folder mount, so it replaces it. A volume, not a folder of the state folder:
+      # a new volume takes the image's owner (uid 1654), which a host folder on Linux would not, and orvano refuses to
+      # start when it cannot write there. orvano dev reset removes it with the rest of the stack's data.
+      - orvano-backups:/var/lib/orvano/backups
 
   orvano-executor:
     environment:
@@ -54,3 +61,6 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+
+volumes:
+  orvano-backups: {}
