@@ -72,8 +72,8 @@ Spec [0088](../specs/0088-command-palette/index.md) · code in `console/src/pale
   - [x] Resources, projects, the empty query order, counts (AC-5 to AC-7, AC-9, AC-10)
   - [x] The whole catalog with its owners, roles, destructive marks, recents and the leave guard on the router blocker (AC-8, AC-11, AC-15 to AC-17)
   - [x] Accessibility, the Playwright and axe suite, the docs page (AC-18 to AC-20)
-- [ ] Verify it: `/check verify command palette`
-- [ ] Test it: `/test command palette` (Alpha)
+- [x] Verify it: `/check verify command palette`
+- [x] Test it: `/test command palette` (Alpha)
 
 ### 89. Console completeness pass · needs a decision
 The sweep that makes the dashboard complete: fill the gaps, then hold every page to the design system.
