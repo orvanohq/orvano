@@ -5,6 +5,7 @@ import {
   useLocation,
   useMatches,
   useNavigate,
+  useBlocker as useRouterBlocker,
   useSearchParams as useRouterSearchParams,
   type Location,
 } from "react-router";
@@ -143,4 +144,30 @@ function isPageEntry(value: unknown): value is PageEntry {
     "title" in value &&
     "frame" in value
   );
+}
+
+/** A held move (spec 0088, AC-11): `blocked` while a guard asks, then `proceed` makes the move and `reset` drops it. */
+export type Blocker = {
+  blocked: boolean;
+  proceed(): void;
+  reset(): void;
+};
+
+/**
+ * Holds every move inside the console to another path or query while `when` is true (Back, Forward, links, the
+ * palette and the project switcher alike), so a guard can ask first. A move that only changes the hash is let through.
+ */
+export function useBlocker(when: boolean): Blocker {
+  const blocker = useRouterBlocker(
+    ({ currentLocation, nextLocation }) =>
+      when &&
+      (currentLocation.pathname.replace(/\/?$/, "/") !==
+        nextLocation.pathname.replace(/\/?$/, "/") ||
+        currentLocation.search !== nextLocation.search),
+  );
+  return {
+    blocked: blocker.state === "blocked",
+    proceed: () => blocker.proceed?.(),
+    reset: () => blocker.reset?.(),
+  };
 }

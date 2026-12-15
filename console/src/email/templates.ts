@@ -42,9 +42,10 @@ export function useEmailTemplatesQuery(project: string) {
  * Every template of the project, for the Send tab's select: walks every page (a project has at most
  * `Email:Templates:MaxPerProject` templates, 200 by default).
  */
-export function useAllEmailTemplatesQuery(project: string) {
+export function useAllEmailTemplatesQuery(project: string, enabled = true) {
   return useQuery({
     queryKey: [...emailTemplatesKey(project), "all"],
+    enabled,
     queryFn: async ({ signal }) => {
       const all: EmailTemplateSummary[] = [];
       for await (const template of management.emailTemplate.listAll(

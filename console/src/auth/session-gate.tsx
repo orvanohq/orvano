@@ -126,7 +126,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
       return <FinishingSetup onPoll={() => session.refetch()} />;
     }
     if (session.data.access === "none") {
-      return <NoAccess email={session.data.account.email} />;
+      return (
+        <NoAccess
+          email={session.data.account.email}
+          account={session.data.account.id}
+        />
+      );
     }
   }
 
@@ -354,13 +359,13 @@ function FinishingSetup({ onPoll }: { onPoll: () => Promise<unknown> }) {
  * Signed in, but removed from the organization (spec 0011, AC-16): the account is about to be deleted. Says so, and
  * offers sign out; an admin can invite the email again.
  */
-function NoAccess({ email }: { email: string }) {
+function NoAccess({ email, account }: { email: string; account: string }) {
   const endSession = useEndSession();
   const [busy, setBusy] = useState(false);
   const leave = async () => {
     setBusy(true);
     try {
-      await signOut(false);
+      await signOut(false, account);
     } finally {
       endSession();
     }

@@ -2,7 +2,9 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { RoleChangeNotice } from "@/auth/role-change-notice";
 import { Sidebar, SidebarProvider } from "@/components/ui/sidebar";
+import { isModKey, isTyping } from "@/lib/keys";
 import { breakpoints, useMinWidth } from "@/lib/media";
+import { CommandPalette } from "@/palette/command-palette";
 import { usePage } from "@/router/navigation";
 
 import { NavDrawer, sheetNavId } from "./nav-drawer";
@@ -34,13 +36,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        !(event.metaKey || event.ctrlKey) ||
-        event.altKey ||
-        event.shiftKey ||
-        event.key.toLowerCase() !== "b" ||
-        isTyping(event.target)
-      ) {
+      if (!isModKey(event, "b") || isTyping(event.target)) {
         return;
       }
       event.preventDefault();
@@ -101,18 +97,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           </main>
         </PanelSlotContext.Provider>
       </SidebarProvider>
+      <CommandPalette toggleSidebar={hasSidebar ? toggle : null} />
     </div>
-  );
-}
-
-/** Where ⌘B belongs to what has focus: a field, an editor, or anything inside an open dialog or sheet. */
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  return (
-    target.isContentEditable ||
-    target.closest("input, textarea, select, [contenteditable]") !== null ||
-    target.closest('[role="dialog"], [role="alertdialog"]') !== null
   );
 }

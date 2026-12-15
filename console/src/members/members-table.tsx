@@ -78,7 +78,7 @@ export function MembersTable({
     try {
       await removeMember(member.id);
       if (member.account_id === session?.account.id) {
-        await signOut(false);
+        await signOut(false, member.account_id);
         endSession();
         return;
       }

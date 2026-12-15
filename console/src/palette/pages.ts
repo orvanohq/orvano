@@ -1,0 +1,133 @@
+import type { LucideIcon } from "lucide-react";
+
+import type { MemberRole } from "@/auth/roles";
+import { pages, type PageArea, type PageKey } from "@/router/pages";
+import {
+  aiTabs,
+  authNavItems,
+  databaseNav,
+  emailTabs,
+  functionSecretsPage,
+  functionTabs,
+  instanceNav,
+  isListed,
+  serviceNav,
+  settingsNavItems,
+  storageTabs,
+  type NavItem,
+  type SettingsNavItem,
+  type SubNavItem,
+} from "@/shell/nav";
+
+/** One Go to item (spec 0088, AC-4). */
+export type PalettePage = {
+  key: PageKey;
+  title: string;
+  path: string;
+  /** The project area, or none for an instance page. */
+  area: PageArea | null;
+  icon: LucideIcon;
+  /** The area's label, shown after the title and read with it. */
+  detail: string | null;
+  keywords: string[];
+  minRole: MemberRole;
+};
+
+/** Pages that are no destination of their own: the kit, a redirect, and pages that need a selected thing. */
+const excluded = new Set<PageKey>([
+  "kit",
+  "settingsAgentTokens",
+  "authUser",
+  "emailTemplate",
+  "databaseSchema",
+  "databasePermissions",
+  "databaseIndexes",
+  "storageRules",
+  "storageSettings",
+  "functionRuns",
+  "functionLogs",
+  "functionTriggers",
+  "functionInvoke",
+  "functionGitHub",
+  "functionSettings",
+]);
+
+/** Every nav entry that names a page, by route: its label, and for instance and settings pages its role and stub. */
+function navEntries(): Map<
+  string,
+  { label: string; minRole?: MemberRole; stub?: boolean; icon?: LucideIcon }
+> {
+  const entries = new Map<
+    string,
+    { label: string; minRole?: MemberRole; stub?: boolean; icon?: LucideIcon }
+  >();
+  const add = (item: NavItem | SubNavItem | SettingsNavItem) => {
+    if (entries.has(item.route)) {
+      return;
+    }
+    entries.set(item.route, {
+      label: item.label,
+      minRole: "minRole" in item ? item.minRole : undefined,
+      stub: "stub" in item ? item.stub : undefined,
+      icon: "icon" in item ? item.icon : undefined,
+    });
+  };
+  instanceNav.forEach(add);
+  Object.values(serviceNav).forEach(add);
+  [
+    ...authNavItems,
+    ...Object.values(databaseNav),
+    ...storageTabs,
+    ...emailTabs,
+    ...functionTabs,
+    functionSecretsPage,
+    ...aiTabs,
+    ...settingsNavItems,
+  ].forEach(add);
+  return entries;
+}
+
+let cached: PalettePage[] | null = null;
+
+/** Every Go to item, in `pages.ts` order, before role and project filtering. */
+export function palettePages(): PalettePage[] {
+  if (cached) {
+    return cached;
+  }
+  const nav = navEntries();
+  const list: PalettePage[] = [];
+  for (const [key, page] of Object.entries(pages) as [
+    PageKey,
+    (typeof pages)[PageKey],
+  ][]) {
+    if (page.frame !== "console" || excluded.has(key)) {
+      continue;
+    }
+    const entry = nav.get(page.path);
+    const stub = ("stub" in page && page.stub === true) || entry?.stub === true;
+    if (!isListed({ stub })) {
+      continue;
+    }
+    const area = ("area" in page ? page.area : null) ?? null;
+    const areaItem = area ? serviceNav[area] : null;
+    const keywords = [page.title];
+    if (areaItem) {
+      keywords.push(areaItem.label);
+    }
+    if (entry && entry.label !== page.title) {
+      keywords.push(entry.label);
+    }
+    list.push({
+      key,
+      title: page.title,
+      path: page.path,
+      area,
+      icon: entry?.icon ?? areaItem?.icon ?? serviceNav.settings.icon,
+      detail: areaItem && areaItem.label !== page.title ? areaItem.label : null,
+      keywords,
+      minRole: entry?.minRole ?? "viewer",
+    });
+  }
+  cached = list;
+  return list;
+}

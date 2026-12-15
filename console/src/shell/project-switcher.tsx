@@ -20,8 +20,7 @@ import { NewProjectDialog } from "@/projects/new-project-dialog";
 import { useAllProjects, useProject } from "@/projects/projects";
 import { usePage, useRouter } from "@/router/navigation";
 
-import { serviceNav } from "./nav";
-import { projectHref } from "./project-id";
+import { switchHref } from "./project-id";
 
 /**
  * The top bar's project switcher on project pages (spec 0074, AC-20): the project's name (its ID while the name loads,
@@ -74,7 +73,6 @@ export function ProjectSwitcher({ id }: { id: string }) {
     setQuery("");
     router.push(href);
   };
-  const area = page.area ? serviceNav[page.area] : serviceNav.database;
 
   return (
     <>
@@ -158,7 +156,9 @@ export function ProjectSwitcher({ id }: { id: string }) {
                     <CommandItem
                       key={p.id}
                       value={p.id}
-                      onSelect={() => choose(projectHref(area.route, p.id))}
+                      onSelect={() =>
+                        choose(switchHref(page.area ?? "database", p.id))
+                      }
                     >
                       <span className="min-w-0 flex-1 truncate">{p.name}</span>
                       {p.id === id && (

@@ -1,12 +1,13 @@
-import { useRouter } from "@/router/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { ConfirmDialog } from "@/members/confirm-dialog";
+import { useBlocker } from "@/router/navigation";
 
 /**
- * Asks before leaving a page with unsaved changes (spec 0056, AC-20): the browser's own prompt on a reload or a closed
- * tab, and a dialog when a link inside the console is followed. A link with a modifier key, a new tab or another
- * origin is left alone.
+ * Asks before leaving a page with unsaved changes (spec 0056, AC-20; spec 0088, AC-11): the browser's own prompt on a
+ * reload or a closed tab, and a dialog when any move inside the console (a link, Back, the project switcher, the
+ * command palette) would leave the page. Discard makes the held move; Cancel stays. A move made after the changes
+ * were saved or dropped (a delete that resets the form) goes ahead without asking.
  */
 export function LeaveGuard({
   dirty,
@@ -15,9 +16,10 @@ export function LeaveGuard({
   dirty: boolean;
   description: string;
 }) {
-  const router = useRouter();
-  const [pending, setPending] = useState<string | null>(null);
-  const opener = useRef<HTMLElement | null>(null);
+  const blocker = useBlocker(dirty);
+  const opener = useRef<Element | null>(null);
+  const leaving = useRef(false);
+  const { blocked, proceed } = blocker;
 
   useEffect(() => {
     if (!dirty) {
@@ -26,45 +28,34 @@ export function LeaveGuard({
     const ask = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
-    const click = (event: MouseEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      ) {
-        return;
-      }
-      const link =
-        event.target instanceof Element
-          ? event.target.closest<HTMLAnchorElement>("a[href]")
-          : null;
-      if (!link || (link.target && link.target !== "_self")) {
-        return;
-      }
-      const url = new URL(link.href, window.location.href);
-      if (url.origin !== window.location.origin) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      opener.current = link;
-      setPending(url.pathname + url.search + url.hash);
-    };
     window.addEventListener("beforeunload", ask);
-    document.addEventListener("click", click, true);
-    return () => {
-      window.removeEventListener("beforeunload", ask);
-      document.removeEventListener("click", click, true);
-    };
+    return () => window.removeEventListener("beforeunload", ask);
   }, [dirty]);
+
+  // Remember what had focus when a move was held, before the dialog takes it, to give it back on Cancel.
+  useLayoutEffect(() => {
+    if (blocked) {
+      opener.current = document.activeElement;
+    }
+  }, [blocked]);
+
+  // A move held while the form was resetting (the delete's own move) needs no question.
+  useEffect(() => {
+    if (blocked && !dirty) {
+      proceed();
+    }
+  }, [blocked, dirty, proceed]);
 
   return (
     <ConfirmDialog
-      open={pending !== null}
-      onOpenChange={(open) => !open && setPending(null)}
+      open={blocked && dirty}
+      onOpenChange={(open) => {
+        // After Discard the held move is under way; only a Cancel drops it.
+        if (!open && !leaving.current) {
+          blocker.reset();
+        }
+        leaving.current = false;
+      }}
       title="Discard unsaved changes?"
       description={description}
       action="Discard changes"
@@ -72,17 +63,20 @@ export function LeaveGuard({
       onCloseAutoFocus={(event) => {
         const target = opener.current;
         opener.current = null;
-        if (target?.isConnected) {
-          event.preventDefault();
+        event.preventDefault();
+        if (
+          target instanceof HTMLElement &&
+          target.isConnected &&
+          target !== document.body
+        ) {
           target.focus();
+        } else {
+          document.querySelector<HTMLElement>("main#main h1")?.focus();
         }
       }}
       onConfirm={async () => {
-        if (pending) {
-          // The basePath is part of the link's address; the router adds it again.
-          const path = pending.replace(/^\/console(?=\/)/, "");
-          router.push(path);
-        }
+        leaving.current = true;
+        blocker.proceed();
       }}
     />
   );

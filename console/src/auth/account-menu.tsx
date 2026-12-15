@@ -21,6 +21,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+import { usePaletteAction } from "@/palette/intent";
+
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { FormAlert, type FormMessage } from "./form-problems";
 import { sessionKey, signOut, useEndSession, useSession } from "./session";
@@ -45,18 +47,13 @@ export function AccountMenu() {
   const [dialog, setDialog] = useState<"password" | "everywhere" | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<FormMessage | null>(null);
-
-  if (!session) {
-    return null;
-  }
-
-  const { name, email } = session.account;
+  const account = session?.account.id;
 
   async function run(everywhere: boolean) {
     setBusy(true);
     setFailure(null);
     try {
-      await signOut(everywhere);
+      await signOut(everywhere, account);
       setDialog(null);
       endSession();
     } catch (error) {
@@ -71,6 +68,28 @@ export function AccountMenu() {
       setBusy(false);
     }
   }
+
+  const askEverywhere = () => {
+    setFailure(null);
+    setDialog("everywhere");
+  };
+
+  // The command palette's account actions run the menu items' own functions (spec 0088, AC-12).
+  usePaletteAction("account.change_password", () => setDialog("password"), {
+    enabled: true,
+  });
+  usePaletteAction("account.sign_out", () => void run(false), {
+    enabled: !busy,
+  });
+  usePaletteAction("account.sign_out_everywhere", askEverywhere, {
+    enabled: true,
+  });
+
+  if (!session) {
+    return null;
+  }
+
+  const { name, email } = session.account;
 
   const returnFocus = (event: Event) => {
     event.preventDefault();
@@ -109,13 +128,7 @@ export function AccountMenu() {
             <LogOut aria-hidden="true" />
             Sign out
           </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={busy}
-            onSelect={() => {
-              setFailure(null);
-              setDialog("everywhere");
-            }}
-          >
+          <DropdownMenuItem disabled={busy} onSelect={askEverywhere}>
             <MonitorSmartphone aria-hidden="true" />
             Sign out everywhere
           </DropdownMenuItem>
