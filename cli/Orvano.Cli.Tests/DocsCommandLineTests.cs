@@ -87,6 +87,7 @@ public sealed class DocsCommandLineTests : IDisposable
     [InlineData("orvano db rows insert posts --data @row.json", "db|rows|insert|posts|--data|@row.json")]
     [InlineData("orvano logs > out.txt 2>&1", "logs")]
     [InlineData("ORVANO_URL=https://orvano.example.com orvano whoami", "whoami")]
+    [InlineData("sudo orvano server init --dry-run", "server|init|--dry-run")]
     [InlineData("npx orvano whoami", "")]
     [InlineData("claude mcp add orvano -- orvano mcp", "")]
     [InlineData("echo 'orvano whoami'", "")]
@@ -212,6 +213,12 @@ internal static partial class DocsCommands
                 {
                     var words = command;
                     var first = words.FindIndex(w => !Assignment().IsMatch(w));
+                    // sudo orvano server init (spec 0089) is an orvano command too.
+                    if (first >= 0 && first + 1 < words.Count && words[first] == "sudo")
+                    {
+                        first++;
+                    }
+
                     if (first < 0 || words[first] != "orvano")
                     {
                         continue;

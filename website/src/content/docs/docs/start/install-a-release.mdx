@@ -3,6 +3,8 @@ title: Install a release
 description: Run a released version of Orvano on your own server with Docker Compose, pin it, upgrade it and roll it back.
 ---
 
+The quickest way to a server is the [install command](/docs/start/install/), which does every step below for you and claims the instance. This page is the same install by hand, for when you want to see and choose each step.
+
 Each Orvano release comes with a small bundle: the Compose file, the Caddyfile and a settings file already set to that version. Your server downloads the published images for it. You need no copy of the source and you build nothing.
 
 ## What you need
@@ -120,4 +122,4 @@ While Orvano is in its alpha, every release is a prerelease such as `0.3.0-alpha
 
 ## The command line tool
 
-Each release also carries the `orvano` command line tool for Linux, macOS and Windows on x64 and arm64, as `orvano-cli-<version>-<platform>` archives listed in the same `SHA256SUMS`. The binaries are not code signed yet: macOS and Windows warn the first time you run one.
+Each release also carries the `orvano` command line tool for Linux, macOS and Windows on x64 and arm64, as `orvano-cli-<version>-<platform>` archives listed in the same `SHA256SUMS`. The binaries are not code signed yet: macOS and Windows warn the first time you run one. The release's `install.sh`, the [install command](/docs/start/install/) set to that version, is listed there too.

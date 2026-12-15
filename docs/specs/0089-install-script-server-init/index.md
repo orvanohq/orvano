@@ -96,9 +96,9 @@ One implementation of the install lives in the C# CLI (tested with the CLI's fak
 |---|---|
 | `deploy/install.sh` | The script (AC-1 to AC-5), MIT like the CLI it installs (a header line says so) |
 | `deploy/install-test.sh` | The harness (AC-18) |
-| `cli/Orvano.Cli/Commands/Server/` | `ServerCommands` (the `server` group, `init`), `ServerInit` (the order of AC-7 to AC-16), `ServerFolder` (paths, the lock, the emptiness rule, the atomic writes with modes), `ServerEnv` (the `.env` builder and reader, the generators), `ServerAnswers` (prompts and flags into one record, the domain and SMTP rules), `ServerSetup` (readiness, claim, SMTP, test, sign out against the container address), `ServerProbe` (ports, CPUs, memory, disk, interfaces, DNS and the HTTPS check through `CliHost` seams), `Redactor`, `ServerJsonContext` |
+| `cli/Orvano.Cli/Commands/Server/` | `ServerCommands` (the `server` group, `init`), `ServerInit` (the order of AC-7 to AC-16), `ServerFolder` (paths, the lock, the emptiness rule, the atomic writes with modes), `ServerEnv` (the `.env` builder and reader, the generators), `ServerAnswers` (prompts and flags into one record, the domain and SMTP rules), `ServerStack` (the Compose arguments, pull, start and health wait, the container address), `ServerSetup` (readiness, claim, SMTP, test, sign out against the container address, and `ServerHttps`, the DNS lines and the HTTPS check), `ServerProbe` (the checks of AC-7 and the machine warnings through `CliHost` seams), `ServerModels` (the request, answer and result records and `ServerJsonContext`), `Redactor` |
 | `cli/Orvano.Cli/Core/DockerChecks.cs` | Engine, Compose, rootless and `userns` checks and `KeepVariable`, shared with `orvano dev` |
-| `cli/Orvano.Cli/Core/CliHost.cs` | New seams: `ReadSecret` (a no echo line), `OsName`, `IsRoot`, `MachineFacts` (CPUs, memory, free bytes of a path, interface addresses), `CanBind(int port, bool udp)` (binding `0.0.0.0` and `::`), `ResolveHost`, `ConnectTls` (an address, an SNI name, whether to validate), `ServerHandler` (the `UseProxy` off handler for the container address) |
+| `cli/Orvano.Cli/Core/CliHost.cs` | `CliHost` becomes a record (the command wraps its writers with `with`) with new seams: `ReadSecret` (a no echo line), `Os`, `IsRoot`, `ProcessorCount`, `MemoryBytes`, `FreeBytes(path)`, `InterfaceAddresses`, `CanBind(int port, bool udp)` (binding `0.0.0.0` and `::`), `ResolveHost`, `CheckTls` (an address and an SNI name; null when the handshake validates, else the reason), `DirectHandler` (the `UseProxy` off handler for the container address); the real ones live in `Core/MachineProbe.cs` |
 | `cli/Orvano.Cli/Orvano.Cli.csproj` | Embeds `deploy/Caddyfile` and `deploy/.env.example` (compose.yaml is already embedded) |
 | `cli/Orvano.Cli/Core/CliErrors.cs` | The codes under *Error codes* |
 | `cli/Orvano.Cli.Tests/Server/` | Unit tests through `Cli.RunAsync` with `FakeDocker`, `FakeApi` and fake seams; `ServerAssetTests` (embedded files equal the repo's; each generated name has exactly one `# <NAME>=` line in `.env.example`; `ORVANO_VERSION=` once) |
@@ -106,7 +106,8 @@ One implementation of the install lives in the C# CLI (tested with the CLI's fak
 | `.github/scripts/release-install.sh` | Writes the stamped `install.sh` (AC-6), tested by `release-test.sh` |
 | `.github/workflows/release.yml` | The packages job runs `release-install.sh`; Collect adds `install.sh` to the `SHA256SUMS` list (8 files); Publish's upload list adds it (9 assets); the post publish check downloads it and `sha256sum --check` covers it |
 | `.github/workflows/ci.yml`, `.github/scripts/ci-changes.sh` | The `install` output and the `Install script test` job (AC-19); shellcheck in `release-check` |
-| `website/src/content/docs/docs/start/install.mdx`, `coolify-and-dokploy.mdx`, `install-a-release.mdx`, `cli/reference.mdx`, the sidebar | AC-20, AC-21 |
+| `cli/Orvano.Cli.Tests/DocsCommandLineTests.cs` | Reads `sudo orvano ...` as an `orvano` command, so the install page's commands are parsed too |
+| `website/src/content/docs/docs/start/install.mdx`, `coolify-and-dokploy.mdx`, `install-a-release.mdx`, `known-gaps.mdx`, `cli/reference.mdx`, the sidebar | AC-20, AC-21 |
 | `deploy/README.md`, `RELEASING.md` | AC-20 |
 
 ### Error codes
