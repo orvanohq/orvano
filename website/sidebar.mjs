@@ -13,6 +13,7 @@ export const sidebar = [
       { slug: "docs/start/coolify-and-dokploy" },
       { slug: "docs/start/known-gaps" },
       { slug: "docs/start/check-your-server" },
+      { slug: "docs/start/monitoring" },
       { slug: "docs/start/function-sandbox" },
       { slug: "docs/start/first-run" },
       { slug: "docs/start/setup-check" },
