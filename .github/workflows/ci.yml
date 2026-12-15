@@ -38,6 +38,7 @@ jobs:
       images: ${{ steps.pick.outputs.images }}
       release: ${{ steps.pick.outputs.release }}
       install: ${{ steps.pick.outputs.install }}
+      restore: ${{ steps.pick.outputs.restore }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -819,6 +820,30 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends clang zlib1g-dev
       - name: Run deploy/install-test.sh
         run: deploy/install-test.sh ${{ matrix.distro }}
+
+  # The restore proof (spec 0092, AC-24): stack A from the images built here, backed up with `orvano server backup` (the
+  # CLI built from this commit, run as root) to its folder and to an S3 gateway container; stack B, a fresh server with
+  # A's master key, restored with `orvano server restore --from` and checked through Caddy. One S3 gateway, no secret.
+  # A new job; it is not one of the required checks unless branch protection adds it.
+  restore:
+    name: Restore test
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.restore == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # The test builds the CLI with Native AOT, which links with clang on Linux.
+      - name: Install the AOT tools
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends clang zlib1g-dev
+      # Prints both stacks' logs when it fails.
+      - name: Run deploy/restore-test.sh
+        run: deploy/restore-test.sh
 
   # The release machinery (spec 0029, AC-16): every workflow through actionlint with shellcheck, the release scripts'
   # own tests, and the npm and Dart publish dry runs on stamped copies, so a change that would break a release shows

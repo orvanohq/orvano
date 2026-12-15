@@ -8,12 +8,12 @@
 # Try it locally: git diff --name-only origin/main... | .github/scripts/ci-changes.sh
 set -euo pipefail
 
-dotnet=false web=false dart=false csharp_sdk=false flutter=false sdk_integration=false console_e2e=false docs_e2e=false images=false release=false install=false
+dotnet=false web=false dart=false csharp_sdk=false flutter=false sdk_integration=false console_e2e=false docs_e2e=false images=false release=false install=false restore=false
 
 if [[ "${1:-}" == --all ]]; then
-  dotnet=true web=true dart=true csharp_sdk=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true install=true
-  printf 'dotnet=%s\nweb=%s\ndart=%s\ncsharp_sdk=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\ninstall=%s\n' \
-    "$dotnet" "$web" "$dart" "$csharp_sdk" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release" "$install"
+  dotnet=true web=true dart=true csharp_sdk=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true install=true restore=true
+  printf 'dotnet=%s\nweb=%s\ndart=%s\ncsharp_sdk=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\ninstall=%s\nrestore=%s\n' \
+    "$dotnet" "$web" "$dart" "$csharp_sdk" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release" "$install" "$restore"
   exit 0
 fi
 
@@ -38,7 +38,7 @@ while IFS= read -r path; do
   case "$path" in
     # The CI itself: run everything.
     .github/workflows/* | .github/scripts/ci-changes.sh | .gitattributes)
-      dotnet=true web=true dart=true csharp_sdk=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true install=true
+      dotnet=true web=true dart=true csharp_sdk=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true install=true restore=true
       continue
       ;;
   esac
@@ -188,7 +188,15 @@ while IFS= read -r path; do
     examples/next/package.json | tools/alpha-gate/package.json | tools/skills-eval/package.json) install=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then install=true; fi
+
+  # The restore test (spec 0092, AC-24): the script, the stack it starts twice, the images it builds (but not the docs
+  # pages, which change no step of a backup or restore) and the CLI whose server backup and restore it drives.
+  case "$path" in
+    deploy/* | cli/* | server/src/* | console/* | sdks/ts/* | contract/* | runtimes/* | .dockerignore) restore=true ;;
+    examples/next/package.json | tools/alpha-gate/package.json | tools/skills-eval/package.json) restore=true ;;
+  esac
+  if dotnet_root "$path" || node_root "$path"; then restore=true; fi
 done
 
-printf 'dotnet=%s\nweb=%s\ndart=%s\ncsharp_sdk=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\ninstall=%s\n' \
-  "$dotnet" "$web" "$dart" "$csharp_sdk" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release" "$install"
+printf 'dotnet=%s\nweb=%s\ndart=%s\ncsharp_sdk=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\ninstall=%s\nrestore=%s\n' \
+  "$dotnet" "$web" "$dart" "$csharp_sdk" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release" "$install" "$restore"
