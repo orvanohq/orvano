@@ -206,6 +206,15 @@ if "$scripts/release-bundle.sh" '0.3' "$work/bundle2" >/dev/null 2>&1; then bad 
 # from every checkout, so CI would build and mirror templates without it.
 expect_eq "template files git ignores" "" \
   "$(git -C "$root" ls-files --others --ignored --exclude-standard -- templates | grep -v -e '/\.DS_Store$' -e '/node_modules/' -e '/\.dart_tool/' -e '/\.next/' -e '/build/' || true)"
+# The same for the skills eval (spec 0081): the root bin/ rule once hid the email scenario's golden solution/bin/, so
+# its golden self test failed in every fresh checkout.
+expect_eq "skills eval files git ignores" "" \
+  "$(git -C "$root" ls-files --others --ignored --exclude-standard -- tools/skills-eval | grep -v -e '/\.DS_Store$' -e '/node_modules/' -e '/\.dart_tool/' -e '/\.next/' -e '/build/' || true)"
+# Both checks above see only files on this disk; these paths catch an ignore rule in a fresh checkout (CI) too.
+for probe in templates/dart/bin/main.dart.tmpl tools/skills-eval/scenarios/email/solution/bin/setup.dart \
+  tools/skills-eval/scenarios/email/solution/bin/send_welcome.dart tools/skills-eval/scenarios/any/solution/bin/main.dart; do
+  if git -C "$root" check-ignore -q --no-index "$probe"; then bad "git ignores $probe"; else ok; fi
+done
 tm_sh="$scripts/release-templates.sh"
 if "$tm_sh" build 0.3.0-alpha.1 "$work/templates" >/dev/null; then
   ok
