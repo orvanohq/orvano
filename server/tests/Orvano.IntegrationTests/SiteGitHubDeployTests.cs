@@ -33,11 +33,11 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         }
     }
 
-    private async Task<World> StartAsync(object? link = null, IReadOnlyDictionary<string, string>? settings = null)
+    private async Task<World> StartAsync(object? link = null, IReadOnlyDictionary<string, string>? settings = null, FakeExecutor? executor = null)
     {
         var stub = github.Stub;
         stub.Reset();
-        var (host, owner, admin) = await StartWithGitHubAsync(postgres, stub, more: settings);
+        var (host, owner, admin) = await StartWithGitHubAsync(postgres, stub, executor, more: settings);
         var client = host.Client();
         await CreateAppAsync(client, admin, stub);
         var project = await client.CreateProjectIdAsync(admin, "Web", Cancel);
@@ -92,6 +92,21 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         [.. (await GetAsync(world, "/blog/deployments")).GetProperty("data").EnumerateArray()];
 
     private static readonly object DefaultLink = new { repository = Repo, production_branch = "main", folder = "site" };
+
+    /// <summary>Moves <paramref name="branch"/> to a new commit and delivers its push without running any job.</summary>
+    private async Task<string> DeliverPushAsync(World world, string branch, string marker)
+    {
+        var commit = GitHubStub.NewCommit();
+        world.Repository.Branches[branch] = commit;
+        world.Repository.Archives[commit] = Source(commit, marker);
+        await DeliverAsync(world, "push", GitHubStub.PushBody(world.Repository, branch, commit, ["site/index.html"]));
+        return commit;
+    }
+
+    /// <summary>Holds back the queued jobs of <paramref name="kind"/> whose payload names <paramref name="value"/>, or lets them run again.</summary>
+    private static Task HoldJobsAsync(World world, string kind, string value, bool hold = true) =>
+        ExecuteAsync(world.Owner, $"UPDATE core.jobs SET run_at = now() {(hold ? "+ interval '1 hour'" : "")} WHERE kind = $1 AND payload::text LIKE '%' || $2 || '%'",
+            Cancel, kind, value);
 
     // covers: AC-2, AC-3, AC-5, AC-6, AC-7, AC-8, AC-15
     [Fact]
@@ -427,5 +442,166 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         var comment = Assert.Single(github.Stub.Comments.Values);
         Assert.StartsWith("<!-- orvano:preview:", comment.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(needles, n => comment.Body.Contains(n.Value, StringComparison.Ordinal));
+    }
+
+    // covers: AC-12, AC-20
+    [Fact]
+    public async Task An_installation_says_whether_it_accepted_the_pull_requests_permission()
+    {
+        await using var world = await StartAsync();
+
+        var granted = await JsonAsync(await world.Client.SendAsync(Request(HttpMethod.Get, "/v1/github/installations", world.Admin), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.All(granted.GetProperty("data").EnumerateArray(), i => Assert.True(i.GetProperty("pull_request_comments").GetBoolean()));
+
+        // An App made before this release: no pull requests permission and no pull_request event.
+        github.Stub.PullRequestPermission = false;
+        var older = await JsonAsync(await world.Client.SendAsync(Request(HttpMethod.Get, "/v1/github/installations", world.Admin), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.NotEmpty(older.GetProperty("data").EnumerateArray());
+        Assert.All(older.GetProperty("data").EnumerateArray(), i => Assert.False(i.GetProperty("pull_request_comments").GetBoolean()));
+    }
+
+    // covers: AC-9 (review: a closed event that runs before its older opened)
+    [Fact]
+    public async Task A_closed_pull_request_stays_closed_when_its_older_opened_event_runs_late()
+    {
+        await using var world = await StartAsync(DefaultLink);
+        var head = await PushAsync(world, "feature", "pr v1");
+        var now = DateTimeOffset.UtcNow;
+
+        // closed arrives and runs first; the opened event GitHub sent before it runs afterwards (a retry or a reorder).
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "closed", 9, "feature", head, now));
+        await RunAsync(world);
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "opened", 9, "feature", head, now.AddMinutes(-1)));
+        await RunAsync(world);
+
+        var alias = (await AliasesAsync(world)).Single(a => a.GetProperty("kind").GetString() == "pull_request");
+        Assert.True(alias.GetProperty("closed").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, alias.GetProperty("deployment_id").ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, (await world.Client.SiteTextAsync("pr-9--blog")).Status);
+        Assert.Empty(github.Stub.Comments);
+
+        // A later reopen still opens it.
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "reopened", 9, "feature", head, now.AddMinutes(1)));
+        await RunAsync(world);
+        Assert.Equal((HttpStatusCode.OK, "<p>pr v1</p>"), await world.Client.SiteTextAsync("pr-9--blog"));
+    }
+
+    // covers: AC-6 (superseded)
+    [Fact]
+    public async Task An_older_push_that_runs_after_a_newer_one_makes_no_deployment()
+    {
+        await using var world = await StartAsync(DefaultLink);
+        var older = await DeliverPushAsync(world, "main", "older");
+        await HoldJobsAsync(world, "sites.deploy_push", older);
+        var newer = await DeliverPushAsync(world, "main", "newer");
+        await RunAsync(world);
+        Assert.Equal((HttpStatusCode.OK, "<p>newer</p>"), await world.Client.SiteTextAsync("blog"));
+
+        await HoldJobsAsync(world, "sites.deploy_push", older, hold: false);
+        await RunAsync(world);
+
+        var deployment = Assert.Single(await DeploymentsAsync(world));
+        Assert.Equal(newer, deployment.GetProperty("git").GetProperty("commit").GetString());
+        Assert.Equal((HttpStatusCode.OK, "<p>newer</p>"), await world.Client.SiteTextAsync("blog"));
+    }
+
+    // covers: AC-6 (duplicate_commit), AC-14
+    [Fact]
+    public async Task Deploying_a_commit_that_is_already_live_makes_no_second_deployment()
+    {
+        await using var world = await StartAsync(DefaultLink);
+        var commit = await PushAsync(world, "main", "once");
+
+        var answer = await JsonAsync(await world.Client.SendAsync(Sites(HttpMethod.Post, "/blog/github/deploy", world.Admin, world.Project, new { branch = "main" }), Cancel),
+            HttpStatusCode.OK, Cancel);
+        Assert.Equal(commit, answer.GetProperty("commit").GetString());
+        await RunAsync(world);
+
+        Assert.Single(await DeploymentsAsync(world));
+    }
+
+    // covers: AC-6 (the preview share of the deployment cap, limit_reached)
+    [Fact]
+    public async Task Previews_stop_at_ninety_percent_of_the_cap_and_leave_production_its_room()
+    {
+        await using var world = await StartAsync(DefaultLink, new Dictionary<string, string> { ["Sites:Deployments:MaxPerSite"] = "3" });
+        await PushAsync(world, "feature", "p1");
+        await PushAsync(world, "feature", "p2");
+
+        // 90 % of 3 is 2: the third preview is refused and recorded, which uses the last slot.
+        await PushAsync(world, "feature", "p3");
+        var refused = (await DeploymentsAsync(world)).First();
+        Assert.Equal("failed", refused.GetProperty("status").GetString());
+        Assert.Equal("limit_reached", refused.GetProperty("failure").GetProperty("reason").GetString());
+        Assert.Equal((HttpStatusCode.OK, "<p>p2</p>"), await world.Client.SiteTextAsync("feature--blog"));
+
+        // Production is refused at the whole cap, with no failed row past it.
+        await PushAsync(world, "main", "prod");
+        Assert.Equal(3, (await DeploymentsAsync(world)).Length);
+        Assert.Equal(HttpStatusCode.NotFound, (await world.Client.SiteTextAsync("blog")).Status);
+    }
+
+    // covers: AC-10 (a recreated branch keeps its alias)
+    [Fact]
+    public async Task A_branch_pushed_again_after_its_deletion_keeps_its_alias()
+    {
+        await using var world = await StartAsync(DefaultLink);
+        await PushAsync(world, "feature", "first life");
+
+        await DeliverAsync(world, "push", GitHubStub.DeletionBody(world.Repository, "feature"));
+        await HoldJobsAsync(world, "sites.branch_deleted", "feature");
+        await PushAsync(world, "feature", "second life");
+        await HoldJobsAsync(world, "sites.branch_deleted", "feature", hold: false);
+        await RunAsync(world);
+
+        Assert.Single(await AliasesAsync(world));
+        Assert.Equal((HttpStatusCode.OK, "<p>second life</p>"), await world.Client.SiteTextAsync("feature--blog"));
+    }
+
+    // covers: AC-6, AC-8, AC-16 (the Next.js path)
+    [Fact]
+    public async Task A_nextjs_site_builds_a_push_then_goes_live_and_moves_its_alias_when_ready()
+    {
+        var executor = new FakeExecutor();
+        await using var world = await StartAsync(settings: null, executor: executor);
+        await world.Client.CreateNextSiteAsync(world.Admin, world.Project);
+        await JsonAsync(await world.Client.SendAsync(Sites(HttpMethod.Post, "/shop/github", world.Admin, world.Project,
+            new { repository = Repo, production_branch = "main", folder = "web" }), Cancel), HttpStatusCode.OK, Cancel);
+
+        async Task<string> PushNextAsync(string branch, string marker)
+        {
+            var commit = GitHubStub.NewCommit();
+            world.Repository.Branches[branch] = commit;
+            world.Repository.Archives[commit] = GitHubStub.Archive(Repo, commit,
+                ("web/package.json", """{"name":"shop","scripts":{"build":"next build"},"dependencies":{"next":"16.0.0","react":"19.0.0","react-dom":"19.0.0"}}"""),
+                ("web/next.config.mjs", "export default { output: 'standalone' };"),
+                ("web/app/page.js", $"export default function Page() {{ return <p>{marker}</p>; }}"));
+            await DeliverAsync(world, "push", GitHubStub.PushBody(world.Repository, branch, commit, ["web/app/page.js"]));
+            await world.Host.RunDueJobsAsync();
+            return commit;
+        }
+
+        var production = await PushNextAsync("main", "v1");
+        var queued = Assert.Single((await GetAsync(world, "/shop/deployments")).GetProperty("data").EnumerateArray());
+        Assert.Equal("queued", queued.GetProperty("status").GetString());
+        Assert.Equal("github", queued.GetProperty("source").GetString());
+        Assert.False(queued.GetProperty("production").GetBoolean());
+
+        await world.Host.RunBuildsAsync();
+        await RunAsync(world);
+        var ready = await world.Client.SiteDeploymentAsync(world.Admin, world.Project, queued.GetProperty("id").GetString()!);
+        Assert.Equal("ready", ready.GetProperty("status").GetString());
+        Assert.True(ready.GetProperty("production").GetBoolean());
+        Assert.Equal(production, ready.GetProperty("git").GetProperty("commit").GetString());
+
+        // A preview's alias is made only when its build is ready.
+        await PushNextAsync("feature", "v2");
+        Assert.Empty((await GetAsync(world, "/shop/aliases")).GetProperty("data").EnumerateArray());
+        await world.Host.RunBuildsAsync();
+        await RunAsync(world);
+        var alias = Assert.Single((await GetAsync(world, "/shop/aliases")).GetProperty("data").EnumerateArray());
+        Assert.Equal("feature", alias.GetProperty("label").GetString());
+        Assert.NotEqual(JsonValueKind.Null, alias.GetProperty("deployment_id").ValueKind);
+        Assert.Equal(2, executor.Builds.Count);
     }
 }
