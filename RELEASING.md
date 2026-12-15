@@ -65,6 +65,8 @@ You do these once, by hand. The workflow never does them.
 
     What a run costs: each skill scenario stops at its own cap (0.60 to 1.00 USD an attempt, 8.25 USD for one attempt of all eleven), the agent build gate (`reference-app`, spec 0086) runs three times at up to 3 USD each, and the whole run stops starting attempts at 20 USD (`--run-budget`), keeping room for the gate's runs before any skill's second attempt. A typical run, where most skills pass first time, is expected near 3 USD (about 1.5 USD for the eleven skills; the first gate run took 26 turns and 0.38 USD, so about 1.2 USD for three), at most 20. With the 30 USD monthly limit that allows one worst case run a month: if you need a second one, raise the workspace limit first, because a run that hits the limit midway fails its remaining runs and blocks the release.
 
+14. **`get.orvano.dev`** (spec 0089). The install command is `curl -fsSL https://get.orvano.dev | sudo sh`, so that name must answer with an HTTPS redirect to a release's `install.sh`. Set it up once at your DNS or redirect provider (Orvano's code never touches DNS). Until the first stable release, point it at the newest prerelease's asset, `https://github.com/orvanohq/orvano/releases/download/v<version>/install.sh`, and move it with every release (*Cut a release*, step 8). From the first stable release on, point it once at `https://github.com/orvanohq/orvano/releases/latest/download/install.sh` and never change it again. Until it exists, the docs give the release address.
+
 ## The first release bootstrap
 
 Do this after the release pipeline is merged, for `0.3.0-alpha.1`.
@@ -138,10 +140,12 @@ Do this once, for the first release after spec 0077 merged, after steps 9 to 11 
    ```
 
 5. The run checks the skills eval passed on the tag's commit, builds the images as a `sha-<commit>` candidate, smoke tests them on both processors, builds the CLI and packages, then waits at `Publish`. Read the run, then approve it in the `release` environment.
-6. `Publish` first checks the release App, the CLI channel setup (the tap and bucket repos, the winget fork), the templates repo and the skills repo, then promotes the tested images by digest, publishes npm, pub.dev and NuGet, creates the GitHub Release with generated notes, writes the formula and the Scoop manifest, tags the skills in `orvanohq/skills`, opens the winget pull request, and mirrors the templates to `orvanohq/templates`. `Fresh server check` then downloads the bundle and runs it with no login, and runs the CLI from npm and Homebrew.
+6. `Publish` first checks the release App, the CLI channel setup (the tap and bucket repos, the winget fork), the templates repo and the skills repo, then promotes the tested images by digest, publishes npm, pub.dev and NuGet, creates the GitHub Release with generated notes, writes the formula and the Scoop manifest, tags the skills in `orvanohq/skills`, opens the winget pull request, and mirrors the templates to `orvanohq/templates`. `Fresh server check` then downloads the bundle and `install.sh`, checks both against `SHA256SUMS`, runs the bundle with no login, and runs the CLI from npm and Homebrew.
    - The winget pull request waits for Microsoft's review. Watch it on `microsoft/winget-pkgs` and answer what its bots or reviewers ask.
 
 7. For each alpha, run the private alpha gate against it on a fresh server (`tools/alpha-gate/README.md`, spec 0040), and add what it finds to [Known gaps in the alpha](https://orvano.dev/docs/start/known-gaps/).
+
+8. Until the first stable release, point `get.orvano.dev` at this release's `install.sh` (one time setup step 14), then check it: `curl -fsSL https://get.orvano.dev | grep '^ORVANO_INSTALL_VERSION='` prints this version.
 
 Push one tag at a time, and wait for its run to finish. GitHub keeps only one waiting run per concurrency group, so a third tag pushed while one runs and one waits replaces the waiting one.
 

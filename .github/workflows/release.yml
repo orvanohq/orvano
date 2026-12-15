@@ -366,6 +366,9 @@ jobs:
           done
       - name: Build the deploy bundle
         run: .github/scripts/release-bundle.sh "$VERSION" "$RUNNER_TEMP/out"
+      # The install script with this version stamped in (spec 0089, AC-6).
+      - name: Build the install script
+        run: .github/scripts/release-install.sh "$VERSION" "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -408,13 +411,14 @@ jobs:
         with:
           name: packages
           path: release
-      # The checksums cover the eight release assets only, not the npm and Dart packages.
+      # The checksums cover the release assets only (the CLI archives, the deploy bundle and the install script), not
+      # the npm and Dart packages.
       - name: Write SHA256SUMS
         working-directory: release
         run: |
           shopt -s nullglob
-          assets=(orvano-cli-* orvano-deploy-*.tar.gz)
-          [[ ${#assets[@]} -eq 7 ]] || { echo "Expected 7 assets, found ${#assets[@]}: ${assets[*]}" >&2; exit 1; }
+          assets=(orvano-cli-* orvano-deploy-*.tar.gz install.sh)
+          [[ ${#assets[@]} -eq 8 ]] || { echo "Expected 8 assets, found ${#assets[@]}: ${assets[*]}" >&2; exit 1; }
           sha256sum "${assets[@]}" >SHA256SUMS
           cat SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
       # From the archives SHA256SUMS lists, after checking each one. Written outside the checkout, then copied into
@@ -717,8 +721,8 @@ jobs:
         id: release
         working-directory: ${{ runner.temp }}/release
         run: |
-          assets=(orvano-deploy-"$VERSION".tar.gz orvano-cli-"$VERSION"-* SHA256SUMS)
-          [[ ${#assets[@]} -eq 8 ]] || { echo "Expected 8 assets, found ${#assets[@]}" >&2; exit 1; }
+          assets=(orvano-deploy-"$VERSION".tar.gz orvano-cli-"$VERSION"-* install.sh SHA256SUMS)
+          [[ ${#assets[@]} -eq 9 ]] || { echo "Expected 9 assets, found ${#assets[@]}" >&2; exit 1; }
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             gh release upload "v$VERSION" "${assets[@]}" --clobber
             echo "- GitHub Release v$VERSION existed, assets replaced" >>"$GITHUB_STEP_SUMMARY"
@@ -776,8 +780,11 @@ jobs:
       - name: Download and verify the bundle
         run: |
           curl -fsSL --retry 3 -O "$RELEASES/v$VERSION/orvano-deploy-$VERSION.tar.gz"
+          curl -fsSL --retry 3 -O "$RELEASES/v$VERSION/install.sh"
           curl -fsSL --retry 3 -O "$RELEASES/v$VERSION/SHA256SUMS"
           sha256sum --check --ignore-missing SHA256SUMS
+          [[ "$(grep -c "install.sh\$" SHA256SUMS)" == 1 ]] || { echo "SHA256SUMS does not list install.sh" >&2; exit 1; }
+          grep -qx "ORVANO_INSTALL_VERSION=\"$VERSION\"" install.sh || { echo "install.sh is not stamped with $VERSION" >&2; exit 1; }
           tar -xzf "orvano-deploy-$VERSION.tar.gz"
           cp orvano/.env.example orvano/.env
           printf 'POSTGRES_PASSWORD=%s\nORVANO_MASTER_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -base64 32)" >>orvano/.env
