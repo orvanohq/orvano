@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound, ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
 import { Link, useSearchParams } from "@/router/navigation";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { OrvanoApiError } from "orvano";
 import type { Webhook } from "@orvano/management";
 
@@ -119,14 +119,24 @@ function WebhooksSection({ project }: { project: string }) {
     setDialog({ open: true, editing: null });
   };
   /** The webhook a palette action names: from the loaded pages, else read once (spec 0088). */
+  // The page stays mounted across a project switch, so a read that answers late checks it is still in its project.
+  const projectNow = useRef(project);
+  useEffect(() => {
+    projectNow.current = project;
+  });
   const find = async (target: string | null): Promise<Webhook | null> => {
     const loaded = rows.find((w) => w.id === target);
     if (loaded || target === null) {
       return loaded ?? null;
     }
+    const asked = project;
     try {
-      return await client.fetchQuery(webhookQuery(project, target));
+      const webhook = await client.fetchQuery(webhookQuery(asked, target));
+      return projectNow.current === asked ? webhook : null;
     } catch (error) {
+      if (projectNow.current !== asked) {
+        return null;
+      }
       announce(
         error instanceof OrvanoApiError && error.status === 404
           ? "That webhook no longer exists."

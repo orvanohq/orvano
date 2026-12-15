@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+
+import { dropIntent } from "@/palette/intent";
 
 import { ConfirmDialog } from "@/members/confirm-dialog";
 import { useBlocker } from "@/router/navigation";
@@ -12,11 +14,14 @@ import { useBlocker } from "@/router/navigation";
 export function LeaveGuard({
   dirty,
   description,
+  passing,
 }: {
   dirty: boolean;
   description: string;
+  /** Set by the page right before a move of its own that needs no question (the delete's move to the list). */
+  passing?: RefObject<boolean>;
 }) {
-  const blocker = useBlocker(dirty);
+  const blocker = useBlocker(() => dirty && !passing?.current);
   const opener = useRef<Element | null>(null);
   const leaving = useRef(false);
   const { blocked, proceed } = blocker;
@@ -53,6 +58,8 @@ export function LeaveGuard({
         // After Discard the held move is under way; only a Cancel drops it.
         if (!open && !leaving.current) {
           blocker.reset();
+          // A palette action waiting on this move is dropped with it, so it never opens later by surprise.
+          dropIntent();
         }
         leaving.current = false;
       }}

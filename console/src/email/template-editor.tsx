@@ -256,6 +256,7 @@ function Editor({
     }
   };
 
+  const passing = useRef(false);
   const remove = async () => {
     setProblem(null);
     try {
@@ -265,6 +266,7 @@ function Editor({
       });
       await client.invalidateQueries({ queryKey: emailTemplatesKey(project) });
       form.reset(form.getValues());
+      passing.current = true;
       router.push(projectHref(emailNav.templates.route, project));
     } catch (error) {
       setProblem(problemOf(error));
@@ -511,6 +513,7 @@ function Editor({
       )}
       <LeaveGuard
         dirty={canEdit && isDirty}
+        passing={passing}
         description={`Your changes to the ${template.key} template are not saved. Leaving loses them.`}
       />
     </SettingsSection>

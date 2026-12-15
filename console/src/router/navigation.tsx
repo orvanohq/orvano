@@ -157,10 +157,10 @@ export type Blocker = {
  * Holds every move inside the console to another path or query while `when` is true (Back, Forward, links, the
  * palette and the project switcher alike), so a guard can ask first. A move that only changes the hash is let through.
  */
-export function useBlocker(when: boolean): Blocker {
+export function useBlocker(when: boolean | (() => boolean)): Blocker {
   const blocker = useRouterBlocker(
     ({ currentLocation, nextLocation }) =>
-      when &&
+      (typeof when === "function" ? when() : when) &&
       (currentLocation.pathname.replace(/\/?$/, "/") !==
         nextLocation.pathname.replace(/\/?$/, "/") ||
         currentLocation.search !== nextLocation.search),

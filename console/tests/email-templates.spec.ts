@@ -381,6 +381,8 @@ test.describe("email page, Templates (spec 0056, AC-20)", () => {
     await expect(confirm).toContainText("Sends already made keep their copy");
     await confirm.getByRole("button", { name: "Delete template" }).click();
     await expect(page).toHaveURL(/\/project\/email\/templates\/\?project=/);
+    // The delete's own move passes the guard: it never asks (spec 0088 review).
+    await expect(discard).toHaveCount(0);
     expect(api.sent("DELETE /v1/email/templates/order_shipped")).toHaveLength(
       1,
     );

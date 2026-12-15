@@ -142,7 +142,7 @@ function Consent() {
   async function leave() {
     setLeaving(true);
     try {
-      await signOut(false);
+      await signOut(false, session?.account.id);
     } finally {
       endSession();
     }

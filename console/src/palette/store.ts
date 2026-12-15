@@ -95,3 +95,24 @@ export function takeNewTab(): boolean {
   newTab = false;
   return wanted;
 }
+
+/** A same page move the palette made, waiting for its address to commit (AC-11): its href and the title to say. */
+let arrival: { href: string; title: string } | null = null;
+
+/** Records a same page move; {@link takeArrival} finishes it when the address shows it. */
+export function expectArrival(href: string, title: string) {
+  arrival = { href, title };
+}
+
+/**
+ * Called on every committed address: the title to announce when it is the awaited same page move, else null. Any
+ * other address drops the wait.
+ */
+export function takeArrival(
+  address: string,
+  same: (address: string, href: string) => boolean,
+): string | null {
+  const waiting = arrival;
+  arrival = null;
+  return waiting && same(address, waiting.href) ? waiting.title : null;
+}
