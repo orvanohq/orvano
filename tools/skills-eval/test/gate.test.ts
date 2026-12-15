@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   mkdirSync,
@@ -7,13 +8,15 @@ import {
   symlinkSync,
   writeFileSync,
   existsSync,
+  realpathSync,
 } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { copySource, isText } from "../src/evidence.ts";
-import { pidsInside } from "../src/exec.ts";
+import { pidsInside, sweepProcesses, waitPortFree } from "../src/exec.ts";
 import {
   gatePassed,
   gateStatus,
@@ -30,7 +33,13 @@ import {
   type IsolationInput,
 } from "../src/gate.ts";
 import { Redactor } from "../src/redact.ts";
-import type { AttemptResult, Status } from "../src/report.ts";
+import {
+  gateLine,
+  summaryMarkdown,
+  type AttemptResult,
+  type RunResult,
+  type Status,
+} from "../src/report.ts";
 
 function attempt(n: number, status: Status): AttemptResult {
   return {
@@ -541,4 +550,104 @@ test("a large file is listed with its digest and never copied (AC-10, review)", 
     createHash("sha256").update(big).digest("hex"),
   );
   assert.ok(!existsSync(join(root, "source", "files", "dump.txt")));
+});
+
+function runWith(
+  scenarios: RunResult["scenarios"],
+  baseline = false,
+): RunResult {
+  return {
+    format: 1,
+    commit: "0123456789abcdef0123456789abcdef01234567",
+    mode: "local",
+    partial: true,
+    agent: {
+      name: "claude-code",
+      version: "2.1.345",
+      model: "m",
+      kind: "claude",
+    },
+    started_at: "2026-12-14T00:00:00Z",
+    finished_at: "2026-12-14T01:00:00Z",
+    cost_usd: 1,
+    run_budget_usd: 20,
+    error: null,
+    ...(baseline ? { baseline: true as const } : {}),
+    scenarios,
+  };
+}
+
+test("the summary shows a gate row with its count and every run that did not pass (AC-12)", () => {
+  const miss = { ...attempt(2, "error"), reason: "api_error" as const };
+  const retried = attempt(2, "passed");
+  const breach = {
+    ...attempt(3, "failed"),
+    reason: "isolation_breach" as const,
+    skills_used: ["orvano-auth"],
+    mcp_tools: { mcp__orvano__row_list: 3 },
+    app_digest: "abcdef0123456789",
+    steps: [
+      { name: "isolation", status: "failed" as const, detail: "WebFetch call" },
+      { name: "skill_used", status: "skipped" as const, detail: "baseline" },
+    ],
+  };
+  const s = {
+    name: "reference-app",
+    skill: null,
+    status: "passed" as const,
+    attempts: [attempt(1, "passed"), miss, retried, breach],
+    gate: { runs: 3, passes_required: 2, passed: 2 },
+  };
+  assert.equal(
+    gateLine(s),
+    "2 of 3 runs passed (2 needed); run 3 isolation_breach",
+  );
+  const md = summaryMarkdown(runWith([s]));
+  assert.match(
+    md,
+    /\| reference-app \| none \| passed: 2 of 3 runs passed \(2 needed\); run 3 isolation_breach \|/,
+  );
+  assert.match(md, /- Run 3: failed \(isolation_breach\)/);
+  assert.match(
+    md,
+    /Skills used: orvano-auth; MCP tool calls: 3; app digest `abcdef012345`/,
+  );
+  assert.match(md, /- \*\*failed\*\* `isolation`: WebFetch call/);
+  assert.match(md, /- skipped `skill_used`: baseline/);
+  assert.doesNotMatch(md, /Baseline run/);
+  assert.match(
+    summaryMarkdown(runWith([s], true)),
+    /Baseline run \(`--no-skills`\)/,
+  );
+});
+
+test("the leftover sweep kills a process left in the attempt folder, and only it (AC-7b)", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "sweep-test-")));
+  const inside = join(root, "work");
+  mkdirSync(inside);
+  const outside = realpathSync(mkdtempSync(join(tmpdir(), "sweep-other-")));
+  const keep = { stdio: "ignore", detached: true } as const;
+  const left = spawn("sleep", ["60"], { ...keep, cwd: inside });
+  const other = spawn("sleep", ["60"], { ...keep, cwd: outside });
+  try {
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(sweepProcesses(root), 1);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.ok(left.exitCode !== null || left.signalCode !== null);
+    assert.equal(other.exitCode, null);
+    assert.equal(other.signalCode, null);
+  } finally {
+    other.kill("SIGKILL");
+    left.kill("SIGKILL");
+  }
+});
+
+test("waitPortFree answers false while a port is held and true once it is freed (AC-7b)", async () => {
+  const server = createServer((socket) => socket.destroy());
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as AddressInfo).port;
+  assert.equal(await waitPortFree(port, 300), false);
+  const freed = waitPortFree(port, 5_000);
+  setTimeout(() => server.close(), 300);
+  assert.equal(await freed, true);
 });
