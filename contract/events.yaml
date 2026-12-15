@@ -1737,6 +1737,34 @@ events:
         - "source_format"
         - "git_commit"
       additionalProperties: false
+  - type: "function_build.rebuilt"
+    summary: "A function build's image was rebuilt"
+    description: "Sent after an instance restore when an active deployment's run image was missing and Orvano built it again from the build's kept source, with the same runtime and base image. rebuilt is false, with failure_reason, when it could not: the source was gone (source_missing) or the build failed; deploy the function again then."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        build_id:
+          type: "string"
+          pattern: "^bld_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        rebuilt:
+          type: "boolean"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+      required:
+        - "build_id"
+        - "function_id"
+        - "function"
+        - "rebuilt"
+        - "failure_reason"
+      additionalProperties: false
   - type: "function_build.started"
     summary: "A function build started"
     description: "Sent when the executor accepts a queued build and its build container starts."
@@ -3497,6 +3525,34 @@ events:
         - "duration_ms"
         - "source"
         - "git_commit"
+      additionalProperties: false
+  - type: "site_deployment.rebuilt"
+    summary: "A Next.js deployment's image was rebuilt"
+    description: "Sent after an instance restore when a ready production or alias deployment's run image was missing and Orvano built it again from the deployment's kept source, with the same base image. rebuilt is false, with failure_reason, when it could not: the source was gone (source_missing) or the build failed; deploy the site again then."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        site_id:
+          type: "string"
+          pattern: "^sit_[0-9a-hjkmnp-tv-z]{26}$"
+        site:
+          type: "string"
+        deployment_id:
+          type: "string"
+          pattern: "^sdp_[0-9a-hjkmnp-tv-z]{26}$"
+        rebuilt:
+          type: "boolean"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+      required:
+        - "site_id"
+        - "site"
+        - "deployment_id"
+        - "rebuilt"
+        - "failure_reason"
       additionalProperties: false
   - type: "site_github_link.created"
     summary: "A site was linked to GitHub"

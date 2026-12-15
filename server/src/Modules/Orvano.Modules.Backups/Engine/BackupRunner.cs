@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
@@ -113,6 +114,7 @@ internal sealed partial class BackupRunner(
     IEnumerable<IBackedUpRoot> roots,
     IOutboxWriter outbox,
     IAuditWriter audit,
+    ChangeCommitter committer,
     TimeProvider time,
     ILogger<BackupRunner> logger)
 {
@@ -206,7 +208,7 @@ internal sealed partial class BackupRunner(
         await outbox.WriteAsync(connection, transaction, BackupChanged.Started, null, request.ProjectId, null, payload, now, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, transaction, new AuditEntry(BackupChanged.StartedType, "backup", request.Id.ToString(),
             AuditDiff.Of(null, [("kind", request.Kind), ("target", target.Name)]), null, request.ProjectId, now), cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         return true;
     }
 
@@ -230,7 +232,7 @@ internal sealed partial class BackupRunner(
             List<string> arguments = ["--format=custom", "--compress=zstd:3", "--no-password"];
             if (request.ProjectId is { } projectId)
             {
-                arguments.Add($"--schema={ProjectSchema.SchemaName(projectId)}");
+                arguments.AddRange(TenantSchemas(projectId).Select(schema => $"--schema={schema}"));
             }
             else
             {
@@ -297,13 +299,17 @@ internal sealed partial class BackupRunner(
         }
     }
 
+
+    // A project's tenant schemas: one today (spec 0092 leaves room for a project with several databases).
+    private static IReadOnlyList<string> TenantSchemas(ProjectId projectId) => [ProjectSchema.SchemaName(projectId)];
+
     private async Task<List<ManifestProject>> FingerprintsAsync(ProjectId? only, CancellationToken cancellationToken)
     {
         var ids = only is { } projectId ? [projectId] : (await projects.ListAsync(cancellationToken).ConfigureAwait(false)).Select(p => p.Id).ToList();
         var held = new List<ManifestProject>();
         foreach (var id in ids)
         {
-            held.Add(new ManifestProject(id, await fingerprints.ComputeAsync(id, cancellationToken).ConfigureAwait(false)));
+            held.Add(new ManifestProject(id, await fingerprints.ComputeAsync(id, cancellationToken).ConfigureAwait(false), TenantSchemas(id)));
         }
 
         return held;
@@ -344,7 +350,7 @@ internal sealed partial class BackupRunner(
             AuditDiff.Of([("status", RunStatuses.Running)], [("status", RunStatuses.Succeeded), ("total_bytes", result.TotalBytes), ("expires_at", result.ExpiresAt)]),
             null, request.ProjectId, now), cancellationToken).ConfigureAwait(false);
         var run = await RunStore.FindAsync(connection, transaction, request.Id, cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         LogSucceeded(logger, request.Id, request.Kind, result.TotalBytes, (long)duration.TotalMilliseconds);
         return new BackupOutcome(run);
     }
@@ -363,7 +369,7 @@ internal sealed partial class BackupRunner(
         }
 
         var run = await RunStore.FindAsync(connection, transaction, request.Id, cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         return new BackupOutcome(run);
     }
 

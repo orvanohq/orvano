@@ -2,10 +2,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Setup;
+using Orvano.Modules.Backups.Persistence;
+using Orvano.Modules.Backups.Setup;
 using Orvano.Modules.Email.Smtp;
 using Orvano.Modules.Functions.Setup;
 using Orvano.Modules.GitHub.Reachability;
 using Orvano.Modules.Projects.Members;
+using Orvano.Wire.Ids;
 using Orvano.Wire.Sandbox;
 
 namespace Orvano.UnitTests;
@@ -123,14 +126,54 @@ public sealed class SetupCheckUnitTests
         }
     }
 
+    private static readonly DateTimeOffset Now = new(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+
+    private static BackupRun Run(string status, TimeSpan ago, string? reason = null) => new(
+        BackupId.New(), BackupKinds.Nightly, null, status, "local", null, Now - ago, Now - ago, Now - ago, null, null, null, null, "0.3.0", "k1", reason);
+
+    private static BackupFacts Facts(int versionNum = 170002, bool enabled = true, bool local = true, bool writable = true, BackupRun? succeeded = null,
+        BackupRun? failed = null, bool keyMissing = false, TimeSpan? claimedAgo = null) => new(
+        "17.2 (Debian 17.2-1.pgdg120+1)", versionNum, enabled, local, writable, "/opt/orvano/backups", "02:00 UTC", 7, succeeded, failed, keyMissing,
+        Now - (claimedAgo ?? TimeSpan.FromHours(1)), Now);
+
+    // Spec 0092, AC-19: every reason of the database check, in order.
     [Fact]
-    public void The_database_check_passes_17_with_the_backup_note_and_flags_older()
+    public void The_database_check_judges_the_version_then_the_backups()
     {
-        var current = DatabaseSetupCheck.Judge("17.2 (Debian 17.2-1.pgdg120+1)", 170002);
-        Assert.Equal((SetupCheckStatus.Passed, "connected_no_backups"), (current.Status, current.Reason));
-        Assert.StartsWith("PostgreSQL 17.2 answered. Automatic backups come in a later version", current.Detail, StringComparison.Ordinal);
-        Assert.Equal("old_version", DatabaseSetupCheck.Judge("16.4", 160004).Reason);
+        Assert.Equal("old_version", BackupSetupCheck.Judge(Facts(versionNum: 160004)).Reason);
+        Assert.Equal("newer_version", BackupSetupCheck.Judge(Facts(versionNum: 180001)).Reason);
+        Assert.Equal("backups_off", BackupSetupCheck.Judge(Facts(enabled: false)).Reason);
+        var unwritable = BackupSetupCheck.Judge(Facts(writable: false));
+        Assert.Equal((SetupCheckStatus.Attention, "backup_folder_unwritable"), (unwritable.Status, unwritable.Reason));
+        Assert.EndsWith("sudo chown 1654:1654 /opt/orvano/backups", unwritable.Detail, StringComparison.Ordinal);
+        Assert.Equal("backup_key_missing", BackupSetupCheck.Judge(Facts(succeeded: Run("succeeded", TimeSpan.FromHours(3)), keyMissing: true)).Reason);
+
+        var failed = BackupSetupCheck.Judge(Facts(succeeded: Run("succeeded", TimeSpan.FromHours(30)), failed: Run("failed", TimeSpan.FromHours(6), "dump_failed")));
+        Assert.Equal("backup_failed", failed.Reason);
+        Assert.EndsWith("The last backup, 6 hours ago, failed: dump_failed.", failed.Detail, StringComparison.Ordinal);
+        Assert.Equal("backup_ok", BackupSetupCheck.Judge(Facts(succeeded: Run("succeeded", TimeSpan.FromHours(3)), failed: Run("failed", TimeSpan.FromHours(30)))).Reason);
+
+        var pending = BackupSetupCheck.Judge(Facts());
+        Assert.Equal((SetupCheckStatus.Passed, "backup_pending"), (pending.Status, pending.Reason));
+        Assert.Equal("no_backup", BackupSetupCheck.Judge(Facts(claimedAgo: TimeSpan.FromHours(27))).Reason);
+        Assert.Equal("backup_stale", BackupSetupCheck.Judge(Facts(succeeded: Run("succeeded", TimeSpan.FromHours(49)))).Reason);
+
+        var ok = BackupSetupCheck.Judge(Facts(succeeded: Run("succeeded", TimeSpan.FromMinutes(90))));
+        Assert.Equal((SetupCheckStatus.Passed, "backup_ok"), (ok.Status, ok.Reason));
+        Assert.Equal("PostgreSQL 17.2 connected. Nightly backup at 02:00 UTC to /opt/orvano/backups, kept 7 days. Last backup 90 minutes ago. "
+            + "Copy them off this server or use S3 so a lost disk does not take them too.", ok.Detail);
+        Assert.DoesNotContain("Copy them off", BackupSetupCheck.Judge(Facts(local: false, succeeded: Run("succeeded", TimeSpan.FromHours(3)))).Detail, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(0, "0 minutes")]
+    [InlineData(1, "1 minute")]
+    [InlineData(119, "119 minutes")]
+    [InlineData(120, "2 hours")]
+    [InlineData(2879, "47 hours")]
+    [InlineData(2880, "2 days")]
+    public void The_backup_age_reads_in_minutes_hours_or_days(int minutes, string text) =>
+        Assert.Equal(text, BackupSetupCheck.Age(TimeSpan.FromMinutes(minutes)));
 
     [Theory]
     [InlineData(1, "ada@example.com is the instance admin.")]

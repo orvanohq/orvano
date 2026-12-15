@@ -1,0 +1,162 @@
+using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using Orvano.Infrastructure.Database;
+using Orvano.Modules.Backups.Commands;
+using Orvano.Wire.Ids;
+using static Orvano.IntegrationTests.DbTestSupport;
+using static Orvano.IntegrationTests.TenancyTestHelpers;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>
+/// The commands inside the image and the instance restore (spec 0092, AC-14 and AC-15) against real Postgres 17 and the
+/// real <c>pg_dump</c> and <c>pg_restore</c>: a backup made by <c>backup create</c> verifies, a changed file fails the
+/// verify, and <c>backup restore</c> takes a safety backup, brings back the rows and the files, records the backups and
+/// writes <c>instance.restored</c>; while its marker exists <c>orvano</c> refuses to start.
+/// </summary>
+public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private const string Kept = "restore-kept-71c2";
+    private const string Later = "restore-later-9d04";
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_restore_brings_back_the_rows_and_files_and_records_the_backups()
+    {
+        var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        using var client = host.CreateClient();
+        await MayRecreateDatabaseAsync(owner);
+        var (project, key) = await client.RowsProjectAsync(admin, CreateTable("notes"), AddColumn("notes", "body", "text"));
+        await client.InsertAsync(key, project, "notes", new { body = Kept });
+        var blob = Path.Combine(host.StorageRoot, "projects", "p1", "blob");
+        Directory.CreateDirectory(Path.GetDirectoryName(blob)!);
+        await File.WriteAllTextAsync(blob, Kept, Cancel);
+
+        var (exit, lines) = await RunAsync(host, "backup", "create");
+        Assert.Equal(0, exit);
+        var backupId = Result(lines).GetProperty("backup_id").GetString()!;
+
+        // What changes after the backup: a row, a new file, a deleted file.
+        await client.InsertAsync(key, project, "notes", new { body = Later });
+        await File.WriteAllTextAsync(Path.Combine(host.StorageRoot, "projects", "p1", "later"), Later, Cancel);
+        File.Delete(blob);
+
+        (exit, lines) = await RunAsync(host, "backup", "list");
+        Assert.Equal(0, exit);
+        var listed = Result(lines).GetProperty("backups").EnumerateArray().Single(b => b.GetProperty("id").GetString() == backupId);
+        Assert.True(listed.GetProperty("usable").GetBoolean());
+
+        (exit, lines) = await RunAsync(host, "backup", "verify", backupId);
+        Assert.Equal(0, exit);
+        Assert.Equal("manual", Result(lines).GetProperty("kind").GetString());
+
+        (exit, lines) = await RunAsync(host, "backup", "restore", backupId);
+        Assert.True(exit == 0, string.Join('\n', lines));
+        Assert.Contains("""{"stage":"restore_dump"}""", lines);
+        var result = Result(lines);
+        Assert.Equal(backupId, result.GetProperty("backup_id").GetString());
+        var safetyId = result.GetProperty("safety_backup_id").GetString()!;
+        Assert.StartsWith("bkp_", safetyId, StringComparison.Ordinal);
+
+        // The rows and files are those of the backup; the restore marker is gone.
+        var schema = ProjectSchema.SchemaName(ProjectId.Parse(project, null));
+        Assert.Equal([Kept], await ColumnAsync(owner, $"SELECT body FROM \"{schema}\".notes ORDER BY body", Cancel));
+        Assert.Equal(Kept, await File.ReadAllTextAsync(blob, Cancel));
+        Assert.False(File.Exists(Path.Combine(host.StorageRoot, "projects", "p1", "later")));
+        Assert.False(File.Exists(Path.Combine(host.BackupsRoot, "tmp", "restore-in-progress.json")));
+
+        // Both backups are recorded as succeeded (the dump caught the restored one running), and the restore wrote its
+        // event with its audit row.
+        Assert.Equal("succeeded", await ScalarAsync<string>(owner, "SELECT status FROM backups.runs WHERE id = $1", Cancel, BackupId.Parse(backupId, null).Value));
+        Assert.Equal("succeeded", await ScalarAsync<string>(owner, "SELECT status FROM backups.runs WHERE id = $1", Cancel, BackupId.Parse(safetyId, null).Value));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'instance.restored'", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.audit_events WHERE action = 'instance.restored'", Cancel));
+
+        // The project's roles were repaired: its key still reads its rows through the API.
+        var read = await client.SendAsync(Rows(key, project, "notes"), Cancel);
+        Assert.Equal(System.Net.HttpStatusCode.OK, read.StatusCode);
+        Assert.Contains(Kept, await read.Content.ReadAsStringAsync(Cancel), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_changed_file_fails_the_verify_and_the_restore_changes_nothing()
+    {
+        var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        var (exit, lines) = await RunAsync(host, "backup", "create");
+        Assert.Equal(0, exit);
+        var backupId = Result(lines).GetProperty("backup_id").GetString()!;
+        var dump = Path.Combine(host.BackupsRoot, backupId, "database.dump.orvbk");
+        var bytes = await File.ReadAllBytesAsync(dump, Cancel);
+        bytes[^10] ^= 0x01;
+        await File.WriteAllBytesAsync(dump, bytes, Cancel);
+
+        (exit, lines) = await RunAsync(host, "backup", "verify", backupId);
+        Assert.Equal(1, exit);
+        Assert.Equal("verify_failed", Error(lines).GetProperty("reason").GetString());
+
+        var before = await ScalarAsync<long>(owner, "SELECT count(*) FROM backups.runs", Cancel);
+        (exit, lines) = await RunAsync(host, "backup", "restore", backupId);
+        Assert.Equal(1, exit);
+        Assert.Equal("verify_failed", Error(lines).GetProperty("reason").GetString());
+        Assert.Equal(before, await ScalarAsync<long>(owner, "SELECT count(*) FROM backups.runs", Cancel));
+        Assert.False(File.Exists(Path.Combine(host.BackupsRoot, "tmp", "restore-in-progress.json")));
+
+        (exit, lines) = await RunAsync(host, "backup", "verify", "bkp_01jf8k2m4q00000000000000a1");
+        Assert.Equal(1, exit);
+        Assert.Equal("not_found", Error(lines).GetProperty("reason").GetString());
+
+        (exit, _) = await RunAsync(host, "backup", "restore");
+        Assert.Equal(2, exit);
+    }
+
+    [Fact]
+    public async Task Orvano_refuses_to_start_while_a_restore_marker_exists_until_it_is_abandoned()
+    {
+        var (host, _, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Backups:LocalPath"] = host.BackupsRoot }).Build();
+        Assert.Null(BackupCommands.RestoreUnfinished(configuration));
+
+        Directory.CreateDirectory(Path.Combine(host.BackupsRoot, "tmp"));
+        await File.WriteAllTextAsync(Path.Combine(host.BackupsRoot, "tmp", "restore-in-progress.json"), "{}", Cancel);
+        Assert.Equal("A restore did not finish: run orvano server restore again", BackupCommands.RestoreUnfinished(configuration));
+
+        var (exit, lines) = await RunAsync(host, "backup", "restore", "--abandon");
+        Assert.Equal(0, exit);
+        Assert.True(Result(lines).GetProperty("abandoned").GetBoolean());
+        Assert.Null(BackupCommands.RestoreUnfinished(configuration));
+    }
+
+    private static async Task<(int Exit, List<string> Lines)> RunAsync(OrvanoAppFactory host, params string[] args)
+    {
+        using var output = new StringWriter();
+        var exit = await BackupCommands.RunAsync(host.Services, args, output, Cancel);
+        return (exit, [.. output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]);
+    }
+
+    private static JsonElement Result(List<string> lines) => Last(lines).GetProperty("result");
+
+    private static JsonElement Error(List<string> lines) => Last(lines).GetProperty("error");
+
+    private static JsonElement Last(List<string> lines) => JsonDocument.Parse(lines[^1]).RootElement.Clone();
+
+    private static HttpRequestMessage Rows(string key, string project, string table)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, $"/v1/db/{table}");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+        request.Headers.Add("Orvano-Project", project);
+        return request;
+    }
+
+    // The test owner login is no superuser, unlike Compose's: give it what dropping and creating its database needs.
+    private async Task MayRecreateDatabaseAsync(string owner)
+    {
+        var builder = new Npgsql.NpgsqlConnectionStringBuilder(owner);
+        await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER ROLE \"{builder.Username}\" CREATEDB", Cancel);
+        await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER DATABASE \"{builder.Database}\" OWNER TO \"{builder.Username}\"", Cancel);
+        await ExecuteAsync(postgres.SuperuserConnectionString, $"GRANT pg_signal_backend TO \"{builder.Username}\"", Cancel);
+    }
+}

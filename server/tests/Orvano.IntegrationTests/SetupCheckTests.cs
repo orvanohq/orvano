@@ -80,7 +80,8 @@ public sealed class SetupCheckTests(PostgresFixture postgres, MailpitFixture mai
             Check(report, "domain").GetProperty("detail").GetString());
         Assert.Equal(("attention", "waiting_for_domain"), Of(report, "https"));
         Assert.Equal(("passed", "ready"), Of(report, "function_runner"));
-        Assert.Equal(("passed", "connected_no_backups"), Of(report, "database"));
+        Assert.Equal(("passed", "backup_pending"), Of(report, "database"));
+        Assert.Contains("The first backup has not run yet.", Check(report, "database").GetProperty("detail").GetString(), StringComparison.Ordinal);
         Assert.Equal(("passed", "admins_present"), Of(report, "admin"));
         Assert.EndsWith("is the instance admin.", Check(report, "admin").GetProperty("detail").GetString(), StringComparison.Ordinal);
         Assert.Equal(("attention", "not_configured"), Of(report, "smtp"));

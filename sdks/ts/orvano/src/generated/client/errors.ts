@@ -127,6 +127,8 @@ export type OrvanoErrorCode =
   | "email.unsubscribe_link_invalid"
   /** Function not found */
   | "function.not_found"
+  /** Function being rebuilt */
+  | "function.rebuilding"
   /** Answer not valid */
   | "function_call.bad_answer"
   /** Body too large */
@@ -279,6 +281,8 @@ export type OrvanoErrorCode =
   | "route.not_found"
   /** Service unavailable */
   | "service.unavailable"
+  /** Site being rebuilt */
+  | "site.rebuilding"
   /** Bucket not found */
   | "storage.bucket_not_found"
   /** File not found */

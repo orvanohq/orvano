@@ -992,6 +992,13 @@ errors:
     default_hint: "List the project's functions. A function name is lowercase letters, digits and hyphens. To call a function, open its invoke rule or call with a server key holding functions.write."
     docs_path: "/docs/functions/runtimes-and-builds/"
     type: "https://orvano.dev/errors/function.not_found"
+  - code: "function.rebuilding"
+    status: 503
+    title: "Function being rebuilt"
+    description: "The instance was restored from a backup without this deployment's run image, and Orvano is building that image again from the kept source (spec 0092). Calls answer this until the rebuild ends."
+    default_hint: "Retry after the Retry-After seconds. The rebuild ends with a function_build.rebuilt event; if it could not rebuild, deploy the function again."
+    docs_path: "/docs/functions/calling-functions/"
+    type: "https://orvano.dev/errors/function.rebuilding"
   - code: "function_build.active"
     status: 409
     title: "Build still running"
@@ -1965,6 +1972,13 @@ errors:
     default_hint: "List the project's sites. A site name is lowercase letters, digits and single hyphens."
     docs_path: "/docs/sites/static-sites/"
     type: "https://orvano.dev/errors/site.not_found"
+  - code: "site.rebuilding"
+    status: 503
+    title: "Site being rebuilt"
+    description: "The instance was restored from a backup without this Next.js deployment's run image, and Orvano is building that image again from the kept source (spec 0092). The site answers this, as plain text with Retry-After, until the rebuild ends."
+    default_hint: "Retry after the Retry-After seconds. The rebuild ends with a site_deployment.rebuilt event; if it could not rebuild, deploy the site again."
+    docs_path: "/docs/sites/nextjs/"
+    type: "https://orvano.dev/errors/site.rebuilding"
   - code: "site.storage_limit_reached"
     status: 409
     title: "Site storage full"

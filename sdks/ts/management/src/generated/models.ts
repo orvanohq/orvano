@@ -288,6 +288,44 @@ export type AuthTemplateList = {
   smtp_configured: boolean;
 };
 
+export type Backup = {
+  id: BackupId;
+  kind: string;
+  status: string;
+  target: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  expires_at: string | null;
+  total_bytes: number | null;
+  database_bytes: number | null;
+  files_bytes: number | null;
+  orvano_version: string;
+  failure_reason: string | null;
+  requested_by: BackupRequester | null;
+  restore_command: string | null;
+};
+
+export type BackupId = `bkp_${string}`;
+
+export type BackupRequester = {
+  type: string;
+  id: string | null;
+};
+
+export type BackupStatus = {
+  enabled: boolean;
+  target: string;
+  location: string;
+  schedule: string;
+  time_zone: string;
+  retention_days: number;
+  next_run_at: string | null;
+  running: Backup | null;
+  last_succeeded: Backup | null;
+  last_failed: Backup | null;
+};
+
 export type BreachedPasswordCheck = {
   value: boolean;
   is_default: boolean;
@@ -536,6 +574,40 @@ export type CreateWebhookRequest = {
   events: string[];
   description?: string | null;
   enabled?: boolean | null;
+};
+
+export type DbBackup = {
+  id: BackupId;
+  kind: string;
+  status: string;
+  target: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  expires_at: string | null;
+  total_bytes: number | null;
+  database_bytes: number | null;
+  files_bytes: number | null;
+  orvano_version: string;
+  failure_reason: string | null;
+  requested_by: BackupRequester | null;
+  schema_matches: boolean;
+  restorable: boolean;
+};
+
+export type DbRestore = {
+  id: RestoreId;
+  backup_id: BackupId | null;
+  safety_backup_id: BackupId | null;
+  status: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  tables: number | null;
+  rows: number | null;
+  failure_reason: string | null;
+  requested_by: AccountId;
+  replaced_tables: string[] | null;
 };
 
 export type DbRow = Record<string, unknown>;
@@ -1545,6 +1617,8 @@ export type RequestExplanation = {
 };
 
 export type RequestId = `req_${string}`;
+
+export type RestoreId = `rst_${string}`;
 
 export type ResumableUpload = {
   id: UploadId;

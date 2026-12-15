@@ -12,10 +12,13 @@ import { ApprovalService } from "./services/approval.ts";
 import { AuditEventsService } from "./services/audit-events.ts";
 import { AuthTemplateService } from "./services/auth-template.ts";
 import { AuthUserService } from "./services/auth-user.ts";
+import { BackupService } from "./services/backup.ts";
 import { BucketFileService } from "./services/bucket-file.ts";
 import { BucketUploadService } from "./services/bucket-upload.ts";
 import { BucketService } from "./services/bucket.ts";
 import { CliLoginService } from "./services/cli-login.ts";
+import { DbBackupService } from "./services/db-backup.ts";
+import { DbRestoreService } from "./services/db-restore.ts";
 import { DocService } from "./services/doc.ts";
 import { DomainService } from "./services/domain.ts";
 import { EmailMessageService } from "./services/email-message.ts";
@@ -74,10 +77,13 @@ export * from "./services/approval.ts";
 export * from "./services/audit-events.ts";
 export * from "./services/auth-template.ts";
 export * from "./services/auth-user.ts";
+export * from "./services/backup.ts";
 export * from "./services/bucket-file.ts";
 export * from "./services/bucket-upload.ts";
 export * from "./services/bucket.ts";
 export * from "./services/cli-login.ts";
+export * from "./services/db-backup.ts";
+export * from "./services/db-restore.ts";
 export * from "./services/doc.ts";
 export * from "./services/domain.ts";
 export * from "./services/email-message.ts";
@@ -141,7 +147,10 @@ export type ManagementServices = {
   readonly securitySettings: SecuritySettingsService;
   readonly signInMethods: SignInMethodsService;
   readonly authUser: AuthUserService;
+  readonly backup: BackupService;
+  readonly dbBackup: DbBackupService;
   readonly migration: MigrationService;
+  readonly dbRestore: DbRestoreService;
   readonly schema: SchemaService;
   readonly sqlQuery: SqlQueryService;
   readonly table: TableService;
@@ -207,7 +216,10 @@ export function createManagementServices(transport: Transport): ManagementServic
     securitySettings: new SecuritySettingsService(transport),
     signInMethods: new SignInMethodsService(transport),
     authUser: new AuthUserService(transport),
+    backup: new BackupService(transport),
+    dbBackup: new DbBackupService(transport),
     migration: new MigrationService(transport),
+    dbRestore: new DbRestoreService(transport),
     schema: new SchemaService(transport),
     sqlQuery: new SqlQueryService(transport),
     table: new TableService(transport),

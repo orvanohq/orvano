@@ -28,6 +28,7 @@
     <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Logs\Orvano.Modules.Logs.csproj" />
     <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Usage\Orvano.Modules.Usage.csproj" />
     <ProjectReference Include="..\..\src\Modules\Orvano.Modules.GitHub\Orvano.Modules.GitHub.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Backups\Orvano.Modules.Backups.csproj" />
   </ItemGroup>
 
   <ItemGroup>

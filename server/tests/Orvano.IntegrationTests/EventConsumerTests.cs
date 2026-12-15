@@ -238,5 +238,5 @@ public sealed class EventConsumerTests(PostgresFixture postgres) : IClassFixture
     }
 
     private static async Task WaitForBookmarksAsync(string owner) =>
-        await PipelineTestHost.WaitUntilAsync(async () => await ScalarAsync<long>(owner, "SELECT count(*) FROM core.event_cursors", Cancel) == 23, TimeSpan.FromSeconds(10), "every consumer's bookmark (the probes, projects_setup, projects_members, auth_members, auth_projects, email_projects, email_users, db_projects, ai_issuers, ai_projects, ai_approvals, storage_projects, realtime_projects, functions_projects, function_triggers, webhooks, logs, sites_projects, sites_functions and usage_projects)");
+        await PipelineTestHost.WaitUntilAsync(async () => await ScalarAsync<long>(owner, "SELECT count(*) FROM core.event_cursors", Cancel) == 26, TimeSpan.FromSeconds(10), "every consumer's bookmark (the probes, projects_setup, projects_members, auth_members, auth_projects, email_projects, email_users, db_projects, ai_issuers, ai_projects, ai_approvals, storage_projects, realtime_projects, functions_projects, function_triggers, webhooks, logs, sites_projects, sites_functions, usage_projects, backups_projects, functions_restore and sites_restore)");
 }

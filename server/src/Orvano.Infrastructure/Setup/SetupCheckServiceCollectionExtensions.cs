@@ -22,7 +22,6 @@ public static class SetupCheckServiceCollectionExtensions
         services.AddSingleton<IValidateOptions<SetupCheckOptions>, SetupCheckOptionsValidator>();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<SetupChecks>();
-        services.AddSetupCheck<DatabaseSetupCheck>();
         services.AddV1Endpoints(SetupCheckEndpoints.Map);
         return services;
     }

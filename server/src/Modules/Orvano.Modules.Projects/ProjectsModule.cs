@@ -58,6 +58,7 @@ public static class ProjectsModule
                 await provider.GetRequiredService<SetupRepair>().RunAsync(cancellationToken).ConfigureAwait(false);
             });
         services.AddScoped<ProjectProvisioner>();
+        services.AddScoped<IProjectRoles, ProjectRoles>();
         services.AddScoped<SetupRepair>();
         services.AddSingleton<IMembershipDirectory, MembershipDirectory>();
         services.AddSingleton<IActorStanding, Standing.ActorStanding>();

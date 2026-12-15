@@ -25,6 +25,7 @@ internal sealed record RestoreProject(RestoreId RestoreId);
 [JsonSerializable(typeof(RestoreProject))]
 [JsonSerializable(typeof(NoPayload))]
 [JsonSerializable(typeof(BackupManifest))]
+[JsonSerializable(typeof(Restore.RestoreMarker))]
 internal sealed partial class BackupsJsonContext : JsonSerializerContext;
 
 /// <summary>The module's job kinds (spec 0092).</summary>

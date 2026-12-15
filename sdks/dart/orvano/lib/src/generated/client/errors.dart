@@ -186,6 +186,9 @@ abstract final class OrvanoErrorCodes {
   /// Function not found
   static const String functionNotFound = 'function.not_found';
 
+  /// Function being rebuilt
+  static const String functionRebuilding = 'function.rebuilding';
+
   /// Answer not valid
   static const String functionCallBadAnswer = 'function_call.bad_answer';
 
@@ -413,6 +416,9 @@ abstract final class OrvanoErrorCodes {
 
   /// Service unavailable
   static const String serviceUnavailable = 'service.unavailable';
+
+  /// Site being rebuilt
+  static const String siteRebuilding = 'site.rebuilding';
 
   /// Bucket not found
   static const String storageBucketNotFound = 'storage.bucket_not_found';
