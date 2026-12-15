@@ -68,7 +68,7 @@ Spec [0088](../specs/0088-command-palette/index.md) · code in `console/src/pale
 - [x] Design it (spec): `/architect command palette`
 - [ ] Build it: `/develop command palette`
   - [x] The thread: shortcut, trigger, dialog, Go to pages and the close then move order (AC-1 to AC-4, AC-11)
-  - [ ] Intents and the first actions, the target step, in place actions (AC-8, AC-12 to AC-14)
+  - [x] Intents and the first actions, the target step, in place actions (AC-8, AC-12 to AC-14)
   - [ ] Resources, projects, the empty query order, counts (AC-5 to AC-7, AC-9, AC-10)
   - [ ] The whole catalog with its owners, roles, destructive marks, recents and the leave guard on the router blocker (AC-8, AC-11, AC-15 to AC-17)
   - [ ] Accessibility, the Playwright and axe suite, the docs page (AC-18 to AC-20)

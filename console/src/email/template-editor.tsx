@@ -32,6 +32,7 @@ import { SettingsSection } from "@/project-settings/settings-section";
 import { useProject } from "@/projects/projects";
 import { emailNav } from "@/shell/nav";
 import { projectHref } from "@/shell/project-id";
+import { usePaletteAction } from "@/palette/intent";
 
 import { EmailPreview } from "./email-preview";
 import { LeaveGuard } from "./leave-guard";
@@ -162,6 +163,11 @@ function Editor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [problem, setProblem] = useState<ActionProblem | null>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
+  // The command palette's Delete email template opens this same confirm (spec 0088).
+  usePaletteAction("email.delete_template", () => setConfirmDelete(true), {
+    enabled: canEdit,
+    target: template.key,
+  });
 
   const form = useForm<TemplateValues>({
     resolver: zodResolver(templateSchema),

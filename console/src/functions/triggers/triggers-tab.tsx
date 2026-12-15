@@ -39,6 +39,7 @@ import {
   useTriggersQuery,
 } from "./triggers";
 import { When } from "@/components/when";
+import { usePaletteAction, paletteOpener } from "@/palette/intent";
 
 /** The Triggers tab (spec 0068, AC-13). Every role reads it; developers and admins change it. */
 export function TriggersTab() {
@@ -111,6 +112,23 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
     setError(null);
   };
 
+  // The command palette's Add trigger runs the button's own function, once the event types are read (spec 0088).
+  usePaletteAction(
+    "functions.add_trigger",
+    () => {
+      const from = paletteOpener("functions.add_trigger");
+      if (from) {
+        opened(from);
+      }
+      setEditing("new");
+    },
+    {
+      enabled: canChange,
+      target: fn.name,
+      ready: types.data !== undefined || types.isError,
+    },
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -120,6 +138,7 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
         {canChange && (
           <Button
             disabled={!types.data && !types.isError}
+            data-palette-opener="functions.add_trigger"
             onClick={(event) => {
               opened(event.currentTarget);
               setEditing("new");

@@ -47,6 +47,7 @@ import {
   type TokenFilter,
 } from "./agent-tokens";
 import { When } from "@/components/when";
+import { usePaletteAction } from "@/palette/intent";
 
 /**
  * Connected agents (spec 0033, AC-22; moved to the AI area by spec 0080, AC-9): the project's agent tokens, newest
@@ -66,6 +67,10 @@ export function AgentTokensTable({ project }: { project: string }) {
   const opener = useRef<HTMLElement | null>(null);
   const [revoking, setRevoking] = useState<AgentToken | null>(null);
   const [problem, setProblem] = useState<ActionProblem | null>(null);
+  // The command palette's Issue agent token opens the same dialog (spec 0088).
+  usePaletteAction("ai.issue_token", () => setCreating(true), {
+    enabled: canChange,
+  });
 
   const revoke = async (token: AgentToken) => {
     setProblem(null);

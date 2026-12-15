@@ -15,6 +15,7 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
+import { usePaletteAction } from "@/palette/intent";
 
 import { IndexDialog } from "./index-dialog";
 import { describe, dropIndex } from "./operations";
@@ -25,6 +26,11 @@ import type { TabProps } from "./table-page";
 export function AddIndexButton({ table }: TabProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  // Shown to developers only, so the palette's intent finds the gate already passed (spec 0088).
+  usePaletteAction("database.add_index", () => setOpen(true), {
+    enabled: true,
+    target: table.name,
+  });
   return (
     <>
       <Button ref={button} variant="secondary" onClick={() => setOpen(true)}>

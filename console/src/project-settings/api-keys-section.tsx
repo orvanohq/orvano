@@ -57,6 +57,7 @@ import {
 import { RollKeyDialog } from "./roll-key-dialog";
 import { SettingsSection } from "./settings-section";
 import { When } from "@/components/when";
+import { usePaletteAction } from "@/palette/intent";
 
 /**
  * API keys (spec 0013, AC-19): the project's server keys, newest first, with a switch that also shows revoked and
@@ -77,6 +78,10 @@ export function ApiKeysSection({ project }: { project: string }) {
   const [rolling, setRolling] = useState<ApiKey | null>(null);
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
   const [problem, setProblem] = useState<ActionProblem | null>(null);
+  // The command palette's Create API key opens the same dialog (spec 0088).
+  usePaletteAction("settings.create_api_key", () => setCreating(true), {
+    enabled: canChange,
+  });
 
   const revoke = async (key: ApiKey) => {
     setProblem(null);

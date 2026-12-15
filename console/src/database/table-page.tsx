@@ -36,6 +36,7 @@ import { tableHref } from "./routes";
 import { findTable, schemaKey, useSchema } from "./schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { SectionNav } from "@/components/section-nav";
+import { usePaletteAction } from "@/palette/intent";
 
 /** What a table tab gets: the project, the schema and its table, and whether the person may change it. */
 export type TabProps = {
@@ -187,6 +188,33 @@ function TableActions({
   const trigger = useRef<HTMLButtonElement>(null);
   const [renaming, setRenaming] = useState(false);
 
+  // Drop table plans at once and opens the review, as the menu item does (spec 0034, AC-6).
+  const drop = () =>
+    flow.planFromMenu(
+      {
+        description: describe.dropTable(table.name),
+        operations: [dropTable(table.name)],
+      },
+      {
+        origin: trigger.current,
+        onApplied: () => {
+          router.replace(projectHref(serviceNav.database.route, project));
+          return "heading";
+        },
+      },
+    );
+  const rename = () => setRenaming(true);
+  // The command palette's Rename table and Drop table run the same two functions (spec 0088).
+  usePaletteAction("database.rename_table", rename, {
+    enabled: true,
+    target: table.name,
+  });
+  usePaletteAction("database.drop_table", drop, {
+    enabled: true,
+    target: table.name,
+    ready: !flow.planning,
+  });
+
   return (
     <>
       <DropdownMenu>
@@ -201,29 +229,8 @@ function TableActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setRenaming(true)}>
-            Rename table
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={() =>
-              flow.planFromMenu(
-                {
-                  description: describe.dropTable(table.name),
-                  operations: [dropTable(table.name)],
-                },
-                {
-                  origin: trigger.current,
-                  onApplied: () => {
-                    router.replace(
-                      projectHref(serviceNav.database.route, project),
-                    );
-                    return "heading";
-                  },
-                },
-              )
-            }
-          >
+          <DropdownMenuItem onSelect={rename}>Rename table</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onSelect={drop}>
             Drop table
           </DropdownMenuItem>
         </DropdownMenuContent>

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound, ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
 import { Link, useSearchParams } from "@/router/navigation";
 import { useId, useRef, useState } from "react";
+import { OrvanoApiError } from "orvano";
 import type { Webhook } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
@@ -37,9 +38,12 @@ import {
   deliveryText,
   useEventTypesQuery,
   useWebhooksQuery,
+  webhookQuery,
   webhooksKey,
 } from "./webhooks";
 import { Page } from "@/components/page";
+import { anyTarget, usePaletteAction } from "@/palette/intent";
+import { announce } from "@/palette/store";
 
 const item = serviceNav.webhooks;
 
@@ -109,6 +113,44 @@ function WebhooksSection({ project }: { project: string }) {
   };
 
   const rows = webhooks.data?.pages.flatMap((page) => page.data) ?? [];
+
+  const add = () => {
+    opener.current = addButton.current;
+    setDialog({ open: true, editing: null });
+  };
+  /** The webhook a palette action names: from the loaded pages, else read once (spec 0088). */
+  const find = async (target: string | null): Promise<Webhook | null> => {
+    const loaded = rows.find((w) => w.id === target);
+    if (loaded || target === null) {
+      return loaded ?? null;
+    }
+    try {
+      return await client.fetchQuery(webhookQuery(project, target));
+    } catch (error) {
+      announce(
+        error instanceof OrvanoApiError && error.status === 404
+          ? "That webhook no longer exists."
+          : "Could not load the webhook. Try again from the page.",
+      );
+      return null;
+    }
+  };
+  // The command palette's webhook actions run the buttons' own functions once the event types are read (spec 0088).
+  const ready = types.data !== undefined;
+  usePaletteAction("webhooks.add", add, { enabled: canChange, ready });
+  usePaletteAction(
+    "webhooks.rotate_secret",
+    (target) =>
+      void find(target).then((webhook) => webhook && setRotating(webhook)),
+    { enabled: canChange, ready, target: anyTarget },
+  );
+  usePaletteAction(
+    "webhooks.delete",
+    (target) =>
+      void find(target).then((webhook) => webhook && setRemoving(webhook)),
+    { enabled: canChange, ready, target: anyTarget },
+  );
+
   return (
     <SettingsSection
       id={`${id}-title`}
@@ -120,10 +162,7 @@ function WebhooksSection({ project }: { project: string }) {
             ref={addButton}
             variant="secondary"
             disabled={!types.data}
-            onClick={() => {
-              opener.current = addButton.current;
-              setDialog({ open: true, editing: null });
-            }}
+            onClick={add}
           >
             <Plus aria-hidden="true" />
             Add webhook

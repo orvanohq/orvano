@@ -38,6 +38,7 @@ export function BucketPanel({ project }: { project: string }) {
             variant="ghost"
             size="icon-sm"
             aria-label="New bucket"
+            data-palette-opener="storage.new_bucket"
             onClick={() => setCreating(true)}
           >
             <Plus aria-hidden="true" />

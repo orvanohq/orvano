@@ -76,6 +76,7 @@ import {
 } from "./webhooks";
 import { When } from "@/components/when";
 import { formatDate, whenText } from "@/lib/time";
+import { paletteOpener, usePaletteAction } from "@/palette/intent";
 
 const all = "all";
 
@@ -141,6 +142,22 @@ export function DeliveriesView({
     }
   };
 
+  // The command palette's Send test event runs the button's own function, with that button (spec 0088).
+  usePaletteAction(
+    "webhooks.send_test",
+    () => {
+      const button = paletteOpener("webhooks.send_test");
+      if (button) {
+        void test(button);
+      }
+    },
+    {
+      enabled: canChange && (endpoint.data?.enabled ?? false),
+      ready: endpoint.data !== undefined && !sending,
+      target: webhook,
+    },
+  );
+
   const rows = messages.data?.pages.flatMap((page) => page.data) ?? [];
   const url = endpoint.data?.url ?? "";
   return (
@@ -193,6 +210,7 @@ export function DeliveriesView({
                 <Button
                   variant="secondary"
                   disabled={sending}
+                  data-palette-opener="webhooks.send_test"
                   onClick={(event) => void test(event.currentTarget)}
                 >
                   {sending ? (

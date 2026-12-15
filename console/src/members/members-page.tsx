@@ -11,6 +11,7 @@ import { InviteDialog } from "./invite-dialog";
 import { MembersTable } from "./members-table";
 import { PendingInvitations } from "./pending-invitations";
 import { Page } from "@/components/page";
+import { usePaletteAction } from "@/palette/intent";
 
 /**
  * `/console/members/` (spec 0011, AC-16): the member table for everyone; for an admin also "Invite member", the role
@@ -20,6 +21,10 @@ export function MembersPage() {
   const isAdmin = hasRole(useRole(), "admin");
   const [inviting, setInviting] = useState(false);
   const [problem, setProblem] = useState<ActionProblem | null>(null);
+  // The command palette's Invite member opens the same dialog (spec 0088).
+  usePaletteAction("members.invite", () => setInviting(true), {
+    enabled: isAdmin,
+  });
 
   return (
     <Page width="form">

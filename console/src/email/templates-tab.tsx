@@ -20,6 +20,7 @@ import { SettingsSection } from "@/project-settings/settings-section";
 import { TemplateDialog, templateHref } from "./template-dialog";
 import { useEmailTemplatesQuery } from "./templates";
 import { When } from "@/components/when";
+import { usePaletteAction } from "@/palette/intent";
 
 /**
  * Email, Templates (spec 0056, AC-20): the project's templates with their key, name, subject, variables and when they
@@ -32,6 +33,10 @@ export function TemplatesTab({ project }: { project: string }) {
   const newButton = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const rows = templates.data?.pages.flatMap((page) => page.data) ?? [];
+  // The command palette's New email template opens the same dialog (spec 0088).
+  usePaletteAction("email.new_template", () => setOpen(true), {
+    enabled: canChange,
+  });
 
   return (
     <SettingsSection

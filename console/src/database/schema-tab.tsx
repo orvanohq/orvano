@@ -20,6 +20,7 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
+import { usePaletteAction } from "@/palette/intent";
 
 import { ColumnDialog } from "./column-dialog";
 import { defaultWords, describe, dropColumn } from "./operations";
@@ -31,6 +32,11 @@ import type { TabProps } from "./table-page";
 export function AddColumnButton({ table, schema }: TabProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  // Shown to developers only, so the palette's intent finds the gate already passed (spec 0088).
+  usePaletteAction("database.add_column", () => setOpen(true), {
+    enabled: true,
+    target: table.name,
+  });
   return (
     <>
       <Button ref={button} variant="secondary" onClick={() => setOpen(true)}>

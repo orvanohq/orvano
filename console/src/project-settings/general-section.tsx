@@ -26,6 +26,7 @@ import {
 
 import { SettingsSection } from "./settings-section";
 import { When } from "@/components/when";
+import { usePaletteAction } from "@/palette/intent";
 
 const schema = z.object({ name: nameSchema });
 
@@ -46,6 +47,12 @@ export function GeneralSection({ project }: { project: Project }) {
     defaultValues: { name: project.name },
   });
   const { errors, isSubmitting, isDirty } = form.formState;
+  // The command palette's Rename project puts you in the name field with its text selected (spec 0088).
+  usePaletteAction(
+    "settings.rename_project",
+    () => form.setFocus("name", { shouldSelect: true }),
+    { enabled: canRename },
+  );
 
   useEffect(() => {
     if (!form.formState.isDirty) {

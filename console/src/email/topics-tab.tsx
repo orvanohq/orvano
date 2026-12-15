@@ -24,6 +24,7 @@ import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadError } from "@/components/states/load-error";
 import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
+import { usePaletteAction } from "@/palette/intent";
 
 import { SubscribersSheet } from "./subscribers-sheet";
 import { TopicDialog } from "./topic-dialog";
@@ -61,6 +62,13 @@ export function TopicsTab({ project }: { project: string }) {
     }
   };
 
+  const newTopic = () => {
+    opener.current = newButton.current;
+    setDialog({ open: true, editing: null });
+  };
+  // The command palette's New email topic runs the button's own function (spec 0088).
+  usePaletteAction("email.new_topic", newTopic, { enabled: canChange });
+
   const remove = async (topic: EmailTopic) => {
     setProblem(null);
     try {
@@ -79,14 +87,7 @@ export function TopicsTab({ project }: { project: string }) {
       description="Lists of users your app emails, such as news. Users subscribe and unsubscribe from your app, and every topic email carries an unsubscribe link."
       actions={
         canChange && (
-          <Button
-            ref={newButton}
-            variant="secondary"
-            onClick={() => {
-              opener.current = newButton.current;
-              setDialog({ open: true, editing: null });
-            }}
-          >
+          <Button ref={newButton} variant="secondary" onClick={newTopic}>
             <Plus aria-hidden="true" />
             New topic
           </Button>
