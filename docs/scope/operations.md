@@ -73,12 +73,12 @@ Optional monitoring outputs for people who run their own dashboards.
 **Done when:** an optional Prometheus `/metrics` endpoint and an optional OpenTelemetry export (off by default) work and carry project and request id.
 Spec [0093](../specs/0093-metrics-tracing-export/index.md). Decided: `/metrics` on a separate port (`9464`) that Caddy never forwards to, picked by the socket's local port; OTLP through the existing `OTEL_EXPORTER_OTLP_*` switch for `orvano` (traces, metrics, logs) and the executor (traces, metrics); the project ID on the request metric (switchable, cardinality capped), spans and logs, the request ID on spans and logs only; spans allowlisted, logs through `CredentialPatterns` plus an email pattern.
 - [x] Design it (spec): `/architect metrics & tracing export`
-- [ ] Build it: `/develop metrics & tracing export`
-  - [ ] The metrics port: settings, the second address, the scrape and its wall, on a real Kestrel test host (AC-1 to AC-4)
-  - [ ] Project and request ID on spans, metrics and logs, the project label switch and the cardinality limit (AC-5 to AC-7)
-  - [ ] The OTLP settings, the scrubbers and the leak tests (AC-8 to AC-13)
-  - [ ] Compose, the smoke test with a local collector, and the docs page (AC-14, AC-15)
-- [ ] Verify it: `/check verify metrics & tracing export`
+- [x] Build it: `/develop metrics & tracing export`
+  - [x] The metrics port: settings, the second address, the scrape and its wall, on a real Kestrel test host (AC-1 to AC-4)
+  - [x] Project and request ID on spans, metrics and logs, the project label switch and the cardinality limit (AC-5 to AC-7)
+  - [x] The OTLP settings, the scrubbers and the leak tests (AC-8 to AC-13)
+  - [x] Compose, the smoke test with a local collector, and the docs page (AC-14, AC-15)
+- [x] Verify it: `/check verify metrics & tracing export`
 
 ### 98. Supply chain hardening
 Proof that what people pull is what was built.
