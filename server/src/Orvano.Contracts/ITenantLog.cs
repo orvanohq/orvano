@@ -309,7 +309,9 @@ public sealed class TenantLogEntry
         ArgumentNullException.ThrowIfNull(outcome);
         var what = pullRequest is { } number
             ? string.Create(CultureInfo.InvariantCulture, $"pull request #{number} ({branch}) of {repository}")
-            : $"push of {(commit is null ? "?" : commit.Length > 12 ? commit[..12] : commit)} to {branch} of {repository}";
+            : commit is null
+                ? $"deletion of {branch} of {repository}"
+                : $"push of {(commit.Length > 12 ? commit[..12] : commit)} to {branch} of {repository}";
         var message = $"site {Clean(site, 64)}: {what}: {outcome}" + (reason is null ? "" : $" ({reason})");
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer))

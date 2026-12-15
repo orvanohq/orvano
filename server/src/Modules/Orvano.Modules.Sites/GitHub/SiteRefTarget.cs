@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
@@ -18,14 +19,20 @@ namespace Orvano.Modules.Sites.GitHub;
 /// repository whose previews are not <c>none</c> (a fork's pull request makes nothing but a tenant log entry), and
 /// <c>sites.branch_deleted</c> for each linked site of a deleted branch's repository, in the delivery's transaction.
 /// </summary>
-internal sealed class SiteRefTarget(IJobQueue queue, IProjectDirectory projects, ITenantLog tenantLog, SitesMetrics metrics, IOptions<SitesOptions> options)
-    : IGitHubRefTarget
+internal sealed partial class SiteRefTarget(
+    IJobQueue queue,
+    IProjectDirectory projects,
+    ITenantLog tenantLog,
+    SitesMetrics metrics,
+    IOptions<SitesOptions> options,
+    ILogger<SiteRefTarget> logger) : IGitHubRefTarget
 {
+    private readonly Dictionary<ProjectId, OrganizationId?> _organizations = [];
+
     public async Task<int> BranchDeletedAsync(DbConnection connection, DbTransaction transaction, GitHubBranchDeleted deletion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(deletion);
-        var (links, _) = await SiteGitHubLinkStore.FindForPushAsync(connection, transaction, deletion.RepositoryId, deletion.Branch,
-            options.Value.GitHub.MaxLinksPerPush, cancellationToken).ConfigureAwait(false);
+        var links = await FindLinksAsync(connection, transaction, deletion.RepositoryId, deletion.Branch, cancellationToken).ConfigureAwait(false);
         var queued = 0;
         foreach (var link in links)
         {
@@ -46,8 +53,7 @@ internal sealed class SiteRefTarget(IJobQueue queue, IProjectDirectory projects,
     public async Task<int> PullRequestAsync(DbConnection connection, DbTransaction transaction, GitHubPullRequest pullRequest, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(pullRequest);
-        var (links, _) = await SiteGitHubLinkStore.FindForPushAsync(connection, transaction, pullRequest.RepositoryId, pullRequest.HeadBranch,
-            options.Value.GitHub.MaxLinksPerPush, cancellationToken).ConfigureAwait(false);
+        var links = await FindLinksAsync(connection, transaction, pullRequest.RepositoryId, pullRequest.HeadBranch, cancellationToken).ConfigureAwait(false);
         var queued = 0;
         foreach (var link in links)
         {
@@ -82,8 +88,35 @@ internal sealed class SiteRefTarget(IJobQueue queue, IProjectDirectory projects,
         return queued;
     }
 
-    private async Task<OrganizationId?> OrganizationAsync(ProjectId projectId, CancellationToken cancellationToken) =>
-        (await projects.FindAsync(projectId, cancellationToken).ConfigureAwait(false))?.OrganizationId;
+    /// <summary>The linked sites of the repository, at most <c>Sites:GitHub:MaxLinksPerPush</c>, with the same warning as a push past the cap.</summary>
+    private async Task<IReadOnlyList<SitePushLink>> FindLinksAsync(DbConnection connection, DbTransaction transaction, long repositoryId, string branch,
+        CancellationToken cancellationToken)
+    {
+        var max = options.Value.GitHub.MaxLinksPerPush;
+        var (links, total) = await SiteGitHubLinkStore.FindForPushAsync(connection, transaction, repositoryId, branch, max, cancellationToken).ConfigureAwait(false);
+        if (total > links.Count)
+        {
+            LogFanOutCapped(logger, repositoryId, total - links.Count, max);
+        }
+
+        return links;
+    }
+
+    /// <summary>The project's organization, read once per project in this delivery (the target is scoped to one delivery).</summary>
+    private async Task<OrganizationId?> OrganizationAsync(ProjectId projectId, CancellationToken cancellationToken)
+    {
+        if (!_organizations.TryGetValue(projectId, out var organizationId))
+        {
+            organizationId = (await projects.FindAsync(projectId, cancellationToken).ConfigureAwait(false))?.OrganizationId;
+            _organizations[projectId] = organizationId;
+        }
+
+        return organizationId;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "A GitHub event of repository {RepositoryId} matched more site links than Sites:GitHub:MaxLinksPerPush ({Max}); {Skipped} were skipped.")]
+    private static partial void LogFanOutCapped(ILogger logger, long repositoryId, int skipped, int max);
 }
 
 /// <summary>
@@ -161,6 +194,14 @@ internal sealed class PullRequestJob(
         {
             if (alias is null)
             {
+                // A closed pull request with no alias yet (its opened event is late or still retrying): keep a closed
+                // alias with this event's time, so an older opened that runs later ends stale_event instead of opening it.
+                // No comment: Orvano never posted one for it.
+                var tombstone = new AliasRow(site.Id, AliasLabels.ForPullRequest(e.Number), site.ProjectId, AliasRow.PullRequestKind, e.HeadBranch, e.Number,
+                    null, now, e.UpdatedAt, e.InstallationId, e.Repository, null, now, now);
+                await AliasStore.InsertAsync(connection, raw, tombstone, cancellationToken).ConfigureAwait(false);
+                await aliases.WriteAsync(connection, raw, SiteAliasChanged.Created, organizationId, site.Name, null, tombstone, now, cancellationToken)
+                    .ConfigureAwait(false);
                 return "closed";
             }
 

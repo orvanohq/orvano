@@ -94,7 +94,7 @@ public static partial class GitLinkRules
         }
 
         return Folder(folder) is null
-            ? new FieldError("body", "folder", "invalid", "folder must be a relative path inside the repository with no leading or trailing /, such as web or apps/site, or empty for the root.")
+            ? new FieldError("body", "folder", "invalid", "folder must be a relative path inside the repository with no leading or trailing /, such as functions/api or apps/web, or empty for the root.")
             : null;
     }
 

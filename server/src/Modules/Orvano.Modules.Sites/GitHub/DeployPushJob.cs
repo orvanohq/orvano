@@ -202,7 +202,9 @@ internal sealed partial class DeployPushJob(
         private void Retry(string reason, TimeSpan? wait)
         {
             LogRetry(owner._logger, push.ProjectId.Value, push.SiteId.Value, reason, attempt);
-            throw new JobRetryException(wait ?? BusyWait * Math.Pow(2, Math.Min(attempt - 1, 4)));
+            var max = SitesJobs.DeployPush.Options.MaxRetryDelay;
+            var next = wait ?? BusyWait * Math.Pow(2, Math.Min(attempt - 1, 4));
+            throw new JobRetryException(next > max ? max : next);
         }
 
         /// <summary>Steps 1 and 2 of AC-6 in a short transaction: the site, its link, the target and the order.</summary>
@@ -530,10 +532,11 @@ internal sealed partial class DeployPushJob(
                 return;
             }
 
-            var link = await SiteGitHubLinkStore.FindAsync(connection, raw, site.Id, cancellationToken).ConfigureAwait(false);
-            if (link is null || link.RepositoryId != push.RepositoryId)
+            // The same link and order checks as a success: a push superseded or relinked meanwhile records no failure.
+            var (_, outcome) = await CheckAsync(connection, raw, site, cancellationToken).ConfigureAwait(false);
+            if (outcome is not null)
             {
-                owner.End(push, _site, SitePushOutcomes.LinkChanged, null);
+                owner.End(push, _site, outcome, null);
                 return;
             }
 

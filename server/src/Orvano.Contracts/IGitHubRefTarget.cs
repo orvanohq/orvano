@@ -51,11 +51,7 @@ public sealed record GitHubPullRequest(
     bool FromFork,
     bool Merged,
     DateTimeOffset UpdatedAt,
-    DateTimeOffset ReceivedAt)
-{
-    /// <summary>Whether the action leaves the pull request open.</summary>
-    public bool IsOpen => Action != "closed";
-}
+    DateTimeOffset ReceivedAt);
 
 /// <summary>
 /// Writes Orvano's own comment on a pull request through the instance's GitHub App (spec 0087, AC-12), with an

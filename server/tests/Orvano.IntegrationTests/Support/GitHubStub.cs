@@ -96,6 +96,13 @@ public sealed class GitHubStub : IAsyncDisposable
 
     public string OwnerType { get; set; } = "User";
 
+    private static readonly string[] PullRequestEvents = ["push", "pull_request"];
+
+    private static readonly string[] PushOnly = ["push"];
+
+    /// <summary>Whether installations answer with <c>pull_requests: write</c> and the <c>pull_request</c> event (spec 0087, AC-12).</summary>
+    public bool PullRequestPermission { get; set; } = true;
+
     public string WebhookSecret { get; set; } = "whsec_" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 
     public string ClientId { get; set; } = "Iv23stubclient";
@@ -134,6 +141,7 @@ public sealed class GitHubStub : IAsyncDisposable
     public void Reset()
     {
         Code = null;
+        PullRequestPermission = true;
         Fault = GitHubStubFault.None;
         OwnerLogin = "octo";
         OwnerType = "User";
@@ -378,6 +386,10 @@ public sealed class GitHubStub : IAsyncDisposable
             account = new { login = i.Value, type = "User" },
             repository_selection = "selected",
             html_url = $"{BaseUrl}/settings/installations/{i.Key}",
+            permissions = PullRequestPermission
+                ? new Dictionary<string, string> { ["contents"] = "read", ["metadata"] = "read", ["pull_requests"] = "write" }
+                : new Dictionary<string, string> { ["contents"] = "read", ["metadata"] = "read" },
+            events = PullRequestPermission ? PullRequestEvents : PushOnly,
         }).ToArray()));
 
     private async Task<IResult> IssueTokenAsync(HttpContext context, long id)
