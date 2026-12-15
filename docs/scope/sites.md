@@ -64,20 +64,20 @@ Spec [0087](../specs/0087-github-deploys-preview-urls/index.md) · code `server/
 - [x] Verify it: `/check verify github deploys & preview urls`
 - [x] Test it: `/test github deploys & preview urls`
 
-### 85. Sites console & agent tools · in-progress · Beta
+### 85. Sites console & agent tools · done · Beta
 The console pages for sites, plus the CLI commands and MCP tools that waited for this milestone.
 **Done when:** the console covers deployments, preview links, build logs, domains, environment variables, promote and rollback; `orvano sites deploy|list|promote|rollback` and the MCP tools `deploy_site` and `get_deployment_status` work.
 **From spec 0084:** point the Overview's failing domains issue (`console/src/overview/health.ts`, today a docs link) at the console domains page.
 Spec [0090](../specs/0090-sites-console-agent-tools/index.md) · code `console/src/sites/`, `server/src/Modules/Orvano.Modules.Sites/`
 - [x] Design it (spec): `/architect sites console & agent tools`
-- [ ] Build it: `/develop sites console & agent tools`
-  - [ ] Agent thread: the inline deploy `site.deploy` on the shared upload core, agent marks and the ten MCP tools with the Next.js admin rule, env values withheld (AC-15, AC-16, AC-19)
-  - [ ] Site delete approval: `SiteDeletion`, the `site_delete` kind, `site.request_delete` (AC-17)
-  - [ ] Contract, SDKs, CLI (`orvano sites promote`) and pinned lists (AC-20, AC-21)
-  - [ ] Console: the Sites area, deploy, deployments, promote and roll back, build log, previews, environment, GitHub, settings, the Domains page, the Overview link and the palette (AC-1 to AC-14, AC-18)
-  - [ ] Close out: tests, axe, docs, the skill (AC-22, AC-23)
-- [ ] Verify it: `/check verify sites console & agent tools`
-- [ ] Test it: `/test sites console & agent tools`
+- [x] Build it: `/develop sites console & agent tools`
+  - [x] Agent thread: the inline deploy `site.deploy` on the shared upload core, agent marks and the ten MCP tools with the Next.js admin rule, env values withheld (AC-15, AC-16, AC-19)
+  - [x] Site delete approval: `SiteDeletion`, the `site_delete` kind, `site.request_delete` (AC-17)
+  - [x] Contract, SDKs, CLI (`orvano sites promote`) and pinned lists (AC-20, AC-21)
+  - [x] Console: the Sites area, deploy, deployments, promote and roll back, build log, previews, environment, GitHub, settings, the Domains page, the Overview link and the palette (AC-1 to AC-14, AC-18)
+  - [x] Close out: tests, axe, docs, the skill (AC-22, AC-23)
+- [x] Verify it: `/check verify sites console & agent tools`
+- [x] Test it: `/test sites console & agent tools`
 
 ## Deferred
 - **Agent tools for domains and GitHub links**: MCP tools for custom domains (with a `domain_delete` approval) and a site's GitHub link and aliases (spec 0090 follow up)
