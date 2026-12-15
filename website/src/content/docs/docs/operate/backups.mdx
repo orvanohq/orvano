@@ -1,0 +1,170 @@
+---
+title: Backups and restore
+description: How Orvano backs up its database and files every night, where the backups go, how to restore a whole server or one project's rows, and what each failure means.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every night Orvano backs itself up: one copy of its whole PostgreSQL database plus an archive of the uploaded files, function sources and site files. Each backup is encrypted, goes to a folder on the server or to an S3 compatible bucket of your own, and is kept for 7 days. You can also back up whenever you like, restore a whole server from the command line, and restore one project's rows from the console.
+
+The examples use `https://orvano.example.com` and the server folder `/opt/orvano` that `orvano server init` makes. Put your own in their place.
+
+## What a backup holds
+
+- **The database**: every project's tables and rows, users, keys, functions, settings, the audit log, everything Orvano keeps in PostgreSQL.
+- **The files**: uploaded storage files (unless storage lives in S3, see below), function sources and site files.
+- **A manifest**: the Orvano version that made it, the sizes and checksums of every file, and which projects it holds.
+
+It does **not** hold your master key (`ORVANO_MASTER_KEY` in `.env`). The backup is encrypted with a key that only the master key opens, so a stolen backup is useless on its own, and a backup without its master key is useless to you too. Keep a copy of `.env`, or at least `ORVANO_MASTER_KEY`, somewhere apart from the backups: a password manager is a good place.
+
+When storage uses S3 (`ORVANO_STORAGE_BACKEND=s3`), the uploaded files live in your bucket and are not copied into the backup. Use your provider's versioning or replication for those; a restore checks that the bucket still holds the files the database names.
+
+Built function and Next.js images are not backed up either. After a restore Orvano builds them again from the kept sources, and a function or site answers `503` with `function.rebuilding` or `site.rebuilding` until its image is ready.
+
+## The defaults
+
+You need to change nothing: backups are on from the first start.
+
+| Setting in `.env`              | Default               | What it does                                                                       |
+| ------------------------------ | --------------------- | ---------------------------------------------------------------------------------- |
+| `ORVANO_BACKUPS_ENABLED`       | `true`                | Turns the nightly backup on or off. You can still back up by hand while it is off. |
+| `ORVANO_BACKUP_SCHEDULE`       | `0 2 * * *`           | When the nightly backup runs, a five field cron line.                              |
+| `ORVANO_BACKUP_TIME_ZONE`      | `UTC`                 | The time zone of the schedule, an IANA name such as `Europe/Berlin`.               |
+| `ORVANO_BACKUP_RETENTION_DAYS` | `7`                   | How many days a backup is kept, 1 to 365. The newest good backup is always kept.   |
+| `ORVANO_BACKUP_TARGET`         | `local`               | `local` for the folder below, `s3` for a bucket.                                   |
+| `ORVANO_BACKUP_PATH`           | `/opt/orvano/backups` | The folder on the server. Owned by uid 1654 (the user Orvano runs as), mode 0700.  |
+
+After you change `.env`, run `sudo docker compose up -d` in `/opt/orvano` so Orvano picks the new values up.
+
+A backup on the same disk as the server does not survive that disk. Copy the folder somewhere else regularly (with `rsync`, for example), or send backups to S3.
+
+## Send backups to S3
+
+Any S3 compatible service works: AWS S3, Cloudflare R2, Backblaze B2, MinIO and others. Give backups **their own bucket**, never the one `ORVANO_S3_BUCKET` names for storage.
+
+```dotenv
+ORVANO_BACKUP_TARGET=s3
+ORVANO_BACKUP_S3_ENDPOINT=https://s3.eu-central-1.example.com
+ORVANO_BACKUP_S3_REGION=eu-central-1
+ORVANO_BACKUP_S3_BUCKET=orvano-backups
+ORVANO_BACKUP_S3_ACCESS_KEY_ID=...
+ORVANO_BACKUP_S3_SECRET_ACCESS_KEY=...
+```
+
+Leave the endpoint empty for AWS itself, which then needs the region. `ORVANO_BACKUP_S3_PREFIX` puts the backups under a folder of the bucket (empty, or ending in `/`). The access key needs to list, read, write and delete objects in that bucket. Orvano writes each backup's files under `<prefix><backup id>/`, and the manifest last, so a backup with no manifest is one that did not finish.
+
+The setup check's database row says whether the last backup worked, and the Instance settings page shows where backups go.
+
+## See and make backups
+
+In the console, open **Instance settings**, then **Backups** (admins only). It shows the schedule, where backups go, the last good backup and the last failure, and the newest backups. **Back up now** starts one at once and follows it to the end.
+
+On the server:
+
+```sh
+sudo orvano server backup
+sudo orvano server backups
+```
+
+`orvano server backup` backs up now and prints the new backup's ID. `orvano server backups` lists them, newest first, and says which ones this server can restore.
+
+Only one backup or restore runs at a time. A second one waits, or answers `backup.in_progress`.
+
+## Restore a whole server
+
+A whole server is restored only from the server itself, never from the console, because it replaces everything:
+
+```sh
+sudo orvano server restore
+```
+
+With no `--backup`, it picks the newest backup this server can restore and asks you to type `restore`. Then it:
+
+1. Checks the backup: its master key is here, nothing was changed, and it was made by this Orvano version or an older one.
+2. Takes a **safety backup** of what is there now, so you can go back.
+3. Stops Orvano, replaces the database and the files, and starts Orvano again.
+
+If anything fails after the safety backup, the server keeps a marker and Orvano refuses to start until you run `orvano server restore` again (or `orvano server restore --abandon` to give up). The error names the safety backup, so you can restore that one instead.
+
+Add `--backup bkp_...` to pick a backup, and `--yes` to skip the typed word in a script.
+
+### On a fresh server
+
+To move to a new server, or to recover after losing one:
+
+1. Install Orvano on the new server with the [install script](/docs/start/install/), the same version or newer than the backup.
+2. Put the old server's `ORVANO_MASTER_KEY` into the new `/opt/orvano/.env`, then run `sudo docker compose up -d` in `/opt/orvano`.
+3. Copy the backup folder (`bkp_...`) to the new server, for example into `/srv/old-backups/`, and make it readable by uid 1654.
+4. Restore it:
+
+```sh
+sudo orvano server restore --from /srv/old-backups
+```
+
+When the backups are in S3, point the new server's `.env` at the same bucket instead and leave out `--from`.
+
+The new server comes back with every project, user, key, function and site of the old one. Sign in with the old admin account. If the domain changed, update `ORVANO_DOMAIN` and the DNS records; the [setup check](/docs/start/setup-check/) shows what is left.
+
+A restore drops and creates Orvano's database, so its login needs `CREATEDB`, ownership of the database and the `pg_signal_backend` role (the Compose login is a superuser and has all three). If your database is an external PostgreSQL where it may not have them, make an empty database yourself and add `--into-empty`.
+
+## Restore one project's rows
+
+A project's rows can be restored from the console while everything keeps running, as long as its tables still have the same shape.
+
+1. Open the project's **Database** page, then **Backups**.
+2. Pick a backup. A **Schema changed** badge means a table or column was added, removed or changed since then, and that backup cannot be restored into this project.
+3. Choose **Restore** (admins only). The dialog lists the tables whose rows are replaced and asks you to type the project's name.
+
+Orvano first backs up the project's current rows, then replaces **every row of every table** with the rows in the backup, in one transaction: either all of it happens or nothing does. Files, users, keys, functions and settings are not touched. The dialog shows the tables and rows restored and the safety backup's ID.
+
+A restored `file` column may name a file deleted since the backup; its answers then carry `url: null`. The restore sends no realtime event, webhook or trigger per row: subscribers get one `db_restore.succeeded` event saying the table data was replaced.
+
+With an external PostgreSQL whose Orvano login is not a superuser, give that login the right to load rows without checking foreign keys mid load, once:
+
+```text
+GRANT SET ON PARAMETER session_replication_role TO orvano;
+```
+
+**Back up now** on the same tab backs up just this project's rows (developers and up). The nightly instance backups also list here, since they hold every project.
+
+From the command line:
+
+```sh
+orvano db backup
+orvano db backups list
+orvano db restore bkp_01jf9xq2a7b3c4d5e6f7g8h9jk
+```
+
+`orvano db restore` shows the tables first and asks before it replaces anything. Agents can list and make project backups, but never restore.
+
+From code, with a member's CLI login (`@orvano/management` calls the same endpoints):
+
+<Sample file="typescript/project-backup.ts" />
+
+## When a backup fails
+
+The Backups section, the setup check and the backup's own `failure_reason` say what went wrong:
+
+| Reason               | What to do                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `out_of_space`       | The disk or the bucket is full. Free up space, or lower `ORVANO_BACKUP_RETENTION_DAYS`.                      |
+| `target_unavailable` | The folder or bucket could not be reached. Check the folder exists, or the S3 endpoint and keys.             |
+| `target_unwritable`  | Orvano may not write there. The folder must belong to uid 1654; the S3 key must be allowed to write.         |
+| `dump_failed`        | PostgreSQL's dump failed. The server logs say why; a common cause is a database login without enough rights. |
+| `timeout`            | The backup took too long. A very large database may need a quieter time in `ORVANO_BACKUP_SCHEDULE`.         |
+| `interrupted`        | Orvano stopped while the backup ran. The next one runs as usual.                                             |
+| `fence_busy`         | Files were being cleaned up for too long. Back up again in a few minutes.                                    |
+
+A restore answers with these reasons:
+
+| Reason                 | What to do                                                                                                                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key_missing`          | The backup was made under another master key. Put that key in `.env` (`ORVANO_MASTER_KEY`, or `ORVANO_PREVIOUS_MASTER_KEYS` beside the current one). |
+| `verify_failed`        | The backup is damaged or was changed. Pick another one.                                                                                              |
+| `newer_version`        | The backup was made by a newer Orvano. Install that version, restore, then upgrade.                                                                  |
+| `not_empty`            | `--into-empty` was given but the database holds tables.                                                                                              |
+| `privileges`           | The database login may not create the database. Make an empty one yourself and use `--into-empty`.                                                   |
+| `store_mismatch`       | The storage bucket does not hold the files the backup names, or belongs to another server. Check the S3 settings.                                    |
+| `schema_changed`       | (Project restore) The project's tables changed since the backup. Pick a newer backup.                                                                |
+| `load_failed`          | (Project restore) The rows did not fit, for example a row breaks a check. Nothing changed.                                                           |
+| `safety_backup_failed` | The backup of the current state failed, so nothing was restored. Fix its reason, then try again.                                                     |
