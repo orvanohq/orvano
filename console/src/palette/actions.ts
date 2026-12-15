@@ -118,6 +118,22 @@ const catalog = {
     area: "instance",
     page: "members",
   }),
+  "backups.open": action({
+    text: "Backups",
+    keywords: ["backup", "restore", "disaster", "instance", "settings"],
+    scope: "any",
+    minRole: "admin",
+    area: "instance",
+    page: "instanceSettings",
+  }),
+  "backups.back_up_now": action({
+    text: "Back up now",
+    keywords: ["backup", "snapshot", "instance"],
+    scope: "any",
+    minRole: "admin",
+    area: "instance",
+    page: "instanceSettings",
+  }),
   "database.new_table": action({
     text: "New table",
     keywords: ["create", "add", "database"],
@@ -171,6 +187,14 @@ const catalog = {
     destructive: true,
     area: "database",
     page: "databaseSchema",
+  }),
+  "database.backups": action({
+    text: "Database backups",
+    keywords: ["backup", "restore", "snapshot", "database"],
+    scope: "project",
+    minRole: "viewer",
+    area: "database",
+    page: "databaseBackups",
   }),
   "storage.new_bucket": action({
     text: "New bucket",

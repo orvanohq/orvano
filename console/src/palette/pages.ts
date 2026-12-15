@@ -35,9 +35,13 @@ export type PalettePage = {
   minRole: MemberRole;
 };
 
-/** Pages that are no destination of their own: the kit, a redirect, and pages that need a selected thing. */
+/**
+ * Pages that are no destination of their own: the kit, a redirect, and pages that need a selected thing. Database
+ * backups is an action of the catalog instead, with its own words (spec 0092, AC-22), so it is listed once.
+ */
 const excluded = new Set<PageKey>([
   "kit",
+  "databaseBackups",
   "settingsAgentTokens",
   "authUser",
   "emailTemplate",

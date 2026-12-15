@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode, type Ref } from "react";
 
 import { Page } from "@/components/page";
 import { PageHeader } from "@/components/page-header";
@@ -19,7 +19,10 @@ export function SettingsSection({
   description,
   actions,
   children,
+  sectionRef,
 }: {
+  /** Makes the section itself focusable (`tabIndex={-1}`) and hands it over, for a move that lands on it. */
+  sectionRef?: Ref<HTMLElement>;
   id: string;
   title: string;
   description: ReactNode;
@@ -46,8 +49,10 @@ export function SettingsSection({
   }
   return (
     <section
+      ref={sectionRef}
+      tabIndex={sectionRef ? -1 : undefined}
       aria-labelledby={id}
-      className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 sm:p-6"
+      className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">

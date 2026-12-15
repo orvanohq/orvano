@@ -2,6 +2,7 @@ import { test as base, type Page, type Route } from "@playwright/test";
 
 import type {
   AuthTemplate,
+  BackupStatus,
   FunctionRuntime,
   GitHubAppStatus,
   McpSetup,
@@ -592,8 +593,8 @@ export const allPassedChecks: SetupCheckReport = setupReport([
   setupCheck(
     "database",
     "passed",
-    "connected_no_backups",
-    "PostgreSQL 17.2 answered. Automatic backups come in a later version; until then, back up by hand.",
+    "backup_ok",
+    "PostgreSQL 17.2 connected. Nightly backup at 02:00 UTC to /opt/orvano/backups, kept 7 days. Last backup 5 hours ago.",
   ),
   setupCheck(
     "admin",
@@ -620,6 +621,20 @@ export const allPassedChecks: SetupCheckReport = setupReport([
     "No GitHub App yet. Create one to deploy functions and sites on push.",
   ),
 ]);
+
+/** `GET /v1/backups/status` (spec 0092): backups on, local, no backup yet. */
+export const sampleBackupStatus: BackupStatus = {
+  enabled: true,
+  target: "local",
+  location: "/opt/orvano/backups",
+  schedule: "0 2 * * *",
+  time_zone: "UTC",
+  retention_days: 7,
+  next_run_at: "2026-12-16T02:00:00Z",
+  running: null,
+  last_succeeded: null,
+  last_failed: null,
+};
 
 export class ApiMock {
   readonly requests: {
@@ -650,6 +665,8 @@ export class ApiMock {
     ["GET /v1/email/smtp", [{ status: 200, body: noSmtpSettings }]],
     ["GET /v1/github/app", [{ status: 200, body: noGitHubApp }]],
     ["GET /v1/setup/checks", [{ status: 200, body: allPassedChecks }]],
+    ["GET /v1/backups/status", [{ status: 200, body: sampleBackupStatus }]],
+    ["GET /v1/backups", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/auth_templates", [{ status: 200, body: sampleTemplates }]],
     ["GET /v1/email/messages", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/account_messages", [{ status: 200, body: page([]) }]],
@@ -662,6 +679,7 @@ export class ApiMock {
     ["GET /v1/db/schema", [{ status: 200, body: emptySchema }]],
     ["GET /v1/db/schema/stats", [{ status: 200, body: { tables: [] } }]],
     ["GET /v1/db/migrations", [{ status: 200, body: page([]) }]],
+    ["GET /v1/db/backups", [{ status: 200, body: page([]) }]],
     ["GET /v1/realtime/room_rules", [{ status: 200, body: page([]) }]],
     ["GET /v1/storage/buckets", [{ status: 200, body: page([]) }]],
     ["GET /v1/realtime/stats", [{ status: 200, body: zeroStats }]],
