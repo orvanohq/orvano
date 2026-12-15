@@ -31,7 +31,7 @@ internal enum SmtpStep
 /// Why a send failed (spec 0017, "Failure classification"): the text an admin or developer reads, whether resending
 /// can help, and for a refused reply its status code.
 /// </summary>
-internal sealed record SmtpFailure(string Text, bool Permanent, SmtpStep Step, int? StatusCode)
+internal sealed record SmtpFailure(string Text, bool Permanent, SmtpStep Step, int? StatusCode, bool Tls = false)
 {
     public const int MaxLength = 1000;
 
@@ -81,11 +81,32 @@ internal sealed class SmtpCertificateTrust
 /// </summary>
 internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificateTrust trust)
 {
-    public async Task<SmtpFailure?> SendAsync(SmtpEndpoint endpoint, MimeMessage message, CancellationToken cancellationToken)
+    /// <summary>The longest a probe's conversation may take, whatever <c>Email:Smtp:Timeout</c> says (spec 0091, AC-15).</summary>
+    public static readonly TimeSpan MaxProbeTimeout = TimeSpan.FromSeconds(10);
+
+    public Task<SmtpFailure?> SendAsync(SmtpEndpoint endpoint, MimeMessage message, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return ConverseAsync(endpoint, (client, token) => client.SendAsync(message, token), options.Value.Smtp.Timeout, cancellationToken);
+    }
+
+    /// <summary>
+    /// The setup check's probe (spec 0091, AC-15): the same connect, security, certificate trust and sign in as a send, then
+    /// <c>QUIT</c>, sending no message, under the smaller of <c>Email:Smtp:Timeout</c> and 10 seconds.
+    /// </summary>
+    public Task<SmtpFailure?> ProbeAsync(SmtpEndpoint endpoint, CancellationToken cancellationToken)
+    {
+        var timeout = options.Value.Smtp.Timeout < MaxProbeTimeout ? options.Value.Smtp.Timeout : MaxProbeTimeout;
+        return ConverseAsync(endpoint, null, timeout, cancellationToken);
+    }
+
+    private async Task<SmtpFailure?> ConverseAsync(
+        SmtpEndpoint endpoint,
+        Func<SmtpClient, CancellationToken, Task>? send,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
-        ArgumentNullException.ThrowIfNull(message);
-        var timeout = options.Value.Smtp.Timeout;
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timer.CancelAfter(timeout);
         using var client = new SmtpClient
@@ -118,8 +139,11 @@ internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificate
                 await client.AuthenticateAsync(username, endpoint.Password?.Reveal() ?? "", timer.Token).ConfigureAwait(false);
             }
 
-            step = SmtpStep.Send;
-            await client.SendAsync(message, timer.Token).ConfigureAwait(false);
+            if (send is not null)
+            {
+                step = SmtpStep.Send;
+                await send(client, timer.Token).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -134,7 +158,7 @@ internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificate
             return Classify(exception, step, where);
         }
 
-        // The server accepted the message; a failed goodbye changes nothing.
+        // The server accepted the message (or the sign in, for a probe); a failed goodbye changes nothing.
         try
         {
             await client.DisconnectAsync(true, timer.Token).ConfigureAwait(false);
@@ -200,10 +224,10 @@ internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificate
                 return Temporary(step, $"The SMTP server at {where} refused the username or password: {exception.Message}");
 
             case SslHandshakeException:
-                return Temporary(step, $"The TLS handshake with {where} failed: the certificate was not trusted, or the server does not speak TLS on this port. {exception.Message}");
+                return Temporary(step, $"The TLS handshake with {where} failed: the certificate was not trusted, or the server does not speak TLS on this port. {exception.Message}") with { Tls = true };
 
             case NotSupportedException when step == SmtpStep.Connect:
-                return Temporary(step, $"The SMTP server at {where} does not offer STARTTLS. Choose tls or none, or another port.");
+                return Temporary(step, $"The SMTP server at {where} does not offer STARTTLS. Choose tls or none, or another port.") with { Tls = true };
 
             case NotSupportedException when step == SmtpStep.Authenticate:
                 return Temporary(step, $"The SMTP server at {where} does not offer authentication. Remove the username and password.");

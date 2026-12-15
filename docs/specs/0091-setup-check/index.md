@@ -1,7 +1,7 @@
 # 0091. Setup check: eight live checks of the instance, one admin read and the first run page
 
 **Date**: 2026-12-15
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
@@ -21,7 +21,7 @@ The read and its run:
 
 - **AC-1**: `GET /v1/setup/checks` (operation `setup.get_checks`, `management`, `.RequiresRole(ApiRole.Admin)`, no project, no agent mark, no MCP tool; a CLI login of an admin may call it) answers `200` with `checked_at`, `required`, `passed` and `checks`: exactly eight entries in this order, `domain`, `https`, `function_runner`, `database`, `admin`, `smtp`, `sites_dns`, `github`. Each entry has `id`, `required` (boolean), `status` (`passed`, `attention` or `optional`), `reason` (a stable code from the *Reasons* table), `detail` (the sentence of the *Details* table, filled with its values) and `records` (DNS records to add: `name`, `type`, `value`; an empty array when there are none). `required` is `false` for `github` always, and for `domain`, `https` and `sites_dns` when their status is `optional`; it is `true` otherwise. The top level `required` counts the entries with `required: true` and `passed` counts those of them whose status is `passed`. A check is `optional` only when it is not required. A viewer or developer gets `403` `auth.role_required`; no session gets `401`; an API key, a user token and an agent token are refused.
 - **AC-2**: The checks run live. Each module contributes its own checks through `ISetupCheck` (`Orvano.Contracts`), and `SetupChecks` (`Orvano.Infrastructure/Setup/`, beside the audit log's admin reads, spec 0014) runs every source at once, each under `Setup:Checks:TimeoutSeconds` (default 15). A source that throws or runs out of time gives each of its IDs `attention` with reason `check_failed` (its fixed detail; no exception text in the answer; the log line, at `Warning`, names the check IDs and the exception type only). The whole answer never waits longer than the timeout plus one second. Each source keeps inside the budget by itself: the host checks probe in parallel under one 12 second deadline (AC-7), the SMTP probe caps its conversation at the smaller of `Email:Smtp:Timeout` and 10 seconds (AC-15).
-- **AC-3**: The query `max_age` (whole seconds, `0` to `3600`, default `15`; anything else is `422` `request.validation_failed`) lets a caller reuse the last finished run of this process when it is younger than `max_age`; a run holding any `check_failed` is reused only while it is younger than 15 seconds, whatever `max_age` says. Calls that arrive while a run is going join that run (single flight). A run starts at most once every `Setup:Checks:MinIntervalSeconds` (default 5) per process: a call inside that window gets the newest finished run, or joins the running one. Nothing is stored in the database; a restart forgets the last run.
+- **AC-3**: The query `max_age` (whole seconds, `0` to `3600`, default `15`; anything else is `400` `request.validation_failed`) lets a caller reuse the last finished run of this process when it is younger than `max_age`; a run holding any `check_failed` is reused only while it is younger than 15 seconds, whatever `max_age` says. Calls that arrive while a run is going join that run (single flight). A run starts at most once every `Setup:Checks:MinIntervalSeconds` (default 5) per process: a call inside that window gets the newest finished run, or joins the running one. Nothing is stored in the database; a restart forgets the last run.
 - **AC-4**: The read changes nothing: no table, no outbox event, no audit row, no tenant log entry. No answer, log line or metric carries a secret: never the SMTP password, the master key, a setup token, the GitHub App's private key or secrets, or a keyed hash. No log line carries a DNS answer, a probed address or a nonce (`DomainDns` and `InstanceProbe` log nothing). The "never sends an email" rule is the read's: the console's "Send test email" button (AC-19) is the existing `smtp_settings.test`, a separate, explicit action.
 
 Domain and HTTPS (owned by the Sites module, next to `DomainDns`):
@@ -53,7 +53,7 @@ The console:
 
 Delivery:
 
-- **AC-23**: The contract, the TypeScript, Dart and C# SDKs and the CLI are regenerated. The CLI command is `orvano setup check` (`cli/commands.yaml`: `setup.get_checks: { command: setup check, columns: [id, status, detail] }`, with the `setup` path's help line), and the generated CLI docs list it.
+- **AC-23**: The contract, the TypeScript, Dart and C# SDKs and the CLI are regenerated. The CLI command is `orvano setup check` (`cli/commands.yaml`: `setup.get_checks: { command: setup check }`, with the `setup` path's help line; the generator tables only a `data` array, so the command prints the answer's fields as they are), and the generated CLI docs list it.
 - **AC-24**: A docs page, `/docs/start/setup-check/` (after First run in `website/sidebar.mjs`), explains each check with a section per ID (the console's "How to fix" anchors), every `reason` and its fix, "Back up by hand" for the database row, the hairpin case, why the GitHub reachability and the domain check can disagree, the read and its `max_age`, and a compiling TypeScript sample that reads the checks with the management SDK.
 
 ## Decision
@@ -152,7 +152,7 @@ The coverage check runs when `setup.get_checks` is mapped (at startup, contract 
 
 | Endpoint | Method | Key inputs | Key outputs | Auth | Key errors |
 |---|---|---|---|---|---|
-| `/v1/setup/checks` (`setup.get_checks`) | GET | `max_age`: integer 0 to 3600 (opt, default 15) | `checked_at`, `required`, `passed`, `checks[]` (`id`, `required`, `status`, `reason`, `detail`, `records[]` of `name`, `type`, `value`) | session or CLI login, `.RequiresRole(ApiRole.Admin)` | 401, 403 `auth.role_required`, 422 `request.validation_failed` |
+| `/v1/setup/checks` (`setup.get_checks`) | GET | `max_age`: integer 0 to 3600 (opt, default 15) | `checked_at`, `required`, `passed`, `checks[]` (`id`, `required`, `status`, `reason`, `detail`, `records[]` of `name`, `type`, `value`) | session or CLI login, `.RequiresRole(ApiRole.Admin)` | 401, 403 `auth.role_required`, 400 `request.validation_failed` |
 | `/setup/probe/{nonce}` (not in the contract) | GET | `nonce`: 43 base64url characters | `text/plain` 43 character base64url keyed hash | anonymous, any host but a site or custom domain | 404 on a bad nonce |
 | `/v1/email/smtp/test` (`smtp_settings.test`, existing) | POST | `to` | as today | admin | as today |
 
@@ -210,7 +210,7 @@ Existing settings it reads: `Api:PublicUrl`, `Sites:BaseUrl`, `Sites:Domains:Dns
 - `https` verdicts: self signed (`untrusted`), expiring in 10 days (`expiring`), a non Let's Encrypt issuer (no Caddy sentence), verifies **AC-8**.
 - `localhost`: `domain`, `https` and `sites_dns` `optional` `local`, `required` 4 with no GitHub App; an IP address (`ip_address` twice); `Sites:BaseUrl` empty (`sites_off`), verifies **AC-5**, **AC-9**.
 - One source hangs past the timeout and another throws: their IDs are `check_failed`, the answer comes within the timeout plus one second, the log line names the IDs and the exception type and no message; a `max_age=3600` call 20 seconds later runs again because the last run had a `check_failed`, verifies **AC-2**, **AC-3**, **AC-4**.
-- Two concurrent calls make one run; a `max_age=300` call after a run reuses it; `max_age=0` within 5 seconds reuses the newest run; `max_age=4000` and `max_age=-1` are `422`, verifies **AC-3**.
+- Two concurrent calls make one run; a `max_age=300` call after a run reuses it; `max_age=0` within 5 seconds reuses the newest run; `max_age=4000` and `max_age=-1` are `400`, verifies **AC-3**.
 - SMTP against Mailpit: no auth (`signed_in`), a wrong password with Mailpit's auth on (`auth_failed`, the password nowhere in the answer or logs), a closed port (`connect_failed`); Mailpit's inbox stays empty in every case, verifies **AC-15**, **AC-4**.
 - A viewer and a developer get `403`; an API key and an agent token are refused; `RoleCoverageTests` and `ContractCases` cover the operation, verifies **AC-1**.
 - The probe route answers on the instance host and `404`s on a site host, a custom domain and for a bad nonce; the contract has no such path; `DomainDnsAllowListTests` passes with the two files and fails with a socket elsewhere in Sites; startup stops when a source is missing, verifies **AC-10**, **AC-11**, the coverage check.

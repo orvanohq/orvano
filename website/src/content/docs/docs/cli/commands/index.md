@@ -1588,6 +1588,22 @@ orvano realtime stats
 
 Calls `realtime_stats.get` (`GET /v1/realtime/stats`).
 
+## setup
+
+### orvano setup check
+
+Run the instance's setup checks live: the domain, HTTPS, the function runner, the database, the admin account, SMTP, wildcard DNS for sites and GitHub, each passed, needing attention or optional, with its fix.
+
+```bash
+orvano setup check
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `--max-age <integer>` | Reuse the last run of this server when it is younger than this many seconds: 0 to 3600, default 15. 0 runs the checks again, at most once every few seconds. |
+
+Calls `setup.get_checks` (`GET /v1/setup/checks`).
+
 ## sites
 
 ### orvano sites aliases list

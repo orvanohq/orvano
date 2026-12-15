@@ -10,6 +10,7 @@ using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Infrastructure.Setup;
 using Orvano.Modules.Email.AccountEmails;
 using Orvano.Modules.Email.AppTemplates;
 using Orvano.Modules.Email.AuthEmails;
@@ -36,6 +37,7 @@ public static class EmailModule
     public static IServiceCollection AddEmailModule(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddSetupCheck<SmtpSetupCheck>();
         services.AddOptions<EmailOptions>().BindConfiguration(EmailOptions.Section).ValidateOnStart();
         services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
         services.AddOrvanoDbContext<EmailDbContext>(EmailDbContext.Schema);

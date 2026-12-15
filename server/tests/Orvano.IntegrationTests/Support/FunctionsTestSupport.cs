@@ -92,7 +92,14 @@ internal sealed class FakeExecutor : IExecutorClient
     public static Func<FakeBuild, Task<SandboxBuildLine>> Refuses(ErrorDefinition error) => _ =>
         throw new ExecutorProblemException(new Problem("https://orvano.dev/errors/" + error.Code, error.Title, error.Status, error.Code, "refused", "", "", RequestId.New(), null));
 
-    public Task<SandboxStatus> GetStatusAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+    /// <summary>A ready executor: Docker 27.3.1 reachable and supported, runtime runc (spec 0091's runner check).</summary>
+    public static SandboxStatus ReadyStatus { get; } = new(new SandboxDockerStatus(true, true, "27.3.1", "1.47"), new SandboxRuntimeStatus("runc", true), 0, 0, 0, 0);
+
+    /// <summary>What <see cref="GetStatusAsync"/> answers; null makes it fail as an unreachable executor would.</summary>
+    public SandboxStatus? Status { get; set; } = ReadyStatus;
+
+    public Task<SandboxStatus> GetStatusAsync(CancellationToken cancellationToken) =>
+        Status is { } status ? Task.FromResult(status) : throw new HttpRequestException("The fake executor is unreachable.");
 
     public async Task<SandboxBuildLine> BuildAsync(SandboxBuildRequest spec, Stream sourceTar, Func<Task>? onStarted, Func<SandboxBuildLine, Task>? onLog,
         CancellationToken cancellationToken)

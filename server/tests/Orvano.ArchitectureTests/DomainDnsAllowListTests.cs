@@ -5,12 +5,15 @@ namespace Orvano.ArchitectureTests;
 /// <summary>
 /// <c>DomainDns</c> is the only code that asks DNS about a tenant's domain (spec 0083, AC-7): only
 /// <c>Domains/DomainDns.cs</c> names the <c>DnsClient</c> package or resolves a name, and no file of the Sites module makes
-/// an <c>HttpClient</c>, a socket or a TCP client, so nothing ever connects to a tenant's domain.
+/// an <c>HttpClient</c>, a socket or a TCP client, so nothing ever connects to a tenant's domain. The one other file that
+/// may open a socket is the setup check's <c>Setup/InstanceProbe.cs</c> (spec 0091, AC-10), which connects only to
+/// addresses <c>DomainDns</c> gave for the operator's own names.
 /// </summary>
 public sealed partial class DomainDnsAllowListTests
 {
     private const string Module = "server/src/Modules/Orvano.Modules.Sites/";
     private const string Allowed = Module + "Domains/DomainDns.cs";
+    private const string Probe = Module + "Setup/InstanceProbe.cs";
 
     [Fact]
     public void Only_domain_dns_queries_dns_and_nothing_in_sites_connects_out()
@@ -24,10 +27,15 @@ public sealed partial class DomainDnsAllowListTests
         var dnsOffenders = files.Where(path => path != Allowed && NamesDnsClient(File.ReadAllText(Path.Combine(root, path)))).ToList();
         Assert.True(dnsOffenders.Count == 0, $"Only {Allowed} may use DnsClient (spec 0083, AC-7). Found in:{Environment.NewLine}{string.Join(Environment.NewLine, dnsOffenders)}");
 
-        var outOffenders = files.Where(path => path.StartsWith(Module, StringComparison.Ordinal) && path != Allowed
+        var outOffenders = files.Where(path => path.StartsWith(Module, StringComparison.Ordinal) && path != Allowed && path != Probe
             && ConnectsOut(File.ReadAllText(Path.Combine(root, path)))).ToList();
-        Assert.True(outOffenders.Count == 0, $"Nothing in the Sites module but {Allowed} may resolve or connect (spec 0083, AC-7). Found in:{Environment.NewLine}{string.Join(Environment.NewLine, outOffenders)}");
+        Assert.True(outOffenders.Count == 0, $"Nothing in the Sites module but {Allowed} and {Probe} may resolve or connect (spec 0083, AC-7; spec 0091, AC-10). Found in:{Environment.NewLine}{string.Join(Environment.NewLine, outOffenders)}");
         Assert.True(NamesDnsClient(File.ReadAllText(Path.Combine(root, Allowed))));
+
+        // The probe opens sockets but never resolves a name: every address it connects to came from DomainDns.
+        var probe = File.ReadAllText(Path.Combine(root, Probe));
+        Assert.True(ConnectsOut(probe));
+        Assert.DoesNotMatch(@"\bDns\.GetHost", probe);
     }
 
     [Theory]

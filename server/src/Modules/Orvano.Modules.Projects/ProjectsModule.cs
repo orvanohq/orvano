@@ -11,6 +11,7 @@ using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Infrastructure.Setup;
 using Orvano.Modules.Projects.ApiKeys;
 using Orvano.Modules.Projects.ApiKeys.Forwarding;
 using Orvano.Modules.Projects.ApiKeys.Identify;
@@ -47,6 +48,7 @@ public static class ProjectsModule
     {
         services.AddOptions<ProjectsOptions>().BindConfiguration(ProjectsOptions.Section).ValidateOnStart();
         services.AddSingleton<IValidateOptions<ProjectsOptions>, ProjectsOptionsValidator>();
+        services.AddSetupCheck<AdminSetupCheck>();
         services.AddOrvanoDbContext<ProjectsDbContext>(
             ProjectsDbContext.Schema,
             functions: [ProjectsDbContext.ListWebOrigins, ProjectsDbContext.ListAppSchemes, ProjectsDbContext.FindApiKey],

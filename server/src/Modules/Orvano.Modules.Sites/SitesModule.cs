@@ -11,6 +11,7 @@ using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Executor;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Infrastructure.Setup;
 using Orvano.Modules.Sites.Builds;
 using Orvano.Modules.Sites.Cleanup;
 using Orvano.Modules.Sites.Deployments;
@@ -19,6 +20,7 @@ using Orvano.Modules.Sites.Files;
 using Orvano.Modules.Sites.GitHub;
 using Orvano.Modules.Sites.Persistence;
 using Orvano.Modules.Sites.Serving;
+using Orvano.Modules.Sites.Setup;
 using Orvano.Modules.Sites.Sites;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
@@ -57,6 +59,9 @@ public static class SitesModule
         services.AddHostedService<SiteLogPumpHost>();
         services.AddScoped<SsrForwarder>();
         services.AddSingleton<SiteServer>();
+        services.TryAddSingleton<IProbeTransport, HttpProbeTransport>();
+        services.TryAddScoped<InstanceProbe>();
+        services.AddSetupCheck<HostSetupChecks>();
         services.AddApiHostBranch("sites",
             context => context.RequestServices.GetRequiredService<SiteServer>().TryResolve(context) is not null,
             branch => branch.Run(context => context.RequestServices.GetRequiredService<SiteServer>().ServeAsync(context)));
@@ -124,6 +129,7 @@ public static class SitesModule
         SiteGitHubLinkEndpoints.Map(sites);
         DomainEndpoints.Map(v1.MapGroup("/domains").WithSurface(ApiSurface.Management).RequiresProject());
         TlsAskEndpoint.Map(root);
+        SetupProbeEndpoint.Map(root);
         return v1;
     }
 }
