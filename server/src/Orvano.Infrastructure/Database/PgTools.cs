@@ -128,7 +128,20 @@ public sealed class PgTools(DatabaseLogins logins)
             SslMode.VerifyFull => "verify-full",
             _ => "prefer",
         };
+
+        // The certificate files the app's connection string names, as paths only, so verify-ca and verify-full work for the tools too.
+        SetIfNamed(info, "PGSSLROOTCERT", owner.RootCertificate);
+        SetIfNamed(info, "PGSSLCERT", owner.SslCertificate);
+        SetIfNamed(info, "PGSSLKEY", owner.SslKey);
         return info;
+    }
+
+    private static void SetIfNamed(ProcessStartInfo info, string name, string? path)
+    {
+        if (!string.IsNullOrEmpty(path))
+        {
+            info.Environment[name] = path;
+        }
     }
 
     private static void Prepare(ProcessStartInfo info, string toolsPath)

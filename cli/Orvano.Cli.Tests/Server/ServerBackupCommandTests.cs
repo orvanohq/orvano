@@ -502,6 +502,72 @@ public sealed class ServerBackupCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task An_existing_backup_folder_gets_its_mode_and_owner_back()
+    {
+        _cli.Docker.Containers = _cli.Docker.Running = true;
+        _cli.Docker.On("backup create", 0, $$$"""
+            {"result":{"backup_id":"{{{Newest}}}","status":"succeeded","total_bytes":1}}
+
+            """);
+        Directory.CreateDirectory(BackupPath);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(BackupPath, (UnixFileMode)Convert.ToInt32("755", 8));
+        }
+
+        Assert.Equal(0, await RunAsync("server", "backup", "--json"));
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(ServerFolder.FolderMode, File.GetUnixFileMode(BackupPath));
+        }
+
+        Assert.Equal(["1654:1654", BackupPath], Assert.Single(_cli.Docker.Runs, r => r.File == "chown").Arguments);
+    }
+
+    [Theory]
+    [InlineData("file")]
+    [InlineData("link")]
+    public async Task A_backup_path_that_is_not_a_real_folder_is_refused_before_anything_runs(string kind)
+    {
+        _cli.Docker.Containers = _cli.Docker.Running = true;
+        if (kind == "file")
+        {
+            await File.WriteAllTextAsync(BackupPath, "not a folder", TestContext.Current.CancellationToken);
+        }
+        else
+        {
+            var target = Path.Combine(_cli.Work, "elsewhere");
+            Directory.CreateDirectory(target);
+            Directory.CreateSymbolicLink(BackupPath, target);
+        }
+
+        var code = await RunAsync("server", "backup", "--json");
+
+        Assert.Equal(ExitCodes.Invalid, code);
+        Assert.Equal("cli.input_invalid", (string?)_cli.ErrorJson["error"]!["code"]);
+        Assert.Contains(kind == "file" ? "is a file" : "is a link", (string?)_cli.ErrorJson["error"]!["detail"], StringComparison.Ordinal);
+        Assert.DoesNotContain(_cli.Docker.Runs, r => r.File == "chown");
+        Assert.DoesNotContain(Lines, line => line.Contains("backup create", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("old-backups", ExitCodes.Usage, "cli.usage")]
+    [InlineData("/srv/old:backups", ExitCodes.Invalid, "cli.input_invalid")]
+    [InlineData("/srv/old,backups", ExitCodes.Invalid, "cli.input_invalid")]
+    [InlineData("/no/such/folder/for/the/test", ExitCodes.Invalid, "cli.input_invalid")]
+    public async Task A_from_folder_that_a_mount_cannot_take_is_refused_before_anything_runs(string from, int exitCode, string error)
+    {
+        _cli.Docker.Containers = _cli.Docker.Running = true;
+
+        var code = await RunAsync("server", "restore", "--backup", Older, "--from", from, "--yes", "--json");
+
+        Assert.Equal(exitCode, code);
+        Assert.Equal(error, (string?)_cli.ErrorJson["error"]!["code"]);
+        Assert.DoesNotContain(Lines, line => line.Contains("backup ", StringComparison.Ordinal) || line.EndsWith(" stop orvano", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_failed_chown_stops_the_backup()
     {
         _cli.Docker.Containers = _cli.Docker.Running = true;

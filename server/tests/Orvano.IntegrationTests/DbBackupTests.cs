@@ -5,6 +5,7 @@ using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Backups.Jobs;
 using Orvano.Wire;
 using Orvano.Wire.Ids;
+using static Orvano.IntegrationTests.AgentTestSupport;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.DbTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
@@ -109,6 +110,46 @@ public sealed class DbBackupTests(PostgresFixture postgres) : IClassFixture<Post
         await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/backups/{backupId}", admin, other), Cancel),
             HttpStatusCode.NotFound, "backup.not_found");
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM backups.restores", Cancel));
+    }
+
+    // covers: AC-10, AC-11
+    [Fact]
+    public async Task A_developer_and_an_agent_back_up_and_list_but_only_an_admin_person_restores()
+    {
+        var (host, _, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        using var client = host.CreateClient();
+        var project = await client.CreateProjectIdAsync(admin, "Roles", Cancel);
+        var (_, developer) = await host.JoinAsync(admin, "developer", Cancel);
+        var (_, agent) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.read", "database.write"]);
+        var (_, reader) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.read"], name: "Reader");
+
+        // A developer backs up and lists.
+        var mine = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/backups", developer, project), Cancel), HttpStatusCode.Created, Cancel);
+        var backupId = BackupId.Parse(mine.GetProperty("id").GetString()!, null);
+        await RunAsync<RunBackupJob, RunBackup>(host, new RunBackup(backupId));
+        var listed = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/backups", developer, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(1, listed.GetProperty("data").GetArrayLength());
+
+        // An agent with database.write backs up, one with database.read only lists.
+        var theirs = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/backups", agent), Cancel), HttpStatusCode.Created, Cancel);
+        Assert.Equal("agent_token", theirs.GetProperty("requested_by").GetProperty("type").GetString());
+        await RunAsync<RunBackupJob, RunBackup>(host, new RunBackup(BackupId.Parse(theirs.GetProperty("id").GetString()!, null)));
+        var seen = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/backups", reader), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(2, seen.GetProperty("data").GetArrayLength());
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/backups", reader), Cancel), HttpStatusCode.Forbidden, "auth.scope_required");
+
+        // The restore is for admin people only: a developer is below the role, an agent never reaches it.
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/db/backups/{backupId}/restore", developer, project), Cancel),
+            HttpStatusCode.Forbidden, "auth.role_required");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/backups/{backupId}/restore", agent), Cancel),
+            HttpStatusCode.Forbidden, "auth.forbidden");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/backups/{backupId}/restore", agent, dryRun: true), Cancel),
+            HttpStatusCode.Forbidden, "auth.forbidden");
+        await using var mcp = await host.McpAsync(agent, Cancel);
+        var tools = (await mcp.ListToolsAsync(cancellationToken: Cancel)).Select(t => t.Name).ToList();
+        Assert.Contains("create_database_backup", tools);
+        Assert.DoesNotContain(tools, t => t.Contains("restore", StringComparison.Ordinal));
     }
 
     private static string ProjectSchemaName(string project) =>

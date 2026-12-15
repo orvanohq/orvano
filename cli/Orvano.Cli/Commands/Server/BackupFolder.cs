@@ -27,8 +27,8 @@ internal static class BackupFolder
     }
 
     /// <summary>
-    /// Makes the folder when it is missing (<c>0700</c>, whatever the umask) and sets its owner to <see cref="Owner"/>
-    /// every time, so a rerun repairs it. A link is refused. Answers whether it made the folder.
+    /// Makes the folder when it is missing and sets its mode (<c>0700</c>, whatever the umask) and its owner
+    /// (<see cref="Owner"/>) every time, so a rerun repairs them: the folder is Orvano's own. A link is refused. Answers whether it made the folder.
     /// </summary>
     public static async Task<bool> EnsureAsync(CliHost host, string path, CancellationToken cancellationToken)
     {
@@ -46,10 +46,11 @@ internal static class BackupFolder
         if (made)
         {
             Directory.CreateDirectory(path);
-            if (host.UnixModes && !OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(path, ServerFolder.FolderMode);
-            }
+        }
+
+        if (host.UnixModes && !OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, ServerFolder.FolderMode);
         }
 
         // An argument list, never a shell; the path is absolute, so it is never read as an option.

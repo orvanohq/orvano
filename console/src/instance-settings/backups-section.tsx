@@ -137,9 +137,9 @@ function StatusFacts({ status }: { status: BackupStatus }) {
   if (!status.enabled) {
     return (
       <p className="rounded-md border border-warning bg-warning-subtle p-3 text-small text-ink">
-        Backups are off on this server (<code>Backups:Enabled</code> is false),
-        so nothing is backed up. Turn them back on in the server&apos;s
-        settings.
+        Backups are off on this server (<code>ORVANO_BACKUPS_ENABLED</code> is
+        false in its <code>.env</code>), so nothing is backed up. Set it to{" "}
+        <code>true</code> and restart Orvano to turn them back on.
       </p>
     );
   }
