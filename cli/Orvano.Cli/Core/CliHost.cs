@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -9,7 +10,7 @@ namespace Orvano.Cli.Core;
 /// Everything the CLI takes from the machine it runs on: the streams, the environment, the clock, the network and the
 /// browser. <see cref="Real"/> is the process; tests build one over buffers, a temp folder and a fake handler.
 /// </summary>
-internal sealed class CliHost
+internal sealed record CliHost
 {
     public required TextWriter Out { get; init; }
 
@@ -60,6 +61,53 @@ internal sealed class CliHost
     /// <summary>Whether nothing listens on this TCP port of <c>127.0.0.1</c> (spec 0059, AC-2).</summary>
     public Func<int, bool> IsPortFree { get; init; } = _ => true;
 
+    // ---- Spec 0089: what orvano server init reads from the machine ---------------------------------------------
+
+    /// <summary>
+    /// Reads one line from stdin with no echo, for a password prompt already written to stderr; <see langword="null"/>
+    /// at the end of input. Tests read <see cref="In"/>.
+    /// </summary>
+    public Func<string?> ReadSecret { get; init; } = () => null;
+
+    /// <summary>The operating system, as the <c>User-Agent</c> names it: <c>linux</c>, <c>macos</c>, <c>windows</c>.</summary>
+    public string Os { get; init; } = OsName();
+
+    /// <summary>Whether the process runs as root (or elevated on Windows).</summary>
+    public Func<bool> IsRoot { get; init; } = () => false;
+
+    /// <summary>The CPUs this process may use.</summary>
+    public int ProcessorCount { get; init; } = Environment.ProcessorCount;
+
+    /// <summary>The machine's memory in bytes (<c>MemTotal</c> of <c>/proc/meminfo</c>); <see langword="null"/> when unknown.</summary>
+    public Func<long?> MemoryBytes { get; init; } = () => null;
+
+    /// <summary>The bytes free to this user on the file system holding a path that exists; <see langword="null"/> when unknown.</summary>
+    public Func<string, long?> FreeBytes { get; init; } = _ => null;
+
+    /// <summary>The IPv4 addresses of this machine's network interfaces.</summary>
+    public Func<IReadOnlyList<IPAddress>> InterfaceAddresses { get; init; } = () => [];
+
+    /// <summary>
+    /// Whether a port can be bound on every address, IPv4 and IPv6 (TCP, or UDP when the flag says so). An address
+    /// family the kernel does not support counts as free.
+    /// </summary>
+    public Func<int, bool, bool> CanBind { get; init; } = (_, _) => true;
+
+    /// <summary>The addresses a name resolves to; none when it has no record.</summary>
+    public Func<string, CancellationToken, Task<IReadOnlyList<IPAddress>>> ResolveHost { get; init; } = (_, _) => Task.FromResult<IReadOnlyList<IPAddress>>([]);
+
+    /// <summary>
+    /// A TLS handshake with an address under an SNI name, the chain checked against the system's roots and the name;
+    /// answers <see langword="null"/> when it all holds, or why not.
+    /// </summary>
+    public Func<IPEndPoint, string, CancellationToken, Task<string?>> CheckTls { get; init; } = (_, _, _) => Task.FromResult<string?>("no TLS here");
+
+    /// <summary>
+    /// The handler for calls to a container's own address on a Docker network (spec 0089, AC-12): no proxy, no
+    /// redirects, no cookie jar. <see langword="null"/> uses <see cref="Handler"/>.
+    /// </summary>
+    public HttpMessageHandler? DirectHandler { get; init; }
+
     /// <summary>Whether to apply Unix file modes (owner only credentials). False on Windows.</summary>
     public bool UnixModes { get; init; } = !OperatingSystem.IsWindows();
 
@@ -88,6 +136,15 @@ internal sealed class CliHost
         NewIdempotencyKey = () => Guid.NewGuid().ToString(),
         RunProcess = ProcessRunner.RunAsync,
         IsPortFree = ProcessRunner.IsPortFree,
+        ReadSecret = MachineProbe.ReadSecret,
+        IsRoot = () => Environment.IsPrivilegedProcess,
+        MemoryBytes = MachineProbe.MemoryBytes,
+        FreeBytes = MachineProbe.FreeBytes,
+        InterfaceAddresses = MachineProbe.InterfaceAddresses,
+        CanBind = MachineProbe.CanBind,
+        ResolveHost = MachineProbe.ResolveAsync,
+        CheckTls = MachineProbe.CheckTlsAsync,
+        DirectHandler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false, PooledConnectionLifetime = TimeSpan.FromMinutes(1) },
     };
 
     private static string ProductVersion()

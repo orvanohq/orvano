@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Orvano.Cli.Core;
 
@@ -18,21 +17,13 @@ internal sealed record ComposeService(string Service, string State, string? Heal
 /// </summary>
 internal sealed class DevDocker(CliHost host, DevStack stack)
 {
-    public const string File = "docker";
+    public const string File = DockerChecks.File;
 
     /// <summary>The oldest Compose that reads <c>!override</c> (AC-2).</summary>
-    public static readonly Version MinimumCompose = new(2, 24, 4);
+    public static Version MinimumCompose => DockerChecks.MinimumCompose;
 
-    private static readonly string[] RemovedPrefixes = ["ORVANO_", "COMPOSE_", "POSTGRES_"];
-
-    /// <summary>
-    /// Whether a variable of the CLI's environment reaches <c>docker</c> (AC-2a): never one named <c>ORVANO_*</c>,
-    /// <c>COMPOSE_*</c> or <c>POSTGRES_*</c>, nor one holding <c>__</c> (a .NET setting), so only <c>.env</c> configures
-    /// the stack. <c>PATH</c>, <c>HOME</c> and <c>DOCKER_*</c> stay.
-    /// </summary>
-    public static bool KeepVariable(string name) =>
-        !name.Contains("__", StringComparison.Ordinal)
-        && !RemovedPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    /// <summary>The scrubbed environment of AC-2a, shared with <c>orvano server init</c> (<see cref="DockerChecks.KeepVariable"/>).</summary>
+    public static bool KeepVariable(string name) => DockerChecks.KeepVariable(name);
 
     /// <summary><c>docker compose</c> with this stack's project, its files and its <c>.env</c>.</summary>
     public IReadOnlyList<string> Compose(params IEnumerable<string> rest) =>
@@ -56,57 +47,10 @@ internal sealed class DevDocker(CliHost host, DevStack stack)
 
     // ---- AC-2: Docker runs Linux containers, and Compose is new enough ------------------------------------------
 
-    public async Task CheckAsync(CancellationToken cancellationToken)
-    {
-        var version = await RunAsync(["version", "--format", "{{.Server.Os}}"], cancellationToken).ConfigureAwait(false);
-        if (!version.Started)
-        {
-            throw CliErrors.DockerUnavailable("Docker is not installed, or docker is not on your PATH.");
-        }
-
-        if (version.ExitCode != 0)
-        {
-            throw CliErrors.DockerUnavailable($"Docker does not answer: {FirstLine(version.Error) ?? "its daemon is not running"}.");
-        }
-
-        var os = version.Output.Trim();
-        if (os != "linux")
-        {
-            throw CliErrors.DockerUnavailable($"Docker runs {(os.Length == 0 ? "no" : os)} containers here; orvano dev needs Linux containers.");
-        }
-
-        var compose = await RunAsync(["compose", "version", "--short"], cancellationToken).ConfigureAwait(false);
-        var found = compose.Succeeded ? compose.Output.Trim() : null;
-        if (found is null || ParseVersion(found) is not { } parsed)
-        {
-            throw CliErrors.DockerComposeTooOld(found is { Length: > 0 } ? found : null);
-        }
-
-        if (parsed < MinimumCompose)
-        {
-            throw CliErrors.DockerComposeTooOld(found);
-        }
-    }
+    public Task CheckAsync(CancellationToken cancellationToken) => DockerChecks.CheckAsync(host, "orvano dev", server: false, cancellationToken);
 
     /// <summary>A Compose version such as <c>2.35.1</c>, <c>v2.24.4</c> or <c>2.35.1-desktop.1</c>; anything else is null.</summary>
-    public static Version? ParseVersion(string text)
-    {
-        var core = text.Trim().TrimStart('v', 'V');
-        var end = core.IndexOfAny(['-', '+', ' ']);
-        if (end >= 0)
-        {
-            core = core[..end];
-        }
-
-        var parts = core.Split('.');
-        if (parts.Length is < 2 or > 3 || parts.Any(p => p.Length == 0 || !p.All(char.IsAsciiDigit)))
-        {
-            return null;
-        }
-
-        var numbers = parts.Select(p => int.Parse(p, CultureInfo.InvariantCulture)).ToList();
-        return new Version(numbers[0], numbers[1], numbers.Count > 2 ? numbers[2] : 0);
-    }
+    public static Version? ParseVersion(string text) => DockerChecks.ParseVersion(text);
 
     // ---- What Docker holds for this stack -----------------------------------------------------------------------
 

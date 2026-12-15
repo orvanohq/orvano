@@ -12,6 +12,7 @@ using Orvano.Cli.Commands.Logs;
 using Orvano.Cli.Commands.Mcp;
 using Orvano.Cli.Commands.Realtime;
 using Orvano.Cli.Commands.Secrets;
+using Orvano.Cli.Commands.Server;
 using Orvano.Cli.Commands.Sites;
 using Orvano.Cli.Commands.Skills;
 using Orvano.Cli.Commands.Storage;
@@ -46,6 +47,7 @@ internal static class Cli
         root.Add(RoomRuleCommands.Create(host));
         root.Add(WebhookCommands.Create(host));
         root.Add(DevCommands.Create(host));
+        root.Add(ServerCommands.Create(host));
         root.Add(FunctionCommands.Create(host));
         root.Add(SecretCommands.Create(host));
         root.Add(StorageCommands.Create(host));
