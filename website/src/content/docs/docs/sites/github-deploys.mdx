@@ -1,0 +1,109 @@
+---
+title: Deploys from GitHub
+description: Link a site to a GitHub repository. Every push to the production branch deploys it, every other branch and pull request gets its own preview address, and pull requests get a comment with the link.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Link a site to a folder of a GitHub repository and pick its production branch. From then on, a push to the production branch deploys the site to production, and a push to any other branch deploys a preview with an address that stays the same for that branch. Each pull request gets an address of its own too, and one comment on the pull request that shows its state and link.
+
+You need the instance's GitHub App, installed on the repository: see [Create the App](/docs/functions/github-deploys/#create-the-app). An App made before this release needs one more permission first: see [Update an App made before this release](#update-an-app-made-before-this-release).
+
+## Link a site
+
+A developer links a site to a repository, a production branch and a folder (default the repository's root):
+
+```bash
+orvano sites github set shop --repository acme/web --production-branch main --folder apps/web
+orvano sites github get shop
+orvano sites github delete shop
+```
+
+```http
+POST /v1/sites/shop/github
+Orvano-Project: prj_01jf...
+Content-Type: application/json
+
+{ "repository": "acme/web", "production_branch": "main", "folder": "apps/web", "previews": "all" }
+```
+
+For a static site the folder is served as it is: Orvano runs no build for it, so point the link at plain HTML or at build output you commit (for example `dist`). A framework that needs a build either becomes a [Next.js site](/docs/sites/nextjs/), whose folder is the app's source and which Orvano builds, or deploys from CI with `orvano sites deploy`. Orvano asks GitHub whether the App is installed on the repository and remembers it by GitHub's repository ID, so a rename keeps working. Setting the same values again changes nothing, and each change writes a `site_github_link.created`, `updated` or `deleted` event with its audit row. Removing the link stops push deploys and removes the site's aliases; its deployments stay.
+
+`previews` says which pushes make previews:
+
+| Value           | Previews for                                  |
+| --------------- | --------------------------------------------- |
+| `all` (default) | every branch other than the production branch |
+| `pull_requests` | only branches with an open pull request       |
+| `none`          | nothing: only the production branch deploys   |
+
+## What a push does
+
+GitHub sends each push to your instance (see [When GitHub cannot reach your server](/docs/functions/github-deploys/#when-github-cannot-reach-your-server)). For every site linked to the pushed repository, Orvano queues a deploy, unless the push changed nothing under the link's folder or the branch makes no preview; the site's [logs](/docs/start/logs/) say `skipped`. The deploy job then checks the link and the order exactly as a [function's push](/docs/functions/github-deploys/#what-a-push-does) does (`link_changed`, `superseded`, `duplicate_commit`), downloads the commit's archive with a read only token for this one repository, revoked right after, and keeps only the link's folder:
+
+- **The production branch**: a static deployment is ready and promoted at once; a Next.js deployment builds and is promoted when its build is ready, unless a newer one already was.
+- **Any other branch**: the deployment is a preview. It never touches production, and once it is ready it moves the branch's alias.
+
+Every deployment from GitHub shows `source: "github"` and its `git` repository, branch, commit, push time and target, and `orvano sites github get` names the newest one. A download GitHub refuses for good, an archive over the limits or a folder that breaks a [site rule](/docs/sites/static-sites/#limits) makes a `failed` deployment at once with its reason (`source_unavailable`, `source_too_large`, `source_invalid`, `limit_reached`) and one log line. A GitHub outage or its rate limit retries, then fails.
+
+## Preview addresses
+
+Each deployment keeps its own preview address, `<id>--<site>.<sites domain>`. On top of that, GitHub deploys keep **aliases**, addresses that move to the newest ready preview:
+
+| Alias          | Address                                 | Moves when                         |
+| -------------- | --------------------------------------- | ---------------------------------- |
+| A branch       | `feature-login--shop.sites.example.com` | a push to the branch is ready      |
+| A pull request | `pr-12--shop.sites.example.com`         | a push to its head branch is ready |
+
+A branch alias is the branch name in lowercase with every other character turned into `-` (`Feature/Login` becomes `feature-login`). A name that comes out empty, too long for one address, shaped like a deployment ID or `pr-<n>`, or already taken by another branch gets a short hash instead, such as `feature-login-3fa9c1`. A site keeps at most `Sites:GitHub:MaxAliasesPerSite` aliases; past that, a new branch still deploys and keeps its deployment's own address. Previews never get production's environment: they read the site's preview variables, and every preview answer carries `X-Robots-Tag: noindex`. Alias addresses get HTTPS only when your instance covers preview addresses: a wildcard certificate from a DNS provider ([custom domains](/docs/sites/custom-domains/)) or `Sites:Tls:AskPreviews` on.
+
+`orvano sites aliases list shop` (or `GET /v1/sites/shop/aliases`) lists them with their addresses. Deleting a branch on GitHub deletes its alias. Closing a pull request closes its alias, which stops serving; reopening it serves it again.
+
+## Pull requests
+
+When a pull request opens, its alias points at the head branch's newest ready preview. With `previews: "pull_requests"`, or when the branch has no preview yet, Orvano deploys the pull request's head commit. Pull requests from forks never build: a stranger's code does not run on your server, and the site's logs say `fork`.
+
+Orvano keeps one comment per pull request and site, and edits it as the preview changes: **Waiting**, **Building**, **Failed** (with the reason in words) or **Ready** with the alias and the deployment's own address, and **Closed** once the pull request closes. The comment holds only Orvano's own values, never text from the pull request. If GitHub refuses the comment, for example because the App lacks the pull requests permission, the preview still works and the site's logs say `comment_forbidden`.
+
+## Deploy now
+
+`orvano sites github deploy shop` (or `POST /v1/sites/shop/github/deploy`) deploys the newest commit of the production branch now; `--branch feature-login` deploys that branch as a preview. A branch that is gone answers `422` `github.branch_not_found`. A dry run resolves the head and answers what it would deploy, downloading nothing. The sample links a site, deploys a branch and lists the aliases:
+
+<Sample file="typescript/site-github-link.ts" />
+
+## Cleanup
+
+A daily job removes what no one needs any more: closed pull request aliases after `Sites:GitHub:PreviewRetention`, aliases that did not move in `Sites:GitHub:IdleAliasRetention`, and then preview deployments older than the retention that were never in production and that no pointer, alias or custom domain names. Each removal writes `site_alias.deleted` or `site_deployment.deleted` with its audit row; production deployments and uploads are never pruned.
+
+## Security
+
+- Anyone who can push to a linked branch changes what the site serves. Protect the production branch on GitHub as you would your production deploy.
+- Pull requests from forks never build, and a preview never sees production's environment variables.
+- A Next.js preview runs with the project's [secrets](/docs/functions/deployments-and-secrets/#secrets), like production does. A branch preview is code that anyone with push access can run with those secrets, so give push access only to people you would give the secrets to, or set `previews` to `none`.
+- The App's tokens are narrowed to one repository and revoked after each call; no token reaches a log, event or audit row.
+
+## Update an App made before this release
+
+Apps created before this release can read code but cannot comment on pull requests, and GitHub sends them no pull request events. Until you update the App, pushes still deploy and branch previews still work, but no pull request gets an alias or a comment. The console's **GitHub** section in **Instance settings** shows a notice for each installation that lacks the permission. As the App's owner on GitHub:
+
+1. Open the App's settings on GitHub: the link in the console's GitHub section, or **Settings**, **Developer settings**, **GitHub Apps**, your Orvano App, **Edit**.
+2. Under **Permissions and events**, set **Repository permissions**, **Pull requests** to **Read and write**.
+3. Under **Subscribe to events**, tick **Pull request**, then **Save changes**.
+4. GitHub asks every account that installed the App to accept the new permission. The owner of each installation opens **Settings**, **Applications**, **Installed GitHub Apps** (for an organization, its settings, **GitHub Apps**), selects **Configure** on the App, then **Review request** and **Accept new permissions**.
+
+Until an installation accepts, Orvano gets no pull request events from it, and a comment GitHub refuses shows as `comment_forbidden` in the site's logs.
+
+## Settings
+
+| Setting                             | Default       | What it does                                                   |
+| ----------------------------------- | ------------- | -------------------------------------------------------------- |
+| `Sites:GitHub:MaxArchiveMb`         | `100`         | Largest archive downloaded                                     |
+| `Sites:GitHub:MaxArchiveInflatedMb` | `1024`        | Bytes the whole archive may unpack to                          |
+| `Sites:GitHub:MaxArchiveEntries`    | `100000`      | Entries in the whole archive, inside the folder or not         |
+| `Sites:GitHub:MaxLinksPerPush`      | `200`         | Sites one push may deploy                                      |
+| `Sites:GitHub:MaxAliasesPerSite`    | `100`         | Aliases one site keeps                                         |
+| `Sites:GitHub:PreviewRetention`     | `7.00:00:00`  | How long closed pull request aliases and unnamed previews stay |
+| `Sites:GitHub:IdleAliasRetention`   | `30.00:00:00` | How long an alias that did not move stays                      |
+| `Sites:GitHub:PrunePerRun`          | `1000`        | Deployments one cleanup run removes                            |
+
+A preview may use at most 90 % of `Sites:Deployments:MaxPerSite`, so previews never use up the room production needs.

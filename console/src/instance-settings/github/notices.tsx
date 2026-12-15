@@ -5,7 +5,7 @@ import type { GitHubPublicUrlCheck } from "@orvano/management";
 import { CopyButton } from "@/components/copy-button";
 import { StatusDot } from "@/components/status-dot";
 
-import { ciDocsHref, publicUrlCheckStatus } from "./github";
+import { ciDocsHref, publicUrlCheckStatus, updateAppDocsHref } from "./github";
 
 /** A link in running text: underlined, so it never stands out by colour alone. */
 export function TextLink({
@@ -42,6 +42,43 @@ export function CiNotice({ title }: { title: string }) {
         <code className="font-mono text-mono-small">ORVANO_TOKEN</code>.{" "}
         <TextLink href={ciDocsHref}>How to deploy from CI</TextLink>
       </p>
+    </div>
+  );
+}
+
+/**
+ * The permission notice (spec 0087, AC-20): installations that have not accepted the pull requests permission still
+ * deploy pushes and branch previews, but get no pull request alias or comment until their owner accepts it on GitHub.
+ */
+export function PullRequestNotice({
+  installations,
+}: {
+  installations: readonly { id: number; account: string; html_url: string }[];
+}) {
+  if (installations.length === 0) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-warning bg-warning-subtle p-4 text-small text-ink">
+      <p className="font-semibold">
+        Pull request previews need a new permission
+      </p>
+      <p>
+        Pushes still deploy and branch previews still work, but pull requests
+        get no preview address or comment until the App has{" "}
+        <span className="font-medium">Pull requests: read and write</span> and
+        each installation accepts it on GitHub.{" "}
+        <TextLink href={updateAppDocsHref}>How to update the App</TextLink>
+      </p>
+      <ul className="flex flex-col gap-1">
+        {installations.map((installation) => (
+          <li key={installation.id}>
+            <TextLink href={installation.html_url}>
+              Review the permissions of {installation.account} on GitHub
+            </TextLink>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

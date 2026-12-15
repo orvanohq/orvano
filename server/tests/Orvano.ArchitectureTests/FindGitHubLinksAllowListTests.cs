@@ -3,18 +3,27 @@ using System.Text.RegularExpressions;
 namespace Orvano.ArchitectureTests;
 
 /// <summary>
-/// <c>functions.find_github_links(bigint, text)</c> is the one read of GitHub links across projects (spec 0066): a small
-/// opening in the wall, for a push delivery only, which names a repository and no <c>Orvano-Project</c>. Only the
-/// Functions module's <c>GitHub</c> folder may call it; the module's <c>Persistence</c> folder declares it (the migration
-/// and the grant). Tests and docs are not scanned.
+/// <c>functions.find_github_links(bigint, text)</c> (spec 0066) and <c>sites.find_github_links(bigint, text, integer)</c>
+/// (spec 0087) are the reads of GitHub links across projects: small openings in the wall, for a delivery only, which names
+/// a repository and no <c>Orvano-Project</c>. Only each module's <c>GitHub</c> folder may call its own; its
+/// <c>Persistence</c> folder declares it (the migration and the grant), and neither module names the other's. The same holds
+/// for <c>sites.prunable_sites</c>, the prune's one read across projects. Tests and docs are not scanned.
 /// </summary>
 public sealed partial class FindGitHubLinksAllowListTests
 {
-    private static readonly string[] Allowed =
+    private static readonly string[] FunctionsFolders =
     [
         "server/src/Modules/Orvano.Modules.Functions/GitHub/",
         "server/src/Modules/Orvano.Modules.Functions/Persistence/",
     ];
+
+    private static readonly string[] SitesFolders =
+    [
+        "server/src/Modules/Orvano.Modules.Sites/GitHub/",
+        "server/src/Modules/Orvano.Modules.Sites/Persistence/",
+    ];
+
+    private static readonly string[] Allowed = [.. FunctionsFolders, .. SitesFolders];
 
     private static readonly string[] SkippedFolders = ["bin", "obj"];
 
@@ -28,7 +37,32 @@ public sealed partial class FindGitHubLinksAllowListTests
             .ToList();
 
         Assert.True(offenders.Count == 0,
-            $"Only the Functions module's GitHub folder may name find_github_links (spec 0066). Found in:{Environment.NewLine}{string.Join(Environment.NewLine, offenders)}");
+            $"Only the Functions and Sites GitHub folders may name find_github_links (spec 0066, 0087). Found in:{Environment.NewLine}{string.Join(Environment.NewLine, offenders)}");
+    }
+
+    [Fact]
+    public void Neither_module_names_the_other_ones_lookup()
+    {
+        var root = RepoProjects.FindRepoRoot();
+        var crossing = SourceFiles(Path.Combine(root, "server", "src"))
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => (FunctionsFolders.Any(a => path.StartsWith(a, StringComparison.Ordinal)) && SitesFunction().IsMatch(File.ReadAllText(Path.Combine(root, path))))
+                || (SitesFolders.Any(a => path.StartsWith(a, StringComparison.Ordinal)) && FunctionsFunction().IsMatch(File.ReadAllText(Path.Combine(root, path)))))
+            .ToList();
+
+        Assert.True(crossing.Count == 0, $"A module named the other one's find_github_links:{Environment.NewLine}{string.Join(Environment.NewLine, crossing)}");
+    }
+
+    [Fact]
+    public void Only_the_sites_github_folder_names_the_prune_lookup()
+    {
+        var root = RepoProjects.FindRepoRoot();
+        var offenders = SourceFiles(Path.Combine(root, "server", "src"))
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => !SitesFolders.Any(a => path.StartsWith(a, StringComparison.Ordinal)) && PrunableSites().IsMatch(File.ReadAllText(Path.Combine(root, path))))
+            .ToList();
+
+        Assert.True(offenders.Count == 0, $"Only the Sites GitHub folder may name prunable_sites (spec 0087). Found in:{Environment.NewLine}{string.Join(Environment.NewLine, offenders)}");
     }
 
     [Theory]
@@ -68,4 +102,13 @@ public sealed partial class FindGitHubLinksAllowListTests
 
     [GeneratedRegex(@"\bfind_github_links\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FunctionName();
+
+    [GeneratedRegex(@"\bsites\.find_github_links\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SitesFunction();
+
+    [GeneratedRegex(@"\bfunctions\.find_github_links\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FunctionsFunction();
+
+    [GeneratedRegex(@"\bprunable_sites\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PrunableSites();
 }

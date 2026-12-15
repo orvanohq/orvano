@@ -669,6 +669,15 @@ site_get() { # path; prints "<status code> <body>" from https://smoke.sites.loca
   'https://localhost/sites/tls/ask?domain=smoke.sites.localhost')" == 404 ]] || fail "the TLS ask endpoint answered on the public address"
 pass "a site deployed with promote -> its page, a deep link and env.js on https://smoke.sites.localhost; /sites/tls/ask -> 404 from outside"
 
+# Spec 0087, AC-21: the GitHub link and alias reads answer on a site with no link (the smoke has no GitHub App).
+[[ "$(api GET /v1/sites/smoke/github "${session_headers[@]}" -H "Orvano-Project: $storage_project")" == 404 \
+  && "$(jq -r .code "$WORK/api.body")" == site_github_link.not_found ]] \
+  || fail "the site's GitHub link did not answer 404 site_github_link.not_found: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/sites/smoke/aliases "${session_headers[@]}" -H "Orvano-Project: $storage_project")" == 200 \
+  && "$(jq -c .data "$WORK/api.body")" == '[]' ]] \
+  || fail "the site's aliases were not an empty page: $(cat "$WORK/api.body")"
+pass "a site with no GitHub link: its link -> 404 site_github_link.not_found, its aliases -> an empty page"
+
 # Spec 0083, AC-13: a custom domain. Add shop.example.test to the smoke site, publish its TXT record on a CoreDNS on the
 # edge network (the resolver orvano asks, ORVANO_DOMAIN_DNS_SERVERS), verify it, then read the site on that name
 # through Caddy's catch all block over validated HTTPS: Caddy asked orvano before it made the certificate. A name no

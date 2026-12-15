@@ -15,7 +15,7 @@ Open **Instance settings** in the console (admins only) and find **GitHub**:
 2. Select **Create GitHub App**. Your browser posts the App's manifest to GitHub, where you confirm it.
 3. GitHub sends you back to the console with the App made. Orvano stores its private key, webhook secret and client secret sealed with your instance's master key; none of them is ever shown, logged or sent anywhere but GitHub.
 
-The App asks for the least it needs: **Contents: read** and **Metadata: read**, and the **push** event. It is private to its owner.
+The App asks for the least it needs: **Contents: read** and **Metadata: read**, **Pull requests: read and write** (only to keep one preview comment on a pull request, for [sites](/docs/sites/github-deploys/#pull-requests)), and the **push** and **pull request** events. It is private to its owner. An App made before this release lacks the pull requests permission; function deploys work without it, and [Update an App made before this release](#update-an-app-made-before-this-release) shows how to add it.
 
 Then select **Install on GitHub** and pick the repositories the App may read. Your instance has one App; to start over, remove it in the console (and delete it on GitHub too, from the link the console shows). Links survive a removal: a new App installed on the same repositories serves them again.
 
@@ -108,6 +108,15 @@ jobs:
 ```
 
 The runner needs to reach your server, so this suits a server on a private network that a self hosted runner can see.
+
+## Update an App made before this release
+
+Apps created before this release ask only for **Contents** and **Metadata**. Function deploys need nothing more, but [site previews](/docs/sites/github-deploys/#pull-requests) need **Pull requests: read and write** and the **Pull request** event to give pull requests an address and a comment. Until you update the App, pushes still deploy functions and sites, and branch previews still work. As the App's owner on GitHub:
+
+1. Open the App's settings on GitHub: the link in the console's GitHub section, or **Settings**, **Developer settings**, **GitHub Apps**, your Orvano App, **Edit**.
+2. Under **Permissions and events**, set **Repository permissions**, **Pull requests** to **Read and write**.
+3. Under **Subscribe to events**, tick **Pull request**, then **Save changes**.
+4. The owner of each installation accepts the new permission: **Settings**, **Applications**, **Installed GitHub Apps** (for an organization, its settings, **GitHub Apps**), **Configure** on the App, then **Review request** and **Accept new permissions**.
 
 ## Settings
 

@@ -37,7 +37,7 @@ internal sealed record SitePushLink(ProjectId ProjectId, SiteId SiteId, string F
 
 /// <summary>
 /// Reads and writes <c>sites.github_links</c> with raw SQL (spec 0087, AC-2, AC-3). The cross project lookup by repository
-/// runs only through the definer function <c>sites.find_github_links</c> (<c>SiteGitHubLinksAllowListTests</c>).
+/// runs only through the definer function <c>sites.find_github_links</c> (<c>FindGitHubLinksAllowListTests</c>).
 /// </summary>
 internal static class SiteGitHubLinkStore
 {

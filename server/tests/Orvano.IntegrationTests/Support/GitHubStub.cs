@@ -35,7 +35,13 @@ public enum GitHubStubFault
 
     /// <summary>The archive redirect points at a host other than the codeload host.</summary>
     ForeignRedirect,
+
+    /// <summary>Every comment call answers <c>403</c>, as for an App made before spec 0087 without the pull requests permission.</summary>
+    CommentsForbidden,
 }
+
+/// <summary>A pull request comment the stub holds (spec 0087).</summary>
+public sealed record StubComment(long Id, string Repository, int Number, string Body);
 
 /// <summary>A repository the stub serves.</summary>
 public sealed class StubRepository(long id, string fullName, long installationId)
@@ -119,6 +125,11 @@ public sealed class GitHubStub : IAsyncDisposable
     /// <summary>What <c>GET /app/hook/deliveries</c> answers: objects with GitHub's delivery fields.</summary>
     public ConcurrentQueue<object> HookDeliveries { get; } = new();
 
+    /// <summary>The pull request comments, by ID (spec 0087).</summary>
+    public ConcurrentDictionary<long, StubComment> Comments { get; } = new();
+
+    private long _nextComment = 1000;
+
     /// <summary>Back to a stub with no App, repository, call or fault, for the next test of a class.</summary>
     public void Reset()
     {
@@ -132,6 +143,7 @@ public sealed class GitHubStub : IAsyncDisposable
         Calls.Clear();
         Headers.Clear();
         HookDeliveries.Clear();
+        Comments.Clear();
         _tokens.Clear();
     }
 
@@ -175,6 +187,8 @@ public sealed class GitHubStub : IAsyncDisposable
         app.MapGet("/repos/{owner}/{name}", (HttpContext c, string owner, string name) => stub!.Repository(c, owner, name));
         app.MapGet("/repos/{owner}/{name}/commits/{**branch}", (HttpContext c, string owner, string name, string branch) => stub!.Head(c, owner, name, branch));
         app.MapGet("/repos/{owner}/{name}/tarball/{commit}", (HttpContext c, string owner, string name, string commit) => stub!.Tarball(c, owner, name, commit));
+        app.MapPost("/repos/{owner}/{name}/issues/{number:int}/comments", (HttpContext c, string owner, string name, int number) => stub!.CreateCommentAsync(c, owner, name, number));
+        app.MapMethods("/repos/{owner}/{name}/issues/comments/{id:long}", ["PATCH"], (HttpContext c, string owner, string name, long id) => stub!.EditCommentAsync(c, owner, name, id));
         app.MapGet("/codeload/{owner}/{name}/legacy.tar.gz/{commit}", (HttpContext c, string owner, string name, string commit) => stub!.Codeload(c, owner, name, commit));
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
@@ -278,6 +292,52 @@ public sealed class GitHubStub : IAsyncDisposable
             },
         }.ToJsonString();
     }
+
+    /// <summary>A <c>pull_request</c> body (spec 0087): <paramref name="action"/> on pull request <paramref name="number"/> from <paramref name="headBranch"/>.</summary>
+    public static string PullRequestBody(StubRepository repository, string action, int number, string headBranch, string headCommit, DateTimeOffset? updatedAt = null,
+        bool fork = false, bool merged = false) => new JsonObject
+        {
+            ["action"] = action,
+            ["number"] = number,
+            ["installation"] = new JsonObject { ["id"] = repository.InstallationId },
+            ["repository"] = new JsonObject { ["id"] = repository.Id, ["full_name"] = repository.FullName },
+            ["pull_request"] = new JsonObject
+            {
+                ["number"] = number,
+                ["merged"] = merged,
+                ["updated_at"] = (updatedAt ?? DateTimeOffset.UtcNow).ToString("O", CultureInfo.InvariantCulture),
+                ["head"] = new JsonObject
+                {
+                    ["ref"] = headBranch,
+                    ["sha"] = headCommit,
+                    ["repo"] = new JsonObject { ["id"] = fork ? repository.Id + 1_000_000 : repository.Id, ["full_name"] = fork ? "stranger/fork" : repository.FullName },
+                },
+                ["base"] = new JsonObject
+                {
+                    ["ref"] = "main",
+                    ["repo"] = new JsonObject { ["id"] = repository.Id, ["full_name"] = repository.FullName },
+                },
+            },
+        }.ToJsonString();
+
+    /// <summary>A push body that deletes <paramref name="branch"/> (spec 0087).</summary>
+    public static string DeletionBody(StubRepository repository, string branch, DateTimeOffset? pushedAt = null) => new JsonObject
+    {
+        ["ref"] = "refs/heads/" + branch,
+        ["before"] = NewCommit(),
+        ["after"] = new string('0', 40),
+        ["created"] = false,
+        ["deleted"] = true,
+        ["forced"] = false,
+        ["commits"] = new JsonArray(),
+        ["installation"] = new JsonObject { ["id"] = repository.InstallationId },
+        ["repository"] = new JsonObject
+        {
+            ["id"] = repository.Id,
+            ["full_name"] = repository.FullName,
+            ["pushed_at"] = (pushedAt ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds(),
+        },
+    }.ToJsonString();
 
     public async ValueTask DisposeAsync()
     {
@@ -432,6 +492,51 @@ public sealed class GitHubStub : IAsyncDisposable
         return Find(owner, name) is { } repository && repository.Archives.TryGetValue(commit, out var archive)
             ? Results.Bytes(archive, "application/x-gzip")
             : Results.NotFound();
+    }
+
+    private async Task<IResult> CreateCommentAsync(HttpContext context, string owner, string name, int number)
+    {
+        if (CommentRefused(context, $"POST repos/{owner}/{name}/issues/{number}/comments", owner, name) is { } refused)
+        {
+            return refused;
+        }
+
+        using var body = await JsonDocument.ParseAsync(context.Request.Body);
+        var id = Interlocked.Increment(ref _nextComment);
+        Comments[id] = new StubComment(id, owner + "/" + name, number, body.RootElement.GetProperty("body").GetString()!);
+        return Results.Json(new { id }, statusCode: 201);
+    }
+
+    private async Task<IResult> EditCommentAsync(HttpContext context, string owner, string name, long id)
+    {
+        if (CommentRefused(context, $"PATCH repos/{owner}/{name}/issues/comments/{id}", owner, name) is { } refused)
+        {
+            return refused;
+        }
+
+        if (!Comments.TryGetValue(id, out var comment))
+        {
+            return Results.NotFound(new { message = "Not Found" });
+        }
+
+        using var body = await JsonDocument.ParseAsync(context.Request.Body);
+        Comments[id] = comment with { Body = body.RootElement.GetProperty("body").GetString()! };
+        return Results.Json(new { id });
+    }
+
+    private IResult? CommentRefused(HttpContext context, string call, string owner, string name)
+    {
+        if (Refused(context, call, jwt: false) is { } refused)
+        {
+            return refused;
+        }
+
+        if (Fault == GitHubStubFault.CommentsForbidden || !TokenOf(context)!.Permissions.Contains("\"pull_requests\":\"write\"", StringComparison.Ordinal))
+        {
+            return Results.Json(new { message = "Resource not accessible by integration" }, statusCode: 403);
+        }
+
+        return Find(owner, name) is { } repository && Covers(TokenOf(context)!, repository) ? null : Results.NotFound(new { message = "Not Found" });
     }
 
     private StubRepository? Find(string owner, string name) =>
