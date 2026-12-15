@@ -11,6 +11,7 @@ import { LoadError } from "@/components/states/load-error";
 import { projectsItem } from "@/shell/nav";
 
 import { NewProjectDialog } from "./new-project-dialog";
+import { SetupCheckNotice } from "@/setup-check/setup-check-notice";
 import { useProjectUsageList } from "@/overview/usage";
 
 import {
@@ -52,6 +53,7 @@ export function ProjectsPage() {
         description={description}
         actions={newProject}
       />
+      <SetupCheckNotice />
       {projects.isPending ? (
         <ProjectCardsLoading />
       ) : projects.isError ? (

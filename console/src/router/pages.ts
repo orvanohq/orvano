@@ -82,6 +82,13 @@ export const pages = {
   members: instance("/members/", "Members"),
   auditLog: instance("/audit-log/", "Audit log"),
   instanceSettings: instance("/settings/", "Instance settings"),
+  // Spec 0091: the setup check, with the top bar and no navigation list, like the kit.
+  setupCheck: {
+    path: "/setup-check/",
+    title: "Setup check",
+    frame: "console",
+    rail: "none",
+  },
   kit: {
     path: "/kit/",
     title: "Base components",

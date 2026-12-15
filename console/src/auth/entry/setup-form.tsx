@@ -12,7 +12,12 @@ import {
   useSecureContext,
   type FormMessage,
 } from "@/auth/form-problems";
-import { projectsRoute, signInRoute, useStartSession } from "@/auth/session";
+import {
+  afterSetupRoute,
+  markClaimed,
+  signInRoute,
+  useStartSession,
+} from "@/auth/session";
 import { CodeBlock } from "@/components/code-block";
 import { TextField } from "@/auth/text-field";
 import { FieldGroup } from "@/components/ui/field";
@@ -125,8 +130,10 @@ export function SetupForm() {
         password: values.password,
         organization_name: values.organizationName.trim(),
       });
+      // Spec 0091, AC-20: a new instance opens on its setup check (the gate reads the same mark).
+      markClaimed();
       startSession(session);
-      router.replace(projectsRoute);
+      router.replace(afterSetupRoute());
     } catch (error) {
       setMessage(
         applyProblem(form, error, serverFields, (problem) => {

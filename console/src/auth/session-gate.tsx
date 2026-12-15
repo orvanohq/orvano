@@ -24,7 +24,7 @@ import {
   isEntryPath,
   isOpenPath,
   normalisePath,
-  projectsRoute,
+  afterSetupRoute,
   safeNext,
   sessionKey,
   signOut,
@@ -157,7 +157,7 @@ function where(
 
   if (signedIn) {
     if (onSetup) {
-      return projectsRoute;
+      return afterSetupRoute();
     }
     if (onSignIn) {
       return safeNext(new URLSearchParams(search).get("next"));

@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import { ShieldCheck, type LucideIcon } from "lucide-react";
 
 import type { MemberRole } from "@/auth/roles";
 import { pages, type PageArea, type PageKey } from "@/router/pages";
@@ -51,6 +51,20 @@ const excluded = new Set<PageKey>([
   "functionGitHub",
   "functionSettings",
 ]);
+
+/**
+ * Pages no navigation list names, with the role, icon and words the palette gives them: the setup check (spec 0091,
+ * AC-20) is for admins and has no sidebar entry.
+ */
+const unlisted: Partial<
+  Record<PageKey, { minRole: MemberRole; icon: LucideIcon; keywords: string[] }>
+> = {
+  setupCheck: {
+    minRole: "admin",
+    icon: ShieldCheck,
+    keywords: ["setup", "health", "dns", "https", "smtp"],
+  },
+};
 
 /** Every nav entry that names a page, by route: its label, and for instance and settings pages its role and stub. */
 function navEntries(): Map<
@@ -117,15 +131,23 @@ export function palettePages(): PalettePage[] {
     if (entry && entry.label !== page.title) {
       keywords.push(entry.label);
     }
+    const extra = unlisted[key];
+    if (extra) {
+      keywords.push(...extra.keywords);
+    }
     list.push({
       key,
       title: page.title,
       path: page.path,
       area,
-      icon: entry?.icon ?? areaItem?.icon ?? serviceNav.settings.icon,
+      icon:
+        extra?.icon ??
+        entry?.icon ??
+        areaItem?.icon ??
+        serviceNav.settings.icon,
       detail: areaItem && areaItem.label !== page.title ? areaItem.label : null,
       keywords,
-      minRole: entry?.minRole ?? "viewer",
+      minRole: extra?.minRole ?? entry?.minRole ?? "viewer",
     });
   }
   cached = list;

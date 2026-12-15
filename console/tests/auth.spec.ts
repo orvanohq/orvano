@@ -124,9 +124,13 @@ test.describe("the session gate", () => {
     await expect(
       page.getByRole("heading", { name: "Finishing setup" }),
     ).toBeVisible();
+    // Spec 0091, AC-20: a new instance opens on its setup check.
+    await expect(page).toHaveURL(/\/console\/setup-check\/$/, {
+      timeout: 10_000,
+    });
     await expect(
-      page.getByRole("heading", { level: 1, name: "Projects" }),
-    ).toBeVisible({ timeout: 10_000 });
+      page.getByRole("heading", { level: 1, name: "Your server is set up" }),
+    ).toBeVisible();
     expect(api.sent("POST /v1/setup/claim")[0].body).toMatchObject({
       organization_name: "Acme",
       email: "ada@example.com",
@@ -409,7 +413,7 @@ test.describe("the entry screens", () => {
       page.getByRole("button", { name: "Set up Orvano" }),
     ).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL("http://localhost:3100/console/");
+    await expect(page).toHaveURL("http://localhost:3100/console/setup-check/");
   });
 });
 

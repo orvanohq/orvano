@@ -38,6 +38,8 @@ const components: Record<PageKey, LazyPage> = {
     import("@/instance-settings/instance-settings-page").then(
       (m) => m.InstanceSettingsPage,
     ),
+  setupCheck: () =>
+    import("@/setup-check/setup-check-page").then((m) => m.SetupCheckPage),
   kit: () => import("@/kit/kit").then((m) => m.Kit),
 
   overview: () =>

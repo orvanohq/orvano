@@ -1,3 +1,4 @@
+import { forgetSetupChecks } from "@/setup-check/setup-check";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "@/router/navigation";
 import { Suspense, useEffect, useId, useRef, useState } from "react";
@@ -69,6 +70,10 @@ function GitHubContent() {
     if (installationId !== null) {
       void client.invalidateQueries({ queryKey: githubInstallationsKey });
     }
+    // Back from GitHub with a new App: the setup check's github row changes (spec 0091, AC-19).
+    if (arrival?.kind === "created") {
+      forgetSetupChecks(client);
+    }
     const url = new URL(window.location.href);
     if (returnParams.some((name) => url.searchParams.has(name))) {
       for (const name of returnParams) {
@@ -81,7 +86,7 @@ function GitHubContent() {
         url.pathname + url.search,
       );
     }
-  }, [client, installationId]);
+  }, [client, installationId, arrival]);
 
   useEffect(() => {
     if (removed) {
