@@ -87,7 +87,8 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                     git_repository = table.Column<string>(type: "text", nullable: true),
                     git_branch = table.Column<string>(type: "text", nullable: true),
                     git_commit = table.Column<string>(type: "text", nullable: true),
-                    git_pushed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    git_pushed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    rebuild_queued_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {

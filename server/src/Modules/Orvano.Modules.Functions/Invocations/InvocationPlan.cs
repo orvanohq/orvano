@@ -33,7 +33,14 @@ internal sealed record FunctionInvocation(SandboxInvocationResult? Result, Funct
 }
 
 /// <summary>What the invoker reads for one call: the function's ID and stored limits, and its active deployment's image.</summary>
-internal sealed record InvocationTarget(FunctionId FunctionId, RunLimits Limits, DeploymentId DeploymentId, BuildId BuildId, string ImageId);
+internal sealed record InvocationTarget(FunctionId FunctionId, RunLimits Limits, DeploymentId DeploymentId, BuildId BuildId, string ImageId)
+{
+    /// <summary>
+    /// Whether the active build's image is being built again after an instance restore (spec 0092, AC-18): a call answers
+    /// <c>503</c> <c>function.rebuilding</c> instead of reaching the executor.
+    /// </summary>
+    public bool Rebuilding { get; init; }
+}
 
 /// <summary>A function found for a call (spec 0062): its invoke rule, and its call target or null when it has no active deployment.</summary>
 internal sealed record FoundFunction(FunctionId FunctionId, string Name, IReadOnlyList<string> InvokeRules, InvocationTarget? Target);

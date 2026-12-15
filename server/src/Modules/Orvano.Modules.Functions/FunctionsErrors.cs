@@ -137,6 +137,11 @@ internal static class FunctionsErrors
         "Retry after the Retry-After seconds, or raise the function's concurrency.",
         CallDocs);
 
+    public static readonly ErrorDefinition Rebuilding = new("function.rebuilding", 503, "Function being rebuilt",
+        "The instance was restored from a backup without this deployment's run image, and Orvano is building that image again from the kept source (spec 0092). Calls answer this until the rebuild ends.",
+        "Retry after the Retry-After seconds. The rebuild ends with a function_build.rebuilt event; if it could not rebuild, deploy the function again.",
+        CallDocs);
+
     public static readonly ErrorDefinition CallUnavailable = new("function_call.unavailable", 503, "Functions unavailable",
         "The executor could not be reached or cannot run containers right now.",
         "Retry after the Retry-After seconds. An operator can check orvano executor status.",
@@ -225,7 +230,7 @@ internal static class FunctionsErrors
 
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
-        CallInvalid, UriTooLong, BodyTooLarge, HeadersTooLarge, DepthExceeded, NotDeployed, CallBusy, CallUnavailable, SecretsUnavailable,
+        CallInvalid, UriTooLong, BodyTooLarge, HeadersTooLarge, DepthExceeded, NotDeployed, CallBusy, CallUnavailable, SecretsUnavailable, Rebuilding,
         CallFailed, CallTimeout, CallOutOfMemory, CallCrashed, CallStartFailed, ResponseTooLarge, BadAnswer, RunNotFound, FunctionKeyInvalid, FunctionKeyExpired,
         FunctionNotFound, NameTaken, LimitReached, BuildNotFound, BuildLimitReached, SourceInvalid, SourceTooLarge, BuildFinished, BuildActive,
         BuildDeployed, DeploymentNotFound, BuildNotSucceeded, DeploymentExists, DeploymentLimitReached, DeploymentActive, SecretNotFound, SecretNameReserved,

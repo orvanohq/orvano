@@ -154,7 +154,7 @@ internal sealed partial class FunctionInvoker(
         ProjectId projectId, string? functionName, FunctionId? byId, CancellationToken cancellationToken)
     {
         await using var command = FunctionsSql.Command("""
-            SELECT f.id, f.timeout_ms, f.memory_mb, f.concurrency, d.id, d.build_id, b.image_id, f.invoke_rules, f.name
+            SELECT f.id, f.timeout_ms, f.memory_mb, f.concurrency, d.id, d.build_id, b.image_id, f.invoke_rules, f.name, b.rebuild_queued_at IS NOT NULL
               FROM functions.functions f
               LEFT JOIN functions.deployments d ON d.function_id = f.id AND d.active
               LEFT JOIN functions.builds b ON b.id = d.build_id
@@ -177,7 +177,8 @@ internal sealed partial class FunctionInvoker(
 
         return new FoundFunction(functionId, functionName, rules, new InvocationTarget(functionId,
             new RunLimits(reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3)), DeploymentId.From(reader.GetGuid(4)), BuildId.From(reader.GetGuid(5)),
-            reader.GetString(6)));
+            reader.GetString(6))
+        { Rebuilding = reader.GetBoolean(9) });
     }
 
     [LoggerMessage(Level = LogLevel.Information,

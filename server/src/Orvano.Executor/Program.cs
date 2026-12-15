@@ -103,6 +103,7 @@ builder.Services.AddSingleton<ContainerDeath>();
 builder.Services.AddSingleton<RunInvoker>();
 builder.Services.AddSingleton<BuildRunner>();
 builder.Services.AddSingleton<Purger>();
+builder.Services.AddSingleton<ImageLookup>();
 builder.Services.AddSingleton<ExecutorMetrics>();
 builder.Services.AddSingleton<StartupCleanup>();
 builder.Services.AddHostedService(services => services.GetRequiredService<StartupCleanup>());

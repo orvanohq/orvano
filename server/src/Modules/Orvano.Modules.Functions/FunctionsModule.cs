@@ -88,7 +88,8 @@ public static class FunctionsModule
             FunctionDeploymentChanged.Created, FunctionDeploymentChanged.Deleted, FunctionDeploymentActivated.Definition,
             SecretChanged.Created, SecretChanged.Updated, SecretChanged.Deleted,
             FunctionTriggerChanged.Created, FunctionTriggerChanged.Updated, FunctionTriggerChanged.Deleted,
-            FunctionGitHubLinkChanged.Created, FunctionGitHubLinkChanged.Updated, FunctionGitHubLinkChanged.Deleted);
+            FunctionGitHubLinkChanged.Created, FunctionGitHubLinkChanged.Updated, FunctionGitHubLinkChanged.Deleted,
+            FunctionBuildRebuilt.Definition);
         services.AddErrors([.. FunctionsErrors.All]);
         services.AddEventConsumer<FunctionsProjectsConsumer>();
         services.AddJob<RunBuild, BuildJob>(FunctionsJobs.RunBuild);
@@ -110,6 +111,11 @@ public static class FunctionsModule
         services.AddScoped<GitHubSourceFetch>();
         services.AddScoped<Orvano.Contracts.IGitHubPushTarget, FunctionPushTarget>();
         services.AddJob<DeployPush, DeployPushJob>(FunctionsJobs.DeployPush);
+
+        // Spec 0092, AC-18: images missing after an instance restore are built again.
+        services.AddEventConsumer<FunctionsRestoreConsumer>();
+        services.AddJob<NoPayload, RestoreImagesJob>(FunctionsJobs.RestoreImages);
+        services.AddJob<RebuildImage, RebuildImageJob>(FunctionsJobs.RebuildImage);
         return services;
     }
 

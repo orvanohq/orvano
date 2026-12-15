@@ -55,6 +55,19 @@ internal static class ControlEndpoints
 
         group.MapPost("/builds", (HttpContext context, BuildRunner runner) => runner.RunAsync(context));
 
+        // Spec 0092, AC-18: whether a build's run image exists, by the executor's own naming of the project and build.
+        group.MapGet("/images/{project_id}/{build_id}", async (string project_id, string build_id, ImageLookup images, CancellationToken ct) =>
+        {
+            if (!SandboxNames.IsProjectId(project_id) || !SandboxNames.IsBuildId(build_id))
+            {
+                return Problems.Result(SandboxErrors.InvalidRequest, "The project or build ID is not valid.");
+            }
+
+            return await images.FindAsync(project_id, build_id, ct) is { } imageId
+                ? Results.Json(new SandboxImage(imageId), SandboxJsonContext.Default.SandboxImage)
+                : Problems.Result(SandboxErrors.ImageNotFound);
+        });
+
         group.MapDelete("/images/{project_id}/{build_id}", async (string project_id, string build_id, Purger purger, CancellationToken ct) =>
         {
             if (!SandboxNames.IsProjectId(project_id) || !SandboxNames.IsBuildId(build_id))

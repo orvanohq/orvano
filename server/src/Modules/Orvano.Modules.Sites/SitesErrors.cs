@@ -129,11 +129,16 @@ internal static class SitesErrors
         "Create the site without env_production and env_preview; a person sets values in the console or with orvano sites update.",
         "/docs/sites/console/");
 
+    public static readonly ErrorDefinition Rebuilding = new("site.rebuilding", 503, "Site being rebuilt",
+        "The instance was restored from a backup without this Next.js deployment's run image, and Orvano is building that image again from the kept source (spec 0092). The site answers this, as plain text with Retry-After, until the rebuild ends.",
+        "Retry after the Retry-After seconds. The rebuild ends with a site_deployment.rebuilt event; if it could not rebuild, deploy the site again.",
+        "/docs/sites/nextjs/");
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
         DomainInvalid, DomainReserved, DomainAlreadyAdded, DomainLimitReached, DomainTargetNotFound, DomainNotFound, DomainVerifyTooSoon,
         SiteNotFound, NameTaken, NameReserved, LimitReached, EnvInvalid, NoPreviousDeployment, StorageLimitReached, DeploymentNotFound, ArchiveInvalid,
         ArchiveTooLarge, FallbackNotFound, DeploymentLimitReached, UploadBusy, NotReady, BuildLimitReached, GitHubLinkNotFound,
-        EnvPeopleOnly,
+        EnvPeopleOnly, Rebuilding,
     ];
 }

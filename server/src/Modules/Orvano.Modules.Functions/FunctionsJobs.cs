@@ -14,6 +14,9 @@ internal sealed record DeleteImages(ProjectId ProjectId, IReadOnlyList<BuildId> 
 /// <summary>The payload of <c>functions.forget_project</c>.</summary>
 internal sealed record FunctionsProjectRef(ProjectId ProjectId);
 
+/// <summary>The payload of <c>functions.rebuild_image</c> (spec 0092, AC-18): a succeeded build whose image was missing after a restore.</summary>
+internal sealed record RebuildImage(ProjectId ProjectId, BuildId BuildId);
+
 /// <summary>The payload of <c>functions.fire_event</c> (spec 0064, AC-7): one firing row, IDs only (AC-19).</summary>
 internal sealed record FireEvent(ProjectId ProjectId, Guid FiringId);
 
@@ -65,6 +68,29 @@ internal static class FunctionsJobs
     public static readonly JobDefinition<FunctionsProjectRef> ForgetProject =
         new("functions.forget_project", FunctionsJsonContext.Default.FunctionsProjectRef, new JobOptions { MaxAttempts = 50 });
 
+    /// <summary>
+    /// <c>functions.restore_images</c> (spec 0092, AC-18): after an instance restore, finds every active deployment whose
+    /// image the executor no longer holds and queues its rebuild.
+    /// </summary>
+    public static readonly JobDefinition<NoPayload> RestoreImages = new("functions.restore_images", FunctionsJsonContext.Default.NoPayload, new JobOptions
+    {
+        MaxAttempts = 100,
+        FirstRetryDelay = TimeSpan.FromSeconds(30),
+        BackoffFactor = 1,
+        MaxRetryDelay = TimeSpan.FromSeconds(30),
+    });
+
+    /// <summary><c>functions.rebuild_image</c> (spec 0092, AC-18): builds one build's image again from its kept source.</summary>
+    public static readonly JobDefinition<RebuildImage> RebuildImage = new("functions.rebuild_image", FunctionsJsonContext.Default.RebuildImage, new JobOptions
+    {
+        MaxConcurrency = 2,
+        MaxAttempts = 100,
+        Timeout = TimeSpan.FromMinutes(45),
+        FirstRetryDelay = TimeSpan.FromSeconds(20),
+        BackoffFactor = 1,
+        MaxRetryDelay = TimeSpan.FromSeconds(20),
+    });
+
     public static readonly JobDefinition<NoPayload> Trim = new("functions.builds.trim", FunctionsJsonContext.Default.NoPayload, new JobOptions());
 
     /// <summary>Every 10 minutes (spec 0062, AC-15).</summary>
@@ -109,6 +135,7 @@ internal static class FunctionsJobs
 [JsonSerializable(typeof(RunBuild))]
 [JsonSerializable(typeof(DeleteImages))]
 [JsonSerializable(typeof(FunctionsProjectRef))]
+[JsonSerializable(typeof(RebuildImage))]
 [JsonSerializable(typeof(NoPayload))]
 [JsonSerializable(typeof(FireEvent))]
 [JsonSerializable(typeof(FireCron))]

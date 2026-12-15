@@ -337,6 +337,9 @@ internal sealed class BuildRecord
     public string? GitCommit { get; set; }
 
     public DateTimeOffset? GitPushedAt { get; set; }
+
+    /// <summary>When an image rebuild after an instance restore was queued (spec 0092, AC-18); null when none is queued or running.</summary>
+    public DateTimeOffset? RebuildQueuedAt { get; set; }
 }
 
 /// <summary>A <c>functions.build_logs</c> row.</summary>

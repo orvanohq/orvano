@@ -189,10 +189,7 @@ internal sealed partial class SiteBuildJob(
             return;
         }
 
-        var settings = options.Value.Builds;
-        var framework = SiteFrameworks.NextJs;
-        var spec = new SandboxBuildRequest(projectId.ToString(), deployment.Id.ToString(), deployment.BaseImage ?? "", framework.BuildCommand, framework.StartCommand,
-            new SandboxBuildLimits(settings.MemoryMb, settings.Cpus, (int)settings.Timeout.TotalMilliseconds));
+        var spec = Spec(deployment, options.Value.Builds);
 
         using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, writer.Stopped);
         var accepted = false;
@@ -251,6 +248,22 @@ internal sealed partial class SiteBuildJob(
 
         await run.FinishAsync(result, accepted, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// The executor's build request for a Next.js deployment: the framework's commands, the deployment's own base image and
+    /// the instance's build limits. The build job and the image rebuild after a restore (spec 0092, AC-18) both send this.
+    /// </summary>
+    internal static SandboxBuildRequest Spec(DeploymentRow deployment, SiteBuildOptions settings)
+    {
+        ArgumentNullException.ThrowIfNull(deployment);
+        ArgumentNullException.ThrowIfNull(settings);
+        var framework = SiteFrameworks.NextJs;
+        return new SandboxBuildRequest(deployment.ProjectId.ToString(), deployment.Id.ToString(), deployment.BaseImage ?? "", framework.BuildCommand,
+            framework.StartCommand, new SandboxBuildLimits(settings.MemoryMb, settings.Cpus, (int)settings.Timeout.TotalMilliseconds));
+    }
+
+    /// <summary>The executor's refusals before acceptance that may pass with time (spec 0082).</summary>
+    internal static bool IsRetryCode(string code) => RetryCodes.Contains(code);
 
     /// <summary>Writes one build event and its audit row (spec 0082, AC-15): diff the status before and after.</summary>
     internal static async Task WriteEventAsync(IOutboxWriter outbox, IAuditWriter audit, NpgsqlConnection connection, NpgsqlTransaction raw,
@@ -482,7 +495,8 @@ internal sealed partial class SiteBuildJob(
                     ended.StartedAt is { } started && ended.FinishedAt is { } finished ? (long)(finished - started).TotalMilliseconds : null));
             }
 
-            if (ended is not null || Writer.Gone)
+            // Spec 0092, AC-18: a ready deployment keeps its source, so its image can be built again after a restore.
+            if (ended is { Status: not SiteDeploymentStates.Ready } || (ended is null && Writer.Gone))
             {
                 owner.Files.DeleteSource(ProjectId, SiteId, DeploymentId);
             }

@@ -176,9 +176,7 @@ internal sealed partial class BuildJob(
             return;
         }
 
-        var settings = options.Value.Builds;
-        var spec = new SandboxBuildRequest(projectId.ToString(), build.Id.ToString(), build.BaseImage, runtime.BuildCommand, runtime.StartCommand,
-            new SandboxBuildLimits(settings.MemoryMb, settings.Cpus, (int)settings.Timeout.TotalMilliseconds));
+        var spec = Spec(build, runtime, options.Value.Builds);
 
         using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, writer.Stopped);
         var accepted = false;
@@ -238,6 +236,22 @@ internal sealed partial class BuildJob(
 
         await run.FinishAsync(result, accepted, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// The executor's build request for <paramref name="build"/>: its runtime's commands, its own base image and the
+    /// instance's build limits. The build job and the image rebuild after a restore (spec 0092, AC-18) both send this.
+    /// </summary>
+    public static SandboxBuildRequest Spec(BuildRow build, FunctionRuntime runtime, BuildOptions settings)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(settings);
+        return new SandboxBuildRequest(build.ProjectId.ToString(), build.Id.ToString(), build.BaseImage, runtime.BuildCommand, runtime.StartCommand,
+            new SandboxBuildLimits(settings.MemoryMb, settings.Cpus, (int)settings.Timeout.TotalMilliseconds));
+    }
+
+    /// <summary>The executor's refusals before acceptance that may pass with time (spec 0055, AC-7).</summary>
+    public static bool IsRetryCode(string code) => RetryCodes.Contains(code);
 
     private static async Task<string> FunctionNameAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, BuildRow build)
     {
@@ -477,7 +491,13 @@ internal sealed partial class BuildJob(
             if (ended is not null)
             {
                 owner.Signals.Pulse(BuildId);
-                owner.Sources.Delete(ProjectId, BuildId);
+
+                // Spec 0092, AC-18: a succeeded build keeps its source, so its image can be built again after a restore.
+                if (ended.Status != BuildStatus.Succeeded)
+                {
+                    owner.Sources.Delete(ProjectId, BuildId);
+                }
+
                 owner.Metrics.BuildEnded(ended.Runtime, ended.Status, ended.FailureReason, ended.DurationMs);
                 LogEnded(owner.Logger, ProjectId, ended.FunctionId, BuildId, ended.Runtime, ended.Status, ended.FailureReason);
             }

@@ -17,6 +17,9 @@ internal sealed record RunSiteBuild(ProjectId ProjectId, SiteDeploymentId Deploy
 /// <summary>The payload of <c>sites.delete_images</c> (spec 0082, AC-6): the deployments whose images go.</summary>
 internal sealed record DeleteSiteImages(ProjectId ProjectId, IReadOnlyList<SiteDeploymentId> Deployments);
 
+/// <summary>The payload of <c>sites.rebuild_image</c> (spec 0092, AC-18): a ready Next.js deployment whose image was missing after a restore.</summary>
+internal sealed record RebuildSiteImage(ProjectId ProjectId, SiteDeploymentId DeploymentId);
+
 /// <summary>
 /// The payload of <c>sites.deploy_push</c> (spec 0087, AC-6): one commit of one branch for one site. No token, ever.
 /// <see cref="FromPush"/> is true for a push, which also checks push order by <see cref="ReceivedAt"/>.
@@ -108,6 +111,29 @@ internal static class SitesJobs
     public static readonly JobDefinition<NoPayload> PrunePreviews = new("sites.prune_previews", SitesJsonContext.Default.NoPayload,
         new JobOptions { Timeout = TimeSpan.FromHours(1) });
 
+    /// <summary>
+    /// <c>sites.restore_images</c> (spec 0092, AC-18): after an instance restore, finds every Next.js production and alias
+    /// deployment whose image the executor no longer holds and queues its rebuild.
+    /// </summary>
+    public static readonly JobDefinition<NoPayload> RestoreImages = new("sites.restore_images", SitesJsonContext.Default.NoPayload, new JobOptions
+    {
+        MaxAttempts = 100,
+        FirstRetryDelay = TimeSpan.FromSeconds(30),
+        BackoffFactor = 1,
+        MaxRetryDelay = TimeSpan.FromSeconds(30),
+    });
+
+    /// <summary><c>sites.rebuild_image</c> (spec 0092, AC-18): builds one Next.js deployment's image again from its kept source.</summary>
+    public static readonly JobDefinition<RebuildSiteImage> RebuildImage = new("sites.rebuild_image", SitesJsonContext.Default.RebuildSiteImage, new JobOptions
+    {
+        MaxConcurrency = 2,
+        MaxAttempts = 100,
+        Timeout = TimeSpan.FromMinutes(45),
+        FirstRetryDelay = TimeSpan.FromSeconds(20),
+        BackoffFactor = 1,
+        MaxRetryDelay = TimeSpan.FromSeconds(20),
+    });
+
     public static readonly JobDefinition<NoPayload> Sweep = new("sites.sweep", SitesJsonContext.Default.NoPayload, new JobOptions { Timeout = TimeSpan.FromHours(1) });
 }
 
@@ -116,6 +142,7 @@ internal static class SitesJobs
 [JsonSerializable(typeof(DeleteSiteFiles))]
 [JsonSerializable(typeof(RunSiteBuild))]
 [JsonSerializable(typeof(DeleteSiteImages))]
+[JsonSerializable(typeof(RebuildSiteImage))]
 [JsonSerializable(typeof(NoPayload))]
 [JsonSerializable(typeof(DeploySitePush))]
 [JsonSerializable(typeof(SitePullRequestEvent))]

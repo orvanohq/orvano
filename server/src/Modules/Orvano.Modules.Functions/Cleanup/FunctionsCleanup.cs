@@ -80,16 +80,36 @@ internal sealed class FunctionsProjectsConsumer(IJobQueue queue) : IEventConsume
 
 /// <summary>
 /// <c>functions.forget_project</c> (spec 0055, AC-13): deletes a deleted project's trigger schedules (spec 0064), functions, builds and logs, its source
-/// folder, and asks the executor to remove every container, image and network of the project.
+/// folder, and asks the executor to remove every container, image and network of the project. The rows and the folder go
+/// only while it holds the backup fence shared (spec 0092, AC-5); while a backup holds it, the job tries again in 5 minutes.
 /// </summary>
 internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, SourceFiles sources, IExecutorClient executor, IScheduler scheduler,
-    ILogger<ForgetProjectJob> logger)
+    IBackupFence backupFence, ILogger<ForgetProjectJob> logger)
     : IJobHandler<FunctionsProjectRef>
 {
     public async Task HandleAsync(JobContext<FunctionsProjectRef> job, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
         var projectId = job.Payload.ProjectId;
+        await using (var fence = await backupFence.TryEnterSharedAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new JobRetryException(IBackupFence.RetryDelay))
+        {
+            await ForgetFilesAsync(projectId, cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            await executor.ForgetProjectAsync(projectId.ToString(), cancellationToken).ConfigureAwait(false);
+        }
+        catch (ExecutorUnavailableException exception)
+        {
+            LogAway(logger, projectId, exception.Message);
+            throw new JobRetryException(TimeSpan.FromSeconds(30));
+        }
+    }
+
+    private async Task ForgetFilesAsync(ProjectId projectId, CancellationToken cancellationToken)
+    {
         int functions;
         await using (var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
         await using (var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
@@ -114,16 +134,6 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, Source
         }
 
         sources.DeleteProject(projectId);
-        try
-        {
-            await executor.ForgetProjectAsync(projectId.ToString(), cancellationToken).ConfigureAwait(false);
-        }
-        catch (ExecutorUnavailableException exception)
-        {
-            LogAway(logger, projectId, exception.Message);
-            throw new JobRetryException(TimeSpan.FromSeconds(30));
-        }
-
         LogForgot(logger, projectId, functions);
     }
 
@@ -137,7 +147,8 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, Source
 /// <summary>
 /// The daily <c>functions.builds.trim</c> (spec 0055, AC-13): per project, deletes failed and canceled builds older than
 /// <c>KeepFinished</c>, fails with <c>interrupted</c> any build still active past <c>Timeout</c> plus <c>QueueTimeout</c>
-/// plus 1 hour, and removes source files with no active build older than 1 day.
+/// plus 1 hour, and removes source files with no active or succeeded build older than 1 day (a succeeded build keeps its source for
+/// an image rebuild after a restore, spec 0092, AC-18).
 /// </summary>
 internal sealed partial class TrimJob(
     NpgsqlDataSource database,
@@ -208,7 +219,7 @@ internal sealed partial class TrimJob(
                         cancellationToken).ConfigureAwait(false);
                 }
 
-                await using (var read = FunctionsSql.Command("SELECT id FROM functions.builds WHERE project_id = $1 AND status IN ('queued', 'building')",
+                await using (var read = FunctionsSql.Command("SELECT id FROM functions.builds WHERE project_id = $1 AND status IN ('queued', 'building', 'succeeded')",
                     connection, transaction, FunctionsSql.Uuid(project.Id.Value)))
                 await using (var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
                 {
@@ -241,7 +252,7 @@ internal sealed partial class TrimJob(
         }
     }
 
-    /// <summary>Source files of the project with no active build, older than a day.</summary>
+    /// <summary>Source files of the project with no active or succeeded build, older than a day.</summary>
     private int DeleteOrphans(ProjectId projectId, HashSet<Guid> active, DateTimeOffset now)
     {
         var folder = sources.ProjectFolder(projectId);

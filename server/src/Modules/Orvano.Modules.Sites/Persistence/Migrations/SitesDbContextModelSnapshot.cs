@@ -347,6 +347,10 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("promoted_at");
 
+                    b.Property<DateTimeOffset?>("RebuildQueuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rebuild_queued_at");
+
                     b.Property<Guid>("SiteId")
                         .HasColumnType("uuid")
                         .HasColumnName("site_id");

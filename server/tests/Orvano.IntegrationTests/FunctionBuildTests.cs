@@ -51,7 +51,7 @@ public sealed class FunctionBuildTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal("succeeded", done.GetProperty("status").GetString());
         Assert.Equal("sha256:base", done.GetProperty("base_image_id").GetString());
         Assert.Equal(2, done.GetProperty("log_lines").GetInt32());
-        Assert.Empty(host.SourceFiles());
+        Assert.Single(host.SourceFiles()); // kept for a rebuild after a restore (spec 0092, AC-18)
 
         var log = await client.LogsAsync(admin, project, buildId);
         Assert.Equal(["stdout installing", "stderr a warning"],

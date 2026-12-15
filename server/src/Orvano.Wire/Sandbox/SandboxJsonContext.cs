@@ -16,6 +16,7 @@ namespace Orvano.Wire.Sandbox;
 [JsonSerializable(typeof(SandboxBuildRequest))]
 [JsonSerializable(typeof(SandboxBuildLine))]
 [JsonSerializable(typeof(SandboxStatus))]
+[JsonSerializable(typeof(SandboxImage))]
 [JsonSerializable(typeof(SandboxSiteRequest))]
 [JsonSerializable(typeof(SandboxSiteHead))]
 [JsonSerializable(typeof(SandboxSiteLogs))]
