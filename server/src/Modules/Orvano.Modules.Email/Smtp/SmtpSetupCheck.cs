@@ -39,8 +39,10 @@ internal sealed class SmtpSetupCheck(NpgsqlDataSource database, SmtpSettingsRead
         ArgumentNullException.ThrowIfNull(settings);
         if (failure is null)
         {
+            // A sign in happens only with a saved username (SmtpSender authenticates only then), so the detail says no more.
+            var done = settings.Username is null ? "connected to" : "signed in to";
             return SetupCheckResult.Passed(SetupCheckIds.Smtp, "signed_in",
-                string.Create(CultureInfo.InvariantCulture, $"Orvano signed in to {settings.Host}:{settings.Port} ({Security(settings.Security)})."));
+                string.Create(CultureInfo.InvariantCulture, $"Orvano {done} {settings.Host}:{settings.Port} ({Security(settings.Security)})."));
         }
 
         var reason = failure switch

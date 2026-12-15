@@ -38,7 +38,7 @@ public sealed class SetupCheckTests(PostgresFixture postgres, MailpitFixture mai
         }
     }
 
-    private async Task<Setup> StartAsync(IReadOnlyDictionary<string, string>? more = null)
+    private async Task<Setup> StartAsync(IReadOnlyDictionary<string, string>? more = null, Action<IServiceCollection>? configure = null)
     {
         var dns = new FakeDomainDns();
         var executor = new FakeExecutor();
@@ -48,6 +48,7 @@ public sealed class SetupCheckTests(PostgresFixture postgres, MailpitFixture mai
             services.AddSingleton<IDomainDns>(dns);
             services.Replace(ServiceDescriptor.Singleton<IExecutorClient>(executor));
             services.Replace(ServiceDescriptor.Singleton<IProbeTransport>(transport));
+            configure?.Invoke(services);
         });
         transport.Host = host;
         return new Setup(host, owner, admin, host.Client(), dns, executor, transport);
@@ -189,12 +190,67 @@ public sealed class SetupCheckTests(PostgresFixture postgres, MailpitFixture mai
 
         var report = await ChecksAsync(s);
         Assert.Equal(("passed", "signed_in"), Of(report, "smtp"));
-        Assert.Equal($"Orvano signed in to {mailpit.Mailpit.Host}:{mailpit.Mailpit.SmtpPort} (no encryption).", Check(report, "smtp").GetProperty("detail").GetString());
+        Assert.Equal($"Orvano connected to {mailpit.Mailpit.Host}:{mailpit.Mailpit.SmtpPort} (no encryption).", Check(report, "smtp").GetProperty("detail").GetString());
         Assert.Empty(await mailpit.Mailpit.Client.MessagesAsync(Cancel));
 
         await s.Client.SaveSmtpAsync(s.Admin, new { host = "127.0.0.1", port = 1, security = "none", from_address = "auth@orvano.example.com" }, Cancel);
         await Task.Delay(TimeSpan.FromSeconds(5.2), Cancel);
         Assert.Equal(("attention", "connect_failed"), Of(await ChecksAsync(s), "smtp"));
+    }
+
+    // covers: AC-15, AC-4
+    [Fact]
+    public async Task Smtp_with_a_wrong_password_is_auth_failed_and_the_password_is_nowhere()
+    {
+        await using var secured = await MailpitContainer.StartWithAuthAsync("right-password", Cancel);
+        await using var s = await StartAsync(configure: TrustAnyCertificate);
+        object Settings(string password) => new
+        {
+            host = "localhost",
+            port = secured.SmtpPort,
+            security = "starttls",
+            username = "user",
+            password,
+            from_address = "auth@orvano.example.com",
+        };
+        await s.Client.SaveSmtpAsync(s.Admin, Settings("wrong-password"), Cancel);
+
+        var report = await ChecksAsync(s);
+
+        Assert.Equal(("attention", "auth_failed"), Of(report, "smtp"));
+        var detail = Check(report, "smtp").GetProperty("detail").GetString()!;
+        Assert.True(detail.Contains("535", StringComparison.Ordinal), detail);
+        Assert.DoesNotContain("wrong-password", report.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain(s.Host.Logs.Entries, e => e.Message.Contains("wrong-password", StringComparison.Ordinal));
+
+        await s.Client.SaveSmtpAsync(s.Admin, Settings("right-password"), Cancel);
+        await Task.Delay(TimeSpan.FromSeconds(5.2), Cancel);
+        var signedIn = await ChecksAsync(s);
+        Assert.Equal(("passed", "signed_in"), Of(signedIn, "smtp"));
+        Assert.Equal($"Orvano signed in to localhost:{secured.SmtpPort} (STARTTLS).", Check(signedIn, "smtp").GetProperty("detail").GetString());
+        Assert.Empty(await secured.Client.MessagesAsync(Cancel));
+    }
+
+    // covers: AC-5, AC-9
+    [Fact]
+    public async Task A_local_instance_with_a_public_sites_host_looks_nothing_up_and_says_why()
+    {
+        await using var s = await StartAsync(new Dictionary<string, string>
+        {
+            ["Api:PublicUrl"] = "http://localhost:8080",
+            ["Sites:BaseUrl"] = "https://sites.orvano.test",
+        });
+        s.Dns.PublishWildcard("sites.orvano.test", Host);
+
+        var report = await ChecksAsync(s);
+
+        Assert.Equal(("optional", "local"), Of(report, "domain"));
+        Assert.Equal(("optional", "instance_local"), Of(report, "sites_dns"));
+        Assert.False(Check(report, "sites_dns").GetProperty("required").GetBoolean());
+        Assert.Equal("Orvano runs on the local address localhost, so it cannot check *.sites.orvano.test yet. Check again once Orvano has a public domain.",
+            Check(report, "sites_dns").GetProperty("detail").GetString());
+        Assert.Equal(0, s.Dns.Lookups);
+        Assert.Empty(s.Probe.Calls);
     }
 
     // covers: AC-2, AC-3

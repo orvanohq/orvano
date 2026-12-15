@@ -127,16 +127,16 @@ internal sealed partial class SetupChecks(
 
     private async Task<IReadOnlyList<SetupCheckResult>> RunSourceAsync(SetupCheckSource source, TimeSpan timeout)
     {
-        using var cancel = new CancellationTokenSource();
+        var cancel = new CancellationTokenSource(timeout, time);
+        var scope = scopes.CreateAsyncScope();
+        Task<IReadOnlyList<SetupCheckResult>>? work = null;
         try
         {
-            await using var scope = scopes.CreateAsyncScope();
             var check = (ISetupCheck)scope.ServiceProvider.GetRequiredService(source.Type);
-            cancel.CancelAfter(timeout);
 
             // The source should stop at its token, but the answer never waits past the timeout even if it does not.
-            var results = await Task.Run(() => check.RunAsync(cancel.Token), CancellationToken.None)
-                .WaitAsync(timeout, TimeProvider.System).ConfigureAwait(false);
+            work = Task.Run(() => check.RunAsync(cancel.Token), CancellationToken.None);
+            var results = await work.WaitAsync(timeout, time).ConfigureAwait(false);
             if (results.Count != source.Ids.Count || !source.Ids.All(id => results.Count(result => result.Id == id) == 1)
                 || results.Any(result => result.Status == SetupCheckStatus.Optional && result.Required))
             {
@@ -150,6 +150,37 @@ internal sealed partial class SetupChecks(
         {
             LogFailed(logger, string.Join(",", source.Ids), exception.GetType().Name);
             return Failed(source);
+        }
+        finally
+        {
+            if (work is null || work.IsCompleted)
+            {
+                await scope.DisposeAsync().ConfigureAwait(false);
+                cancel.Dispose();
+            }
+            else
+            {
+                // A source that ignored its token keeps its scope until it ends, so it never runs on disposed services.
+                _ = DisposeAfterAsync(work, scope, cancel);
+            }
+        }
+    }
+
+    // Observes an abandoned source's end (its answer was already check_failed), then frees its scope.
+    private static async Task DisposeAfterAsync(Task work, AsyncServiceScope scope, CancellationTokenSource cancel)
+    {
+        try
+        {
+            await work.ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // Logged once already as check_failed; a late failure says nothing new.
+        }
+        finally
+        {
+            await scope.DisposeAsync().ConfigureAwait(false);
+            cancel.Dispose();
         }
     }
 

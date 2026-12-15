@@ -56,6 +56,24 @@ public sealed class SetupCheckUnitTests
     }
 
     [Fact]
+    public async Task A_source_that_ignores_its_token_keeps_its_services_until_it_ends()
+    {
+        Lingering.Reset();
+        var (checks, _) = Build(new()
+        {
+            [typeof(FirstFour)] = [SetupCheckIds.Domain, SetupCheckIds.Https, SetupCheckIds.FunctionRunner, SetupCheckIds.Database],
+            [typeof(Lingering)] = [SetupCheckIds.Admin, SetupCheckIds.Smtp, SetupCheckIds.SitesDns, SetupCheckIds.GitHub],
+        });
+
+        var run = await checks.GetAsync(TimeSpan.Zero, Cancel);
+
+        Assert.Equal(SetupCheckIds.CheckFailed, run.Checks.Single(c => c.Id == SetupCheckIds.Admin).Reason);
+        Lingering.Release();
+        Assert.False(await Lingering.DisposedWhenUsed.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+        await Lingering.Witness!.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+    }
+
+    [Fact]
     public async Task A_run_is_reused_within_max_age_joined_while_running_and_never_restarted_inside_the_minimum_interval()
     {
         Counting.Reset();
@@ -127,6 +145,7 @@ public sealed class SetupCheckUnitTests
         var settings = new SmtpSettings("smtp.example.com", 587, SmtpSecurity.StartTls, "mailer", null, "noreply@example.com", null, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
         var signedIn = SmtpSetupCheck.Judge(settings, null);
         Assert.Equal(("signed_in", "Orvano signed in to smtp.example.com:587 (STARTTLS)."), (signedIn.Reason, signedIn.Detail));
+        Assert.Equal("Orvano connected to smtp.example.com:587 (STARTTLS).", SmtpSetupCheck.Judge(settings with { Username = null }, null).Detail);
         Assert.Equal("connect_failed", SmtpSetupCheck.Judge(settings, new SmtpFailure("Could not connect", false, SmtpStep.Connect, null)).Reason);
         Assert.Equal("tls_failed", SmtpSetupCheck.Judge(settings, new SmtpFailure("TLS failed", false, SmtpStep.Connect, null, Tls: true)).Reason);
         var auth = SmtpSetupCheck.Judge(settings, new SmtpFailure("535 bad credentials", false, SmtpStep.Authenticate, 535));
@@ -147,6 +166,7 @@ public sealed class SetupCheckUnitTests
     private static (SetupChecks Checks, ListLogger Logs) Build(Dictionary<Type, IReadOnlyList<string>> sources, TimeProvider? clock = null)
     {
         var services = new ServiceCollection();
+        services.AddScoped<ScopedWitness>();
         foreach (var type in sources.Keys)
         {
             services.AddScoped(type);
@@ -211,6 +231,43 @@ public sealed class SetupCheckUnitTests
         {
             // Ignores its token on purpose: the answer must not wait for it.
             await Task.Delay(TimeSpan.FromMinutes(5), CancellationToken.None);
+            return [];
+        }
+    }
+
+    private sealed class ScopedWitness : IDisposable
+    {
+        public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Dispose() => Disposed.TrySetResult();
+    }
+
+    private sealed class Lingering(ScopedWitness witness) : ISetupCheck
+    {
+        private static TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public static IReadOnlyList<string> Ids => [];
+
+        public static ScopedWitness? Witness { get; private set; }
+
+        public static TaskCompletionSource<bool> DisposedWhenUsed { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public static void Reset()
+        {
+            _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            DisposedWhenUsed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Witness = null;
+        }
+
+        public static void Release() => _gate.TrySetResult();
+
+        public async Task<IReadOnlyList<SetupCheckResult>> RunAsync(CancellationToken cancellationToken)
+        {
+            Witness = witness;
+
+            // Ignores its token on purpose, then uses its scoped service after the answer has gone.
+            await _gate.Task;
+            DisposedWhenUsed.TrySetResult(witness.Disposed.Task.IsCompleted);
             return [];
         }
     }

@@ -54,7 +54,8 @@ internal sealed class HostSetupChecks(
 
         var sitesBase = sites.Base;
         var sitesLocal = sitesBase is not null && (sitesBase.Scheme == Uri.UriSchemeHttp || IsLocal(sitesBase.Host));
-        var sitesName = sitesBase is null || sitesLocal ? null : $"orvano-check-{RandomNumberGenerator.GetHexString(16, lowercase: true)}.{sitesBase.Host}";
+        // A local instance host has no name to probe under, so a public sites host is not looked up either (instance_local).
+        var sitesName = sitesBase is null || sitesLocal || instanceLocal ? null : $"orvano-check-{RandomNumberGenerator.GetHexString(16, lowercase: true)}.{sitesBase.Host}";
 
         // Both names are looked up at once; the instance host only when it is a name to look up.
         var instanceLookup = instanceLocal || instanceIp is not null ? null : LookupAsync(host, token);
@@ -93,6 +94,8 @@ internal sealed class HostSetupChecks(
         var reached = domainResults.Where(result => result.Verdict == ProbeVerdict.Reached).Select(result => result.Address).ToList();
         var sitesCheck = sitesBase is null ? SetupCheckResult.Optional(SetupCheckIds.SitesDns, "sites_off", "Sites are off on this instance (no sites domain set).")
             : sitesLocal ? SetupCheckResult.Optional(SetupCheckIds.SitesDns, "local", $"{sitesBase.Host} is a local address, so it needs no DNS record.")
+            : instanceLocal ? SetupCheckResult.Optional(SetupCheckIds.SitesDns, "instance_local",
+                $"Orvano runs on the local address {host}, so it cannot check *.{sitesBase.Host} yet. Check again once Orvano has a public domain.")
             : JudgeSites(sitesBase.Host, sitesDns!, [.. sitesAddresses.Select(VerdictOf)], reached, routing, host);
         return [domain, https, sitesCheck];
     }

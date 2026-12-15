@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Orvano.Infrastructure.Outbound;
 
 namespace Orvano.Modules.Sites.Setup;
 
@@ -59,18 +60,22 @@ internal sealed record ProbeResult(IPAddress Address, ProbeVerdict Verdict, Prob
 /// </summary>
 internal sealed class InstanceProbe(IProbeTransport transport)
 {
+    /// <summary>Tests only: probe a loopback address too, so the real transport can be tried against a local listener.</summary>
+    internal bool ProbeLoopbackForTests { get; init; }
+
     /// <summary>The most time one address may take.</summary>
     public static readonly TimeSpan PerAddress = TimeSpan.FromSeconds(5);
 
-    /// <summary>Whether an address may be probed, is loopback, or is never probed (unspecified, multicast, link local).</summary>
+    /// <summary>
+    /// Whether an address may be probed, is loopback, or is never probed: unspecified, multicast, link local, broadcast or
+    /// a cloud metadata address (AWS IPv6 <c>fd00:ec2::254</c>, Alibaba <c>100.100.100.200</c>). An IPv4 address carried
+    /// inside IPv6 (mapped, NAT64 <c>64:ff9b::/96</c>, 6to4 <c>2002::/16</c> or IPv4 compatible <c>::a.b.c.d</c>) is
+    /// judged as the IPv4 address inside it. Other private addresses are probed: they are the operator's own DNS answer.
+    /// </summary>
     public static ProbeVerdict? Screen(IPAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-
+        address = EmbeddedV4(address);
         if (IPAddress.IsLoopback(address))
         {
             return ProbeVerdict.Loopback;
@@ -79,18 +84,46 @@ internal sealed class InstanceProbe(IProbeTransport transport)
         if (address.AddressFamily == AddressFamily.InterNetwork)
         {
             var bytes = address.GetAddressBytes();
-            var never = bytes[0] == 0 || bytes[0] >= 224 || (bytes[0] == 169 && bytes[1] == 254);
+            var never = bytes[0] == 0 || bytes[0] >= 224 || (bytes[0] == 169 && bytes[1] == 254) || address.Equals(AlibabaMetadata);
             return never ? ProbeVerdict.NotReached : null;
         }
 
-        return address.Equals(IPAddress.IPv6Any) || address.IsIPv6Multicast || address.IsIPv6LinkLocal ? ProbeVerdict.NotReached : null;
+        return address.Equals(IPAddress.IPv6Any) || address.IsIPv6Multicast || address.IsIPv6LinkLocal || address.Equals(AwsMetadataV6)
+            ? ProbeVerdict.NotReached
+            : null;
+    }
+
+    private static readonly IPAddress AlibabaMetadata = IPAddress.Parse("100.100.100.200");
+    private static readonly IPAddress AwsMetadataV6 = IPAddress.Parse("fd00:ec2::254");
+    private static readonly IPNetwork SixToFour = IPNetwork.Parse("2002::/16");
+    private static readonly IPNetwork Compatible = IPNetwork.Parse("::/96");
+
+    /// <summary>The IPv4 address an IPv6 address carries (mapped, NAT64, 6to4 or IPv4 compatible), else the address itself.</summary>
+    internal static IPAddress EmbeddedV4(IPAddress address)
+    {
+        var embedded = OutboundAddressRule.Embedded(address);
+        if (embedded.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return embedded;
+        }
+
+        var bytes = embedded.GetAddressBytes();
+        if (SixToFour.Contains(embedded))
+        {
+            return new IPAddress(bytes.AsSpan(2, 4));
+        }
+
+        // ::/96 holds :: and ::1 too, which stay IPv6 (unspecified and loopback).
+        return Compatible.Contains(embedded) && !embedded.Equals(IPAddress.IPv6Any) && !embedded.Equals(IPAddress.IPv6Loopback)
+            ? new IPAddress(bytes.AsSpan(12, 4))
+            : embedded;
     }
 
     /// <summary>Probes one address, after <see cref="Screen"/>, for the run's nonce; every failure is <see cref="ProbeVerdict.NotReached"/>.</summary>
     public async Task<ProbeResult> ProbeAsync(ProbeTarget target, string nonce, string expected, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
-        if (Screen(target.Address) is { } screened)
+        if (Screen(target.Address) is { } screened && !(ProbeLoopbackForTests && screened == ProbeVerdict.Loopback))
         {
             return new ProbeResult(target.Address, screened, null);
         }
@@ -130,6 +163,9 @@ internal sealed class HttpProbeTransport : IProbeTransport
 {
     public const int MaxBodyBytes = 256;
 
+    /// <summary>Tests only: roots to trust instead of the system's, so a test certificate can be judged trusted.</summary>
+    internal X509Certificate2Collection? TrustRootsForTests { get; init; }
+
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(3);
 
     public async Task<ProbeExchange> GetAsync(ProbeTarget target, string path, CancellationToken cancellationToken)
@@ -163,6 +199,7 @@ internal sealed class HttpProbeTransport : IProbeTransport
             SslOptions = new SslClientAuthenticationOptions
             {
                 CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                CertificateChainPolicy = TrustRootsForTests is { } roots ? TestChainPolicy(roots) : null,
 #pragma warning disable CA5359 // Spec 0091, AC-8: the answer must still be read; the trust verdict is recorded, never skipped. Nothing secret is sent.
                 RemoteCertificateValidationCallback = (_, cert, chain, errors) =>
                 {
@@ -195,6 +232,13 @@ internal sealed class HttpProbeTransport : IProbeTransport
 
             return new ProbeExchange(true, Encoding.ASCII.GetString(buffer, 0, length), certificate);
         }
+    }
+
+    private static X509ChainPolicy TestChainPolicy(X509Certificate2Collection roots)
+    {
+        var policy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
+        policy.CustomTrustStore.AddRange(roots);
+        return policy;
     }
 
     /// <summary>Copies what the handshake showed out of the callback's objects, which are not ours to keep.</summary>
