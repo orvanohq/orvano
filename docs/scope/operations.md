@@ -31,7 +31,7 @@ Spec [0040](../specs/0040-private-alpha-gate/index.md) · code in `tools/alpha-g
 
 ## M10 (Phase 3: Launch)
 
-### 93. Install script & server init · in-progress · Beta
+### 93. Install script & server init · done · Beta
 One command from a bare server to a running Orvano.
 **Done when:** the install script and `orvano server init` check Docker, ask for the domain, admin email and SMTP, write the Compose file and `.env` with generated secrets to `/opt/orvano`, and start the stack on a clean server with 2 vCPU and 4 GB; running under Coolify or Dokploy is documented.
 Spec [0089](../specs/0089-install-script-server-init/index.md). Decided: the script is a release asset behind a `get.orvano.dev` redirect, checked by SHA-256 now (signatures in feature 98); glibc Linux, tested on Ubuntu 24.04 and Debian 12; Docker installed from Docker's apt repository only after a yes; `orvano server init` claims the instance and saves SMTP (optional) through the Docker network.
