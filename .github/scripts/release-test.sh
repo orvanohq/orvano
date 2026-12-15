@@ -954,6 +954,14 @@ eval_gate_refuses "a retried run counted twice" "$(eval_gate_results passed 3 2 
   "1 of 3 runs passed (2 needed)"
 eval_gate_refuses "a gate run with another rule" "$(eval_gate_results passed 1 1 "1:passed")" \
   "- board: ran with gate 1 runs and 1 needed, the commit says 3 and 2"
+eval_gate_refuses "a retried run named" "$(eval_gate_results failed 3 2 "1:passed 2:error 2:passed 3:failed")" \
+  "- board: failed, 2 of 3 runs passed (2 needed), run 3 check_failed"
+# An unreadable scenario.json fails closed, never dropping its gate scenario.
+printf '{"gate": ' >"$eg_gate_repo/tools/skills-eval/scenarios/notes/scenario.json"
+git -C "$eg_gate_repo" -c user.name=t -c user.email=t@example.com commit -qam broken
+eval_sha="$(git -C "$eg_gate_repo" rev-parse HEAD)"
+eval_gate_refuses "an unreadable scenario.json" "$(eval_gate_results passed 3 2 "1:passed 2:passed 3:passed")" \
+  "is not readable JSON"
 eval_sha="$eval_sha_plain"
 
 # report never fails and says what check would do.

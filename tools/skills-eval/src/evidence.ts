@@ -3,7 +3,10 @@
 
 import { createHash } from "node:crypto";
 import {
+  closeSync,
   lstatSync,
+  openSync,
+  readSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -60,7 +63,27 @@ export function isText(bytes: Buffer): boolean {
   }
 }
 
+function sha256File(path: string): string {
+  const hash = createHash("sha256");
+  const fd = openSync(path, "r");
+  try {
+    const chunk = Buffer.alloc(1024 * 1024);
+    for (let read = readSync(fd, chunk); read > 0; read = readSync(fd, chunk)) {
+      hash.update(chunk.subarray(0, read));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest("hex");
+}
+
+/** The most entries a walk lists; past it the walk stops and the manifest says so. */
+const maxEntries = 20_000;
+
 function walk(root: string, rel: string, out: string[]): void {
+  if (out.length >= maxEntries) {
+    return;
+  }
   const here = rel === "" ? root : join(root, rel);
   for (const name of readdirSync(here).sort()) {
     if (skipped(name)) {
@@ -73,6 +96,9 @@ function walk(root: string, rel: string, out: string[]): void {
         walk(root, path, out);
       }
     } else if (stat.isFile() || stat.isSymbolicLink()) {
+      if (out.length >= maxEntries) {
+        return;
+      }
       out.push(path);
     }
   }
@@ -111,17 +137,25 @@ export function copySource(
       entries.push({
         path,
         kind: "symlink",
-        size: target.length,
+        size: Buffer.byteLength(target),
         sha256: sha256(target),
+      });
+      continue;
+    }
+    if (stat.size > evidenceLimits.textBytes) {
+      // Listed only, hashed in chunks: a large file is never held in memory.
+      entries.push({
+        path,
+        kind: "large",
+        size: stat.size,
+        sha256: sha256File(full),
       });
       continue;
     }
     const bytes = readFileSync(full);
     const digest = sha256(bytes);
     let kind: EntryKind;
-    if (bytes.length > evidenceLimits.textBytes) {
-      kind = "large";
-    } else if (!isText(bytes)) {
+    if (!isText(bytes)) {
       kind = "binary";
     } else if (
       files >= evidenceLimits.files ||
@@ -139,7 +173,8 @@ export function copySource(
     entries.push({ path, kind, size: bytes.length, sha256: digest });
   }
   mkdirSync(dest, { recursive: true });
-  const manifest = manifestText(entries);
+  // Paths are the agent's names too, so the manifest passes the redactor like every text file.
+  const manifest = redactor.redact(manifestText(entries));
   writeFileSync(join(dest, "MANIFEST.txt"), manifest);
   return { entries, digest: sha256(manifest) };
 }

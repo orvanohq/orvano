@@ -487,7 +487,9 @@ export function readScenario(
     if (o.gate !== undefined) {
       // The agent must find the skills itself (spec 0086, AC-2).
       for (const named of skills.filter((s) =>
-        new RegExp(`(^|[^a-z0-9-])${s}([^a-z0-9-]|$)`).test(prompt),
+        new RegExp(
+          `(^|[^a-z0-9-])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9-]|$)`,
+        ).test(prompt),
       )) {
         r.fail("prompt.md", `must not name the skill ${named}`);
       }

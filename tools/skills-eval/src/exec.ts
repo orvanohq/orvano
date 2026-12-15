@@ -27,7 +27,8 @@ export interface RunOptions {
 /**
  * Kills a child's process group; safe to call twice or after it exited. The group is killed even when its leader has
  * already exited, because a dev server or watcher it started in the background may still hold the group (spec 0086,
- * AC-7b).
+ * AC-7b). This assumes the group's ID is not reused between the leader's exit and this call (milliseconds); the
+ * sweep by working directory catches whatever left the group.
  */
 export function killTree(child: ChildProcess): void {
   if (child.pid === undefined) {

@@ -63,7 +63,7 @@ verdict() {
   fi
 
   skills="$(skills_at "$sha" | jq -R . | jq -s .)"
-  gates="$(gates_at "$sha" | jq -s .)" || { echo "A scenario.json at $sha is not readable JSON."; return 1; }
+  gates="$(gates_at "$sha")" || { echo "A scenario.json at $sha is not readable JSON."; return 1; }
   problems="$(jq -r --arg sha "$sha" --argjson skills "$skills" --argjson gates "$gates" '
     def first_failed: [.attempts[-1].steps[]? | select(.status == "failed")][0];
     if .format != 1 then "results.json has format \(.format), not 1."
@@ -87,7 +87,8 @@ verdict() {
                  "- \($g.name): ran with gate \($sc.gate.runs // "none") runs and \($sc.gate.passes_required // "none") needed, the commit says \($g.runs) and \($g.passes)"
                elif $sc.status != "passed" or $passed < $g.passes then
                  "- \($g.name): \($sc.status), \($passed) of \($g.runs) runs passed (\($g.passes) needed)"
-                 + ([$sc.attempts[]? | select(.status != "passed")][-1] as $miss
+                 + (([$sc.attempts[]? | select(.status == "passed") | .n] as $won
+                    | [$sc.attempts[]? | select(.status != "passed" and (.n as $n | any($won[]; . == $n) | not))][-1]) as $miss
                     | if $miss == null then ""
                       else ", run \($miss.n) \($miss.reason // $miss.status)"
                         + ([$miss.steps[]? | select(.status == "failed")][0] as $f
@@ -106,15 +107,18 @@ verdict() {
   echo "Every skill passed the skills eval on $sha ($url, attempt $attempt)${passes:+; $passes}."
 }
 
-# The gate scenarios at the commit, one JSON object a line: {name, runs, passes} (spec 0086, AC-13).
+# The gate scenarios at the commit as a JSON array of {name, runs, passes} (spec 0086, AC-13). Returns 1 when any
+# scenario.json is unreadable, so a broken file never drops a gate scenario from the check.
 gates_at() { # sha
-  local path name
-  git ls-tree -r --name-only "$1" -- tools/skills-eval/scenarios |
-    sed -n 's|^tools/skills-eval/scenarios/\([^/]*\)/scenario\.json$|\1|p' | sort -u |
-    while read -r name; do
-      path="tools/skills-eval/scenarios/$name/scenario.json"
-      git show "$1:$path" | jq -c --arg name "$name" 'select(.gate != null) | {name: $name, runs: .gate.runs, passes: .gate.passes}'
-    done
+  local name json out="[]"
+  while read -r name; do
+    [[ -n "$name" ]] || continue
+    json="$(git show "$1:tools/skills-eval/scenarios/$name/scenario.json")" || return 1
+    out="$(jq -c --arg name "$name" --argjson out "$out" \
+      'if .gate != null then $out + [{name: $name, runs: .gate.runs, passes: .gate.passes}] else $out end' <<<"$json")" || return 1
+  done < <(git ls-tree -r --name-only "$1" -- tools/skills-eval/scenarios |
+    sed -n 's|^tools/skills-eval/scenarios/\([^/]*\)/scenario\.json$|\1|p' | sort -u)
+  echo "$out"
 }
 
 main() {

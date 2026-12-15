@@ -2,6 +2,8 @@
 // started reserve, the isolation tripwire over the agent's stream, and the record of the skills and MCP tools it used.
 // Everything here is pure and unit tested; eval.ts wires it in.
 
+import { posix } from "node:path";
+
 import { skillUse, toolCalls } from "./agent.ts";
 import type { Step } from "./checks.ts";
 import type { AttemptResult, Status } from "./report.ts";
@@ -57,6 +59,31 @@ export function reservedForGates(loads: readonly GateLoad[]): {
   return { usd, minutes };
 }
 
+export interface HoldInput {
+  /** A paid agent run: only it counts against the budget. */
+  readonly paid: boolean;
+  readonly spent: number;
+  readonly capUsd: number;
+  readonly capMinutes: number;
+  readonly budget: number;
+  /** When the attempt would start, and the run's deadline (both in ms). */
+  readonly now: number;
+  readonly deadline: number;
+  /** What the gate runs not yet started still need (AC-7a); zero for a gate run itself. */
+  readonly reserve: { readonly usd: number; readonly minutes: number };
+}
+
+/** Whether an attempt (or an `api_error` retry) may start: null, or the budget or time reason that holds it. */
+export function holdReason(h: HoldInput): "run_budget" | "run_time" | null {
+  if (h.paid && h.spent + h.capUsd + h.reserve.usd > h.budget) {
+    return "run_budget";
+  }
+  if (h.now + (h.capMinutes + h.reserve.minutes) * 60_000 > h.deadline) {
+    return "run_time";
+  }
+  return null;
+}
+
 function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -75,9 +102,13 @@ export function rootPattern(roots: readonly string[]): RegExp | null {
   );
 }
 
-/** A web client in command position and the literal host it is pointed at (AC-8). */
+/**
+ * A web client in command position and the literal host it is pointed at (AC-8). Command position is the start, a
+ * separator, a substitution or a backtick, followed by any of the common wrappers (`sudo`, `env`, `timeout 5`,
+ * `then`, `bash -c "`, `X=1`). The host is read after any userinfo, so `https://localhost@evil.test` gives `evil.test`.
+ */
 const webClient =
-  /(?:^|[;&|(\n]|\$\()\s*(?:sudo\s+)?(?:curl|wget|xh|lynx|w3m|https?|git\s+(?:clone|fetch|pull|ls-remote))\b[^\n;&|]*?\bhttps?:\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)/g;
+  /(?:^|[;&|(\n`{]|\$\()\s*(?:(?:sudo|env|nohup|time|exec|command|then|do|else|xargs)\s+(?:-\S+\s+)*|timeout\s+(?:-\S+\s+)*\S+\s+|[A-Za-z_][A-Za-z0-9_]*=\S*\s+|(?:ba|z|da)?sh\s+-c\s+["']?)*(?:curl|wget|xh|lynx|w3m|https?|git\s+(?:clone|fetch|pull|ls-remote))\b[^\n;&|]*?\bhttps?:\/\/(?:[^\s/@'"]*@)?(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)/g;
 
 /** The hosts a web client may reach, from the server's URL. */
 export function allowedHost(host: string, serverHost: string): boolean {
@@ -113,8 +144,10 @@ export interface IsolationInput {
   readonly serverHost: string;
   /** The folders of skills/. */
   readonly skills: readonly string[];
-  /** The attempt's work folder, for the local SKILL.md rule. */
-  readonly work: string;
+  /** The attempt's work folder, as given and as its real path, for the local SKILL.md rule. */
+  readonly works: readonly string[];
+  /** The agent's HOME: `~` and `$HOME` in the stream are read as this folder. */
+  readonly home: string;
   /** Local sign in mode: the real HOME may hold personal skills. */
   readonly localSignIn: boolean;
 }
@@ -145,9 +178,13 @@ export function isolationBreach(
   input: IsolationInput,
 ): string | null {
   const guarded = rootPattern(input.roots);
-  const names = (text: string): boolean =>
-    (guarded?.test(text) ?? false) || text.includes(scenariosPath);
-  const skillsDir = `${input.work.replace(/\/+$/, "")}/.claude/skills/`;
+  const names = (text: string): boolean => {
+    const plain = expandHome(text, input.home);
+    return (guarded?.test(plain) ?? false) || plain.includes(scenariosPath);
+  };
+  const skillsDirs = input.works.map(
+    (w) => `${w.replace(/\/+$/, "")}/.claude/skills/`,
+  );
   const failed = new Set(failedIds(events));
 
   for (const raw of events) {
@@ -188,8 +225,7 @@ export function isolationBreach(
             ok &&
             typeof tool.file_path === "string" &&
             tool.file_path.endsWith("SKILL.md") &&
-            !tool.file_path.startsWith(skillsDir) &&
-            !tool.file_path.startsWith(".claude/skills/")
+            !insideSkills(tool.file_path, skillsDirs, input.home)
           ) {
             return `Read of a skill outside the project: ${cut(tool.file_path)}`;
           }
@@ -204,6 +240,33 @@ export function isolationBreach(
     }
   }
   return null;
+}
+
+/** `~/`, `$HOME/` and `${HOME}/` read as the HOME folder, so a guarded root under HOME is found in either form. */
+export function expandHome(text: string, home: string): string {
+  const h = home.replace(/\/+$/, "");
+  return h === ""
+    ? text
+    : text.replace(
+        /(^|[\s"'=:(`])(?:~|\$HOME|\$\{HOME\})(?=\/|["'\s`]|$)/gm,
+        `$1${h}`,
+      );
+}
+
+/** A SKILL.md path inside the project's installed skills, after `~` and `..` are resolved. */
+function insideSkills(
+  file: string,
+  skillsDirs: readonly string[],
+  home: string,
+): boolean {
+  const expanded = expandHome(file, home);
+  const path = posix.normalize(
+    expanded.startsWith("/") ? expanded : `/__work__/${expanded}`,
+  );
+  if (path.startsWith("/__work__/.claude/skills/")) {
+    return true;
+  }
+  return skillsDirs.some((dir) => path.startsWith(dir));
 }
 
 function failedIds(events: readonly unknown[]): string[] {
