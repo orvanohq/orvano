@@ -7,7 +7,8 @@
 #
 # Needs Docker on this machine (the outer container runs its own Docker, so it never touches yours), bash, jq and
 # internet access (apt and Docker's repository). Everything it makes is named orvano-install-test-* and removed at the
-# end, pass or fail. Waits are poll loops with a deadline, never fixed sleeps.
+# end, pass or fail; the public images it pulls to load into the server (postgres, the socket proxy, Mailpit) stay in
+# your Docker's cache, like any pull. Waits are poll loops with a deadline, never fixed sleeps.
 #
 # Settings:
 #   ORVANO_INSTALL_TEST_CLI     a linux orvano binary for this machine's architecture, built with -p:Version=<v>;
@@ -218,6 +219,9 @@ step "orvano server init"
 # 16 random bytes read whole (a reader cut short by head would fail under pipefail).
 PASSWORD="Pw-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 printf '%s\n' "$PASSWORD" | on_server_in 'umask 077; cat >/root/admin-password'
+# Every process's arguments, sampled five times a second while init and its rerun run, so a secret passed to docker
+# or Compose as an argument would show (AC-17).
+docker exec -d "$NAME" sh -c 'while [ ! -e /root/ps-stop ]; do ps -eo args >>/root/ps-during-init.txt; sleep 0.2; done'
 on_server "orvano server init --domain localhost --admin-email $ADMIN_EMAIL --admin-password-file /root/admin-password \
   --smtp-host $gateway --smtp-port 1025 --smtp-security none --smtp-from no-reply@localhost --no-input --json" \
   >"$WORK/init.json" 2>"$WORK/init.err" || fail "server init failed: $(cat "$WORK/init.err")"
@@ -271,11 +275,15 @@ on_server "ORVANO_DOWNLOAD_URL=file:///release/release sh /release/release/v$VER
   >"$WORK/rerun.json" 2>"$WORK/rerun.err" || fail "the rerun failed: $(cat "$WORK/rerun.err")"
 jq -e '.claimed == false and .already_claimed == true and .smtp == "unchanged"' "$WORK/rerun.json" >/dev/null || fail "unexpected rerun: $(cat "$WORK/rerun.json")"
 on_server 'cmp -s /root/env-before /opt/orvano/.env' || fail ".env changed on the rerun"
+on_server 'touch /root/ps-stop'
 pass "already claimed, .env unchanged"
 
 step "No secret in any output or log (AC-17)"
 on_server 'docker compose -p orvano logs --no-color' >"$WORK/logs.txt" 2>&1
-on_server 'ps -eo args' >"$WORK/ps.txt"
+on_server 'cat /root/ps-during-init.txt' >"$WORK/ps.txt"
+if ! grep -q 'orvano server init' "$WORK/ps.txt" || ! grep -q 'docker compose' "$WORK/ps.txt"; then
+  fail "the process sampler never saw init or Compose running"
+fi
 for secret in "$POSTGRES_PASSWORD" "$MASTER_KEY" "$EXECUTOR_TOKEN" "$SETUP_TOKEN" "$PASSWORD"; do
   for file in init.json init.err rerun.json rerun.err install.err logs.txt ps.txt; do
     if grep -qF -- "$secret" "$WORK/$file"; then
