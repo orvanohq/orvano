@@ -67,7 +67,7 @@ Promote any deployment, or roll back. Rollback swaps production with the deploym
 
 ```bash
 orvano sites deployments list shop
-orvano sites deployments promote shop sdp_01jf8x6y0r0m7s5k2b9c3d4e5f
+orvano sites promote shop sdp_01jf8x6y0r0m7s5k2b9c3d4e5f
 orvano sites rollback shop
 orvano sites get shop
 ```
