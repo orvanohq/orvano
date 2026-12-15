@@ -214,6 +214,7 @@ test.describe("setup check", () => {
     await page.getByRole("button", { name: "Create first project" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
     await axe(page);
   });
 
@@ -316,6 +317,29 @@ test.describe("setup check", () => {
 });
 
 test.describe("setup check around the console", () => {
+  test("after saving SMTP the page asks for a fresh run, not the server's last one", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/setup/checks", { status: 200, body: attention });
+    api.set("PATCH /v1/email/smtp", { status: 200, body: savedSmtpSettings });
+    await page.goto(checkPath);
+    await page.getByRole("link", { name: "Edit SMTP" }).click();
+    const email = page.getByRole("region", { name: "Email", exact: true });
+    await email.getByLabel("Host").fill("smtp.example.com");
+    await email.getByLabel("Port").fill("587");
+    await email.getByLabel("From address").fill("auth@example.com");
+    await email.getByRole("button", { name: "Save" }).click();
+    await expect(email.getByRole("status").first()).toHaveText("Saved.");
+    await page.getByRole("link", { name: "Open setup check" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Finish setting up Orvano",
+    );
+    expect(
+      api.sent("GET /v1/setup/checks").map((request) => request.search),
+    ).toEqual(["?max_age=15", "?max_age=0"]);
+  });
+
   test("the Projects page tells an admin how many checks need attention", async ({
     page,
     api,

@@ -13,12 +13,24 @@ export const noticeMaxAge = 300;
 
 const keyOf = (maxAge: number) => [...setupChecksKey, maxAge] as const;
 
+/**
+ * Set by `forgetSetupChecks`: the next read asks for a fresh run (`max_age=0`), since the server's own last run may
+ * still be younger than `max_age` and predate the change (spec 0091 verify).
+ */
+let changedSinceLastRun = false;
+
 /** `GET /v1/setup/checks?max_age=`: the server reuses a run younger than `maxAge` seconds. Admins only; off otherwise. */
 export function useSetupChecksQuery(maxAge: number, enabled: boolean) {
   return useQuery({
     queryKey: keyOf(maxAge),
-    queryFn: ({ signal }) =>
-      management.setup.getChecks({ max_age: maxAge }, { signal }),
+    queryFn: ({ signal }) => {
+      const fresh = changedSinceLastRun;
+      changedSinceLastRun = false;
+      return management.setup.getChecks(
+        { max_age: fresh ? 0 : maxAge },
+        { signal },
+      );
+    },
     enabled,
     staleTime: maxAge * 1000,
     refetchOnWindowFocus: false,
@@ -41,6 +53,7 @@ export async function checkAgain(
 
 /** After a change that a check reads (SMTP saved or removed, the GitHub App made or removed). */
 export function forgetSetupChecks(client: QueryClient) {
+  changedSinceLastRun = true;
   void client.invalidateQueries({ queryKey: setupChecksKey });
 }
 
