@@ -1,0 +1,175 @@
+---
+title: Monitoring
+description: Watch your Orvano server with its JSON logs, Prometheus metrics on an internal port and OpenTelemetry export to your own collector.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Orvano gives you four ways to watch a running server. The first two are always on. The last two are off until you turn them on.
+
+- `/healthz` and `/readyz` say whether the server is up and can reach Postgres. See [Check your server](/docs/start/check-your-server/).
+- Every log line is one JSON object on stdout.
+- Prometheus metrics on a second port inside the Compose network.
+- OpenTelemetry export of traces, metrics and logs to a collector you run.
+
+No secret, token, cookie, email address or raw request value is meant to leave through any of them. The last section says how that works, and where it is best effort.
+
+## Logs
+
+Read them with Compose:
+
+```bash
+docker compose logs --no-log-prefix orvano
+```
+
+Each line inside a request carries the request's ID (`request_id`, the same value as the `Orvano-Request-Id` header), the project once it is known (`project_id`) and, for a call an agent made through MCP, the tool (`mcp_tool`). Search for a request ID from an error answer to find every line it wrote.
+
+## Prometheus metrics
+
+Turn the metrics port on in your `.env`:
+
+```dotenv
+ORVANO_METRICS_ENABLED=true
+# ORVANO_METRICS_PORT=9464
+```
+
+Then run `docker compose up -d`. Orvano now also listens on port `9464` inside the Compose network and answers `GET /metrics` there, and nothing else: any other method or path on that port gets an empty `404`. No Caddy block forwards to it, so `https://orvano.example.com/metrics` answers the same `404` as any unknown path.
+
+Do not publish port `9464` with a `ports:` line. Anyone who reaches it can read how busy each project is and which routes fail, and the port has no sign in. Scrape it from a container on the same network instead. This `compose.override.yaml` beside your `compose.yaml` adds Prometheus on the `edge` network, with its own console on the server's loopback only:
+
+```yaml
+services:
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - edge
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+```
+
+And the scrape configuration in `prometheus.yml`:
+
+```yaml
+scrape_configs:
+  - job_name: orvano
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["orvano:9464"]
+```
+
+If your Prometheus runs on the server itself but outside Compose, publish the port to loopback only, with `"127.0.0.1:9464:9464"` under the `orvano` service in your `compose.override.yaml`, and scrape `127.0.0.1:9464`. Never bind it to a public address.
+
+### What it measures
+
+| Metric                                                                          | Labels                                                                                                                                                             | What it says                                                                                            |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `http_server_request_duration_seconds`                                          | `http_request_method`, `http_route` (the route template), `http_response_status_code`, `error_type`, `url_scheme`, `network_protocol_version`, `orvano_project_id` | Every request and how long it took. `_count` is the request count.                                      |
+| `http_client_request_duration_seconds`                                          | `http_request_method`, `http_response_status_code`, `error_type`, `url_scheme`, `network_protocol_version`                                                         | Requests Orvano made, with no host or port, since those can name a tenant's server.                     |
+| `orvano_api_problems_total`                                                     | `code`                                                                                                                                                             | Error answers by their stable code.                                                                     |
+| `orvano_api_rate_limit_rejections_total`                                        | `tier`                                                                                                                                                             | Requests refused by a rate limit.                                                                       |
+| `orvano_jobs_ready`, `orvano_jobs_oldest_ready_age_seconds`, `orvano_jobs_dead` | none                                                                                                                                                               | Background jobs waiting to run, how long the oldest one has waited, and jobs that gave up and are kept. |
+| `orvano_jobs_finished_total`                                                    | `kind`, `outcome`                                                                                                                                                  | Jobs done, by kind and outcome.                                                                         |
+| `orvano_events_consumer_lag`                                                    | `consumer`                                                                                                                                                         | How far each event consumer is behind.                                                                  |
+| `dotnet_*`                                                                      | various                                                                                                                                                            | Memory, garbage collection, JIT and the thread pool.                                                    |
+
+Every module adds its own `orvano_<module>_*` metrics. Read the full list from your own server's `/metrics`.
+
+### Projects as a label
+
+`http_server_request_duration_seconds` carries `orvano_project_id`, so you can chart requests and errors per project. On an instance with many projects that makes many series. Two settings keep that in hand:
+
+- `ORVANO_METRICS_PROJECT_LABEL=false` drops the label from metrics. Traces and logs still carry the project.
+- Every metric keeps at most 2,000 series. Past that, new label sets fold into one series marked `otel_metric_overflow="true"`, so memory stays bounded however many projects you have. Set `Telemetry__Metrics__CardinalityLimit` on the `orvano` service (100 to 100,000) to change the limit.
+
+No metric ever carries a request ID.
+
+### Requests per project
+
+This script reads `/metrics` and prints how many requests each project got since the server started. It needs only Node 26, no packages.
+
+<Sample file="typescript/requests-per-project.ts" />
+
+The metrics port is only on the Compose network, so run it from a container there. Compose names the network after your project folder, such as `orvano_edge`:
+
+```bash
+docker run --rm --network orvano_edge -v "$PWD:/app" -w /app \
+  -e ORVANO_METRICS_URL=http://orvano:9464/metrics node:26-alpine node requests-per-project.ts
+```
+
+It prints one project per line, busiest first:
+
+```text
+prj_01jz3k8m2n4p6q8r0s2t4v6w8x	1284
+prj_01jz3k9a1b3c5d7e9f1g3h5j7k	311
+(no project)	97
+```
+
+## OpenTelemetry export
+
+Point both Orvano processes at your collector in `.env`:
+
+```dotenv
+ORVANO_OTLP_ENDPOINT=http://otel-collector:4317
+# grpc (the default) or http/protobuf, for which the port is usually 4318
+ORVANO_OTLP_PROTOCOL=grpc
+# For a collector that needs a key: name=value pairs, comma separated. Treat it as a secret.
+ORVANO_OTLP_HEADERS=
+```
+
+`orvano` sends traces, metrics and logs. `orvano-executor` sends traces and metrics; its logs stay on stdout. One trace covers a function call across both. The services are named `orvano` and `orvano-executor`.
+
+The collector must be on the `edge` network, where `orvano` is, and on the `executor` network, where the executor is. This override adds one that prints what it receives:
+
+```yaml
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector:0.139.0
+    command: ["--config=/etc/otelcol/orvano.yaml"]
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/orvano.yaml:ro
+    networks:
+      - edge
+      - executor
+    restart: unless-stopped
+```
+
+And its configuration in `otel-collector.yaml`. Swap the `debug` exporter for the one your backend needs:
+
+```yaml
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+exporters:
+  debug:
+    verbosity: basic
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [debug]
+    metrics:
+      receivers: [otlp]
+      exporters: [debug]
+    logs:
+      receivers: [otlp]
+      exporters: [debug]
+```
+
+A bad `ORVANO_OTLP_ENDPOINT` (not an absolute `http` or `https` address) or protocol stops the server at start and names the setting. While the collector is down, Orvano drops what it would have sent and keeps serving.
+
+## What leaves and what does not
+
+Spans keep only a fixed list of attributes: the method, the route template, the status code, the scheme, the protocol, the error type, and Orvano's own `orvano.request_id`, `orvano.project_id`, `orvano.operation` (the endpoint, such as `bucket.list`) and `orvano.mcp.tool`. A span for a request Orvano made also keeps the server it called and the address cut to `scheme://host:port`. Paths, queries, headers, the user agent and client addresses are removed before any exporter sees the span. Exceptions are never recorded on spans. Requests to an address a tenant chose, such as a webhook, record no span at all.
+
+Metric labels come from fixed lists the same way, as the table above shows.
+
+Logs are text, so they are redacted by pattern: every API key, agent token, function key, webhook secret, JSON Web Token, bearer credential, cookie, password field and email address in a message or a field becomes `[redacted]` or `[email]`, and an exception keeps its type and stack trace, never its message. Orvano's own log lines name typed values only, but a pattern cannot catch a value it has no shape for, so treat exported logs as best effort and keep your collector private like the rest of your data.
