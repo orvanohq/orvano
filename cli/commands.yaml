@@ -9,6 +9,7 @@ paths:
   auth: Sign in settings of the project in use.
   email: Email of the project in use and the instance.
   github: The instance's GitHub App and what it can reach.
+  setup: The instance's setup.
 
 groups:
   project: { command: projects, description: "Projects of the instance." }
@@ -199,6 +200,7 @@ operations:
   cli_login.deny: { none: "A person denies a CLI login in the console." }
   setup.get_status: { handwritten: login }
   setup.claim: { handwritten: dev up }
+  setup.get_checks: { command: setup check }
   agent_authorization.get: { none: "A person grants an agent access in the console at /console/authorize/." }
   agent_authorization.approve: { none: "A person grants an agent access in the console at /console/authorize/." }
   agent_authorization.deny: { none: "A person refuses an agent access in the console at /console/authorize/." }

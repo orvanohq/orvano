@@ -10,6 +10,7 @@ using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Outbound;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Infrastructure.Setup;
 using Orvano.Modules.GitHub.App;
 using Orvano.Modules.GitHub.Cleanup;
 using Orvano.Modules.GitHub.Client;
@@ -47,6 +48,7 @@ public static class GitHubModule
         services.AddScoped<IGitHubSource, GitHubSource>();
         services.AddScoped<IGitHubPullRequests, GitHubPullRequests>();
         services.AddSingleton<PublicUrlCheck>();
+        services.AddSetupCheck<GitHubSetupCheck>();
         services.AddSingleton<GitHubLimiters>();
         services.AddJob<NoPayload, GitHubTrimJob>(GitHubJobs.Trim);
         services.AddSchedule(GitHubJobs.Trim.Kind, GitHubJobs.TrimCron, GitHubJobs.Trim, NoPayload.Value);

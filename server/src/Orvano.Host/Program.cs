@@ -8,6 +8,7 @@ using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Infrastructure.Secrets;
+using Orvano.Infrastructure.Setup;
 using Orvano.Modules.Ai;
 using Orvano.Modules.Auth;
 using Orvano.Modules.Database;
@@ -69,6 +70,9 @@ builder.Services.AddOrvanoSecrets(builder.Configuration);
 
 // The audit log (spec 0014): the admin read endpoints and the optional retention trim under Audit:.
 builder.Services.AddOrvanoAudit();
+
+// The setup check (spec 0091): setup.get_checks for admins; each module adds its own checks.
+builder.Services.AddOrvanoSetupChecks();
 
 builder.Services.AddProjectsModule();
 

@@ -21,6 +21,8 @@ internal sealed class FakeDomainDns : IDomainDns
 {
     private readonly ConcurrentDictionary<string, string> _records = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _failing = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string Name, bool Ipv6), AddressAnswer> _addresses = new();
+    private readonly ConcurrentDictionary<string, string> _wildcards = new(StringComparer.Ordinal);
     private int _lookups;
 
     public int Lookups => _lookups;
@@ -40,6 +42,32 @@ internal sealed class FakeDomainDns : IDomainDns
         {
             _failing.TryRemove(domain, out _);
         }
+    }
+
+    /// <summary>Answers <paramref name="addresses"/> for the A (IPv4) and AAAA (IPv6) questions of <paramref name="name"/>.</summary>
+    public void PublishAddresses(string name, params string[] addresses)
+    {
+        var parsed = addresses.Select(System.Net.IPAddress.Parse).ToList();
+        _addresses[(name, false)] = DomainDns.Addresses([.. parsed.Where(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)]);
+        _addresses[(name, true)] = DomainDns.Addresses([.. parsed.Where(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)]);
+    }
+
+    /// <summary>Answers every name under <paramref name="parent"/> as <paramref name="name"/> does: a wildcard record.</summary>
+    public void PublishWildcard(string parent, string name) => _wildcards[parent] = name;
+
+    /// <summary>Answers one type of <paramref name="name"/> with <paramref name="answer"/>.</summary>
+    public void SetAddressAnswer(string name, bool ipv6, AddressAnswer answer) => _addresses[(name, ipv6)] = answer;
+
+    public Task<AddressAnswer> ResolveAsync(string name, bool ipv6, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _lookups);
+        var dot = name.IndexOf('.', StringComparison.Ordinal);
+        if (!_addresses.ContainsKey((name, ipv6)) && dot > 0 && _wildcards.TryGetValue(name[(dot + 1)..], out var target))
+        {
+            name = target;
+        }
+
+        return Task.FromResult(_addresses.GetValueOrDefault((name, ipv6)) ?? AddressAnswer.Missing);
     }
 
     public Task<DnsAnswer> CheckAsync(string domain, string token, CancellationToken cancellationToken)

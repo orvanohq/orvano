@@ -21,22 +21,54 @@ internal enum DnsAnswer
     Error,
 }
 
-/// <summary>The ownership lookup, a seam so tests can plant records (<c>FakeDomainDns</c>).</summary>
+/// <summary>What one address lookup found (spec 0091, AC-6).</summary>
+internal enum AddressAnswerKind
+{
+    /// <summary>One or more addresses of the asked type.</summary>
+    Found,
+
+    /// <summary><c>NXDOMAIN</c>, or no record of the asked type: a definite absence.</summary>
+    Missing,
+
+    /// <summary>A timeout, <c>SERVFAIL</c>, <c>REFUSED</c>, truncation, a broken answer, too many addresses, or no free query slot.</summary>
+    Error,
+}
+
+/// <summary>The answer to one <c>A</c> or <c>AAAA</c> question: its kind and, when found, the addresses in DNS order.</summary>
+internal sealed record AddressAnswer(AddressAnswerKind Kind, IReadOnlyList<IPAddress> Addresses)
+{
+    public static AddressAnswer Missing { get; } = new(AddressAnswerKind.Missing, []);
+
+    public static AddressAnswer Error { get; } = new(AddressAnswerKind.Error, []);
+}
+
+/// <summary>The DNS lookups of the Sites module, a seam so tests can plant records (<c>FakeDomainDns</c>).</summary>
 internal interface IDomainDns
 {
     /// <summary>Asks for the TXT records at <c>_orvano-challenge.&lt;domain&gt;</c> and whether one holds the token. Never throws but for cancellation.</summary>
     Task<DnsAnswer> CheckAsync(string domain, string token, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Asks for the <c>A</c> (<paramref name="ipv6"/> false) or <c>AAAA</c> records of one of the operator's own names, the
+    /// instance host or a name under the sites host (spec 0091, AC-6 and AC-9), following any CNAME chain. Never throws but
+    /// for cancellation.
+    /// </summary>
+    Task<AddressAnswer> ResolveAsync(string name, bool ipv6, CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// The only code that asks DNS about a tenant's domain (spec 0083, AC-7; <c>DomainDnsAllowListTests</c>). It asks one question,
-/// <c>TXT</c> at <c>_orvano-challenge.&lt;domain&gt;</c> with recursion desired, of the resolvers in
+/// <c>TXT</c> at <c>_orvano-challenge.&lt;domain&gt;</c> with recursion desired, and for the setup check (spec 0091, AC-6)
+/// the <c>A</c> and <c>AAAA</c> records of the operator's own names, of the resolvers in
 /// <c>Sites:Domains:Dns:Servers</c> (or the system's), with its cache off, a timeout and one retry, at most
 /// <c>MaxConcurrent</c> at once. It never connects to the domain and logs nothing: no name, record or answer.
 /// </summary>
 internal sealed class DomainDns : IDomainDns, IDisposable
 {
     private const int MaxRecords = 64;
+
+    /// <summary>The most addresses of one type an answer may hold (spec 0091, AC-6); more is an error.</summary>
+    public const int MaxAddresses = 16;
 
     private const int MaxRecordBytes = 1024;
 
@@ -93,7 +125,68 @@ internal sealed class DomainDns : IDomainDns, IDisposable
         }
     }
 
+    public async Task<AddressAnswer> ResolveAsync(string name, bool ipv6, CancellationToken cancellationToken)
+    {
+        var timeout = TimeSpan.FromMilliseconds(_options.TimeoutMs);
+        if (!await _slots.WaitAsync(timeout, cancellationToken).ConfigureAwait(false))
+        {
+            return AddressAnswer.Error;
+        }
+
+        try
+        {
+            var client = await ClientAsync(cancellationToken).ConfigureAwait(false);
+            if (client is null)
+            {
+                return AddressAnswer.Error;
+            }
+
+            IDnsQueryResponse response;
+            try
+            {
+                response = await client.QueryAsync(name, ipv6 ? QueryType.AAAA : QueryType.A, QueryClass.IN, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is DnsResponseException or SocketException or TimeoutException)
+            {
+                return AddressAnswer.Error;
+            }
+
+            return ReadAddresses(response, ipv6);
+        }
+        finally
+        {
+            _slots.Release();
+        }
+    }
+
     public void Dispose() => _slots.Dispose();
+
+    /// <summary>An address answer's verdict: pure, so the unit tests cover every case.</summary>
+    internal static AddressAnswer ReadAddresses(IDnsQueryResponse response, bool ipv6)
+    {
+        if (response.HasError)
+        {
+            return response.Header.ResponseCode == DnsHeaderResponseCode.NotExistentDomain ? AddressAnswer.Missing : AddressAnswer.Error;
+        }
+
+        if (response.Header.ResultTruncated)
+        {
+            return AddressAnswer.Error;
+        }
+
+        var addresses = ipv6
+            ? response.Answers.AaaaRecords().Select(record => record.Address).ToList()
+            : response.Answers.ARecords().Select(record => record.Address).ToList();
+        return Addresses(addresses);
+    }
+
+    /// <summary>Found with the addresses, missing with none, an error past <see cref="MaxAddresses"/>.</summary>
+    internal static AddressAnswer Addresses(IReadOnlyList<IPAddress> addresses) => addresses.Count switch
+    {
+        0 => AddressAnswer.Missing,
+        > MaxAddresses => AddressAnswer.Error,
+        _ => new AddressAnswer(AddressAnswerKind.Found, addresses),
+    };
 
     /// <summary>The answer's verdict: pure, so the unit tests cover every case.</summary>
     internal static DnsAnswer Read(IDnsQueryResponse response, string expected)

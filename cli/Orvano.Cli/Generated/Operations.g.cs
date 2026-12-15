@@ -2958,6 +2958,30 @@ internal static class GeneratedOperations
         },
         new()
         {
+            Id = "setup.get_checks",
+            Method = "GET",
+            Path = "/v1/setup/checks",
+            Command = ["setup", "check"],
+            Summary = "Run the instance's setup checks live: the domain, HTTPS, the function runner, the database, the admin account, SMTP, wildcard DNS for sites and GitHub, each passed, needing attention or optional, with its fix.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+                new("max_age", "max-age", FieldKind.Integer, [], false, "Reuse the last run of this server when it is younger than this many seconds: 0 to 3600, default 15. 0 runs the checks again, at most once every few seconds."),
+            ],
+            NeedsProject = false,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
             Id = "signing_key.list",
             Method = "GET",
             Path = "/v1/signing_keys",
@@ -4037,6 +4061,7 @@ internal static class GeneratedOperations
         new("platforms", "The apps that may sign users in to the project in use."),
         new("projects", "Projects of the instance."),
         new("realtime inspector", "Watch the project's events live, past every rule."),
+        new("setup", "The instance's setup."),
         new("sites aliases", "A site's branch and pull request preview addresses."),
         new("sites deployments", "A site's deployments: each upload, kept and never changed."),
         new("sites github", "Where a site deploys from on GitHub: its repository, production branch, folder and previews."),

@@ -1676,6 +1676,28 @@ export type SetSiteGitHubLinkRequest = {
   previews?: string | null;
 };
 
+export type SetupCheckItem = {
+  id: string;
+  required: boolean;
+  status: string;
+  reason: string;
+  detail: string;
+  records: SetupCheckRecord[];
+};
+
+export type SetupCheckRecord = {
+  name: string;
+  type: string;
+  value: string;
+};
+
+export type SetupCheckReport = {
+  checked_at: string;
+  required: number;
+  passed: number;
+  checks: SetupCheckItem[];
+};
+
 export type SetupStatus = {
   claimed: boolean;
   local_dev: boolean;

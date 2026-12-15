@@ -2,7 +2,13 @@
 
 import type { CallOptions, Transport, WriteOptions } from "orvano";
 
-import type { ClaimRequest, DryRunResult, Session, SetupStatus } from "../models.ts";
+import type { ClaimRequest, DryRunResult, Session, SetupCheckReport, SetupStatus } from "../models.ts";
+
+/** Query parameters of `setup.get_checks`. */
+export type SetupGetChecksParams = {
+  /** Reuse the last run of this server when it is younger than this many seconds: 0 to 3600, default 15. 0 runs the checks again, at most once every few seconds. */
+  max_age?: number;
+};
 
 /** The `setup` operations. */
 export class SetupService {
@@ -27,6 +33,34 @@ export class SetupService {
         method: "GET",
         path: "/v1/setup",
         authenticated: false,
+        projectScope: "none",
+        idempotent: false,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Run the instance's setup checks live: the domain, HTTPS, the function runner, the database, the admin account, SMTP, wildcard DNS for sites and GitHub, each passed, needing attention or optional, with its fix.
+   *
+   * Needs the role admin.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   */
+  getChecks(
+    params: SetupGetChecksParams = {},
+    options?: CallOptions,
+  ): Promise<SetupCheckReport> {
+    return this.#transport.request<SetupCheckReport>(
+      {
+        operation: "setup.get_checks",
+        method: "GET",
+        path: "/v1/setup/checks",
+        query: {
+          max_age: params.max_age,
+        },
+        authenticated: true,
         projectScope: "none",
         idempotent: false,
         dryRun: false,

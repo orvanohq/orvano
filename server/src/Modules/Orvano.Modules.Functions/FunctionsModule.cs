@@ -12,6 +12,7 @@ using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Executor;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Infrastructure.Setup;
 using Orvano.Modules.Functions.Builds;
 using Orvano.Modules.Functions.CallKeys;
 using Orvano.Modules.Functions.Calls;
@@ -24,6 +25,7 @@ using Orvano.Modules.Functions.Persistence;
 using Orvano.Modules.Functions.Runs;
 using Orvano.Modules.Functions.Runtimes;
 using Orvano.Modules.Functions.Secrets;
+using Orvano.Modules.Functions.Setup;
 using Orvano.Modules.Functions.Triggers;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
@@ -41,6 +43,7 @@ public static class FunctionsModule
     public static IServiceCollection AddFunctionsModule(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddSetupCheck<RunnerSetupCheck>();
         services.AddOrvanoExecutorClient();
 
         services.AddOptions<FunctionsOptions>().BindConfiguration(FunctionsOptions.Section).ValidateOnStart();

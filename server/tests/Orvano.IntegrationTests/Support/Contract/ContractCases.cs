@@ -67,6 +67,9 @@ public static class ContractCases
             ["account.delete_sessions"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Delete, "/v1/account/sessions", await c.ClaimAsync(ct)), ct),
             ["account.update"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Patch, "/v1/account", await c.ClaimAsync(ct), new { name = "Grace Admin" }), ct),
 
+            // Spec 0091: the setup check, live (the test host's fakes answer the domain, executor and DNS).
+            ["setup.get_checks"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/setup/checks", await c.AdminAsync(ct)), ct),
+
             // Spec 0031: the CLI's device code sign in.
             ["cli_login.start"] = (c, ct) => c.Client.SendAsync(CliTestSupport.StartCliLogin(), ct),
             ["cli_login.get"] = async (c, ct) =>
