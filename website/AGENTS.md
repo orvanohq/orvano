@@ -129,6 +129,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0091 Setup check](../docs/specs/0091-setup-check/index.md): the `/docs/start/setup-check/` page (a section per check, a row per reason, which a test checks against the spec's reasons table) and its CLI sample `samples/typescript/setup-check.ts`
 - [0088 Command palette](../docs/specs/0088-command-palette/index.md): the `/docs/start/command-palette/` page (no code sample: the palette has no API), whose action table a test checks against `console/src/palette/actions.ts`
 - [0093 Metrics and tracing export](../docs/specs/0093-metrics-tracing-export/index.md): the `/docs/start/monitoring/` page after Check your server and `samples/typescript/requests-per-project.ts` (it reads `/metrics` with `fetch`, since the metrics port is no API)
+- [0092 Backups and restore](../docs/specs/0092-backups-restore/index.md): the Operate sidebar group with `/docs/operate/backups/`, the backup tools on `/docs/start/mcp/`, the palette rows and `samples/typescript/project-backup.ts` (it calls the API with `fetch`)
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

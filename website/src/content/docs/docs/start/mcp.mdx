@@ -77,15 +77,17 @@ The agent sees only the tools its token's scopes allow. `admin` alone adds none:
 
 ### Database
 
-| Tool                    | Scope            | What it does                                                                              |
-| ----------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
-| `describe_schema`       | `database.read`  | Every table with its columns, types, indexes and permission rules                         |
-| `generate_types`        | `database.read`  | Your row types as a TypeScript or Dart file (`lang` `ts` or `dart`)                       |
-| `query_rows`            | `database.read`  | Reads rows with `filter`, `sort`, `select`, `limit` and `cursor`                          |
-| `plan_migration`        | `database.write` | Plans a table change and answers the SQL, warnings and what needs confirming              |
-| `apply_migration`       | `database.write` | Applies a plan; one that drops data, or changes rules without `admin`, waits for a person |
-| `insert_rows`           | `database.write` | Inserts 1 to 1,000 rows in one call                                                       |
-| `set_table_permissions` | `database.write` | Plans a change to a table's permission rules; a person applies it                         |
+| Tool                     | Scope            | What it does                                                                              |
+| ------------------------ | ---------------- | ----------------------------------------------------------------------------------------- |
+| `describe_schema`        | `database.read`  | Every table with its columns, types, indexes and permission rules                         |
+| `generate_types`         | `database.read`  | Your row types as a TypeScript or Dart file (`lang` `ts` or `dart`)                       |
+| `query_rows`             | `database.read`  | Reads rows with `filter`, `sort`, `select`, `limit` and `cursor`                          |
+| `plan_migration`         | `database.write` | Plans a table change and answers the SQL, warnings and what needs confirming              |
+| `apply_migration`        | `database.write` | Applies a plan; one that drops data, or changes rules without `admin`, waits for a person |
+| `insert_rows`            | `database.write` | Inserts 1 to 1,000 rows in one call                                                       |
+| `set_table_permissions`  | `database.write` | Plans a change to a table's permission rules; a person applies it                         |
+| `list_database_backups`  | `database.read`  | Lists the project's backups and whether each still matches the tables                     |
+| `create_database_backup` | `database.write` | Backs up the project's rows; restoring one stays with an admin                            |
 
 ### Auth
 
