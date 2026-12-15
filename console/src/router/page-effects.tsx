@@ -77,9 +77,10 @@ export function PageEffects() {
 
 /**
  * Focuses the first `h1` in `main#main` once it renders, waiting up to {@link focusWait}; then `main#main` itself.
- * Stops early when the user moves focus. Answers a function that stops the wait.
+ * Stops early when the user moves focus. Answers a function that stops the wait. The command palette calls it for a
+ * move that keeps the page key (spec 0088, AC-11).
  */
-function focusHeading(): () => void {
+export function focusHeading(): () => void {
   const startedOn = document.activeElement;
   const moved = () => {
     const active = document.activeElement;

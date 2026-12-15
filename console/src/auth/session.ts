@@ -5,6 +5,7 @@ import type { Session, SetupStatus } from "@orvano/management";
 
 import { isSignedOut, setCsrfToken } from "@/lib/api/client";
 import { management } from "@/lib/api/transport";
+import { clearRecents } from "@/palette/recents";
 import { basePath } from "@/router/navigation";
 
 export const sessionKey = ["session"] as const;
@@ -181,9 +182,13 @@ export function useEndSession() {
 
 /**
  * `DELETE /v1/account/session`, or `/sessions` for every device. A `401` counts as signed out already (spec 0010,
- * AC-13); any other problem is thrown.
+ * AC-13); any other problem is thrown. Once signed out, the command palette's recents of `account` are removed
+ * (spec 0088, AC-15).
  */
-export async function signOut(everywhere: boolean): Promise<void> {
+export async function signOut(
+  everywhere: boolean,
+  account?: string,
+): Promise<void> {
   try {
     await (everywhere
       ? management.account.deleteSessions()
@@ -192,5 +197,8 @@ export async function signOut(everywhere: boolean): Promise<void> {
     if (!isSignedOut(error)) {
       throw error;
     }
+  }
+  if (account) {
+    clearRecents(account);
   }
 }

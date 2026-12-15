@@ -7,6 +7,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { shortcutLabel } from "@/lib/keys";
+import { PaletteTrigger } from "@/palette/palette-trigger";
 import { Link } from "@/router/navigation";
 
 import { ApprovalsBadge } from "./approvals-badge";
@@ -32,7 +34,7 @@ export type ToggleState = {
  * The 48px top bar: the sidebar toggle at the far left (pages with a sidebar only), the placeholder mark and "Orvano",
  * the instance address, the project switcher on project pages (spec 0074, AC-20), the "Local dev" badge with the inbox
  * link on a local dev instance (spec 0059), the "N pending approvals" link inside a project (spec 0061), and the theme
- * and account menus. A later feature adds the command palette trigger (88) on the right.
+ * the command palette trigger (spec 0088), and the theme and account menus.
  */
 export function TopBar({
   kind,
@@ -60,6 +62,7 @@ export function TopBar({
       <div className="ml-auto flex items-center gap-1">
         <LocalDevBadge className="mr-2" />
         {kind === "service" && <ApprovalsBadge />}
+        <PaletteTrigger />
         <ThemeMenu />
         <AccountMenu />
       </div>
@@ -88,15 +91,6 @@ function ProjectCrumb() {
   );
 }
 
-/** `⌘B` on macOS, `Ctrl+B` elsewhere (spec 0074, "Shortcut"). */
-function shortcutLabel(): string {
-  const nav = navigator as Navigator & {
-    userAgentData?: { platform?: string };
-  };
-  const platform = nav.userAgentData?.platform ?? nav.platform;
-  return /mac|iphone|ipad/i.test(platform) ? "⌘B" : "Ctrl+B";
-}
-
 /** One toggle for the sidebar at every width, named `Sidebar`; focus stays on it after a toggle. */
 function SidebarToggle({ wide, expanded, controls, onToggle }: ToggleState) {
   const action = wide
@@ -121,7 +115,7 @@ function SidebarToggle({ wide, expanded, controls, onToggle }: ToggleState) {
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
-        {action} ({shortcutLabel()})
+        {action} ({shortcutLabel("B")})
       </TooltipContent>
     </Tooltip>
   );

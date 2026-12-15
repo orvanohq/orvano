@@ -30,9 +30,10 @@ export function migrationKey(project: string, id: string) {
 }
 
 /** The project's schema document (`schema.get`): the one read every Database page shares (spec 0034, Decision). */
-export function useSchema(project: string) {
+export function useSchema(project: string, enabled = true) {
   return useQuery({
     queryKey: schemaKey(project),
+    enabled,
     queryFn: ({ signal }): Promise<Schema> =>
       management.schema.get({ project: project as ProjectId, signal }),
     retry: false,

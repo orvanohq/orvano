@@ -98,7 +98,10 @@ function CommandGroup({
   return (
     <CommandPrimitive.Group
       data-slot="command-group"
-      className={cn("overflow-hidden text-ink", className)}
+      className={cn(
+        "overflow-hidden text-ink [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-ink-muted",
+        className,
+      )}
       {...props}
     />
   );
@@ -120,7 +123,22 @@ function CommandItem({
   );
 }
 
+/** A shortcut shown at the end of an item (`⌘B`), read with the item's text. */
+function CommandShortcut({ className, ...props }: React.ComponentProps<"kbd">) {
+  return (
+    <kbd
+      data-slot="command-shortcut"
+      className={cn(
+        "ml-auto rounded-sm border border-border px-1.5 font-sans text-caption text-ink-muted",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export {
+  CommandShortcut,
   Command,
   CommandInput,
   CommandList,
