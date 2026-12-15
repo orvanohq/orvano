@@ -50,8 +50,11 @@ public sealed class TelemetrySpanLeakTests(PostgresFixture postgres) : IClassFix
         Assert.Equal("/v1/webhooks/", request.Tag("http.route"));
 
         // A request on the metrics port records no span (AC-2).
-        // Every request on a main port gets a request ID in stage 2, so a server span without one came from the metrics port.
+        // Every request on a main port gets a request ID in stage 2, so a server span without one came from the metrics port,
+        // which answers before routing. The listener hears every host in the process (another test's OIDC stub has routes
+        // and no request ID), so only a span with neither counts.
         await telemetry.ScrapeAsync(Cancel);
-        Assert.DoesNotContain(telemetry.Spans.All, span => span.Kind == System.Diagnostics.ActivityKind.Server && span.Tag("orvano.request_id") is null);
+        Assert.DoesNotContain(telemetry.Spans.All, span => span.Kind == System.Diagnostics.ActivityKind.Server && span.Tag("orvano.request_id") is null
+            && span.Tag("http.route") is null);
     }
 }

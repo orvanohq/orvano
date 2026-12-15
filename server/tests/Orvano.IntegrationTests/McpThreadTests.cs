@@ -31,7 +31,7 @@ public sealed class McpThreadTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Contains("get_project_overview", mcp.ServerInstructions ?? "", StringComparison.Ordinal);
 
         var tools = await mcp.ListToolsAsync(cancellationToken: Cancel);
-        Assert.Equal(["apply_migration", "describe_schema", "generate_types", "get_doc", "get_project_overview", "get_project_usage", "get_skill", "insert_rows", "list_pending_approvals", "plan_migration", "query_rows", "search_docs", "set_table_permissions"],
+        Assert.Equal(["apply_migration", "create_database_backup", "describe_schema", "generate_types", "get_doc", "get_project_overview", "get_project_usage", "get_skill", "insert_rows", "list_database_backups", "list_pending_approvals", "plan_migration", "query_rows", "search_docs", "set_table_permissions"],
             tools.Select(t => t.Name).Order(StringComparer.Ordinal));
 
         var overview = await mcp.CallToolAsync("get_project_overview", cancellationToken: Cancel);
