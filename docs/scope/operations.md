@@ -38,8 +38,8 @@ Spec [0089](../specs/0089-install-script-server-init/index.md). Decided: the scr
 - [x] Design it (spec): `/architect install script & server init`
 - [ ] Build it: `/develop install script & server init`
   - [x] `orvano server init`: checks, the folder and `.env`, start and health wait, claim, SMTP, HTTPS check, rerun and redaction (AC-7 to AC-17)
-  - [ ] `deploy/install.sh`: checks, version, verified download, Docker install, hand over (AC-1 to AC-5)
-  - [ ] The harness on Ubuntu and Debian and its CI job (AC-18, AC-19)
+  - [x] `deploy/install.sh`: checks, version, verified download, Docker install, hand over (AC-1 to AC-5)
+  - [x] The harness on Ubuntu and Debian and its CI job (AC-18, AC-19)
   - [ ] Release stamping, docs and the Coolify and Dokploy page with the Traefik check (AC-6, AC-20, AC-21)
 - [ ] Verify it: `/check verify install script & server init`
 - [ ] Test it: `/test install script & server init`
