@@ -105,11 +105,13 @@ import {
 } from "./resources";
 import {
   announce,
+  expectArrival,
   noteNewTab,
   paletteBack,
   paletteTrigger,
   restorePaletteFocus,
   setPaletteBack,
+  takeArrival,
   takeNewTab,
   setPaletteOpen,
   togglePalette,
@@ -251,6 +253,11 @@ export function CommandPalette({
   // Every committed address moves a pending intent on (AC-13).
   useEffect(() => {
     followIntent(pathname + search);
+    const arrived = takeArrival(pathname + search, sameAddress);
+    if (arrived) {
+      focusHeading();
+      announce(arrived);
+    }
   }, [pathname, search]);
 
   useEffect(() => {
@@ -484,12 +491,12 @@ function PaletteBody({
     onChoose({
       restoreFocus: false,
       run: () => {
-        router.push(href);
         if (samePage) {
-          // The page effects only act on a new page key; the palette finishes this move itself.
-          focusHeading();
-          announce(page.title);
+          // The page effects only act on a new page key; the palette finishes this move itself, once the address
+          // shows it (a leave guard may hold it, and Cancel never commits it).
+          expectArrival(href, page.title);
         }
+        router.push(href);
       },
     });
   };

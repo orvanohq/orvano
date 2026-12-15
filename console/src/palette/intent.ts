@@ -198,7 +198,10 @@ export function usePaletteAction(
   });
 
   useEffect(() => {
-    if (!ready || !due(intent, action, project, target)) {
+    // Read the store again, not the render's snapshot: StrictMode runs this effect twice on a fresh mount, and the
+    // second run must find the intent already taken.
+    const live = pending;
+    if (live !== intent || !ready || !due(live, action, project, target)) {
       return;
     }
     clear();
@@ -206,7 +209,7 @@ export function usePaletteAction(
       onRefused(action);
       return;
     }
-    latest.current(intent.target);
+    latest.current(live.target);
   }, [intent, action, project, target, enabled, ready]);
 }
 

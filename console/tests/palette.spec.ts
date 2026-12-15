@@ -509,6 +509,65 @@ test.describe("the leave guard (spec 0088, AC-11)", () => {
     await expect(page.getByRole("dialog", { name: "New table" })).toBeVisible();
   });
 
+  test("a held move to another template keeps focus off the page until it happens", async ({
+    page,
+    api,
+  }) => {
+    await dirtyEditor(page, api);
+    const other = {
+      ...shipped,
+      id: "tpl_01jf8k2m4q0000000000000002",
+      key: "weekly_digest",
+      name: "Weekly digest",
+    };
+    api.set("GET /v1/email/templates", {
+      status: 200,
+      body: apiPage([shipped, other]),
+    });
+    api.set(`GET /v1/email/templates/${other.key}`, {
+      status: 200,
+      body: other,
+    });
+    await page.keyboard.press(await paletteKey(page));
+    await paletteInput(page).fill("weekly");
+    await item(page, `email_template:${other.key}`).click();
+    const ask = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+    await expect(ask).toBeVisible();
+    await expect(page.locator("main#main h1")).not.toBeFocused();
+    await expect(page.locator("#palette-announcer")).toHaveText("");
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(ask).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`key=${shipped.key}`));
+    await expect(page.locator("#palette-announcer")).toHaveText("");
+
+    await page.keyboard.press(await paletteKey(page));
+    await paletteInput(page).fill("weekly");
+    await item(page, `email_template:${other.key}`).click();
+    await ask.getByRole("button", { name: "Discard changes" }).click();
+    await expect(page).toHaveURL(new RegExp(`key=${other.key}`));
+    await expect(page.locator("main#main h1")).toBeFocused();
+  });
+
+  test("Cancel drops the action that waited on the move", async ({
+    page,
+    api,
+  }) => {
+    await dirtyEditor(page, api);
+    await page.keyboard.press(await paletteKey(page));
+    await runAction(page, "database.new_table", "new table");
+    const ask = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(ask).toBeHidden();
+    // Reaching the Database page another way later opens nothing.
+    await page.getByRole("link", { name: "Database" }).first().click();
+    await ask.getByRole("button", { name: "Discard changes" }).click();
+    await expect(page).toHaveURL(/\/project\/database\/\?project=/);
+    await page.waitForTimeout(500);
+    await expect(page.getByRole("dialog", { name: "New table" })).toHaveCount(
+      0,
+    );
+  });
+
   test("asks before a project switcher move", async ({ page, api }) => {
     await dirtyEditor(page, api);
     await page.getByRole("button", { name: /switch project/ }).click();
