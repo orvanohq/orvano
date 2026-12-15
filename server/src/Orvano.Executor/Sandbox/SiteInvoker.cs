@@ -28,6 +28,7 @@ internal sealed class SiteInvoker(
     IHttpClientFactory httpClients,
     IOptions<ExecutorSettings> options,
     ExecutorMetrics metrics,
+    TimeProvider time,
     ILogger<SiteInvoker> logger)
 {
     /// <summary>The named client that talks to site instances over pooled keep alive connections, never through a proxy.</summary>
@@ -375,33 +376,52 @@ internal sealed class SiteInvoker(
 
     /// <summary>
     /// A connection to the instance failed: when the instance is no longer running it goes now, with how it died; a
-    /// running instance stays and this request ends as <c>crashed</c>.
+    /// running instance stays and this request ends as <c>crashed</c>. Docker can show an instance as running for up to
+    /// two seconds after the kernel killed it, so the state is read until it settles (<see cref="DiedAsync"/>): an instance
+    /// read once as running stayed in the pool dead, and the next request joined it.
     /// </summary>
     private async Task<string> FailedAsync(RunContainer container)
     {
-        ContainerInspect? inspect;
+        string? died;
         try
         {
-            inspect = await docker.InspectContainerAsync(container.Name, size: false, CancellationToken.None);
+            died = await DiedAsync(async c => (await docker.InspectContainerAsync(container.Name, size: false, c))?.State,
+                time, ContainerDeath.Settle, ContainerDeath.Poll, CancellationToken.None);
         }
         catch (Exception e) when (e is DockerException or DockerUnavailableException)
         {
             return "crashed";
         }
 
-        if (inspect?.State is { Running: true })
+        if (died is null)
         {
             return "crashed";
         }
 
         var held = pool.TakeAll(c => ReferenceEquals(c, container)) is [_];
-        var reason = await DiedHowAsync(container, held);
+        var reason = held ? died : "crashed";
         if (held)
         {
             await containers.RemoveAsync(container, reason);
         }
 
         return reason;
+    }
+
+    /// <summary>
+    /// How an instance whose connection broke ended, once Docker's state settles (<see cref="ContainerDeath.SettledAsync"/>):
+    /// null while it still runs, <c>out_of_memory</c> when it was killed for its memory, else <c>crashed</c> (gone included).
+    /// </summary>
+    internal static async Task<string?> DiedAsync(
+        Func<CancellationToken, Task<ContainerState?>> inspect, TimeProvider time, TimeSpan settle, TimeSpan poll, CancellationToken ct)
+    {
+        var state = await ContainerDeath.SettledAsync(inspect, time, settle, poll, ct);
+        if (state is not null && !ContainerDeath.Dead(state))
+        {
+            return null;
+        }
+
+        return state is not null && ContainerDeath.KilledForMemory(state.OOMKilled, state.ExitCode) ? "out_of_memory" : "crashed";
     }
 
     private async Task<string> DiedHowAsync(RunContainer container, bool held)

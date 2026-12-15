@@ -40,25 +40,26 @@ internal sealed class ContainerDeath(DockerClient docker, TimeProvider time)
     /// container stopped), so a running container is read again until it stops or <paramref name="settle"/> passes.
     /// </summary>
     public static async Task<bool> OutOfMemoryAsync(
+        Func<CancellationToken, Task<ContainerState?>> inspect, TimeProvider time, TimeSpan settle, TimeSpan poll, CancellationToken ct) =>
+        await SettledAsync(inspect, time, settle, poll, ct) is { } state && Dead(state) && KilledForMemory(state.OOMKilled, state.ExitCode);
+
+    /// <summary>Whether Docker shows the container dead: stopped, or flagged as killed for its memory while it still stops.</summary>
+    public static bool Dead(ContainerState state) => state.OOMKilled || !state.Running;
+
+    /// <summary>
+    /// Reads the state of a container whose connection broke until Docker shows it <see cref="Dead"/> or
+    /// <paramref name="settle"/> passes: null when the container is gone, a running state when it still runs after the wait.
+    /// </summary>
+    public static async Task<ContainerState?> SettledAsync(
         Func<CancellationToken, Task<ContainerState?>> inspect, TimeProvider time, TimeSpan settle, TimeSpan poll, CancellationToken ct)
     {
         var started = time.GetTimestamp();
         while (true)
         {
             var state = await inspect(ct);
-            if (state is null)
+            if (state is null || Dead(state) || time.GetElapsedTime(started) >= settle)
             {
-                return false;
-            }
-
-            if (state.OOMKilled || !state.Running)
-            {
-                return KilledForMemory(state.OOMKilled, state.ExitCode);
-            }
-
-            if (time.GetElapsedTime(started) >= settle)
-            {
-                return false;
+                return state;
             }
 
             await Task.Delay(poll, time, ct);
