@@ -7,6 +7,7 @@ import { hasRole, useRole } from "@/auth/roles";
 import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import { databaseKey } from "@/database/schema";
+import { allSitesKey, domainsKey, sitesKey } from "@/sites/sites";
 import { bucketsKey } from "@/storage/buckets";
 import {
   ActionAlert,
@@ -56,17 +57,26 @@ export function ApprovalsTab({ project }: { project: string }) {
   >({});
   const [announcement, setAnnouncement] = useState("");
 
-  // An approve ran the change: read again what it changed (spec 0067: a bucket delete refreshes the buckets).
-  const changedBy = (kind: string) =>
-    kind === "bucket_delete" ? bucketsKey(project) : databaseKey(project);
+  // An approve ran the change: read again what it changed (spec 0067: a bucket delete refreshes the buckets; spec
+  // 0090, AC-17: a site delete refreshes the sites and the domains it detached).
+  const changedBy = (kind: string): readonly (readonly string[])[] =>
+    kind === "bucket_delete"
+      ? [bucketsKey(project)]
+      : kind === "site_delete"
+        ? [sitesKey(project), allSitesKey(project), domainsKey(project)]
+        : kind === "function_delete"
+          ? []
+          : [databaseKey(project)];
 
   const refresh = async (approvedKind: string | null) => {
     await Promise.all([
       client.invalidateQueries({ queryKey: approvalsKey(project) }),
       client.invalidateQueries({ queryKey: approvalsCountKey(project) }),
-      ...(approvedKind === null || approvedKind === "function_delete"
+      ...(approvedKind === null
         ? []
-        : [client.invalidateQueries({ queryKey: changedBy(approvedKind) })]),
+        : changedBy(approvedKind).map((queryKey) =>
+            client.invalidateQueries({ queryKey }),
+          )),
     ]);
   };
 

@@ -65,6 +65,13 @@ export const resourceKinds: Record<
     param: "function",
     landing: pages.functions.path,
   },
+  site: {
+    heading: "Sites",
+    noun: "site",
+    plural: "sites",
+    param: "site",
+    landing: pages.sites.path,
+  },
   email_template: {
     heading: "Email templates",
     noun: "email template",
@@ -166,6 +173,19 @@ export function useProjectResources(
       ),
     ...listOptions,
   });
+  // Sites: the first page only (spec 0090, AC-14); more than one page shows the cut line.
+  const sites = useQuery({
+    queryKey: paletteKey(project, "site"),
+    enabled,
+    queryFn: async ({ signal }) => {
+      const page = await management.site.list(
+        { limit: 50 },
+        { ...options, signal },
+      );
+      return { items: page.data, capped: page.next_cursor !== null };
+    },
+    ...listOptions,
+  });
   const webhooks = useQuery({
     queryKey: paletteKey(project, "webhook"),
     enabled,
@@ -199,6 +219,11 @@ export function useProjectResources(
       kind: "function",
       key: f.name,
       label: f.name,
+    })),
+    toList("site", sites, (site) => ({
+      kind: "site",
+      key: site.name,
+      label: site.name,
     })),
     {
       kind: "email_template",

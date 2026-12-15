@@ -5,6 +5,7 @@ import {
   Copy,
   FolderOpen,
   FolderPlus,
+  Globe,
   KeyRound,
   ListPlus,
   LogOut,
@@ -72,6 +73,7 @@ import {
   databaseTabs,
   functionTabs,
   serviceNav,
+  siteTabs,
   storageTabs,
   type SubNavItem,
 } from "@/shell/nav";
@@ -95,7 +97,6 @@ import { palettePages, type PalettePage } from "./pages";
 import { recordRecent, useRecents, type RecentItem } from "./recents";
 import {
   pageHref,
-  resourceCap,
   resourceHref,
   resourceKinds,
   resourceLanding,
@@ -151,6 +152,9 @@ const actionIcons: Record<PaletteActionId, LucideIcon> = {
   "functions.add_trigger": Zap,
   "functions.add_secret": KeyRound,
   "functions.delete": Trash2,
+  "sites.new": Plus,
+  "sites.deploy": Rocket,
+  "sites.add_domain": Globe,
   "email.new_template": Mail,
   "email.new_topic": Plus,
   "email.delete_template": Trash2,
@@ -179,6 +183,7 @@ const kindTabs: Partial<Record<ResourceKind, readonly SubNavItem[]>> = {
   table: databaseTabs,
   bucket: storageTabs,
   function: functionTabs,
+  site: siteTabs,
 };
 
 /** Each resource kind's rail icon, for its items. */
@@ -186,6 +191,7 @@ const kindIcons: Record<ResourceKind, LucideIcon> = {
   table: serviceNav.database.icon,
   bucket: serviceNav.storage.icon,
   function: serviceNav.functions.icon,
+  site: serviceNav.sites.icon,
   email_template: serviceNav.email.icon,
   webhook: serviceNav.webhooks.icon,
 };
@@ -671,7 +677,7 @@ function PaletteBody({
         rows: [
           {
             value: `capped:${list.kind}`,
-            text: `Showing the first ${resourceCap} ${plural}. Open ${landing.title} for all.`,
+            text: `Showing the first ${list.items.length} ${plural}. Open ${landing.title} for all.`,
             keywords: [],
             icon: ArrowRight,
             always: true,
@@ -1036,9 +1042,11 @@ function landingPageOf(kind: ResourceKind) {
       ? "storage"
       : kind === "function"
         ? "functions"
-        : kind === "email_template"
-          ? "emailTemplates"
-          : "webhooks";
+        : kind === "site"
+          ? "sites"
+          : kind === "email_template"
+            ? "emailTemplates"
+            : "webhooks";
 }
 
 function PaletteRow({

@@ -672,6 +672,9 @@ export class ApiMock {
       [{ status: 200, body: { items: sampleRuntimes } }],
     ],
     ["GET /v1/secrets", [{ status: 200, body: page([]) }]],
+    // Spec 0090: the Sites area and the Domains page.
+    ["GET /v1/sites", [{ status: 200, body: page([]) }]],
+    ["GET /v1/domains", [{ status: 200, body: page([]) }]],
     ["GET /v1/logs", [{ status: 200, body: page([]) }]],
     ["GET /v1/approvals", [{ status: 200, body: page([]) }]],
     ["GET /v1/mcp_setup", [{ status: 200, body: sampleMcpSetup }]],

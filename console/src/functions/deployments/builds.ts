@@ -1,11 +1,10 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { OrvanoApiError } from "orvano";
+import { useEffect, useRef } from "react";
 
-import type { FunctionBuild, FunctionBuildLogLine } from "@orvano/management";
+import type { FunctionBuild } from "@orvano/management";
 
 import { longCalls, management } from "@/lib/api/transport";
-import { sleep } from "@/lib/sleep";
+import { useBuildLog as useSharedBuildLog } from "@/lib/build-log/use-build-log";
 
 import { functionKey, functionsKey, inProject } from "../functions";
 
@@ -156,116 +155,27 @@ export function deleteDeployment(
   );
 }
 
-/** The most lines the log sheet keeps; the oldest go first (AC-6). */
-export const maxLogLines = 10_000;
-
-/** How many failed reads in a row the follow takes before it stops (AC-6). */
-const maxRetries = 5;
-
-export type BuildLogState = {
-  lines: FunctionBuildLogLine[];
-  /** Lines dropped from the top past `maxLogLines`. */
-  dropped: number;
-  done: boolean;
-  truncated: boolean;
-  error: unknown;
-  notFound: boolean;
-};
-
-const startState: BuildLogState = {
-  lines: [],
-  dropped: 0,
-  done: false,
-  truncated: false,
-  error: null,
-  notFound: false,
-};
-
 /**
- * Follows a build's log (AC-6): from `after` 0, 500 lines a read, `wait` 0 while a page comes back full and 20 once
- * caught up, until `done`. A failed read waits its `Retry-After` (else 2 seconds) and tries again, at most 5 times in
- * a row. Closing the sheet (a new build, or `null`) aborts the read in flight. `retry` starts again after a stop.
+ * Follows a build's log (AC-6) through the shared reader in `src/lib/build-log/` (spec 0090, AC-7). Closing the
+ * sheet (a new build, or `null`) aborts the read in flight.
  */
 export function useBuildLog(
   project: string,
   name: string,
   build: string | null,
 ) {
-  const [state, setState] = useState<BuildLogState>(startState);
-  const [attempt, setAttempt] = useState(0);
-  const after = useRef(0);
-
-  useEffect(() => {
-    if (!build) {
-      return;
-    }
-    const controller = new AbortController();
-    const { signal } = controller;
-    after.current = 0;
-    setState(startState);
-
-    void (async () => {
-      let failures = 0;
-      let full = true;
-      while (!signal.aborted) {
-        try {
-          const page = await management.functionBuild.logs(
-            name,
-            build,
-            { after: after.current, limit: 500, wait: full ? 0 : 20 },
-            inProject(project, signal),
-          );
-          if (signal.aborted) {
-            return;
-          }
-          failures = 0;
-          full = page.lines.length >= 500;
-          after.current = page.next_after;
-          setState((prev) => {
-            const all = [...prev.lines, ...page.lines];
-            const over = Math.max(0, all.length - maxLogLines);
-            return {
-              ...prev,
-              lines: over > 0 ? all.slice(over) : all,
-              dropped: prev.dropped + over,
-              done: page.done,
-              truncated: page.truncated,
-              error: null,
-            };
-          });
-          if (page.done) {
-            return;
-          }
-        } catch (error) {
-          if (signal.aborted) {
-            return;
-          }
-          if (
-            error instanceof OrvanoApiError &&
-            (error.code === "function_build.not_found" ||
-              error.code === "function.not_found" ||
-              error.code === "id.invalid" ||
-              error.code === "id.wrong_type")
-          ) {
-            setState((prev) => ({ ...prev, notFound: true }));
-            return;
-          }
-          failures += 1;
-          if (failures > maxRetries) {
-            setState((prev) => ({ ...prev, error }));
-            return;
-          }
-          const wait =
-            error instanceof OrvanoApiError && error.retryAfter
-              ? error.retryAfter * 1_000
-              : 2_000;
-          await sleep(wait, signal);
-        }
-      }
-    })();
-
-    return () => controller.abort();
-  }, [project, name, build, attempt]);
-
-  return { ...state, retry: () => setAttempt((n) => n + 1) };
+  return useSharedBuildLog(
+    build === null ? null : `${project}/${name}/${build}`,
+    (read, signal) =>
+      management.functionBuild.logs(
+        name,
+        build ?? "",
+        read,
+        inProject(project, signal),
+      ),
+    buildLogMissing,
+  );
 }
+
+/** The codes that mean the build or its function is gone. */
+const buildLogMissing = ["function_build.not_found", "function.not_found"];

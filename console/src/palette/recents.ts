@@ -23,6 +23,7 @@ const kinds = new Set<RecentItem["kind"]>([
   "table",
   "bucket",
   "function",
+  "site",
   "email_template",
   "webhook",
 ]);

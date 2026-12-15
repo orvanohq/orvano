@@ -3,7 +3,7 @@ import type { PageArea, PageKey } from "@/router/pages";
 
 /** The kinds of named resource the palette searches in a project (spec 0088, AC-6). */
 export type ResourceKind =
-  "table" | "bucket" | "function" | "email_template" | "webhook";
+  "table" | "bucket" | "function" | "site" | "email_template" | "webhook";
 
 /** Where an action runs: in place (the palette or a component that is always mounted), or on a page. */
 export type ActionScope = "any" | "project";
@@ -242,6 +242,40 @@ const catalog = {
     destructive: true,
     area: "functions",
     page: "functionSettings",
+  }),
+  // Spec 0090, AC-14: the Sites area's dialogs.
+  "sites.new": action({
+    text: "New site",
+    keywords: [
+      "create",
+      "add",
+      "sites",
+      "website",
+      "frontend",
+      "static",
+      "next.js",
+    ],
+    scope: "project",
+    minRole: "developer",
+    area: "sites",
+    page: "sites",
+  }),
+  "sites.deploy": action({
+    text: "Deploy to site",
+    keywords: ["upload", "release", "sites", "zip", "website"],
+    scope: "project",
+    minRole: "developer",
+    target: "site",
+    area: "sites",
+    page: "sites",
+  }),
+  "sites.add_domain": action({
+    text: "Add custom domain",
+    keywords: ["create", "new", "domain", "dns", "sites", "hostname"],
+    scope: "project",
+    minRole: "developer",
+    area: "sites",
+    page: "siteDomains",
   }),
   "email.new_template": action({
     text: "New email template",

@@ -306,6 +306,58 @@ test.describe("approvals page (spec 0061, AC-18)", () => {
     ).toHaveText(`Approved. ${bucket.title} ran.`);
   });
 
+  test("a site delete is named Delete site and approves like the other deletes (spec 0090, AC-17)", async ({
+    page,
+    api,
+  }) => {
+    const siteDelete = approval({
+      id: "apr_01jf8k2m4q0000000000000007",
+      kind: "site_delete",
+      target_id: "sit_01jf8k2m4q0000000000000001",
+      title: "Delete site web",
+      reason: "Replaced by the new app.",
+      preview: {
+        lines: [
+          "Delete site web (sit_01jf8k2m4q0000000000000001)",
+          "Its deployments and files are removed for good.",
+        ],
+        destructive: true,
+        changes_rules: false,
+        affects: ["site web"],
+        warnings: [
+          "It is live: https://web.sites.example.test will answer 404",
+          "1 custom domains are detached",
+        ],
+      },
+    });
+    answerLists(api, [siteDelete]);
+    api.set(
+      `POST /v1/approvals/${siteDelete.id}/approve`,
+      ok({ ...siteDelete, status: "approved" }),
+    );
+    await page.goto(approvalsPath);
+    await hydrated(page);
+
+    const shown = card(page, siteDelete.title);
+    await expect(
+      shown.getByRole("list", { name: "What it runs" }).getByRole("listitem"),
+    ).toHaveText(siteDelete.preview.lines);
+    await expect(shown).toContainText("will answer 404");
+
+    answerLists(api, []);
+    await shown.getByRole("button", { name: "Approve change" }).click();
+    const dialog = page.getByRole("dialog", { name: "Apply this change now?" });
+    await dialog.getByRole("button", { name: "Approve and apply" }).click();
+    await expect
+      .poll(
+        () => api.sent(`POST /v1/approvals/${siteDelete.id}/approve`).length,
+      )
+      .toBe(1);
+    await expect(
+      page.getByRole("status").filter({ hasText: "Approved." }),
+    ).toHaveText(`Approved. ${siteDelete.title} ran.`);
+  });
+
   test("reject sends the note the person writes, and checks it first", async ({
     page,
     api,
