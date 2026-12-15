@@ -51952,7 +51952,7 @@
         "tags": [
           "site"
         ],
-        "summary": "List the project's sites, ordered by name.",
+        "summary": "List the project's sites, ordered by name. An agent sees environment variable names only.",
         "operationId": "site.list",
         "responses": {
           "200": {
@@ -52028,7 +52028,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required",
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -52104,6 +52104,15 @@
           }
         },
         "x-orvano-role": "viewer",
+        "x-orvano-agent-scope": "sites.read",
+        "x-mcp": {
+          "tool": "list_sites",
+          "title": "List sites",
+          "description": "List the project's sites, ordered by name, one page at a time (limit 1 to 200, default 50; pass next_cursor as cursor). Each shows its name (also its host label), framework (static or nextjs), url (the production address, null until a deployment is promoted or when the instance has no sites domain), production_deployment_id and previous_production_deployment_id. Environment variables show names only: every value is \"\" and env_withheld is true, since an agent never reads them. Use get_site for one site and list_site_deployments for its deployments.",
+          "read_only": true,
+          "destructive": false,
+          "idempotent": true
+        },
         "x-orvano-errors": [
           "agent_token.expired",
           "agent_token.invalid",
@@ -52118,10 +52127,12 @@
           "auth.function_key_expired",
           "auth.function_key_invalid",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
           "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -52140,6 +52151,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ],
         "parameters": [
@@ -52158,7 +52172,7 @@
         "tags": [
           "site"
         ],
-        "summary": "Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.",
+        "summary": "Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables (people only: an agent creates a site with empty environments). It serves nothing until a deployment is promoted.",
         "operationId": "site.create",
         "requestBody": {
           "content": {
@@ -52250,7 +52264,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.role_required",
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch, site.env_people_only",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -52374,7 +52388,17 @@
           }
         },
         "x-orvano-role": "developer",
+        "x-orvano-agent-scope": "sites.write",
+        "x-mcp": {
+          "tool": "create_site",
+          "title": "Create a site",
+          "description": "Create a site: name (1 to 30 lowercase letters, digits and single hyphens, a letter or digit at each end; it is the site's host label, unique on the whole instance, and never changes) and framework (static, the default, for built files such as a Vite or Astro output folder; or nextjs for a Next.js app's source, built and rendered on the server). Leave env_production and env_preview out: an agent never sets environment values (site.env_people_only); a person sets them in the console. The site serves nothing until a deployment is promoted: follow with deploy_site (promote true serves it at once). Try it first with dry_run: true.",
+          "read_only": false,
+          "destructive": false,
+          "idempotent": false
+        },
         "x-orvano-errors": [
+          "agent_token.dry_run_only",
           "agent_token.expired",
           "agent_token.invalid",
           "agent_token.issuer_inactive",
@@ -52389,13 +52413,16 @@
           "auth.function_key_expired",
           "auth.function_key_invalid",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
           "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found",
           "project.required",
           "site.env_invalid",
+          "site.env_people_only",
           "site.limit_reached",
           "site.name_reserved",
           "site.name_taken"
@@ -52415,6 +52442,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ],
         "parameters": [
@@ -52438,7 +52468,7 @@
         "tags": [
           "site"
         ],
-        "summary": "Get one of the project's sites by name, with its production deployment and environment variables.",
+        "summary": "Get one of the project's sites by name, with its production deployment and environment variables (names only for an agent).",
         "operationId": "site.get",
         "parameters": [
           {
@@ -52527,7 +52557,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required",
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -52603,6 +52633,15 @@
           }
         },
         "x-orvano-role": "viewer",
+        "x-orvano-agent-scope": "sites.read",
+        "x-mcp": {
+          "tool": "get_site",
+          "title": "Get a site",
+          "description": "Get one site by name: its framework, url (the production address), production_deployment_id, previous_production_deployment_id (what rollback_site returns to) and its environment variable names (every value is \"\" and env_withheld is true for an agent; people set values in the console). Then list_site_deployments, deploy_site, promote_site_deployment or rollback_site.",
+          "read_only": true,
+          "destructive": false,
+          "idempotent": true
+        },
         "x-orvano-errors": [
           "agent_token.expired",
           "agent_token.invalid",
@@ -52617,10 +52656,12 @@
           "auth.function_key_expired",
           "auth.function_key_invalid",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
           "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found",
           "project.required",
           "site.not_found"
@@ -52640,6 +52681,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       },
@@ -53333,228 +53377,13 @@
         ]
       }
     },
-    "/v1/sites/{site}/deployments": {
-      "get": {
-        "tags": [
-          "site_deployment"
-        ],
-        "summary": "List a site's deployments, newest first.",
-        "operationId": "site_deployment.list",
-        "parameters": [
-          {
-            "name": "site",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/Project"
-          },
-          {
-            "$ref": "#/components/parameters/Limit"
-          },
-          {
-            "$ref": "#/components/parameters/Cursor"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SiteDeploymentPage"
-                }
-              }
-            },
-            "headers": {
-              "Orvano-Request-Id": {
-                "$ref": "#/components/headers/Orvano-Request-Id"
-              },
-              "RateLimit-Limit": {
-                "$ref": "#/components/headers/RateLimit-Limit"
-              },
-              "RateLimit-Remaining": {
-                "$ref": "#/components/headers/RateLimit-Remaining"
-              },
-              "RateLimit-Reset": {
-                "$ref": "#/components/headers/RateLimit-Reset"
-              }
-            }
-          },
-          "400": {
-            "description": "project.required",
-            "headers": {
-              "Orvano-Request-Id": {
-                "$ref": "#/components/headers/Orvano-Request-Id"
-              },
-              "RateLimit-Limit": {
-                "$ref": "#/components/headers/RateLimit-Limit"
-              },
-              "RateLimit-Remaining": {
-                "$ref": "#/components/headers/RateLimit-Remaining"
-              },
-              "RateLimit-Reset": {
-                "$ref": "#/components/headers/RateLimit-Reset"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.function_key_expired, auth.function_key_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
-            "headers": {
-              "Orvano-Request-Id": {
-                "$ref": "#/components/headers/Orvano-Request-Id"
-              },
-              "RateLimit-Limit": {
-                "$ref": "#/components/headers/RateLimit-Limit"
-              },
-              "RateLimit-Remaining": {
-                "$ref": "#/components/headers/RateLimit-Remaining"
-              },
-              "RateLimit-Reset": {
-                "$ref": "#/components/headers/RateLimit-Reset"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "auth.role_required",
-            "headers": {
-              "Orvano-Request-Id": {
-                "$ref": "#/components/headers/Orvano-Request-Id"
-              },
-              "RateLimit-Limit": {
-                "$ref": "#/components/headers/RateLimit-Limit"
-              },
-              "RateLimit-Remaining": {
-                "$ref": "#/components/headers/RateLimit-Remaining"
-              },
-              "RateLimit-Reset": {
-                "$ref": "#/components/headers/RateLimit-Reset"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "project.not_found, site.not_found",
-            "headers": {
-              "Orvano-Request-Id": {
-                "$ref": "#/components/headers/Orvano-Request-Id"
-              },
-              "RateLimit-Limit": {
-                "$ref": "#/components/headers/RateLimit-Limit"
-              },
-              "RateLimit-Remaining": {
-                "$ref": "#/components/headers/RateLimit-Remaining"
-              },
-              "RateLimit-Reset": {
-                "$ref": "#/components/headers/RateLimit-Reset"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
-            "headers": {
-              "Orvano-Request-Id": {
-                "$ref": "#/components/headers/Orvano-Request-Id"
-              },
-              "RateLimit-Limit": {
-                "$ref": "#/components/headers/RateLimit-Limit"
-              },
-              "RateLimit-Remaining": {
-                "$ref": "#/components/headers/RateLimit-Remaining"
-              },
-              "RateLimit-Reset": {
-                "$ref": "#/components/headers/RateLimit-Reset"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "x-orvano-role": "viewer",
-        "x-orvano-errors": [
-          "agent_token.expired",
-          "agent_token.invalid",
-          "agent_token.issuer_inactive",
-          "agent_token.lookups_limited",
-          "agent_token.revoked",
-          "api_key.expired",
-          "api_key.invalid",
-          "api_key.lookups_limited",
-          "api_key.revoked",
-          "auth.cli_token_invalid",
-          "auth.function_key_expired",
-          "auth.function_key_invalid",
-          "auth.role_required",
-          "auth.session_ended",
-          "auth.token_expired",
-          "auth.token_invalid",
-          "auth.token_lookups_limited",
-          "project.not_found",
-          "project.required",
-          "site.not_found"
-        ],
-        "x-orvano-sdk": {
-          "group": "site_deployment",
-          "method": "list",
-          "surface": "management",
-          "pagination": "cursor",
-          "idempotency_key": false,
-          "dry_run": false,
-          "secret_response": false
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "cliLogin": []
-          }
-        ]
-      },
+    "/v1/sites/{site}/deploy": {
       "post": {
         "tags": [
-          "site_deployment"
+          "site"
         ],
-        "summary": "Upload a built site, or a Next.js site's source, as a zip or a gzipped tar in a multipart/form-data part named archive. It becomes a new deployment with its own preview address; a Next.js source is built first. With promote=true it also goes to production, a Next.js one when its build is ready.",
-        "operationId": "site_deployment.create",
+        "summary": "Deploy files given inline, with no archive, as one new deployment, exactly as an upload of the same files would: a static site's built output, or a Next.js site's source, which is built first. With promote=true it also goes to production, a Next.js one when its build is ready.",
+        "operationId": "site.deploy",
         "parameters": [
           {
             "name": "site",
@@ -53562,22 +53391,6 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "fallback",
-            "in": "query",
-            "description": "The file to serve for a path that matches no file and has no dot in its last segment, such as index.html for a single page app. Omit for none.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "promote",
-            "in": "query",
-            "description": "true to send the new deployment to production at once; default false.",
-            "schema": {
-              "type": "boolean"
             }
           },
           {
@@ -53595,9 +53408,9 @@
         ],
         "requestBody": {
           "content": {
-            "multipart/form-data": {
+            "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SiteArchiveForm"
+                "$ref": "#/components/schemas/DeploySiteRequest"
               }
             }
           },
@@ -53683,7 +53496,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.role_required",
+            "description": "agent.approval_required, agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -53831,7 +53644,18 @@
           }
         },
         "x-orvano-role": "developer",
+        "x-orvano-agent-scope": "sites.write",
+        "x-mcp": {
+          "tool": "deploy_site",
+          "title": "Deploy a site from files",
+          "description": "Deploy files to a site, with no archive: files is 1 to 1000 items of path (as in an archive, such as index.html or assets/app.js; a single folder holding every file is stripped) and content (text, or base64 with encoding base64). The JSON body is at most 5 MiB (Sites:Uploads:MaxInlineMb), and a call through MCP is also capped by the MCP request limit (1 MiB by default, request.too_large), so for a larger site run orvano sites deploy <folder> --site <site> with this agent token instead. A static site takes its built output (index.html at the top) and an optional fallback (index.html for a single page app); a nextjs site takes the app's source with output: 'standalone', and needs the admin scope since its code runs with the project's secrets (else agent.approval_required). Each deploy is a new deployment with its own preview address (url); promote true also serves it in production (a nextjs one when its build is ready). A static deployment is ready at once; a nextjs one is queued: follow it with get_deployment_status until status is ready or failed, and get_site_build_logs to read a failed build. Try it first with dry_run: true.",
+          "read_only": false,
+          "destructive": false,
+          "idempotent": false
+        },
         "x-orvano-errors": [
+          "agent.approval_required",
+          "agent_token.dry_run_only",
           "agent_token.expired",
           "agent_token.invalid",
           "agent_token.issuer_inactive",
@@ -53846,10 +53670,581 @@
           "auth.function_key_expired",
           "auth.function_key_invalid",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
           "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "site.not_found",
+          "site.storage_limit_reached",
+          "site_deployment.archive_invalid",
+          "site_deployment.archive_too_large",
+          "site_deployment.build_limit_reached",
+          "site_deployment.fallback_not_found",
+          "site_deployment.limit_reached",
+          "site_deployment.upload_busy"
+        ],
+        "x-orvano-sdk": {
+          "group": "site",
+          "method": "deploy",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          },
+          {
+            "agentToken": []
+          }
+        ]
+      }
+    },
+    "/v1/sites/{site}/deployments": {
+      "get": {
+        "tags": [
+          "site_deployment"
+        ],
+        "summary": "List a site's deployments, newest first.",
+        "operationId": "site_deployment.list",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteDeploymentPage"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.function_key_expired, auth.function_key_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, site.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "viewer",
+        "x-orvano-agent-scope": "sites.read",
+        "x-mcp": {
+          "tool": "list_site_deployments",
+          "title": "List a site's deployments",
+          "description": "List a site's deployments, newest first, one page at a time (limit 1 to 200, default 50; pass next_cursor as cursor). Each shows its ID (sdp_...), status (ready, queued, building, failed or expired), production (whether the site serves it now), kind (static or nextjs), source (upload or github), url (its own preview address), created_by and created_at. Promote one with promote_site_deployment.",
+          "read_only": true,
+          "destructive": false,
+          "idempotent": true
+        },
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.function_key_expired",
+          "auth.function_key_invalid",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "site.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "site_deployment",
+          "method": "list",
+          "surface": "management",
+          "pagination": "cursor",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          },
+          {
+            "agentToken": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "site_deployment"
+        ],
+        "summary": "Upload a built site, or a Next.js site's source, as a zip or a gzipped tar in a multipart/form-data part named archive. It becomes a new deployment with its own preview address; a Next.js source is built first. With promote=true it also goes to production, a Next.js one when its build is ready.",
+        "operationId": "site_deployment.create",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fallback",
+            "in": "query",
+            "description": "The file to serve for a path that matches no file and has no dot in its last segment, such as index.html for a single page app. Omit for none.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "promote",
+            "in": "query",
+            "description": "true to send the new deployment to production at once; default false.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteArchiveForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteDeployment"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/Idempotency-Replayed"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.function_key_expired, auth.function_key_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "agent.approval_required, agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, site.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "site.storage_limit_reached, site_deployment.build_limit_reached, site_deployment.limit_reached",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "site_deployment.archive_too_large",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "site_deployment.archive_invalid, site_deployment.fallback_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited, site_deployment.upload_busy",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-agent-scope": "sites.write",
+        "x-orvano-errors": [
+          "agent.approval_required",
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.csrf_failed",
+          "auth.function_key_expired",
+          "auth.function_key_invalid",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found",
           "project.required",
           "site.not_found",
@@ -53876,6 +54271,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       }
@@ -53982,7 +54380,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required",
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -54058,6 +54456,15 @@
           }
         },
         "x-orvano-role": "viewer",
+        "x-orvano-agent-scope": "sites.read",
+        "x-mcp": {
+          "tool": "get_deployment_status",
+          "title": "Get a site deployment's status",
+          "description": "Get one deployment of a site by ID (sdp_...): status (ready, queued, building, failed or expired), failure (reason and exit_code when a build failed), production (whether the site's production address serves it), promote_on_ready, url (its own preview address), log_lines and created_at. Poll it every few seconds while status is queued or building; read get_site_build_logs when it failed. A ready deployment can go to production with promote_site_deployment.",
+          "read_only": true,
+          "destructive": false,
+          "idempotent": true
+        },
         "x-orvano-errors": [
           "agent_token.expired",
           "agent_token.invalid",
@@ -54072,10 +54479,12 @@
           "auth.function_key_expired",
           "auth.function_key_invalid",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
           "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found",
           "project.required",
           "site.not_found",
@@ -54096,6 +54505,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       }
@@ -54229,7 +54641,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required",
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -54305,6 +54717,15 @@
           }
         },
         "x-orvano-role": "viewer",
+        "x-orvano-agent-scope": "sites.read",
+        "x-mcp": {
+          "tool": "get_site_build_logs",
+          "title": "Read a site build log",
+          "description": "Read a nextjs deployment's build log after a sequence number: after (0 to start, then next_after from the last answer), limit (1 to 1000, default 500) and wait (0 to 25 seconds to wait for new lines while it builds). Each line has seq, stream and text; done is true once the build ended, and truncated when the log reached its cap. A static deployment has no build log.",
+          "read_only": true,
+          "destructive": false,
+          "idempotent": true
+        },
         "x-orvano-errors": [
           "agent_token.expired",
           "agent_token.invalid",
@@ -54319,10 +54740,12 @@
           "auth.function_key_expired",
           "auth.function_key_invalid",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
           "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found",
           "project.required",
           "site.not_found",
@@ -54343,6 +54766,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       }
@@ -54461,7 +54887,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.role_required",
+            "description": "agent.approval_required, agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -54561,7 +54987,18 @@
           }
         },
         "x-orvano-role": "developer",
+        "x-orvano-agent-scope": "sites.write",
+        "x-mcp": {
+          "tool": "promote_site_deployment",
+          "title": "Promote a site deployment",
+          "description": "Point a site's production address at one of its ready deployments, at once (the deployment ID from list_site_deployments or deploy_site). The deployment it replaces becomes the one rollback_site returns to. On a nextjs site this needs the admin scope, since its code runs with the project's secrets (else agent.approval_required). A deployment that is not ready answers site_deployment.not_ready. Answers the site with its new pointers.",
+          "read_only": false,
+          "destructive": false,
+          "idempotent": false
+        },
         "x-orvano-errors": [
+          "agent.approval_required",
+          "agent_token.dry_run_only",
           "agent_token.expired",
           "agent_token.invalid",
           "agent_token.issuer_inactive",
@@ -54576,10 +55013,12 @@
           "auth.function_key_expired",
           "auth.function_key_invalid",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
           "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found",
           "project.required",
           "site.not_found",
@@ -54601,6 +55040,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       }
@@ -55653,6 +56095,281 @@
         ]
       }
     },
+    "/v1/sites/{site}/request_delete": {
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "summary": "As an agent, ask a person to delete a site with every deployment, its files and its GitHub link; its custom domains are detached. Nothing is deleted until a member approves it in the console.",
+        "operationId": "site.request_delete",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteRequestAnswer"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/Idempotency-Replayed"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.function_key_expired, auth.function_key_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.forbidden, auth.role_required, auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, site.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "approval.limit_reached",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-agent-scope": "sites.write",
+        "x-mcp": {
+          "tool": "delete_site",
+          "title": "Ask to delete a site",
+          "description": "Ask a person to delete a site with every deployment, its files and its GitHub link, for good; its custom domains are detached and its name becomes free for any project. Nothing is deleted now: the answer is pending_approval (its id, status and expires_at), and a member approves or rejects it in the console within 24 hours. Inputs: site (its name) and reason (optional, at most 500 characters, shown to the person). The person sees whether it is live, its domains and its GitHub link; if its production deployment changes, a domain is pointed at it or away from it, or its GitHub link changes before they approve, the request is voided and you ask again. Poll list_pending_approvals to see the decision. Asking twice for the same site answers the same approval. Try it with dry_run: true.",
+          "read_only": false,
+          "destructive": true,
+          "idempotent": false
+        },
+        "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "approval.limit_reached",
+          "auth.cli_token_invalid",
+          "auth.csrf_failed",
+          "auth.forbidden",
+          "auth.function_key_expired",
+          "auth.function_key_invalid",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "site.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "site",
+          "method": "request_delete",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          },
+          {
+            "agentToken": []
+          }
+        ]
+      }
+    },
     "/v1/sites/{site}/rollback": {
       "post": {
         "tags": [
@@ -55759,7 +56476,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.role_required",
+            "description": "agent.approval_required, agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -55859,7 +56576,18 @@
           }
         },
         "x-orvano-role": "developer",
+        "x-orvano-agent-scope": "sites.write",
+        "x-mcp": {
+          "tool": "rollback_site",
+          "title": "Roll back a site",
+          "description": "Point a site's production address back at its previous production deployment, at once (previous_production_deployment_id from get_site). A second rollback undoes the first. On a nextjs site this needs the admin scope, since its code runs with the project's secrets (else agent.approval_required). Answers the site with its new pointers.",
+          "read_only": false,
+          "destructive": false,
+          "idempotent": false
+        },
         "x-orvano-errors": [
+          "agent.approval_required",
+          "agent_token.dry_run_only",
           "agent_token.expired",
           "agent_token.invalid",
           "agent_token.issuer_inactive",
@@ -55874,10 +56602,12 @@
           "auth.function_key_expired",
           "auth.function_key_invalid",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
           "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found",
           "project.required",
           "site.no_previous_deployment",
@@ -55898,6 +56628,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       }
@@ -77746,6 +78479,34 @@
         },
         "additionalProperties": false
       },
+      "DeploySiteFile": {
+        "required": [
+          "path",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "content": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "encoding": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "DeploySiteGitHubRequest": {
         "type": "object",
         "properties": {
@@ -77753,6 +78514,36 @@
             "type": [
               "null",
               "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeploySiteRequest": {
+        "required": [
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DeploySiteFile"
+            }
+          },
+          "fallback": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "promote": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         },
@@ -83776,7 +84567,8 @@
           "env_preview",
           "created_at",
           "updated_at",
-          "framework"
+          "framework",
+          "env_withheld"
         ],
         "type": "object",
         "properties": {
@@ -83828,6 +84620,9 @@
           },
           "framework": {
             "type": "string"
+          },
+          "env_withheld": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

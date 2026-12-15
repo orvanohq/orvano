@@ -16,10 +16,9 @@ using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
-using Orvano.Infrastructure.Jobs;
-using Orvano.Modules.Sites.Files;
 using Orvano.Modules.Sites.Persistence;
 using Orvano.Modules.Sites.Serving;
+using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
@@ -64,26 +63,52 @@ internal sealed class UpdateSiteRequest
 /// <summary>The <c>/v1/sites</c> endpoints (spec 0076, AC-2, AC-3 and AC-8), all <c>management</c> in the caller's project.</summary>
 internal static class SiteEndpoints
 {
+    private const string ListTool = """
+        List the project's sites, ordered by name, one page at a time (limit 1 to 200, default 50; pass next_cursor as cursor). Each shows its name (also its host label), framework (static or nextjs), url (the production address, null until a deployment is promoted or when the instance has no sites domain), production_deployment_id and previous_production_deployment_id. Environment variables show names only: every value is "" and env_withheld is true, since an agent never reads them. Use get_site for one site and list_site_deployments for its deployments.
+        """;
+
+    private const string GetTool = """
+        Get one site by name: its framework, url (the production address), production_deployment_id, previous_production_deployment_id (what rollback_site returns to) and its environment variable names (every value is "" and env_withheld is true for an agent; people set values in the console). Then list_site_deployments, deploy_site, promote_site_deployment or rollback_site.
+        """;
+
+    private const string CreateTool = """
+        Create a site: name (1 to 30 lowercase letters, digits and single hyphens, a letter or digit at each end; it is the site's host label, unique on the whole instance, and never changes) and framework (static, the default, for built files such as a Vite or Astro output folder; or nextjs for a Next.js app's source, built and rendered on the server). Leave env_production and env_preview out: an agent never sets environment values (site.env_people_only); a person sets them in the console. The site serves nothing until a deployment is promoted: follow with deploy_site (promote true serves it at once). Try it first with dry_run: true.
+        """;
+
+    private const string RollbackTool = """
+        Point a site's production address back at its previous production deployment, at once (previous_production_deployment_id from get_site). A second rollback undoes the first. On a nextjs site this needs the admin scope, since its code runs with the project's secrets (else agent.approval_required). Answers the site with its new pointers.
+        """;
+
+    private const string DeleteTool = """
+        Ask a person to delete a site with every deployment, its files and its GitHub link, for good; its custom domains are detached and its name becomes free for any project. Nothing is deleted now: the answer is pending_approval (its id, status and expires_at), and a member approves or rejects it in the console within 24 hours. Inputs: site (its name) and reason (optional, at most 500 characters, shown to the person). The person sees whether it is live, its domains and its GitHub link; if its production deployment changes, a domain is pointed at it or away from it, or its GitHub link changes before they approve, the request is voided and you ask again. Poll list_pending_approvals to see the decision. Asking twice for the same site answers the same approval. Try it with dry_run: true.
+        """;
+
     public static void Map(RouteGroupBuilder sites)
     {
         sites.MapPost("", CreateAsync)
             .RequiresRole(ApiRole.Developer)
+            .AllowsAgents(ApiScopes.SitesWrite)
             .WithName("site.create")
-            .WithSummary("Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.")
+            .WithSummary("Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables (people only: an agent creates a site with empty environments). It serves nothing until a deployment is promoted.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.NameTaken, SitesErrors.NameReserved, SitesErrors.LimitReached,
-                SitesErrors.EnvInvalid, AccessErrors.CsrfFailed);
+                SitesErrors.EnvInvalid, SitesErrors.EnvPeopleOnly, AccessErrors.CsrfFailed)
+            .McpTool("create_site", "Create a site", CreateTool);
 
         sites.MapGet("", ListAsync)
             .RequiresRole(ApiRole.Viewer)
+            .AllowsAgents(ApiScopes.SitesRead)
             .WithName("site.list")
-            .WithSummary("List the project's sites, ordered by name.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
+            .WithSummary("List the project's sites, ordered by name. An agent sees environment variable names only.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound)
+            .McpTool("list_sites", "List sites", ListTool);
 
         sites.MapGet("/{site}", GetAsync)
             .RequiresRole(ApiRole.Viewer)
+            .AllowsAgents(ApiScopes.SitesRead)
             .WithName("site.get")
-            .WithSummary("Get one of the project's sites by name, with its production deployment and environment variables.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.SiteNotFound);
+            .WithSummary("Get one of the project's sites by name, with its production deployment and environment variables (names only for an agent).")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.SiteNotFound)
+            .McpTool("get_site", "Get a site", GetTool);
 
         sites.MapPatch("/{site}", UpdateAsync)
             .RequiresRole(ApiRole.Developer)
@@ -97,12 +122,23 @@ internal static class SiteEndpoints
             .WithSummary("Delete a site with every deployment it has. Its addresses stop answering at once, and its name is free for any project.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.SiteNotFound, AccessErrors.CsrfFailed);
 
+        sites.MapPost("/{site}/request_delete", RequestDeleteAsync)
+            .RequiresRole(ApiRole.Developer)
+            .AllowsAgents(ApiScopes.SitesWrite)
+            .WithName("site.request_delete")
+            .WithSummary("As an agent, ask a person to delete a site with every deployment, its files and its GitHub link; its custom domains are detached. Nothing is deleted until a member approves it in the console.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.SiteNotFound, PlatformErrors.AuthForbidden,
+                ApprovalErrors.LimitReached, AccessErrors.CsrfFailed)
+            .McpTool("delete_site", "Ask to delete a site", DeleteTool, destructive: true);
+
         sites.MapPost("/{site}/rollback", RollbackAsync)
             .RequiresRole(ApiRole.Developer)
+            .AllowsAgents(ApiScopes.SitesWrite)
             .WithName("site.rollback")
             .WithSummary("Point the site's production address back at its previous deployment, at once. A second rollback undoes the first.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, SitesErrors.SiteNotFound, SitesErrors.NoPreviousDeployment,
-                AccessErrors.CsrfFailed);
+                AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed)
+            .McpTool("rollback_site", "Roll back a site", RollbackTool);
     }
 
     public static ProblemResult NotFound(string name) => SitesErrors.SiteNotFound.Problem($"The project has no site named '{name}'.");
@@ -149,6 +185,12 @@ internal static class SiteEndpoints
         TimeProvider time,
         CancellationToken cancellationToken)
     {
+        // Spec 0090, AC-19: an agent never sets an env value, a dry run included.
+        if (SiteAgents.IsAgent(tenant) && (HasNames(request.EnvProduction) || HasNames(request.EnvPreview)))
+        {
+            return SiteAgents.EnvRefused();
+        }
+
         if (!SiteNames.IsValid(request.Name))
         {
             return PlatformErrors.ValidationFailed.Problem(new FieldError("body", "name", "invalid_format",
@@ -213,7 +255,7 @@ internal static class SiteEndpoints
         await audit.WriteAsync(connection, raw, new AuditEntry(SiteChanged.CreatedType, "site", site.Id.ToString(), AuditDiff.Of(null, site.Fields()),
             tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return ApiResults.Created($"/v1/sites/{name}", site.ToWire(addresses.Base));
+        return ApiResults.Created($"/v1/sites/{name}", site.ToWire(addresses.Base, SiteAgents.IsAgent(tenant)));
     }
 
     private static async Task<Ok<Page<Site>>> ListAsync(PageRequest page, SitesDbContext db, ITenantContext tenant, SiteAddresses addresses,
@@ -238,7 +280,7 @@ internal static class SiteEndpoints
         var (connection, raw) = SitesSql.Raw(db, transaction);
         var rows = await SiteStore.ListAsync(connection, raw, projectId, afterName, afterId, page.Limit + 1, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return TypedResults.Ok(page.ToPage([.. rows.Select(r => r.ToWire(addresses.Base))], s => [s.Name, s.Id]));
+        return TypedResults.Ok(page.ToPage([.. rows.Select(r => r.ToWire(addresses.Base, SiteAgents.IsAgent(tenant)))], s => [s.Name, s.Id]));
     }
 
     private static async Task<Results<Ok<Site>, ProblemResult>> GetAsync(
@@ -253,7 +295,7 @@ internal static class SiteEndpoints
         var (connection, raw) = SitesSql.Raw(db, transaction);
         var site = await SiteStore.FindAsync(connection, raw, projectId, name, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return site is null ? NotFound(name) : TypedResults.Ok(site.ToWire(addresses.Base));
+        return site is null ? NotFound(name) : TypedResults.Ok(site.ToWire(addresses.Base, SiteAgents.IsAgent(tenant)));
     }
 
     private static async Task<Results<Ok<Site>, ProblemResult>> UpdateAsync(
@@ -303,7 +345,7 @@ internal static class SiteEndpoints
             // Nothing changes: no event, no audit row, and the answer is the site as it is.
             await idempotency.MarkCommittedAsync(connection, raw, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(site.ToWire(addresses.Base));
+            return TypedResults.Ok(site.ToWire(addresses.Base, SiteAgents.IsAgent(tenant)));
         }
 
         updated = updated with { UpdatedAt = now };
@@ -324,95 +366,84 @@ internal static class SiteEndpoints
             routes.Forget(site.Name);
         }
 
-        return TypedResults.Ok(updated.ToWire(addresses.Base));
+        return TypedResults.Ok(updated.ToWire(addresses.Base, SiteAgents.IsAgent(tenant)));
     }
 
     private static async Task<Results<NoContent, ProblemResult>> DeleteAsync(
         [FromRoute(Name = "site")] string name,
         SitesDbContext db,
         ITenantContext tenant,
-        IOutboxWriter outbox,
-        IAuditWriter audit,
-        IJobQueue queue,
-        IDryRunContext dryRun,
-        SiteFiles files,
-        RouteCache routes,
-        Domains.DomainDetach detach,
-        TimeProvider time,
+        SiteDeletion deletion,
         CancellationToken cancellationToken)
     {
         var projectId = SitesSql.ProjectOf(tenant);
-        var now = time.GetUtcNow();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var (connection, raw) = SitesSql.Raw(db, transaction);
-        var site = await SiteStore.FindAsync(connection, raw, projectId, name, cancellationToken, "FOR UPDATE").ConfigureAwait(false);
-        if (site is null)
+        SiteDeleteResult result;
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
-            return NotFound(name);
-        }
-
-        // Spec 0083, AC-12: the site's domains are detached first, each with its event, by the deleting caller.
-        var domains = await Domains.DomainStore.OfSiteAsync(connection, raw, projectId, site.Id, cancellationToken).ConfigureAwait(false);
-        await detach.DetachAsync(connection, raw, domains, tenant.OrganizationId, cancellationToken).ConfigureAwait(false);
-
-        long deployments;
-        await using (var count = SitesSql.Command("SELECT count(*) FROM sites.deployments WHERE site_id = $1", connection, raw, SitesSql.Uuid(site.Id.Value)))
-        {
-            deployments = (long)(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0L);
-        }
-
-        // Spec 0082, AC-6: every image of the site's Next.js deployments goes, 30 seconds later so a build that lost the race goes too.
-        var images = new List<SiteDeploymentId>();
-        await using (var built = SitesSql.Command("SELECT id FROM sites.deployments WHERE site_id = $1 AND kind = 'nextjs'", connection, raw,
-            SitesSql.Uuid(site.Id.Value)))
-        await using (var reader = await built.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
-        {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            var (connection, raw) = SitesSql.Raw(db, transaction);
+            var site = await SiteStore.FindAsync(connection, raw, projectId, name, cancellationToken, "FOR UPDATE").ConfigureAwait(false);
+            if (site is null)
             {
-                images.Add(SiteDeploymentId.From(reader.GetGuid(0)));
+                return NotFound(name);
             }
+
+            result = await deletion.DeleteAsync(connection, raw, site, null, cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await using (var delete = SitesSql.Command("DELETE FROM sites.sites WHERE id = $1", connection, raw, SitesSql.Uuid(site.Id.Value)))
-        {
-            await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        if (images.Count > 0)
-        {
-            await queue.EnqueueAsync(connection, raw, SitesJobs.DeleteImages, new DeleteSiteImages(projectId, images),
-                new EnqueueOptions { OrganizationId = tenant.OrganizationId, ProjectId = projectId, RunAt = now + SitesJobs.ImageRemovalDelay },
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        await queue.EnqueueAsync(connection, raw, SitesJobs.DeleteFiles, new DeleteSiteFiles(projectId, site.Id),
-            new EnqueueOptions { DedupeKey = $"sites.delete_files:{site.Id}", OrganizationId = tenant.OrganizationId, ProjectId = projectId },
-            cancellationToken).ConfigureAwait(false);
-        await outbox.WriteAsync(connection, raw, SiteDeleted.Definition, tenant.OrganizationId, projectId, null, new SiteDeleted(site.Id, site.Name, deployments), now,
-            cancellationToken).ConfigureAwait(false);
-        await audit.WriteAsync(connection, raw, new AuditEntry(SiteDeleted.Type, "site", site.Id.ToString(),
-            AuditDiff.Of([.. site.Fields(), .. site.Pointers(), ("deployments", deployments)], null), tenant.OrganizationId, projectId, now), cancellationToken)
-            .ConfigureAwait(false);
-        if (dryRun.Active)
-        {
-            dryRun.RecordFile(files.SiteFolder(projectId, site.Id), "delete");
-        }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        if (!dryRun.Active)
-        {
-            routes.Forget(site.Name);
-            if (domains.Count > 0)
-            {
-                await detach.AfterCommitAsync(cancellationToken).ConfigureAwait(false);
-            }
-        }
-
+        await deletion.AfterCommitAsync(result, cancellationToken).ConfigureAwait(false);
         return ApiResults.NoContent();
+    }
+
+    private static async Task<Results<Ok<DeleteRequestAnswer>, ProblemResult>> RequestDeleteAsync(
+        [FromRoute(Name = "site")] string name,
+        DeleteApprovalRequest request,
+        SitesDbContext db,
+        ITenantContext tenant,
+        IApprovalRequests approvals,
+        SiteAddresses addresses,
+        HttpContext http,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        // Spec 0067, AC-10: the body first, for any caller, as the other delete requests do.
+        var (reason, reasonError) = ApprovalText.Check(request.Reason, "reason");
+        if (reasonError is not null)
+        {
+            return PlatformErrors.ValidationFailed.Problem(new FieldError("body", "reason", "invalid", reasonError));
+        }
+
+        if (!SiteAgents.IsAgent(tenant))
+        {
+            return PlatformErrors.AuthForbidden.Problem("Only an agent asks for a delete. Delete it directly.");
+        }
+
+        var projectId = SitesSql.ProjectOf(tenant);
+        ApprovalRequest asked;
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var (connection, raw) = SitesSql.Raw(db, transaction);
+            var site = await SiteStore.FindAsync(connection, raw, projectId, name, cancellationToken).ConfigureAwait(false);
+            if (site is null)
+            {
+                return NotFound(name);
+            }
+
+            var parts = await SiteDeletion.PartsAsync(connection, raw, site.Id, cancellationToken).ConfigureAwait(false);
+            var deployments = await Deployments.DeploymentStore.CountAsync(connection, raw, site.Id, cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            asked = SiteDeletion.RequestFor(site, parts, deployments, addresses.Base?.SiteUrl(site.Name), reason, ApprovalAgents.From(http, tenant),
+                time.GetUtcNow());
+        }
+
+        var ticket = await approvals.RequestAsync(asked, cancellationToken).ConfigureAwait(false);
+        return TypedResults.Ok(new DeleteRequestAnswer(new PendingApprovalBody(ticket.Id, ticket.Status, ticket.ExpiresAt)));
     }
 
     private static async Task<Results<Ok<Site>, ProblemResult>> RollbackAsync(
         [FromRoute(Name = "site")] string name,
+        HttpContext http,
         SitesDbContext db,
         ITenantContext tenant,
         IOutboxWriter outbox,
@@ -433,6 +464,11 @@ internal static class SiteEndpoints
             return NotFound(name);
         }
 
+        if (SiteAgents.NextJsChangeRefused(tenant, http, site.Framework, "Rolling back a Next.js site") is { } refused)
+        {
+            return refused;
+        }
+
         if (site.Previous is null)
         {
             return SitesErrors.NoPreviousDeployment.Problem($"The site '{name}' has no previous production deployment.");
@@ -446,7 +482,7 @@ internal static class SiteEndpoints
             routes.Forget(site.Name);
         }
 
-        return TypedResults.Ok(moved.ToWire(addresses.Base));
+        return TypedResults.Ok(moved.ToWire(addresses.Base, SiteAgents.IsAgent(tenant)));
     }
 
     /// <summary>Writes a site's new pointers with the event and audit row of a promote or rollback, in the caller's transaction (AC-8).</summary>
@@ -473,6 +509,10 @@ internal static class SiteEndpoints
         await audit.WriteAsync(connection, raw, new AuditEntry(definition.Type, "site", before.Id.ToString(), AuditDiff.Of(before.Pointers(), after.Pointers()),
             organizationId, before.ProjectId, now), cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Whether a sent environment holds any name: <c>{}</c> and a missing map hold none.</summary>
+    private static bool HasNames(SiteEnvVars? vars) =>
+        vars?.Sent is { ValueKind: JsonValueKind.Object } sent && sent.EnumerateObject().Any();
 
     private static bool SameEnv(IReadOnlyDictionary<string, string> a, IReadOnlyDictionary<string, string> b) =>
         a.Count == b.Count && a.All(pair => b.TryGetValue(pair.Key, out var value) && value == pair.Value);

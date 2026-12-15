@@ -13,6 +13,7 @@ using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Api.Paging;
+using Orvano.Infrastructure.Archives;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;

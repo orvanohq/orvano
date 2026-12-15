@@ -46,7 +46,7 @@ A project is **Healthy**, or it needs your **attention** for one or more of thes
 | Issue                  | When                                                                                                                                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Failing webhooks       | A webhook endpoint is failing, or turned itself off because it kept failing. The line links to the Webhooks page.                                                                          |
-| Failing custom domains | A verified [custom domain](/docs/sites/custom-domains/) failed its last check.                                                                                                             |
+| Failing custom domains | A verified [custom domain](/docs/sites/custom-domains/) failed its last check. The line links to the Domains page, showing only the failing ones.                                          |
 | High error rate        | Over the current and the previous hour, at least 100 requests (`Usage:Health:MinRequests`) and 5% or more of them errors (`Usage:Health:ErrorRate`). The line links to the errors in Logs. |
 
 Health is worked out each time you read it, from the latest counts and measures. A fixed webhook or domain clears at the next measure, within 5 minutes.

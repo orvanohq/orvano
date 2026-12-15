@@ -2791,6 +2791,8 @@ events:
           type: "string"
         deployments_deleted:
           type: "integer"
+        approval_id:
+          default: null
       required:
         - "site_id"
         - "name"

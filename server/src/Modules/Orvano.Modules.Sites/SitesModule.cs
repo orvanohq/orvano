@@ -77,6 +77,8 @@ public static class SitesModule
         services.AddSingleton<Contracts.IFailingDomains, Domains.FailingDomainsReader>();
         services.AddScoped<DomainChecks>();
         services.AddScoped<DomainDetach>();
+        services.AddScoped<Sites.SiteDeletion>();
+        services.AddScoped<Contracts.IApprovalTarget, Sites.SiteDeleteApprovalTarget>();
         services.AddSingleton<DomainServer>();
         services.AddApiHostBranch("domains",
             context => context.RequestServices.GetRequiredService<DomainServer>().Matches(context),
@@ -125,7 +127,7 @@ public static class SitesModule
         var uploads = ((IEndpointRouteBuilder)v1).ServiceProvider.GetRequiredService<IOptions<SitesOptions>>().Value.Uploads;
         var sites = v1.MapGroup("/sites").WithSurface(ApiSurface.Management).RequiresProject();
         SiteEndpoints.Map(sites);
-        DeploymentEndpoints.Map(sites, uploads.MaxUploadBytes + DeploymentEndpoints.MultipartOverhead);
+        DeploymentEndpoints.Map(sites, uploads.MaxUploadBytes + DeploymentEndpoints.MultipartOverhead, uploads.MaxInlineBytes);
         SiteGitHubLinkEndpoints.Map(sites);
         DomainEndpoints.Map(v1.MapGroup("/domains").WithSurface(ApiSurface.Management).RequiresProject());
         TlsAskEndpoint.Map(root);

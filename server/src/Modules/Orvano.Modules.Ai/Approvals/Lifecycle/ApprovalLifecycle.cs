@@ -56,7 +56,7 @@ internal sealed class AiApprovalsConsumer(IJobQueue queue) : IEventConsumer
     public string Name => "ai_approvals";
 
     public IReadOnlyCollection<EventDefinition>? Types { get; } =
-        [MigrationApplied.Definition, MigrationDiscarded.Definition, AgentTokenRevoked.Definition, BucketDeleted.Definition, FunctionDeleted.Definition];
+        [MigrationApplied.Definition, MigrationDiscarded.Definition, AgentTokenRevoked.Definition, BucketDeleted.Definition, FunctionDeleted.Definition, SiteDeleted.Definition];
 
     public async Task HandleAsync(IReadOnlyList<RecordedEvent> events, EventConsumerContext context, CancellationToken cancellationToken)
     {
@@ -84,6 +84,9 @@ internal sealed class AiApprovalsConsumer(IJobQueue queue) : IEventConsumer
                     break;
                 case FunctionDeleted.Type when envelope.Payload.Deserialize(OrvanoJsonContext.Default.FunctionDeleted) is { } function:
                     (approvalId, targetKind, targetId) = (function.ApprovalId, ApprovalKinds.FunctionDelete, function.FunctionId.Value);
+                    break;
+                case SiteDeleted.Type when envelope.Payload.Deserialize(OrvanoJsonContext.Default.SiteDeleted) is { } site:
+                    (approvalId, targetKind, targetId) = (site.ApprovalId, ApprovalKinds.SiteDelete, site.SiteId.Value);
                     break;
                 default:
                     break;

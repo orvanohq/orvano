@@ -3084,7 +3084,7 @@ internal static class GeneratedOperations
             Method = "GET",
             Path = "/v1/sites",
             Command = ["sites", "list"],
-            Summary = "List the project's sites, ordered by name.",
+            Summary = "List the project's sites, ordered by name. An agent sees environment variable names only.",
             Arguments =
             [
             ],
@@ -3107,7 +3107,7 @@ internal static class GeneratedOperations
             Method = "POST",
             Path = "/v1/sites",
             Command = ["sites", "create"],
-            Summary = "Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.",
+            Summary = "Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables (people only: an agent creates a site with empty environments). It serves nothing until a deployment is promoted.",
             Arguments =
             [
             ],
@@ -3137,7 +3137,7 @@ internal static class GeneratedOperations
             Method = "GET",
             Path = "/v1/sites/{site}",
             Command = ["sites", "get"],
-            Summary = "Get one of the project's sites by name, with its production deployment and environment variables.",
+            Summary = "Get one of the project's sites by name, with its production deployment and environment variables (names only for an agent).",
             Arguments =
             [
                 new("site", false, ""),
@@ -3205,7 +3205,7 @@ internal static class GeneratedOperations
             Paged = false,
             SecretResponse = false,
             Confirm = true,
-            Agent = null,
+            Agent = new("site.request_delete", "POST", "/v1/sites/{site}/request_delete"),
             Table = null,
             Columns = [],
         },
@@ -3315,7 +3315,7 @@ internal static class GeneratedOperations
             Id = "site_deployment.promote",
             Method = "POST",
             Path = "/v1/sites/{site}/deployments/{deployment}/promote",
-            Command = ["sites", "deployments", "promote"],
+            Command = ["sites", "promote"],
             Summary = "Point the site's production address at this deployment, at once. The deployment it replaces becomes the one a rollback returns to.",
             Arguments =
             [

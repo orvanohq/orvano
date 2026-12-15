@@ -89,7 +89,7 @@ internal sealed class AiMetrics
         _approvalsVoided.Add(1, Kind(kind), new KeyValuePair<string, object?>("reason", reason));
     }
 
-    // Spec 0067: the approval kind, migration, bucket_delete or function_delete.
+    // Spec 0067: the approval kind, migration, bucket_delete, function_delete or site_delete.
     private static KeyValuePair<string, object?> Kind(string kind) => new("kind", kind);
 
     public void OAuthRegistration(string outcome) => _oauthRegistrations.Add(1, new KeyValuePair<string, object?>("outcome", outcome));

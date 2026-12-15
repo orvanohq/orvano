@@ -3,7 +3,7 @@
 import { walkPages } from "orvano";
 import type { CallOptions, Page, Transport, WriteOptions } from "orvano";
 
-import type { CreateSiteRequest, DryRunResult, ProjectId, Site, UpdateSiteRequest } from "../models.ts";
+import type { CreateSiteRequest, DeleteApprovalRequest, DeleteRequestAnswer, DeploySiteRequest, DryRunResult, ProjectId, Site, SiteDeployment, UpdateSiteRequest } from "../models.ts";
 
 /** Query parameters of `site.list`. */
 export type SiteListParams = {
@@ -29,10 +29,10 @@ export class SiteService {
   }
 
   /**
-   * List the project's sites, ordered by name.
+   * List the project's sites, ordered by name. An agent sees environment variable names only.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   list(
     params: SiteListParams = {},
@@ -67,10 +67,10 @@ export class SiteService {
   }
 
   /**
-   * Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.
+   * Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables (people only: an agent creates a site with empty environments). It serves nothing until a deployment is promoted.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.env_invalid`, `site.limit_reached`, `site.name_reserved`, `site.name_taken`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `site.env_invalid`, `site.env_people_only`, `site.limit_reached`, `site.name_reserved`, `site.name_taken`.
    */
   create(
     body: CreateSiteRequest,
@@ -94,10 +94,10 @@ export class SiteService {
   }
 
   /**
-   * Get one of the project's sites by name, with its production deployment and environment variables.
+   * Get one of the project's sites by name, with its production deployment and environment variables (names only for an agent).
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.not_found`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `site.not_found`.
    */
   get(
     site: string,
@@ -174,10 +174,66 @@ export class SiteService {
   }
 
   /**
+   * Deploy files given inline, with no archive, as one new deployment, exactly as an upload of the same files would: a static site's built output, or a Next.js site's source, which is built first. With promote=true it also goes to production, a Next.js one when its build is ready.
+   *
+   * Needs the role developer.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `site.not_found`, `site.storage_limit_reached`, `site_deployment.archive_invalid`, `site_deployment.archive_too_large`, `site_deployment.build_limit_reached`, `site_deployment.fallback_not_found`, `site_deployment.limit_reached`, `site_deployment.upload_busy`.
+   */
+  deploy(
+    site: string,
+    body: DeploySiteRequest,
+    options: WriteOptions & { project: ProjectId },
+  ): Promise<SiteDeployment> {
+    return this.#transport.request<SiteDeployment>(
+      {
+        operation: "site.deploy",
+        method: "POST",
+        path: `/v1/sites/${encodeURIComponent(site)}/deploy`,
+        body,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: true,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * As an agent, ask a person to delete a site with every deployment, its files and its GitHub link; its custom domains are detached. Nothing is deleted until a member approves it in the console.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.limit_reached`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.forbidden`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `site.not_found`.
+   */
+  requestDelete(
+    site: string,
+    body: DeleteApprovalRequest = {},
+    options: WriteOptions & { project: ProjectId },
+  ): Promise<DeleteRequestAnswer> {
+    return this.#transport.request<DeleteRequestAnswer>(
+      {
+        operation: "site.request_delete",
+        method: "POST",
+        path: `/v1/sites/${encodeURIComponent(site)}/request_delete`,
+        body,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: true,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
    * Point the site's production address back at its previous deployment, at once. A second rollback undoes the first.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.no_previous_deployment`, `site.not_found`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `site.no_previous_deployment`, `site.not_found`.
    */
   rollback(
     site: string,
@@ -209,10 +265,10 @@ export class SiteDryRun {
   }
 
   /**
-   * Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.
+   * Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables (people only: an agent creates a site with empty environments). It serves nothing until a deployment is promoted.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.env_invalid`, `site.limit_reached`, `site.name_reserved`, `site.name_taken`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `site.env_invalid`, `site.env_people_only`, `site.limit_reached`, `site.name_reserved`, `site.name_taken`.
    */
   create(
     body: CreateSiteRequest,
@@ -290,10 +346,66 @@ export class SiteDryRun {
   }
 
   /**
+   * Deploy files given inline, with no archive, as one new deployment, exactly as an upload of the same files would: a static site's built output, or a Next.js site's source, which is built first. With promote=true it also goes to production, a Next.js one when its build is ready.
+   *
+   * Needs the role developer.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `site.not_found`, `site.storage_limit_reached`, `site_deployment.archive_invalid`, `site_deployment.archive_too_large`, `site_deployment.build_limit_reached`, `site_deployment.fallback_not_found`, `site_deployment.limit_reached`, `site_deployment.upload_busy`.
+   */
+  deploy(
+    site: string,
+    body: DeploySiteRequest,
+    options: CallOptions & { project: ProjectId },
+  ): Promise<DryRunResult<SiteDeployment>> {
+    return this.#transport.request<DryRunResult<SiteDeployment>>(
+      {
+        operation: "site.deploy",
+        method: "POST",
+        path: `/v1/sites/${encodeURIComponent(site)}/deploy`,
+        body,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: true,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * As an agent, ask a person to delete a site with every deployment, its files and its GitHub link; its custom domains are detached. Nothing is deleted until a member approves it in the console.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.limit_reached`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.forbidden`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `site.not_found`.
+   */
+  requestDelete(
+    site: string,
+    body: DeleteApprovalRequest = {},
+    options: CallOptions & { project: ProjectId },
+  ): Promise<DryRunResult<DeleteRequestAnswer>> {
+    return this.#transport.request<DryRunResult<DeleteRequestAnswer>>(
+      {
+        operation: "site.request_delete",
+        method: "POST",
+        path: `/v1/sites/${encodeURIComponent(site)}/request_delete`,
+        body,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: true,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
    * Point the site's production address back at its previous deployment, at once. A second rollback undoes the first.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `site.no_previous_deployment`, `site.not_found`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `site.no_previous_deployment`, `site.not_found`.
    */
   rollback(
     site: string,

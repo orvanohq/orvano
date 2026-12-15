@@ -1881,6 +1881,13 @@ errors:
     default_hint: "Fix the named variable. Values are public: never put a secret there."
     docs_path: "/docs/sites/static-sites/"
     type: "https://orvano.dev/errors/site.env_invalid"
+  - code: "site.env_people_only"
+    status: 403
+    title: "A site's environment values are set by people"
+    description: "An agent token sees a site's environment names only and never sets a value (spec 0090), so a site an agent creates starts with empty environments."
+    default_hint: "Create the site without env_production and env_preview; a person sets values in the console or with orvano sites update."
+    docs_path: "/docs/sites/console/"
+    type: "https://orvano.dev/errors/site.env_people_only"
   - code: "site.limit_reached"
     status: 409
     title: "Too many sites"

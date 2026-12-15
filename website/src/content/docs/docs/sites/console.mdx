@@ -1,0 +1,67 @@
+---
+title: Sites in the console
+description: Create sites, deploy a zip and watch a Next.js build, promote and roll back, open previews, edit environment variables, link GitHub, and add custom domains from the console.
+---
+
+The project's **Sites** page in the console is where you run the project's [static](/docs/sites/static-sites/) and [Next.js](/docs/sites/nextjs/) sites. Every member of the project can read everything here: sites, deployments and their build logs, previews, environment variables, the GitHub link and custom domains. Developers and admins also create, deploy, promote, roll back, change and delete. The console calls the same API as the CLI, so the server checks every action again.
+
+## The site list
+
+The **Sites** panel on the left lists every site by name, with **Domains** at the bottom. With no site open, the page shows a table: each site's framework (**Static** or **Next.js**), its production address (a link that opens in a new tab, or **No production deployment**) and when it last changed. A project with no site yet names the three ways to deploy: a zip here, `orvano sites deploy`, or a GitHub link.
+
+**New site** asks for a name and a framework. The name is the site's address, so it is unique across the whole server: 1 to 30 lowercase letters, digits and hyphens, starting and ending with a letter or digit, never `--`. A taken or kept name shows on the field. The new site opens on its Deployments tab.
+
+Open a site to see its header: the name, the framework, the production address with a copy button and the production deployment's short ID. Below it are the tabs: **Deployments**, **Previews**, **Environment**, **GitHub** and **Settings**. A Next.js site's header also links to its lines in [Logs](/docs/start/logs/). Each tab keeps its state in the page address, so you can share a link to a build log.
+
+## Deploy a zip
+
+**Deploy** on the Deployments tab takes one `.zip`, `.tar.gz` or `.tgz`: a static site's built output folder (`dist/`, `out/`, `build/`), or a Next.js app's source folder with `output: 'standalone'` in `next.config`. The same [rules](/docs/sites/static-sites/#deploy-over-http) as any upload apply, and the upload runs on a longer timeout than other calls.
+
+- **Serve it on production** sends the deployment to production as soon as it is ready. For a Next.js site it reads **Serve it on production when its build is ready**.
+- **Single page app** (static only) serves `index.html` for every path that has no file, so a client side router works. **Other fallback file** names another file instead.
+
+A static deployment is ready at once, and the status line names its preview address, or says it is on production. A Next.js deployment queues a build: its build log sheet opens and follows the log live until the build ends. Lines show exactly as written; a terminal colour code shows as `\x1b`, never as colour. The view follows the end unless you scroll up, and **Jump to end** brings it back.
+
+## Deployments, promote and roll back
+
+The **Deployments** list shows every deployment, newest first: its short ID, its status in words (**Ready**, **Queued**, **Building**, **Failed** with the reason, or **Expired**), the **Production** and **Previous** marks, where it came from (**Upload**, or **GitHub** with the repository, branch and commit), who made it (a member, an agent, GitHub or the system), its size and files, and its own preview address. While a deployment is building, the list reads again every 3 seconds.
+
+**Promote** on a ready deployment puts it on production at once; the confirm names the production address. **Roll back** in the header swaps production back to the deployment before it, so a second roll back undoes the first. Neither moves a file, so both take effect on the next request.
+
+## Previews
+
+Every deployment has its own preview address in the Deployments list. The **Previews** tab lists the site's branch and pull request addresses from its [GitHub link](/docs/sites/github-deploys/): the label, the branch or pull request, the address (or **Waiting for a ready deployment**), the deployment it shows, and **Closed** for a closed pull request. A site with no GitHub link has none.
+
+## Environment
+
+The **Environment** tab has two lists, **Production** and **Preview**, each saved on its own. A name is capital letters, digits and `_`, starting with a letter, at most 64 characters, never starting with `ORVANO_`; a value holds at most 4 KiB, and a list at most 100 names. Saving a list replaces the stored one. The console asks before you leave with unsaved changes.
+
+A static site serves these values to every visitor at `/__orvano/env.js`, so never put a secret there. A Next.js server reads them from `process.env`, and also receives the project's [secrets](/docs/functions/deployments-and-secrets/#secrets): keep secret values there. An agent never sees these values; it reads names only.
+
+## GitHub link
+
+The **GitHub** tab links the site to a repository, so a push to the production branch deploys to production and other branches and pull requests get previews ([deploys from GitHub](/docs/sites/github-deploys/)). With no GitHub App on the instance it says so; an admin creates one in **Instance settings**. Otherwise pick the GitHub account, the repository, the production branch, the folder and which previews to build (**All branches**, **Only pull requests** or **None**). A linked site shows its repository, branch, folder and last deployment, with **Deploy now**, **Change** and **Remove link**.
+
+## Settings
+
+| Part                 | What it holds                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Framework            | Static or Next.js; it applies to the next deployment                                                                    |
+| Domains on this site | The project's custom domains that point at this site, with **Add a domain**                                             |
+| Delete site          | Type the site's name to delete it with every deployment, its files and its GitHub link; its custom domains are detached |
+
+## Domains
+
+**Domains** in the Sites panel opens the project's [custom domains](/docs/sites/custom-domains/): each domain, its status (**Pending verification**, **Verified**, or **Verified, checks failing since** a time), whether it is serving, what it points at (a site, a site pinned to one deployment, a function, or nothing) and its last check. A row opens the records to add at your DNS provider, each with a copy button: the TXT record that proves the domain is yours and the records that route it here. Developers and admins also get **Verify now**, **Change target** and **Remove** (a verified domain stops serving at once).
+
+**Add domain** asks for the name and a target. The Overview's failing domains line opens this page showing only the failing ones.
+
+## Who may do what
+
+| Action                                                                                   | Role             |
+| ---------------------------------------------------------------------------------------- | ---------------- |
+| Read sites, deployments, build logs, previews, environment, links and domains            | Viewer and up    |
+| Create, deploy, promote, roll back, change environment and settings, link GitHub, delete | Developer and up |
+| Add, verify, point and remove custom domains                                             | Developer and up |
+
+An agent with `sites.write` may create sites, deploy, promote and roll back (a Next.js site needs `admin` too), and only asks to delete one: see [the MCP tools](/docs/start/mcp/#sites).

@@ -18,6 +18,10 @@ namespace Orvano.Modules.Sites.Sites;
 /// <param name="CreatedAt">When it was created.</param>
 /// <param name="UpdatedAt">When its environments, framework or pointers last changed.</param>
 /// <param name="Framework">How its next uploads are treated: <c>static</c> files, or a <c>nextjs</c> source built and run on the server.</param>
+/// <param name="EnvWithheld">
+/// True when the caller is an agent (spec 0090, AC-19): the env maps then carry every name with an empty value, since an
+/// agent never reads a site's environment values. False for every other caller.
+/// </param>
 internal sealed record Site(
     SiteId Id,
     string Name,
@@ -28,7 +32,8 @@ internal sealed record Site(
     SiteEnvVars EnvPreview,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string Framework);
+    string Framework,
+    bool EnvWithheld);
 
 /// <summary>The parsed <c>Sites:BaseUrl</c>, or null when it is empty.</summary>
 internal sealed class SiteAddresses(IOptions<SitesOptions> options)
@@ -44,8 +49,16 @@ internal sealed record SiteRow(SiteId Id, ProjectId ProjectId, string Name, Site
     IReadOnlyDictionary<string, string> EnvProduction, IReadOnlyDictionary<string, string> EnvPreview, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     string Framework)
 {
-    public Site ToWire(SitesBase? sites) =>
-        new(Id, Name, sites?.SiteUrl(Name), Production, Previous, new SiteEnvVars(EnvProduction), new SiteEnvVars(EnvPreview), CreatedAt, UpdatedAt, Framework);
+    /// <summary>
+    /// The answer for a caller: the one place a site's env values leave Orvano (spec 0090, AC-19). For an agent every value
+    /// is replaced by an empty string and <c>env_withheld</c> is true.
+    /// </summary>
+    public Site ToWire(SitesBase? sites, bool forAgent) =>
+        new(Id, Name, sites?.SiteUrl(Name), Production, Previous, new SiteEnvVars(Withhold(EnvProduction, forAgent)), new SiteEnvVars(Withhold(EnvPreview, forAgent)),
+            CreatedAt, UpdatedAt, Framework, forAgent);
+
+    private static IReadOnlyDictionary<string, string> Withhold(IReadOnlyDictionary<string, string> env, bool forAgent) =>
+        forAgent ? new SortedDictionary<string, string>(env.Keys.ToDictionary(k => k, _ => ""), StringComparer.Ordinal) : env;
 
     /// <summary>The audited fields: environments as names only.</summary>
     public IReadOnlyList<(string Name, object? Value)> Fields() =>

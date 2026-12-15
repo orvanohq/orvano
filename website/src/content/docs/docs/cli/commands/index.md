@@ -1622,7 +1622,7 @@ Calls `site_alias.list` (`GET /v1/sites/{site}/aliases`). A list: `--limit`, `--
 
 ### orvano sites create
 
-Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables. It serves nothing until a deployment is promoted.
+Create a site with a name, its host label, its framework (static files or a Next.js app rendered on the server), and optional production and preview environment variables (people only: an agent creates a site with empty environments). It serves nothing until a deployment is promoted.
 
 ```bash
 orvano sites create
@@ -1649,7 +1649,7 @@ orvano sites delete <site>
 | --- | --- |
 | `<site>` | The site. |
 
-Calls `site.delete` (`DELETE /v1/sites/{site}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
+Calls `site.delete` (`DELETE /v1/sites/{site}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question. With an agent token it calls `site.request_delete` and waits for a person's approval; `--reason` explains why.
 
 ### orvano sites deployments get
 
@@ -1698,24 +1698,9 @@ orvano sites deployments logs <site> <deployment>
 
 Calls `site_deployment.logs` (`GET /v1/sites/{site}/deployments/{deployment}/logs`).
 
-### orvano sites deployments promote
-
-Point the site's production address at this deployment, at once. The deployment it replaces becomes the one a rollback returns to.
-
-```bash
-orvano sites deployments promote <site> <deployment>
-```
-
-| Argument or flag | What |
-| --- | --- |
-| `<site>` | The site. |
-| `<deployment>` | The deployment. |
-
-Calls `site_deployment.promote` (`POST /v1/sites/{site}/deployments/{deployment}/promote`). `--dry-run` checks it and changes nothing.
-
 ### orvano sites get
 
-Get one of the project's sites by name, with its production deployment and environment variables.
+Get one of the project's sites by name, with its production deployment and environment variables (names only for an agent).
 
 ```bash
 orvano sites get <site>
@@ -1790,13 +1775,28 @@ Calls `site_github_link.set` (`POST /v1/sites/{site}/github`). `--data <json|@fi
 
 ### orvano sites list
 
-List the project's sites, ordered by name.
+List the project's sites, ordered by name. An agent sees environment variable names only.
 
 ```bash
 orvano sites list
 ```
 
 Calls `site.list` (`GET /v1/sites`). A list: `--limit`, `--cursor` and `--all`.
+
+### orvano sites promote
+
+Point the site's production address at this deployment, at once. The deployment it replaces becomes the one a rollback returns to.
+
+```bash
+orvano sites promote <site> <deployment>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `<deployment>` | The deployment. |
+
+Calls `site_deployment.promote` (`POST /v1/sites/{site}/deployments/{deployment}/promote`). `--dry-run` checks it and changes nothing.
 
 ### orvano sites rollback
 
@@ -2323,3 +2323,5 @@ These operations are called by commands written by hand, documented on their own
 | `invitation.preview` | It needs the invitation link's token; the invited person opens the link. |
 | `mcp_setup.get` | the console's Connect your AI card; orvano mcp and the docs set an editor up |
 | `project_usage.list` | The console's Projects page reads it for its cards; orvano usage reads the project in use. |
+| `site.deploy` | The inline deploy is for agents through MCP; orvano sites deploy uploads the folder as an archive instead. |
+| `site.request_delete` | orvano sites delete calls it when an agent token runs it. |
