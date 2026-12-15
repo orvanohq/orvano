@@ -39,6 +39,7 @@ public static class SitesModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddOptions<SitesOptions>().BindConfiguration(SitesOptions.Section).ValidateOnStart();
+        services.AddSingleton<Orvano.Contracts.IBackedUpRoot, Backups.SitesBackedUpRoot>();
         services.AddSingleton<IValidateOptions<SitesOptions>, SitesOptionsValidator>();
         services.AddOrvanoDbContext<SitesDbContext>(SitesDbContext.Schema, functions:
             [SitesDbContext.FindRoute, SitesDbContext.DomainRoutes, SitesDbContext.DueDomains, SitesDbContext.HolderOf, SitesDbContext.MakeDue,

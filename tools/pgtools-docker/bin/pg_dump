@@ -1,0 +1,4 @@
+#!/bin/sh
+# pg_dump 17 from the official image, for tests and the AppHost on machines without it (spec 0092, AC-8).
+# Orvano passes the connection in PG* variables; a loopback host becomes the Docker host's gateway.
+exec "$(dirname "$0")/../run.sh" pg_dump "$@"

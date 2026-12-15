@@ -8,6 +8,8 @@ bin/
 !templates/dart/bin/
 # A skills eval scenario's golden Dart solution keeps its commands in bin/ (spec 0081).
 !tools/skills-eval/scenarios/*/solution/bin/
+# The Docker wrapped pg_dump and pg_restore for tests and the AppHost (spec 0092).
+!tools/pgtools-docker/bin/
 obj/
 *.user
 *.suo

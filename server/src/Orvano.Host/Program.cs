@@ -13,6 +13,7 @@ using Orvano.Infrastructure.Secrets;
 using Orvano.Infrastructure.Setup;
 using Orvano.Modules.Ai;
 using Orvano.Modules.Auth;
+using Orvano.Modules.Backups;
 using Orvano.Modules.Database;
 using Orvano.Modules.Email;
 using Orvano.Modules.Functions;
@@ -121,6 +122,9 @@ builder.Services.AddGitHubModule();
 
 // Static sites and deployments, served on the sites domain by a host branch (spec 0076).
 builder.Services.AddSitesModule();
+
+// Backups and restores (spec 0092): after every module whose folders, store and schema fingerprints it reads.
+builder.Services.AddBackupsModule(builder.Configuration);
 builder.Services.AddConsoleFilesOptions();
 
 if (contract.Options is not null)
@@ -161,6 +165,7 @@ v1.MapUsageEndpoints();
 v1.MapFunctionsEndpoints(app);
 v1.MapGitHubEndpoints(app);
 v1.MapSitesEndpoints(app);
+v1.MapBackupsEndpoints();
 
 if (contract.Options is { } export)
 {

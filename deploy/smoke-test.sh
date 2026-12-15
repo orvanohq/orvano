@@ -1414,6 +1414,16 @@ for service in "${ORVANO_SERVICES[@]}"; do
 done
 
 # ---------------------------------------------------------------------------------------------------------
+step "Spec 0092 AC-8: the orvano image carries pg_dump and pg_restore 17 with their libraries"
+orvano_image="$(docker inspect -f '{{.Config.Image}}' "$(container_id orvano)")"
+for tool in pg_dump pg_restore; do
+  version="$(docker run --rm --entrypoint "/opt/orvano/pgtools/bin/$tool" -e LD_LIBRARY_PATH=/opt/orvano/pgtools/lib "$orvano_image" --version 2>&1)" \
+    || fail "$tool does not start in the orvano image: $version"
+  [[ "$version" == *"(PostgreSQL) 17."* ]] || fail "$tool is not version 17: $version"
+  pass "$tool: $version"
+done
+
+# ---------------------------------------------------------------------------------------------------------
 step "AC-3: /readyz follows Postgres while /healthz and orvano stay up"
 orvano_id="$(container_id orvano)"
 started_before="$(docker inspect -f '{{.State.StartedAt}} {{.RestartCount}}' "$orvano_id")"

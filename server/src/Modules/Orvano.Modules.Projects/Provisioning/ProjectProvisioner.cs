@@ -308,9 +308,12 @@ internal sealed partial class ProjectProvisioner(
         var schema = ProjectSchema.Quote(ProjectSchema.SchemaName(project));
         var app = "\"" + owner.Logins.AppUser + "\"";
 
+        // The owner login holds the owner role with INHERIT (spec 0092): pg_dump of the whole database reads every
+        // project's tables, which a plain (non superuser) owner login may do only through the role that owns them.
+        // The app login keeps INHERIT FALSE, so row level security stays its wall.
         await ExecuteAsync(connection, transaction, cancellationToken,
             $"GRANT {ownerRole}, {apiRole} TO {app} WITH INHERIT FALSE, SET TRUE",
-            $"GRANT {ownerRole} TO CURRENT_USER WITH INHERIT FALSE, SET TRUE",
+            $"GRANT {ownerRole} TO CURRENT_USER WITH INHERIT TRUE, SET TRUE",
             ifNotExists ? $"CREATE SCHEMA IF NOT EXISTS {schema}" : $"CREATE SCHEMA {schema}",
             $"GRANT USAGE, CREATE ON SCHEMA {schema} TO {ownerRole}",
             $"GRANT USAGE ON SCHEMA {schema} TO {apiRole}");

@@ -578,6 +578,126 @@ events:
         - "kind"
         - "changed"
       additionalProperties: false
+  - type: "backup.expired"
+    summary: "A backup expired"
+    description: "Sent when the retention deletes a backup older than the instance's retention days, files first and then its record."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        backup_id:
+          type: "string"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        target:
+          type: "string"
+        project_id:
+          default: null
+      required:
+        - "backup_id"
+        - "kind"
+        - "target"
+      additionalProperties: false
+  - type: "backup.failed"
+    summary: "A backup failed"
+    description: "Sent when a backup stops before its manifest is written. What it wrote is deleted; failure_reason says why."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        backup_id:
+          type: "string"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        target:
+          type: "string"
+        failure_reason:
+          type: "string"
+        project_id:
+          default: null
+      required:
+        - "backup_id"
+        - "kind"
+        - "target"
+        - "failure_reason"
+      additionalProperties: false
+  - type: "backup.requested"
+    summary: "A backup was requested"
+    description: "Sent when an admin, a developer, an agent or the server's CLI asks for a backup of the instance or of one project's database. The backup itself starts soon after."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        backup_id:
+          type: "string"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        target:
+          type: "string"
+        project_id:
+          default: null
+      required:
+        - "backup_id"
+        - "kind"
+        - "target"
+      additionalProperties: false
+  - type: "backup.started"
+    summary: "A backup started"
+    description: "Sent when a nightly, manual, safety or project backup begins writing to its target."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        backup_id:
+          type: "string"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        target:
+          type: "string"
+        project_id:
+          default: null
+      required:
+        - "backup_id"
+        - "kind"
+        - "target"
+      additionalProperties: false
+  - type: "backup.succeeded"
+    summary: "A backup finished"
+    description: "Sent when a backup's files and its manifest are written, encrypted, to its target. It is usable from now until it expires."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        backup_id:
+          type: "string"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        target:
+          type: "string"
+        total_bytes:
+          type: "integer"
+        database_bytes:
+          type: "integer"
+        files_bytes:
+          type: "integer"
+        duration_ms:
+          type: "integer"
+        project_id:
+          default: null
+      required:
+        - "backup_id"
+        - "kind"
+        - "target"
+        - "total_bytes"
+        - "database_bytes"
+        - "files_bytes"
+        - "duration_ms"
+      additionalProperties: false
   - type: "bucket.created"
     summary: "A bucket was created"
     description: "Sent when a storage bucket is created, with its name, size limit, allowed types, public flag and rules."
@@ -789,6 +909,89 @@ events:
         - "row"
         - "changed"
         - "old_owner_id"
+      additionalProperties: false
+  - type: "db_restore.failed"
+    summary: "A database restore failed"
+    description: "Sent when a project's restore stops. Its rows are as they were before it; failure_reason says why."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        restore_id:
+          type: "string"
+          pattern: "^rst_[0-9a-hjkmnp-tv-z]{26}$"
+        backup_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+        failure_reason:
+          type: "string"
+      required:
+        - "restore_id"
+        - "backup_id"
+        - "failure_reason"
+      additionalProperties: false
+  - type: "db_restore.requested"
+    summary: "A database restore was requested"
+    description: "Sent when an admin asks to replace the rows of every table of the project with those of a backup."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        restore_id:
+          type: "string"
+          pattern: "^rst_[0-9a-hjkmnp-tv-z]{26}$"
+        backup_id:
+          type: "string"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "restore_id"
+        - "backup_id"
+      additionalProperties: false
+  - type: "db_restore.started"
+    summary: "A database restore started"
+    description: "Sent when a project's restore begins: a safety backup of the current rows comes first."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        restore_id:
+          type: "string"
+          pattern: "^rst_[0-9a-hjkmnp-tv-z]{26}$"
+        backup_id:
+          type: "string"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "restore_id"
+        - "backup_id"
+      additionalProperties: false
+  - type: "db_restore.succeeded"
+    summary: "A database restore finished"
+    description: "Sent when the rows of every table of the project were replaced with those of a backup, in one transaction. No row event is sent for the rows it changed, so read the tables again."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        restore_id:
+          type: "string"
+          pattern: "^rst_[0-9a-hjkmnp-tv-z]{26}$"
+        backup_id:
+          type: "string"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+        safety_backup_id:
+          type: "string"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+        tables:
+          type: "integer"
+        rows:
+          type: "integer"
+      required:
+        - "restore_id"
+        - "backup_id"
+        - "safety_backup_id"
+        - "tables"
+        - "rows"
       additionalProperties: false
   - type: "domain.created"
     summary: "A custom domain was added"
@@ -2019,6 +2222,31 @@ events:
       required:
         - "account_id"
         - "organization_name"
+      additionalProperties: false
+  - type: "instance.restored"
+    summary: "The instance was restored from a backup"
+    description: "Sent once when the server's CLI restored the whole instance, database and files, from a backup. Events and jobs pending at the backup's moment run once more."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        backup_id:
+          type: "string"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+        safety_backup_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+        backup_version:
+          type: "string"
+        orvano_version:
+          type: "string"
+      required:
+        - "backup_id"
+        - "safety_backup_id"
+        - "backup_version"
+        - "orvano_version"
       additionalProperties: false
   - type: "invitation.accepted"
     summary: "Someone accepted an invitation"

@@ -44,6 +44,7 @@ public static class DatabaseModule
         services.AddScoped<Orvano.Contracts.IApprovalTarget, MigrationApprovalTarget>();
         services.AddSingleton<SchemaCache>();
         services.AddSingleton<Orvano.Contracts.ISchemaOverview, Schema.SchemaOverview>();
+        services.AddSingleton<Orvano.Contracts.ISchemaFingerprint, Backups.SchemaFingerprint>();
         services.AddScoped<RowEngine>();
         services.AddScoped<RowLinks>();
         services.AddScoped<RowRequests>();

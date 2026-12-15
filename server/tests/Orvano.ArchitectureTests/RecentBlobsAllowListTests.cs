@@ -5,7 +5,7 @@ namespace Orvano.ArchitectureTests;
 /// <summary>
 /// The startup checks' instance wide reads (spec 0047, "Data model"): <c>storage.recent_blobs(integer)</c>, the only
 /// read of <c>storage.files</c> across projects outside a project's wall, and <c>storage.store_identity</c>, the table
-/// with no wall. Only <c>Blobs/StoreCheck.cs</c> and the Storage module's <c>Persistence</c> folder (the context, the
+/// with no wall. Only <c>Blobs/StoreCheck.cs</c>, <c>Backups/StorageBackups.cs</c> (the store ID a backup records, spec 0092) and the Storage module's <c>Persistence</c> folder (the context, the
 /// migration and the grant) may name them. Tests and docs are not scanned.
 /// </summary>
 public sealed class RecentBlobsAllowListTests
@@ -14,7 +14,7 @@ public sealed class RecentBlobsAllowListTests
 
     private static readonly string[] SkippedFolders = ["bin", "obj"];
 
-    private static readonly string[] Allowed = [Storage + "Blobs/StoreCheck.cs", Storage + "Persistence/"];
+    private static readonly string[] Allowed = [Storage + "Blobs/StoreCheck.cs", Storage + "Backups/StorageBackups.cs", Storage + "Persistence/"];
 
     public static TheoryData<string> Names => ["recent_blobs", "store_identity"];
 

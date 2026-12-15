@@ -49,6 +49,7 @@ COPY server/src/Modules/Orvano.Modules.Webhooks/Orvano.Modules.Webhooks.csproj s
 COPY server/src/Modules/Orvano.Modules.Functions/Orvano.Modules.Functions.csproj server/src/Modules/Orvano.Modules.Functions/
 COPY server/src/Modules/Orvano.Modules.Logs/Orvano.Modules.Logs.csproj server/src/Modules/Orvano.Modules.Logs/
 COPY server/src/Modules/Orvano.Modules.Usage/Orvano.Modules.Usage.csproj server/src/Modules/Orvano.Modules.Usage/
+COPY server/src/Modules/Orvano.Modules.Backups/Orvano.Modules.Backups.csproj server/src/Modules/Orvano.Modules.Backups/
 COPY server/src/Modules/Orvano.Modules.GitHub/Orvano.Modules.GitHub.csproj server/src/Modules/Orvano.Modules.GitHub/
 COPY server/src/Modules/Orvano.Modules.Sites/Orvano.Modules.Sites.csproj server/src/Modules/Orvano.Modules.Sites/
 COPY server/src/Orvano.Host/Orvano.Host.csproj server/src/Orvano.Host/
@@ -63,9 +64,15 @@ COPY runtimes ./runtimes
 COPY skills ./skills
 # An empty VERSION leaves <Version> from Directory.Build.props in force.
 RUN dotnet publish server/src/Orvano.Host/Orvano.Host.csproj -c Release -a $TARGETARCH --no-restore -o /app -p:UseAppHost=false ${VERSION:+-p:Version=$VERSION}
-# The file storage folder (spec 0041) and the function sources folder (spec 0055), made here because the final image
+# The file storage folder (spec 0041), the function sources folder (spec 0055), the site files (spec 0076) and the
+# local backups (spec 0092), made here because the final image
 # has no shell. A new named volume mounted on one takes its owner and mode, so the app user can write there.
-RUN mkdir -p /storage /functions /sites
+RUN mkdir -p /storage /functions /sites /backups
+
+# Spec 0092: pg_dump and pg_restore 17 for backups and restores, from the official image pinned by digest (its glibc is
+# older than the chiseled Ubuntu base's, so its binaries run there). The final stage copies them and their whole shared
+# library closure except glibc's own libraries into /opt/orvano/pgtools; Orvano sets LD_LIBRARY_PATH for those children only.
+FROM postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7 AS pgtools
 
 # Final stage. Ubuntu chiseled (no shell, no package manager), extra variant (culture and time zone data).
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra AS final
@@ -80,6 +87,33 @@ COPY --from=console /src/console/out /app/console
 COPY --from=build --chown=1654:1654 --chmod=700 /storage /var/lib/orvano/storage
 COPY --from=build --chown=1654:1654 --chmod=700 /functions /var/lib/orvano/functions
 COPY --from=build --chown=1654:1654 --chmod=700 /sites /var/lib/orvano/sites
+COPY --from=build --chown=1654:1654 --chmod=700 /backups /var/lib/orvano/backups
+COPY --from=pgtools /usr/lib/postgresql/17/bin/pg_dump /usr/lib/postgresql/17/bin/pg_restore /opt/orvano/pgtools/bin/
+COPY --from=pgtools /usr/lib/*-linux-gnu/libpq.so.5 \
+    /usr/lib/*-linux-gnu/libgssapi_krb5.so.2 \
+    /usr/lib/*-linux-gnu/libkrb5.so.3 \
+    /usr/lib/*-linux-gnu/libk5crypto.so.3 \
+    /usr/lib/*-linux-gnu/libkrb5support.so.0 \
+    /usr/lib/*-linux-gnu/libcom_err.so.2 \
+    /usr/lib/*-linux-gnu/libkeyutils.so.1 \
+    /usr/lib/*-linux-gnu/libldap-2.5.so.0 \
+    /usr/lib/*-linux-gnu/liblber-2.5.so.0 \
+    /usr/lib/*-linux-gnu/libsasl2.so.2 \
+    /usr/lib/*-linux-gnu/libgnutls.so.30 \
+    /usr/lib/*-linux-gnu/libp11-kit.so.0 \
+    /usr/lib/*-linux-gnu/libidn2.so.0 \
+    /usr/lib/*-linux-gnu/libunistring.so.2 \
+    /usr/lib/*-linux-gnu/libtasn1.so.6 \
+    /usr/lib/*-linux-gnu/libnettle.so.8 \
+    /usr/lib/*-linux-gnu/libhogweed.so.6 \
+    /usr/lib/*-linux-gnu/libgmp.so.10 \
+    /usr/lib/*-linux-gnu/libffi.so.8 \
+    /usr/lib/*-linux-gnu/libssl.so.3 \
+    /usr/lib/*-linux-gnu/libcrypto.so.3 \
+    /usr/lib/*-linux-gnu/libz.so.1 \
+    /usr/lib/*-linux-gnu/liblz4.so.1 \
+    /usr/lib/*-linux-gnu/libzstd.so.1 \
+    /opt/orvano/pgtools/lib/
 
 USER $APP_UID
 EXPOSE 8080

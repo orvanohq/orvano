@@ -30,6 +30,7 @@ public static class SecretsServiceCollectionExtensions
         services.TryAddSingleton<SecretsMetrics>();
         services.TryAddSingleton<MasterKeyring>();
         services.TryAddSingleton<IKeyedHash, KeyedHash>();
+        services.TryAddSingleton(provider => new BackupKeys(provider.GetRequiredService<MasterKeyring>()));
         services.TryAddSingleton<DataKeyCache>();
         services.TryAddSingleton<DataKeyStore>();
         services.TryAddSingleton<RewrapJobHooks>();
