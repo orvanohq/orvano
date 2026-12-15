@@ -104,7 +104,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 81 | Static sites & deployments | M8 | done |
 | 82 | Next.js SSR sites | M8 | done |
 | 83 | Custom domains & HTTPS | M8 | done |
-| 84 | GitHub deploys & preview URLs | M8 | in-progress |
+| 84 | GitHub deploys & preview URLs | M8 | done |
 | 85 | Sites console & agent tools | M8 | planned |
 | 86 | Project overview page | M9 | done |
 | 87 | Unified logs page | M9 | done |
