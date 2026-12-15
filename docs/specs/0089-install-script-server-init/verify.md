@@ -25,7 +25,17 @@ Local workarounds in these runs, none of which are in the repo: Docker Desktop h
 
 ## On a real server (netcup, Debian 13, 2 vCPU, 3.8 GB)
 
-- [ ] A fresh install with the real domain `orvano-test.atteprojects.com`: the DNS lines, Let's Encrypt and the HTTPS check (AC-8, AC-14), with each prompt, timing and memory use recorded here. This waits for your go on the wipe and for the admin and SMTP details.
+Run on 2026-12-15 on a netcup VPS (Debian 13.7, x86_64, 2 vCPU, 3.8 GB of RAM, a little under the 4 GB target, plus 4 GB of swap). The server was wiped first, with your go: an older Orvano test stack and an Appwrite stack with all their containers, volumes, networks and images. Docker 29.8.1 and Compose 5.5.1 from Docker's apt repository were kept, so the script's "Docker already installed" path ran.
+
+No release had `install.sh` yet (the first one ships with this feature), so this ran option B: the three Orvano images and the linux-x64 CLI were built on the server from the merged code (images 386 s, CLI 166 s, tagged `0.0.0-netcup.1`), and `release-install.sh` stamped `install.sh` into a local release folder with the CLI archive and `SHA256SUMS`. `ORVANO_DOWNLOAD_URL=file://...` stood in for the release download. The true one line install (`curl -fsSL https://get.orvano.dev | sudo sh`) is to be run again after the first release with `install.sh` and a public `orvano-caddy` image.
+
+- [x] `install.sh --domain orvano-test.atteprojects.com --admin-email <the admin's address> --admin-password-file <a 0600 file of a generated password> --no-smtp --no-input`, under `script` and `time`. It exited `0` after 34 seconds in all: the CLI download and hash check, the checks, `.env`, the pull of `postgres:17` and the socket proxy from Docker Hub (the Orvano images were already there), the start with migrations, the claim and the HTTPS check. Output in order: the installer's three lines; `orvano-test.atteprojects.com points at 152.53.196.65: check they point at this server.`; `Wrote /opt/orvano/.env with new secrets (mode 0600)`; the pull; Compose's start lines; `Every service is healthy.`; and the summary (`SMTP: skipped`, `HTTPS: ok`, the next steps naming `orvano login --url` and the `*.sites` wildcard record, and the `.env` backup reminder). No warning was printed → AC-1, AC-3, AC-5, AC-7, AC-8, AC-10, AC-11, AC-12, AC-14, AC-15
+- [x] HTTPS from outside the server: the certificate is Let's Encrypt (`YE1`) for `CN=orvano-test.atteprojects.com`, and `/console/` and `/readyz` both answer `200`. Caddy got it during the run, inside the 90 second HTTPS check → AC-14
+- [x] A password sign in (`POST /v1/account/sessions` with the console's `Origin`) as the claimed admin answers `201`, run on the server with the password read from its file → AC-12
+- [x] `/opt/orvano` 0700, `.env` 0600, `compose.yaml` and `Caddyfile` 0644, all root; `/usr/local/bin/orvano` 0755. All five services healthy. Only 80/tcp, 443/tcp and 443/udp are published (8080 is not) → AC-10, AC-11
+- [x] Memory (sampled every 5 seconds): 810 MiB in use before, 1,269 MiB after the start (the peak, 1,271 MiB, came as the run ended), and swap unchanged at 22 MiB, so the stack fits the 3.8 GB server with room to spare. The containers at rest: orvano 221 MiB, the executor 101 MiB, postgres 100 MiB, caddy 22 MiB, the socket proxy 7 MiB → the 2 vCPU and 4 GB target of the scope
+- SMTP was skipped (`--no-smtp`) at your request; you will add it later in the console, so the SMTP save and test email (AC-13) are proven only by the harness's Mailpit run.
+- The build leftovers (the .NET SDK image, the build cache, the sources and the release folder) were removed afterwards. The server keeps the running stack, the generated admin password in a root only file, and the run's records (output, memory log).
 
 ## Seen along the way
 
@@ -35,7 +45,7 @@ Local workarounds in these runs, none of which are in the repo: Docker Desktop h
 
 - AC-1 ✅ script tests, harness · AC-2 ✅ script tests · AC-3 ✅ script tests, harness tamper step · AC-4 ✅ script tests, harness `--install-docker` · AC-5 ✅ harness rerun through `install.sh`, `--help`
 - AC-6 ✅ release tests, actionlint
-- AC-7 ✅ CLI tests · AC-8 ✅ terminal session, CLI tests · AC-9 ✅ CLI tests, harness `--no-input` · AC-10 ✅ harness, terminal session · AC-11 ✅ harness, terminal session · AC-12 ✅ harness sign in · AC-13 ✅ harness Mailpit · AC-14 ✅ CLI tests (the harness domain is `localhost`, which skips the HTTPS check by design) · AC-15 ✅ CLI tests, harness JSON · AC-16 ✅ harness rerun, CLI tests · AC-17 ✅ harness secret scan, CLI tests
+- AC-7 ✅ CLI tests · AC-8 ✅ terminal session, CLI tests · AC-9 ✅ CLI tests, harness `--no-input` · AC-10 ✅ harness, terminal session · AC-11 ✅ harness, terminal session · AC-12 ✅ harness sign in · AC-13 ✅ harness Mailpit · AC-14 ✅ CLI tests and the netcup install (a real Let's Encrypt certificate, `HTTPS: ok`) · AC-15 ✅ CLI tests, harness JSON · AC-16 ✅ harness rerun, CLI tests · AC-17 ✅ harness secret scan, CLI tests
 - AC-18 ✅ harness on Ubuntu 24.04 and Debian 12
 - AC-19 ⚠️ the CI side is still owed: it runs on the pull request
 - AC-20 ✅ docs build · AC-21 ✅ Traefik run
