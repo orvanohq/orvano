@@ -17,6 +17,7 @@ import {
   type ApiMock,
 } from "./fixtures";
 import { answerFunction, fnInfo } from "./functions";
+import { answerSite } from "./sites";
 import { answerBucket, bucket } from "./storage";
 import { hydrated } from "./helpers";
 
@@ -153,6 +154,7 @@ export function answerResources(api: ApiMock) {
     status: 200,
     body: { ...testMessage, body: "{}", attempts: [] },
   });
+  answerSite(api);
   answerPlan(api);
 }
 
@@ -168,6 +170,7 @@ export const targetItem: Partial<Record<PaletteActionId, string>> = {
   "functions.deploy": "function:hello",
   "functions.add_trigger": "function:hello",
   "functions.delete": "function:hello",
+  "sites.deploy": "site:web",
   "email.delete_template": `email_template:${shipped.key}`,
   "webhooks.send_test": `webhook:${orders.id}`,
   "webhooks.rotate_secret": `webhook:${orders.id}`,
@@ -213,6 +216,9 @@ export const effects: Record<PaletteActionId, Effect> = {
   "functions.add_trigger": { dialog: "Add trigger" },
   "functions.add_secret": { dialog: "Add secret" },
   "functions.delete": { dialog: "Delete hello?" },
+  "sites.new": { dialog: "New site" },
+  "sites.deploy": { dialog: "Deploy web" },
+  "sites.add_domain": { dialog: "Add domain" },
   "email.new_template": { dialog: "New template" },
   "email.new_topic": { dialog: "New topic" },
   "email.delete_template": { dialog: `Delete the ${shipped.key} template?` },

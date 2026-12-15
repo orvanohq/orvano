@@ -26,7 +26,8 @@ export type PageArea =
   | "settings";
 
 /** The secondary panel a page shows beside its content (spec 0074, AC-14 and AC-21). */
-export type PagePanel = "database" | "storage" | "functions" | "settings";
+export type PagePanel =
+  "database" | "storage" | "functions" | "sites" | "settings";
 
 export type PageEntry = {
   /** The address without the `/console` base path, with its trailing slash. */
@@ -74,6 +75,7 @@ const entry = (path: `/${string}/`, title: string): PageEntry => ({
 const database = { panel: "database" } as const;
 const storage = { panel: "storage" } as const;
 const functions = { panel: "functions" } as const;
+const sites = { panel: "sites" } as const;
 const settings = { panel: "settings" } as const;
 
 export const pages = {
@@ -200,7 +202,38 @@ export const pages = {
     "functions",
     functions,
   ),
-  sites: project("/project/sites/", "Sites", "sites", { stub: true }),
+  // Spec 0090: the Sites area, the site tabs and the project's custom domains.
+  sites: project("/project/sites/", "Sites", "sites", sites),
+  sitePreviews: project(
+    "/project/sites/previews/",
+    "Site previews",
+    "sites",
+    sites,
+  ),
+  siteEnvironment: project(
+    "/project/sites/environment/",
+    "Site environment",
+    "sites",
+    sites,
+  ),
+  siteGitHub: project(
+    "/project/sites/github/",
+    "Site GitHub link",
+    "sites",
+    sites,
+  ),
+  siteSettings: project(
+    "/project/sites/settings/",
+    "Site settings",
+    "sites",
+    sites,
+  ),
+  siteDomains: project(
+    "/project/sites/domains/",
+    "Custom domains",
+    "sites",
+    sites,
+  ),
   webhooks: project("/project/webhooks/", "Webhooks", "webhooks"),
   email: project("/project/email/", "Email", "email"),
   emailTemplates: project(

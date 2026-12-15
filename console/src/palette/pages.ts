@@ -13,6 +13,8 @@ import {
   isListed,
   serviceNav,
   settingsNavItems,
+  siteDomainsPage,
+  siteTabs,
   storageTabs,
   type NavItem,
   type SettingsNavItem,
@@ -50,6 +52,10 @@ const excluded = new Set<PageKey>([
   "functionInvoke",
   "functionGitHub",
   "functionSettings",
+  "sitePreviews",
+  "siteEnvironment",
+  "siteGitHub",
+  "siteSettings",
 ]);
 
 /**
@@ -95,6 +101,8 @@ function navEntries(): Map<
     ...emailTabs,
     ...functionTabs,
     functionSecretsPage,
+    ...siteTabs,
+    siteDomainsPage,
     ...aiTabs,
     ...settingsNavItems,
   ].forEach(add);

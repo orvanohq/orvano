@@ -147,9 +147,9 @@ export const serviceNav = {
     title: pages.sites.title,
     icon: Globe,
     route: pages.sites.path,
-    description: "Deployments, previews and domains.",
+    description:
+      "Deploy static and Next.js sites, promote and roll back, read previews and set environment, GitHub links and custom domains.",
     milestone: "M8",
-    stub: true,
   },
   webhooks: {
     label: "Webhooks",
@@ -434,6 +434,48 @@ export const functionsNav = {
 export const functionTabs: readonly SubNavItem[] = Object.values(functionsNav);
 
 /**
+ * The tabs of one site (spec 0090, AC-3): Deployments on the landing route with `?site=`, then Previews, Environment,
+ * GitHub and Settings, which also take `?site=`. The landing is the rail item itself.
+ */
+export const sitesNav = {
+  deployments: {
+    label: "Deployments",
+    title: serviceNav.sites.title,
+    route: serviceNav.sites.route,
+  },
+  previews: {
+    label: "Previews",
+    title: pages.sitePreviews.title,
+    route: pages.sitePreviews.path,
+  },
+  environment: {
+    label: "Environment",
+    title: pages.siteEnvironment.title,
+    route: pages.siteEnvironment.path,
+  },
+  github: {
+    label: "GitHub",
+    title: pages.siteGitHub.title,
+    route: pages.siteGitHub.path,
+  },
+  settings: {
+    label: "Settings",
+    title: pages.siteSettings.title,
+    route: pages.siteSettings.path,
+  },
+} as const satisfies Record<string, SubNavItem>;
+
+/** The tabs of one site, in order (spec 0090, AC-3). */
+export const siteTabs: readonly SubNavItem[] = Object.values(sitesNav);
+
+/** The project's custom domains (spec 0090, AC-12): under Sites, linked from the Sites panel's foot, not a tab. */
+export const siteDomainsPage = {
+  label: "Domains",
+  title: pages.siteDomains.title,
+  route: pages.siteDomains.path,
+} as const satisfies SubNavItem;
+
+/**
  * The AI area's tabs (spec 0080, AC-8): Agents on the landing route, then Activity, Approvals and Setup. The rail's AI
  * item stays current on each.
  */
@@ -517,6 +559,7 @@ const subNav: Record<string, readonly SubNavItem[]> = {
   [serviceNav.database.route]: Object.values(databaseNav),
   [serviceNav.storage.route]: storageTabs,
   [serviceNav.functions.route]: [...functionTabs, functionSecretsPage],
+  [serviceNav.sites.route]: [...siteTabs, siteDomainsPage],
   [serviceNav.email.route]: [...emailTabs, emailTemplatePage],
   [serviceNav.ai.route]: aiTabs,
   [serviceNav.settings.route]: settingsNavItems,

@@ -18,6 +18,7 @@ import {
   type ApiMock,
 } from "./fixtures";
 import { hydrated, path, projectPath } from "./helpers";
+import { domain } from "./sites";
 
 /** The project Overview and the Projects page cards (spec 0084, AC-11 to AC-20). */
 const overviewPath = (query = "") =>
@@ -132,6 +133,63 @@ test.describe("overview page", () => {
     expect(api.sent("GET /v1/usage")[0]!.headers["orvano-project"]).toBe(
       sampleProject.id,
     );
+  });
+
+  test("the failing domains issue opens the Domains page with only the failing ones (spec 0090, AC-13)", async ({
+    page,
+    api,
+  }) => {
+    const usage = busyUsage();
+    answerUsage(api, {
+      ...usage,
+      health: {
+        status: "attention",
+        issues: [{ kind: "failing_domains", count: 1, requests: null }],
+      },
+    });
+    api.set("GET /v1/domains", {
+      status: 200,
+      body: {
+        data: [
+          domain({
+            status: "verified",
+            active: true,
+            verification: {
+              ...domain().verification,
+              checked_at: "2026-12-14T10:00:00Z",
+              result: "record_missing",
+              failing_since: "2026-12-13T10:00:00Z",
+            },
+          }),
+          domain({
+            id: "dom_01jf8k2m4q0000000000000002",
+            domain: "shop.example.com",
+            status: "verified",
+            active: true,
+          }),
+        ],
+        next_cursor: null,
+      },
+    });
+    await open(page);
+    const link = page.getByRole("link", { name: "1 failing custom domain" });
+    await expect(link).toHaveAttribute(
+      "href",
+      `/console/project/sites/domains/?project=${sampleProject.id}&filter=failing`,
+    );
+    await link.click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Custom domains" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Showing only verified domains whose checks are failing."),
+    ).toBeVisible();
+    const table = page.getByRole("table");
+    await expect(
+      table.getByRole("button", { name: "www.example.com" }),
+    ).toBeVisible();
+    await expect(table).toContainText("Verified, checks failing since");
+    await expect(table.getByText("shop.example.com")).toHaveCount(0);
   });
 
   test("the chart has bars and a hidden table with the same rows", async ({

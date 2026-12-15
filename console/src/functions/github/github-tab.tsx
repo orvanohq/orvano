@@ -23,14 +23,9 @@ import {
 import { functionKey } from "../functions";
 import { ProblemAlert } from "../problem-alert";
 import { buildHref } from "../routes";
-import {
-  deployLink,
-  linkKey,
-  removeLink,
-  safeGitHubUrl,
-  useAllInstallations,
-  useLinkQuery,
-} from "./github-link";
+import { safeGitHubUrl, useAllInstallations } from "@/github/github";
+
+import { deployLink, linkKey, removeLink, useLinkQuery } from "./github-link";
 import { LinkForm } from "./link-form";
 import { When } from "@/components/when";
 

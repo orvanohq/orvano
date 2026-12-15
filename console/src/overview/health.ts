@@ -6,10 +6,6 @@ import { projectHref } from "@/shell/project-id";
 
 import { formatFull, formatShare } from "./format";
 
-/** The docs page for custom domains; the console has no domains page yet (spec 0084, AC-15). */
-export const customDomainsDocs =
-  "https://orvano.dev/docs/sites/custom-domains/";
-
 /**
  * The Logs page for the last day's errors of one service (spec 0084, AC-14), built with the Logs page's own
  * `filtersQuery` (spec 0071), so the link always matches what that page reads.
@@ -44,13 +40,16 @@ export function issueText(issue: HealthIssue): string {
   }
 }
 
-/** Where an issue's link goes: the Webhooks page, the custom domains docs, or the Logs page's errors. */
+/**
+ * Where an issue's link goes: the Webhooks page, the Domains page with only the failing domains (spec 0090, AC-13), or
+ * the Logs page's errors.
+ */
 export function issueHref(issue: HealthIssue, project: string): string | null {
   switch (issue.kind) {
     case "failing_webhooks":
       return projectHref(pages.webhooks.path, project);
     case "failing_domains":
-      return customDomainsDocs;
+      return `${projectHref(pages.siteDomains.path, project)}&filter=failing`;
     case "error_rate":
       return errorLogsHref(project, "api");
     default:

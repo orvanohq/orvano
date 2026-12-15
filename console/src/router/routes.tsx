@@ -4,7 +4,6 @@ import { Outlet, type RouteObject } from "react-router";
 import { EntryFrame } from "@/auth/entry-frame";
 import { SessionGate } from "@/auth/session-gate";
 import { ConsoleShell } from "@/shell/console-shell";
-import { serviceNav } from "@/shell/nav";
 import { NotFoundPage } from "@/shell/not-found-page";
 import { ProjectGuard } from "@/shell/project-guard";
 import { Providers } from "@/shell/providers";
@@ -88,10 +87,17 @@ const components: Record<PageKey, LazyPage> = {
     import("@/functions/settings/settings-tab").then((m) => m.SettingsTab),
   functionSecrets: () =>
     import("@/functions/secrets/secrets-page").then((m) => m.SecretsPage),
-  sites: () =>
-    import("@/shell/stub-page").then(({ stubFor }) =>
-      stubFor(serviceNav.sites),
-    ),
+  sites: () => import("@/sites/sites-route").then((m) => m.SitesRoute),
+  sitePreviews: () =>
+    import("@/sites/previews/previews-tab").then((m) => m.PreviewsTab),
+  siteEnvironment: () =>
+    import("@/sites/environment/environment-tab").then((m) => m.EnvironmentTab),
+  siteGitHub: () =>
+    import("@/sites/github/github-tab").then((m) => m.SiteGitHubTab),
+  siteSettings: () =>
+    import("@/sites/settings/settings-tab").then((m) => m.SiteSettingsTab),
+  siteDomains: () =>
+    import("@/sites/domains/domains-page").then((m) => m.DomainsPage),
   webhooks: () =>
     import("@/webhooks/webhooks-page").then((m) => m.WebhooksPage),
   email: () =>
@@ -269,6 +275,17 @@ const functionsLayout = () =>
     },
   }));
 
+const sitesLayout = () =>
+  import("@/sites/sites-frame").then(({ SitesFrame }) => ({
+    Component: function SitesLayout() {
+      return (
+        <SitesFrame>
+          <Outlet />
+        </SitesFrame>
+      );
+    },
+  }));
+
 const settingsLayout = () =>
   import("@/project-settings/settings-frame").then(({ SettingsFrame }) => ({
     Component: function SettingsLayout() {
@@ -319,6 +336,10 @@ export const routes: RouteObject[] = [
               {
                 lazy: functionsLayout,
                 children: routesWhere(inPanel("functions")),
+              },
+              {
+                lazy: sitesLayout,
+                children: routesWhere(inPanel("sites")),
               },
               {
                 lazy: settingsLayout,
