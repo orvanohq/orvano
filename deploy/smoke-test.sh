@@ -1362,10 +1362,11 @@ poll_until 60000 "spans from orvano at the collector" collector_has 'service.nam
 poll_until 60000 "spans from orvano-executor at the collector" collector_has 'service.name: Str(orvano-executor)'
 collector_has 'orvano.request_id: Str(req_' || fail "no span at the collector carries orvano.request_id"
 pass "the collector received spans from orvano (with orvano.request_id) and from orvano-executor"
-received="$(docker logs "$OTEL_COLLECTOR" 2>&1)"
+docker logs "$OTEL_COLLECTOR" >"$WORK/otel.log" 2>&1
 for sent in "$token" "$session" "$csrf" "$key_secret" "$agent_token" "$auth_key" "$access_token" "$refresh_token" "$storage_key" \
   smoke@orvano.example.com "smoke test password 1"; do
-  [[ -n "$sent" && "$received" != *"$sent"* ]] || fail "the collector received a value the smoke test sent: ${sent:0:12}..."
+  [[ -n "$sent" ]] || fail "a value the secret check looks for is empty"
+  ! grep -qF -- "$sent" "$WORK/otel.log" || fail "the collector received a value the smoke test sent: ${sent:0:4}..."
 done
 pass "the collector holds none of the smoke test's tokens, keys, cookies, passwords or its email"
 

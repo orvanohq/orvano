@@ -83,6 +83,12 @@ public sealed class SpanScrubber : BaseProcessor<Activity>
             activity.SetStatus(activity.Status);
         }
 
+        // A caller's tracestate header becomes the server span's trace state: a raw header value, so it never leaves.
+        if (activity.TraceStateString is not null)
+        {
+            activity.TraceStateString = null;
+        }
+
         if (activity.Events.Any())
         {
             activity.ActivityTraceFlags &= ~ActivityTraceFlags.Recorded;

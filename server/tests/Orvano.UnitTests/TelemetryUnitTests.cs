@@ -35,12 +35,14 @@ public sealed class TelemetryUnitTests
         activity.SetTag("server.address", "attacker.example.org");
         activity.SetTag("http.request.header.authorization", "Bearer x");
         activity.SetStatus(ActivityStatusCode.Error, "detail with " + Key);
+        activity.TraceStateString = "leak=" + Key;
 
         SpanScrubber.Scrub(activity);
 
         Assert.Equal(["http.request.method", "http.response.status_code", "http.route", "orvano.request_id"],
             activity.TagObjects.Select(tag => tag.Key).Order(StringComparer.Ordinal));
         Assert.Null(activity.StatusDescription);
+        Assert.Null(activity.TraceStateString);
         Assert.Equal(ActivityStatusCode.Error, activity.Status);
         Assert.True(activity.Recorded);
     }
@@ -127,6 +129,9 @@ public sealed class TelemetryUnitTests
         var spans = new SpanRecorder();
         var logs = new LogRecorder();
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
+        // Export on (logs leave only with an endpoint); nothing listens on the discard port, so nothing leaves.
+        builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:9";
+        builder.Configuration["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf";
         builder.AddServiceDefaults(TelemetryText.Redact);
         builder.Services.AddOpenTelemetry()
             .WithTracing(tracing => tracing.AddSource(SourceName).AddProcessor(new SimpleActivityExportProcessor(spans)))
@@ -163,21 +168,35 @@ public sealed class TelemetryUnitTests
     }
 
     [Fact]
-    public void Without_a_redactor_no_log_is_exported() // covers: AC-9
+    public void Logs_are_exported_only_with_a_redactor_and_an_endpoint() // covers: AC-9, AC-12
     {
-        var without = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
-        without.AddServiceDefaults();
-        var with = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
-        with.AddServiceDefaults(TelemetryText.Redact);
-
-        Assert.DoesNotContain(without.Services, IsOpenTelemetryLogger);
-        Assert.Contains(with.Services, IsOpenTelemetryLogger);
+        Assert.DoesNotContain(Defaults(redact: false, endpoint: true).Services, IsOpenTelemetryLogger);
+        Assert.DoesNotContain(Defaults(redact: true, endpoint: false).Services, IsOpenTelemetryLogger);
+        Assert.Contains(Defaults(redact: true, endpoint: true).Services, IsOpenTelemetryLogger);
     }
 
-    private static bool IsOpenTelemetryLogger(ServiceDescriptor descriptor) =>
-        descriptor.ServiceType == typeof(ILoggerProvider)
-        && (descriptor.ImplementationType?.Name ?? descriptor.ImplementationFactory?.Method.ReturnType.Name ?? "").Contains("OpenTelemetry", StringComparison.Ordinal)
-        || (descriptor.ServiceType == typeof(ILoggerProvider) && descriptor.ImplementationFactory is not null && descriptor.ImplementationFactory.Method.DeclaringType?.Namespace?.StartsWith("OpenTelemetry", StringComparison.Ordinal) == true);
+    private static HostApplicationBuilder Defaults(bool redact, bool endpoint)
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
+        if (endpoint)
+        {
+            builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:9";
+        }
+
+        return redact ? builder.AddServiceDefaults(TelemetryText.Redact) : builder.AddServiceDefaults();
+    }
+
+    private static bool IsOpenTelemetryLogger(ServiceDescriptor descriptor)
+    {
+        if (descriptor.ServiceType != typeof(ILoggerProvider))
+        {
+            return false;
+        }
+
+        var name = descriptor.ImplementationType?.Name ?? descriptor.ImplementationFactory?.Method.ReturnType.Name ?? "";
+        var factoryNamespace = descriptor.ImplementationFactory?.Method.DeclaringType?.Namespace ?? "";
+        return name.Contains("OpenTelemetry", StringComparison.Ordinal) || factoryNamespace.StartsWith("OpenTelemetry", StringComparison.Ordinal);
+    }
 
     private static ActivityListener Listen()
     {

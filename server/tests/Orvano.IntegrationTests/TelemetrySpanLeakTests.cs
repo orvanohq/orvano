@@ -22,6 +22,7 @@ public sealed class TelemetrySpanLeakTests(PostgresFixture postgres) : IClassFix
             Assert.True(!Leaks(text, script).Any(), $"A span holds a sent value ({string.Join(", ", Leaks(text, script))}): {text}");
             Assert.Equal(0, span.Events);
             Assert.Null(span.StatusDescription);
+            Assert.Null(span.TraceState);
             foreach (var (key, _) in span.Tags)
             {
                 var allowed = SpanScrubber.Kept.Contains(key)
