@@ -240,7 +240,12 @@ test.describe("what each role gets (spec 0088, AC-4, AC-16)", () => {
       const minRole = paletteActions[id].minRole;
       await expect(item(page, id)).toHaveCount(minRole === "admin" ? 0 : 1);
     }
-    for (const key of ["auditLog", "instanceSettings", "settingsDelete"]) {
+    for (const key of [
+      "auditLog",
+      "instanceSettings",
+      "settingsDelete",
+      "setupCheck",
+    ]) {
       await expect(item(page, key)).toHaveCount(0);
     }
   });

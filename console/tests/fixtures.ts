@@ -22,6 +22,8 @@ import type {
   TableModel,
   User,
   WebhookEventType,
+  SetupCheckItem,
+  SetupCheckReport,
 } from "@orvano/management";
 import type { FieldProblem, Page as ApiPage } from "orvano";
 
@@ -537,6 +539,88 @@ export const noGitHubApp: GitHubAppStatus = {
   },
 };
 
+/** One setup check row (spec 0091). */
+export function setupCheck(
+  id: string,
+  status: "passed" | "attention" | "optional",
+  reason: string,
+  detail: string,
+  extra: Partial<SetupCheckItem> = {},
+): SetupCheckItem {
+  return {
+    id,
+    required: status !== "optional" && id !== "github",
+    status,
+    reason,
+    detail,
+    records: [],
+    ...extra,
+  };
+}
+
+/** A setup check answer from its rows, with the totals the server counts. */
+export function setupReport(checks: SetupCheckItem[]): SetupCheckReport {
+  const required = checks.filter((check) => check.required);
+  return {
+    checked_at: "2026-12-15T10:00:00.000000Z",
+    required: required.length,
+    passed: required.filter((check) => check.status === "passed").length,
+    checks,
+  };
+}
+
+/** Every required check passed: the default answer, so the Projects notice stays away. */
+export const allPassedChecks: SetupCheckReport = setupReport([
+  setupCheck(
+    "domain",
+    "passed",
+    "reaches_this_server",
+    "orvano.example.com resolves to this server.",
+  ),
+  setupCheck(
+    "https",
+    "passed",
+    "trusted",
+    "Let's Encrypt certificate, valid until 13 February 2027. Caddy renews it on its own.",
+  ),
+  setupCheck(
+    "function_runner",
+    "passed",
+    "ready",
+    "orvano-executor reached Docker 27.3.1 through the socket proxy, runtime runc.",
+  ),
+  setupCheck(
+    "database",
+    "passed",
+    "connected_no_backups",
+    "PostgreSQL 17.2 answered. Automatic backups come in a later version; until then, back up by hand.",
+  ),
+  setupCheck(
+    "admin",
+    "passed",
+    "admins_present",
+    "ada@example.com is the instance admin.",
+  ),
+  setupCheck(
+    "smtp",
+    "passed",
+    "signed_in",
+    "Orvano signed in to smtp.example.com:587 (STARTTLS).",
+  ),
+  setupCheck(
+    "sites_dns",
+    "passed",
+    "wildcard_ok",
+    "*.sites.example.com points to this server.",
+  ),
+  setupCheck(
+    "github",
+    "optional",
+    "not_connected",
+    "No GitHub App yet. Create one to deploy functions and sites on push.",
+  ),
+]);
+
 export class ApiMock {
   readonly requests: {
     method: string;
@@ -565,6 +649,7 @@ export class ApiMock {
     ["GET /v1/audit_events", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/smtp", [{ status: 200, body: noSmtpSettings }]],
     ["GET /v1/github/app", [{ status: 200, body: noGitHubApp }]],
+    ["GET /v1/setup/checks", [{ status: 200, body: allPassedChecks }]],
     ["GET /v1/email/auth_templates", [{ status: 200, body: sampleTemplates }]],
     ["GET /v1/email/messages", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/account_messages", [{ status: 200, body: page([]) }]],

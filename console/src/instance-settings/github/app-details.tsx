@@ -1,3 +1,4 @@
+import { forgetSetupChecks } from "@/setup-check/setup-check";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -372,6 +373,7 @@ function RemoveApp({
   const finish = async () => {
     onRemoved(app);
     client.removeQueries({ queryKey: githubInstallationsKey });
+    forgetSetupChecks(client);
     await client.invalidateQueries({ queryKey: githubAppKey });
   };
 

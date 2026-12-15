@@ -31,6 +31,7 @@ import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadError } from "@/components/states/load-error";
 import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
+import { forgetSetupChecks } from "@/setup-check/setup-check";
 
 import {
   bodyOf,
@@ -123,6 +124,7 @@ function SmtpForm({ settings }: { settings: SmtpSettings }) {
         bodyOf(values, dirtyFields, settings.configured),
       );
       client.setQueryData(smtpSettingsKey, next);
+      forgetSetupChecks(client);
       form.reset(valuesOf(next));
       setSaved(true);
     } catch (error) {
@@ -146,6 +148,7 @@ function SmtpForm({ settings }: { settings: SmtpSettings }) {
         updated_at: null,
       };
       client.setQueryData(smtpSettingsKey, empty);
+      forgetSetupChecks(client);
       form.reset(valuesOf(empty));
       setSaved(false);
     } catch (error) {

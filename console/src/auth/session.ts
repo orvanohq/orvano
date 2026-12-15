@@ -24,6 +24,20 @@ export const resetPasswordRoute = "/reset-password/";
 /** The topic email unsubscribe page (spec 0054, AC-20): for anyone holding a link, signed in or not, never redirected. */
 export const unsubscribeRoute = "/unsubscribe/";
 export const projectsRoute = "/";
+/** The setup check (spec 0091, AC-20): where a claim made in this tab lands. */
+export const setupCheckRoute = "/setup-check/";
+
+let claimedInThisTab = false;
+
+/** The setup form's successful claim: from now on this tab leaves `/setup/` for the setup check. */
+export function markClaimed() {
+  claimedInThisTab = true;
+}
+
+/** Where a signed in visit to `/setup/` goes: the setup check right after a claim here, else Projects. */
+export function afterSetupRoute(): string {
+  return claimedInThisTab ? setupCheckRoute : projectsRoute;
+}
 /**
  * The CLI sign in approval page (spec 0031): it needs a session like any console page, but any session may approve,
  * whatever its access, so the gate never swaps it for "finishing setup" or "no access".
