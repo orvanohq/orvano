@@ -1,7 +1,7 @@
 # 0092. Backups and restore: encrypted nightly backups, a project rows restore and a proven instance restore
 
 **Date**: 2026-12-15
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
