@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Orvano.Infrastructure.Jobs;
@@ -32,11 +33,11 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         }
     }
 
-    private async Task<World> StartAsync(object? link = null)
+    private async Task<World> StartAsync(object? link = null, IReadOnlyDictionary<string, string>? settings = null)
     {
         var stub = github.Stub;
         stub.Reset();
-        var (host, owner, admin) = await StartWithGitHubAsync(postgres, stub);
+        var (host, owner, admin) = await StartWithGitHubAsync(postgres, stub, more: settings);
         var client = host.Client();
         await CreateAppAsync(client, admin, stub);
         var project = await client.CreateProjectIdAsync(admin, "Web", Cancel);
@@ -346,5 +347,85 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         Assert.Equal(["other"], left.Select(d => d.GetProperty("git").GetProperty("branch").GetString()));
         Assert.Contains("site_deployment.deleted", await SiteOutboxAsync(world.Owner, world.Project));
         Assert.Equal((HttpStatusCode.OK, "<p>kept preview</p>"), await world.Client.SiteTextAsync("other--blog"));
+    }
+
+    // covers: AC-19
+    [Fact]
+    public async Task No_token_jwt_or_codeload_secret_reaches_a_log_event_audit_row_job_or_answer()
+    {
+        await using var world = await StartAsync(settings: new Dictionary<string, string>
+        {
+            ["Logging:LogLevel:Default"] = "Debug",
+            ["Logging:LogLevel:Microsoft.EntityFrameworkCore"] = "Information",
+            ["Logging:LogLevel:Npgsql"] = "Information",
+        });
+        var bodies = new StringBuilder();
+        async Task SendAsync(HttpRequestMessage request)
+        {
+            using var response = await world.Client.SendAsync(request, Cancel);
+            bodies.AppendLine(await response.Content.ReadAsStringAsync(Cancel));
+        }
+
+        await SendAsync(Sites(HttpMethod.Post, "/blog/github", world.Admin, world.Project, DefaultLink));
+        await PushAsync(world, "main", "prod v2");
+        var head = await PushAsync(world, "feature", "preview v1");
+        await SendAsync(github.Stub.Delivery("pull_request", GitHubStub.PullRequestBody(world.Repository, "opened", 7, "feature", head)));
+        await RunAsync(world);
+        Assert.NotEmpty(github.Stub.Comments);
+        await SendAsync(Sites(HttpMethod.Post, "/blog/github/deploy", world.Admin, world.Project, new { branch = "feature" }));
+        github.Stub.Fault = GitHubStubFault.ArchiveGone;
+        await PushAsync(world, "feature", "preview v2");
+        github.Stub.Fault = GitHubStubFault.None;
+        await SendAsync(github.Stub.Delivery("pull_request", GitHubStub.PullRequestBody(world.Repository, "closed", 7, "feature", head)));
+        await RunAsync(world);
+        await SendAsync(Sites(HttpMethod.Get, "/blog/github", world.Admin, world.Project));
+        await SendAsync(Sites(HttpMethod.Get, "/blog/aliases", world.Admin, world.Project));
+        await SendAsync(Sites(HttpMethod.Get, "/blog/deployments", world.Admin, world.Project));
+        using (var scope = world.Host.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
+            var job = ActivatorUtilities.CreateInstance<PrunePreviewsJob>(scope.ServiceProvider);
+            await job.HandleAsync(new JobContext<NoPayload>(JobId.New(), new NoPayload(), 1, null, null, DateTimeOffset.UtcNow), Cancel);
+        }
+
+        await world.Host.FlushLogsAsync();
+
+        var rows = new StringBuilder();
+        foreach (var sql in new[]
+        {
+            "SELECT coalesce(string_agg(payload::text, E'\\n'), '') FROM core.outbox_events",
+            "SELECT coalesce(string_agg(payload::text, E'\\n'), '') FROM core.events",
+            "SELECT coalesce(string_agg(coalesce(diff::text, '') || ' ' || coalesce(target_id, ''), E'\\n'), '') FROM core.audit_events",
+            "SELECT coalesce(string_agg(payload::text, E'\\n'), '') FROM core.jobs",
+            "SELECT coalesce(string_agg(coalesce(convert_from(response_body, 'UTF8'), ''), E'\\n'), '') FROM core.idempotency_keys",
+            "SELECT coalesce(string_agg(message || ' ' || coalesce(fields::text, ''), E'\\n'), '') FROM logs.entries",
+            "SELECT coalesce(string_agg(text, E'\\n'), '') FROM sites.build_logs",
+        })
+        {
+            rows.AppendLine(await ScalarAsync<string>(world.Owner, sql, Cancel));
+        }
+
+        Assert.NotEmpty(github.Stub.IssuedTokens);
+        var needles = new List<(string Name, string Value)>
+        {
+            ("client secret", github.Stub.ClientSecret),
+            ("webhook secret", github.Stub.WebhookSecret),
+            ("private key", "PRIVATE KEY"),
+            ("codeload token", "codeload_"),
+            ("jwt", "eyJ"),
+        };
+        needles.AddRange(github.Stub.IssuedTokens.Select(t => ("installation token", t)));
+        foreach (var (where, text) in new[] { ("logs", world.Host.Logs.AllText), ("answers", bodies.ToString()), ("rows", rows.ToString()) })
+        {
+            foreach (var (name, value) in needles)
+            {
+                Assert.False(text.Contains(value, StringComparison.Ordinal), $"The {name} reached the {where}.");
+            }
+        }
+
+        // The comment carries only Orvano's own values: its marker, the site's name and addresses, never a token.
+        var comment = Assert.Single(github.Stub.Comments.Values);
+        Assert.StartsWith("<!-- orvano:preview:", comment.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(needles, n => comment.Body.Contains(n.Value, StringComparison.Ordinal));
     }
 }

@@ -50,6 +50,7 @@ public sealed class SchedulerTests(PostgresFixture postgres) : IClassFixture<Pos
              "github.trim|code|25 3 * * *|UTC|github.trim|{}|true|2026-11-30 03:25:00+00", "kept.data|data",
              "logs.partitions|code|5 * * * *|UTC|logs.partitions|{}|true|2026-11-29 12:05:00+00", "pipeline.trim_dead|code|17 * * * *|UTC|pipeline.trim_dead|{}|true|2026-11-29 12:17:00+00",
              "sites.domains.check|code|*/5 * * * *|UTC|sites.domains.check|{}|true|2026-11-29 12:05:00+00",
+             "sites.prune_previews|code|17 5 * * *|UTC|sites.prune_previews|{}|true|2026-11-30 05:17:00+00",
              "sites.sweep|code|47 4 * * *|UTC|sites.sweep|{}|true|2026-11-30 04:47:00+00",
              "storage.sweep|code|20 4 * * *|UTC|storage.sweep|{}|true|2026-11-30 04:20:00+00",
              "storage.uploads.trim|code|*/15 * * * *|UTC|storage.uploads.trim|{}|true|2026-11-29 12:15:00+00",

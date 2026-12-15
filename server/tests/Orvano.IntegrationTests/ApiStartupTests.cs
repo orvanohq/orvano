@@ -341,6 +341,7 @@ public sealed class ApiStartupTests
             ["site_deployment.build_limit_reached"] = 409,
             ["site_deployment.not_ready"] = 409,
             ["site_deployment.upload_busy"] = 429,
+            ["site_github_link.not_found"] = 404,
             ["storage.bucket_not_found"] = 404,
             ["storage.bucket_exists"] = 409,
             ["storage.bucket_limit_reached"] = 409,
