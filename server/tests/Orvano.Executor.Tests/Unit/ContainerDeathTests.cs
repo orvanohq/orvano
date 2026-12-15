@@ -116,6 +116,50 @@ public sealed class ContainerDeathTests
         Assert.True(ContainerDeath.Poll <= TimeSpan.FromMilliseconds(100));
     }
 
+    [Fact]
+    public async Task A_site_instance_Docker_still_shows_running_after_its_connection_broke_is_read_until_it_goes()
+    {
+        // The NextSiteTests flake (spec 0082, AC-13): one read showed the killed instance running, so it stayed in the
+        // pool and the next request joined it, answering out_of_memory or a timeout instead of 200 from a new instance.
+        var docker = new Script(Running, Running, KilledUnflagged);
+
+        Assert.Equal("out_of_memory", await SiteDiedAsync(docker));
+        Assert.Equal(3, docker.Reads);
+    }
+
+    [Fact]
+    public async Task A_site_instance_still_running_after_the_settle_time_stays()
+    {
+        var docker = new Script(Running);
+
+        Assert.Null(await SiteDiedAsync(docker));
+        Assert.True(docker.Reads > 1);
+    }
+
+    [Fact]
+    public async Task A_site_instance_flagged_while_still_running_goes_as_out_of_memory()
+    {
+        Assert.Equal("out_of_memory", await SiteDiedAsync(new Script(Running with { OOMKilled = true })));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(143)]
+    public async Task A_site_instance_that_exited_otherwise_goes_as_crashed(long exitCode)
+    {
+        Assert.Equal("crashed", await SiteDiedAsync(new Script(new ContainerState("exited", false, false, exitCode, 0))));
+    }
+
+    [Fact]
+    public async Task A_site_instance_that_is_gone_goes_as_crashed()
+    {
+        Assert.Equal("crashed", await SiteDiedAsync(new Script([null])));
+    }
+
+    private static Task<string?> SiteDiedAsync(Script docker) =>
+        SiteInvoker.DiedAsync(docker.InspectAsync, TimeProvider.System, Settle, Poll, Cancel);
+
     private static Task<bool> DecideAsync(Script docker) =>
         ContainerDeath.OutOfMemoryAsync(docker.InspectAsync, TimeProvider.System, Settle, Poll, Cancel);
 
