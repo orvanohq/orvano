@@ -200,6 +200,19 @@ else
 fi
 if "$scripts/release-bundle.sh" '0.3' "$work/bundle2" >/dev/null 2>&1; then bad "bundling a bad version should fail"; else ok; fi
 
+# --- The install script (spec 0089, AC-6) ---
+if "$scripts/release-install.sh" 0.3.0-alpha.1 "$work/install" >/dev/null; then
+  ok
+  expect_eq "install.sh diff" 'ORVANO_INSTALL_VERSION="0.3.0-alpha.1"' \
+    "$(diff "$root/deploy/install.sh" "$work/install/install.sh" | grep '^>' | sed 's/^> //')"
+  expect_eq "install.sh diff size" "1" "$(diff "$root/deploy/install.sh" "$work/install/install.sh" | grep -c '^<')"
+  [[ -x "$work/install/install.sh" ]] && ok || bad "the stamped install.sh is not executable"
+  sh -n "$work/install/install.sh" && ok || bad "the stamped install.sh does not parse"
+else
+  bad "release-install.sh failed"
+fi
+if "$scripts/release-install.sh" 'v0.3.0' "$work/install2" >/dev/null 2>&1; then bad "stamping install.sh with a bad version should fail"; else ok; fi
+
 
 # --- The templates mirror (spec 0079, AC-25) ---
 # Every template file is in Git: a file an ignore rule hides (a template's bin/, say) is in the folder here but missing
