@@ -136,6 +136,84 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
         return address is not null && System.Net.IPAddress.TryParse(address, out var parsed) ? parsed.ToString() : null;
     }
 
+    // ---- Spec 0092, AC-16: the backup commands inside the orvano image ------------------------------------------
+
+    /// <summary>Where <c>--from</c> is mounted, read only, in the one off container.</summary>
+    public const string SourceMount = "/restore-source";
+
+    /// <summary><c>exec</c> in the running <c>orvano</c>: the image's own <c>dotnet Orvano.Host.dll</c> with <paramref name="command"/>.</summary>
+    public IReadOnlyList<string> ExecArguments(IReadOnlyList<string> command) =>
+        Compose(["exec", "-T", "orvano", "dotnet", "Orvano.Host.dll", .. command]);
+
+    /// <summary>
+    /// A one off container of the <c>orvano</c> service (<c>run --rm</c>): the service's image, environment, volumes,
+    /// networks, user, read only root, <c>/tmp</c> tmpfs, <c>cap_drop</c> and security options, and no published port
+    /// (Compose publishes none without <c>--service-ports</c>, and gives a one off container no restart policy). The
+    /// entrypoint is the image's own program, named again so a Compose <c>command:</c> can never stand in its place.
+    /// <paramref name="source"/>, when set, is mounted read only at <see cref="SourceMount"/>; without
+    /// <paramref name="withDependencies"/> nothing else starts (<c>--no-deps</c>).
+    /// </summary>
+    public IReadOnlyList<string> RunArguments(IReadOnlyList<string> command, string? source, bool withDependencies) =>
+        Compose([
+            "run", "--rm", .. withDependencies ? Array.Empty<string>() : ["--no-deps"], "-T",
+            .. source is null ? Array.Empty<string>() : ["--volume", $"{source}:{SourceMount}:ro"],
+            "--entrypoint", "dotnet", "orvano", "Orvano.Host.dll", .. command,
+        ]);
+
+    public IReadOnlyList<string> StopOrvanoArguments => Compose("stop", "orvano");
+
+    public IReadOnlyList<string> PostgresUpArguments => Compose("up", "--detach", "--wait", "postgres");
+
+    /// <summary>Whether the <c>orvano</c> service has a running container (<c>ps</c> lists running containers only).</summary>
+    public async Task<bool> OrvanoRunningAsync(CancellationToken cancellationToken)
+    {
+        var ps = await RunAsync(Compose("ps", "--quiet", "orvano"), passThrough: false, cancellationToken).ConfigureAwait(false);
+        if (!ps.Succeeded)
+        {
+            throw CliErrors.DockerUnavailable($"docker compose ps failed: {redactor.Clean(DockerChecks.FirstLine(ps.Error) ?? "no reason given")}.");
+        }
+
+        return DockerChecks.FirstLine(ps.Output) is not null;
+    }
+
+    /// <summary>Starts <c>postgres</c> alone and waits until it is healthy.</summary>
+    public async Task PostgresUpAsync(CancellationToken cancellationToken)
+    {
+        var up = await RunAsync(PostgresUpArguments, passThrough: true, cancellationToken).ConfigureAwait(false);
+        if (!up.Succeeded)
+        {
+            throw CliErrors.ServerStartFailed(
+                $"postgres did not start: {redactor.Clean(DockerChecks.LastLine(up.Error) ?? $"docker compose up exited with {up.ExitCode}")}", folder.Dir);
+        }
+    }
+
+    /// <summary>Stops the <c>orvano</c> service (a stopped container stays stopped whatever its restart policy).</summary>
+    public async Task StopOrvanoAsync(CancellationToken cancellationToken)
+    {
+        var stop = await RunAsync(StopOrvanoArguments, passThrough: true, cancellationToken).ConfigureAwait(false);
+        if (!stop.Succeeded)
+        {
+            throw CliErrors.DockerUnavailable($"docker compose stop orvano failed: {redactor.Clean(DockerChecks.FirstLine(stop.Error) ?? $"exit code {stop.ExitCode}")}.");
+        }
+    }
+
+    /// <summary>
+    /// Runs a backup command (AC-14) and reads its JSON lines as they come; each progress stage goes to
+    /// <paramref name="onStage"/>. Its stderr is kept, never passed through, and only its last line is ever shown, redacted.
+    /// </summary>
+    public async Task<BackupOutcome> RunBackupCommandAsync(IReadOnlyList<string> arguments, Action<string> onStage, CancellationToken cancellationToken)
+    {
+        using var lines = new BackupLines(onStage);
+        var run = await DockerChecks.RunAsync(Host, arguments, cancellationToken, outputTo: lines).ConfigureAwait(false);
+        lines.Flush();
+        if (!run.Started)
+        {
+            throw CliErrors.DockerUnavailable("Docker is not installed, or docker is not on your PATH.");
+        }
+
+        return new BackupOutcome(run.ExitCode, redactor.CleanOrNull(DockerChecks.LastLine(run.Error)), lines.Result, lines.Failure);
+    }
+
     // A container ID or network name as Docker writes them; anything else never reaches a template.
     private static bool IsDockerName(string text) => text.Length is > 0 and <= 128 && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
 
@@ -145,3 +223,6 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
         _ => $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}",
     };
 }
+
+/// <summary>How a backup command inside the image ended: its exit code, its last stderr line (redacted), its result or its error.</summary>
+internal sealed record BackupOutcome(int ExitCode, string? LastError, System.Text.Json.JsonElement? Result, BackupFailure? Failure);

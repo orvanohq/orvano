@@ -3,7 +3,10 @@ using Orvano.Cli.Core;
 
 namespace Orvano.Cli.Commands.Server;
 
-/// <summary><c>orvano server</c> (spec 0089): set up Orvano on a Linux server. <c>init</c> is its one command for now.</summary>
+/// <summary>
+/// <c>orvano server</c>: set up Orvano on a Linux server (<c>init</c>, spec 0089), and back it up and restore it
+/// (<c>backup</c>, <c>backups</c>, <c>restore</c>, spec 0092).
+/// </summary>
 internal static class ServerCommands
 {
     public static Command Create(CliHost host)
@@ -47,6 +50,48 @@ internal static class ServerCommands
             SmtpFromName = parse.GetValue(smtpFromName),
         }, parse.GetValue(dir) ?? ServerFolder.DefaultDir, parse.GetValue(imageTag), cancellationToken)));
         server.Add(init);
+        server.Add(Backup(host));
+        server.Add(Backups(host));
+        server.Add(Restore(host));
         return server;
+    }
+
+    private static Option<string> Dir() =>
+        new("--dir") { Description = $"The folder orvano server init set up. Default: {ServerFolder.DefaultDir}.", DefaultValueFactory = _ => ServerFolder.DefaultDir };
+
+    private static Command Backup(CliHost host)
+    {
+        var dir = Dir();
+        var backup = new Command("backup", "Back up this server's Orvano now: the database and the files, encrypted, to the backup folder or bucket.") { dir };
+        backup.SetAction(Cli.Action(host, (context, parse, cancellationToken) =>
+            ServerBackups.BackupAsync(context, parse, parse.GetValue(dir) ?? ServerFolder.DefaultDir, cancellationToken)));
+        return backup;
+    }
+
+    private static Command Backups(CliHost host)
+    {
+        var dir = Dir();
+        var from = new Option<string?>("--from") { Description = "List the backups in this folder (it holds bkp_... folders, such as a copy from another server) instead of the backup target." };
+        var backups = new Command("backups", "List this server's backups, newest first, and which of them can be restored here.") { dir, from };
+        backups.SetAction(Cli.Action(host, (context, parse, cancellationToken) =>
+            ServerBackups.ListAsync(context, parse, parse.GetValue(dir) ?? ServerFolder.DefaultDir, parse.GetValue(from), cancellationToken)));
+        return backups;
+    }
+
+    private static Command Restore(CliHost host)
+    {
+        var dir = Dir();
+        var backup = new Option<string?>("--backup") { Description = "The backup to restore (bkp_...). Default: the newest one that can be restored here." };
+        var from = new Option<string?>("--from") { Description = "Restore from this folder of bkp_... folders, such as a copy from another server, instead of the backup target." };
+        var intoEmpty = new Option<bool>("--into-empty") { Description = "Restore into the configured database as it is, when it holds no tables (an external Postgres where you made an empty database)." };
+        var abandon = new Option<bool>("--abandon") { Description = "Remove the marker of a restore that did not finish, without restoring, so Orvano can start again." };
+        var yes = new Option<bool>("--yes") { Description = "Restore without asking for the typed word restore." };
+        var restore = new Command("restore", "Replace this server's Orvano with a backup: a safety backup first, then the database and the files. Orvano stops until it is done.")
+        {
+            dir, backup, from, intoEmpty, abandon, yes,
+        };
+        restore.SetAction(Cli.Action(host, (context, parse, cancellationToken) => ServerBackups.RestoreAsync(context, parse, parse.GetValue(dir) ?? ServerFolder.DefaultDir,
+            new RestoreFlags(parse.GetValue(backup), parse.GetValue(from), parse.GetValue(intoEmpty), parse.GetValue(abandon), parse.GetValue(yes)), cancellationToken)));
+        return restore;
     }
 }

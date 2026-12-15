@@ -19,11 +19,14 @@ internal static partial class ServerEnv
     public const string Domain = "ORVANO_DOMAIN";
     public const string Version = "ORVANO_VERSION";
 
+    /// <summary>The host folder of the local backup target (spec 0092, AC-23), set on a fresh install to <c>&lt;dir&gt;/backups</c>.</summary>
+    public const string BackupPath = "ORVANO_BACKUP_PATH";
+
     /// <summary>The settings this command generates, in the order the plan lists them.</summary>
     public static readonly IReadOnlyList<string> Generated = [PostgresPassword, MasterKey, ExecutorToken, SetupToken];
 
-    /// <summary>Every commented line the build sets: the generated ones and the domain.</summary>
-    public static readonly IReadOnlyList<string> Set = [.. Generated, Domain];
+    /// <summary>Every commented line the build sets: the generated ones, the domain and the backup folder.</summary>
+    public static readonly IReadOnlyList<string> Set = [.. Generated, Domain, BackupPath];
 
     [GeneratedRegex(@"^# (?<name>[A-Z][A-Z0-9_]*)=", RegexOptions.CultureInvariant)]
     private static partial Regex CommentedSetting();

@@ -716,6 +716,146 @@ internal static class GeneratedOperations
         },
         new()
         {
+            Id = "backup.list",
+            Method = "GET",
+            Path = "/v1/backups",
+            Command = ["backups", "list"],
+            Summary = "List the instance's backups (nightly, manual and pre_restore), newest first.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = false,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = true,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = "data",
+            Columns = ["id", "kind", "status", "target", "created_at", "started_at"],
+        },
+        new()
+        {
+            Id = "backup.create",
+            Method = "POST",
+            Path = "/v1/backups",
+            Command = ["backups", "create"],
+            Summary = "Back up the whole instance now (kind manual). The answer is the queued run; it runs in the background.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = false,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "backup.get_status",
+            Method = "GET",
+            Path = "/v1/backups/status",
+            Command = ["backups", "status"],
+            Summary = "Get the instance's backup settings, the next nightly run, the backup running now and the newest that succeeded and failed.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = false,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "backup.get",
+            Method = "GET",
+            Path = "/v1/backups/{backup_id}",
+            Command = ["backups", "get"],
+            Summary = "Get one instance backup, with the command that restores the instance from it.",
+            Arguments =
+            [
+                new("backup_id", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = false,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "db_backup.list",
+            Method = "GET",
+            Path = "/v1/db/backups",
+            Command = ["db", "backups", "list"],
+            Summary = "List the backups that hold this project's rows, newest first, with whether its tables still match each.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = true,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = "data",
+            Columns = ["id", "kind", "status", "target", "created_at", "started_at"],
+        },
+        new()
+        {
+            Id = "db_backup.get",
+            Method = "GET",
+            Path = "/v1/db/backups/{backup_id}",
+            Command = ["db", "backups", "get"],
+            Summary = "Get one backup that holds this project's rows.",
+            Arguments =
+            [
+                new("backup_id", false, ""),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
             Id = "migration.get",
             Method = "GET",
             Path = "/v1/db/migrations/{migration_id}",
@@ -3973,8 +4113,10 @@ internal static class GeneratedOperations
         "agent-tokens create",
         "agent-tokens list",
         "agent-tokens revoke",
+        "db backup",
         "db migrate status",
         "db migrate up",
+        "db restore",
         "db rows count",
         "db rows delete",
         "db rows get",
@@ -4038,6 +4180,8 @@ internal static class GeneratedOperations
         new("auth providers", "OAuth sign in providers of the project in use."),
         new("auth security", "Sign in security settings of the project in use."),
         new("auth signing-keys", "The keys that sign the project's user tokens."),
+        new("backups", "Backups of the whole instance, made by the server. orvano server backup and restore act on the machine itself."),
+        new("db backups", "Backups that hold the rows of the project in use. orvano db backup and orvano db restore make and use them."),
         new("db schema", "The project's tables as the server sees them."),
         new("db tables", "One table of the project in use."),
         new("docs", "Read the Orvano docs."),

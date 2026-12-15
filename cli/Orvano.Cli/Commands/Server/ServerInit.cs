@@ -114,7 +114,16 @@ internal static class ServerInit
         WriteFiles(context, folder, fresh, domain!, version, redactor, warnings, out var held);
         using (held)
         {
-            var setupToken = ReadEnv(folder).GetValueOrDefault(ServerEnv.SetupToken);
+            var stored = ReadEnv(folder);
+            var setupToken = stored.GetValueOrDefault(ServerEnv.SetupToken);
+
+            // Before the start, so Compose never makes the backup folder itself as root (spec 0092, AC-23).
+            var backups = BackupFolder.Resolve(folder, stored);
+            if (await BackupFolder.EnsureAsync(host, backups, cancellationToken).ConfigureAwait(false))
+            {
+                context.Output.Notice($"Made the backup folder {backups} (mode 0700, owner uid 1654).");
+            }
+
             await stack.PullAsync(version, cancellationToken).ConfigureAwait(false);
             await stack.StartAsync(cancellationToken).ConfigureAwait(false);
             context.Output.Notice("Every service is healthy.");
@@ -212,6 +221,7 @@ internal static class ServerInit
                 }
 
                 values[ServerEnv.Domain] = domain;
+                values[ServerEnv.BackupPath] = Path.Combine(folder.Dir, ServerFolder.BackupsFolder);
                 var env = ServerEnv.Build(Encoding.UTF8.GetString(ServerAssets.EnvExample), values, version, context.Host.Time.GetUtcNow());
                 folder.RemoveOwnTemps();
                 folder.Write(ServerFolder.EnvFile, Encoding.UTF8.GetBytes(env), ServerFolder.SecretMode);
@@ -253,6 +263,8 @@ internal static class ServerInit
             new(folder.ComposePath, Mode(ServerFolder.SharedMode), FileAction(folder.ComposePath)),
             new(folder.CaddyPath, Mode(ServerFolder.SharedMode), FileAction(folder.CaddyPath)),
         };
+        var backups = fresh ? Path.Combine(folder.Dir, ServerFolder.BackupsFolder) : BackupFolder.Resolve(folder, ReadEnv(folder));
+        files.Add(new(backups, Mode(ServerFolder.FolderMode), Directory.Exists(backups) ? "keep" : "create"));
         IReadOnlyList<string> generated = fresh ? [.. ServerEnv.Generated] : [];
         IReadOnlyList<string> commands =
         [
@@ -261,6 +273,7 @@ internal static class ServerInit
         ];
         IReadOnlyList<string> steps =
         [
+            $"make the backup folder's owner uid {BackupFolder.Owner} (chown {BackupFolder.Owner} {backups})",
             "wait until caddy, docker-socket-proxy, orvano, orvano-executor and postgres are healthy (up to 600 seconds)",
             "read GET /v1/setup on orvano's own address; when it is not claimed, claim it with the admin you give and the setup token in .env",
             "save SMTP and send a test email to the admin, unless you skip SMTP",
