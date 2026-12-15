@@ -36,6 +36,7 @@ import { copySource } from "./evidence.ts";
 import { run, sh, sweepProcesses, tail, waitPortFree } from "./exec.ts";
 import {
   gatePassed,
+  holdReason,
   inputsStep,
   gateStatus,
   guardedEnvNames,
@@ -388,6 +389,8 @@ async function runAttempt(
       envFile,
     });
   } catch (error) {
+    // AC-7b: a failed start may still have left processes behind.
+    sweepProcesses(dirs.root);
     await watcher.stop();
     writeRedacted(
       join(files, "setup.log"),
@@ -444,6 +447,8 @@ async function runAttempt(
       }
     }
   } catch (error) {
+    // AC-7b: a failed start may still have left processes behind.
+    sweepProcesses(dirs.root);
     await watcher.stop();
     writeRedacted(
       join(files, "setup.log"),
@@ -465,6 +470,23 @@ async function runAttempt(
     const swept = sweepProcesses(dirs.root);
     const free = await waitPortFree(3000, 10_000);
     setupLog += `after the agent: ${swept} leftover processes killed; port 3000 ${free ? "free" : "still busy"}\n`;
+    if (!free) {
+      // Held by a process outside the attempt: not the agent's failure, so not charged to it.
+      await watcher.stop();
+      writeRedacted(join(files, "setup.log"), setupLog, redactor);
+      await deleteProject(provisioned.manage, provisioned.project);
+      return attemptOf(
+        n,
+        "error",
+        "setup_failed",
+        "port 3000 is still in use after the agent ended and its leftover processes were stopped",
+        {
+          turns: outcome.turns,
+          cost_usd: outcome.costUsd,
+          cost_known: outcome.costKnown,
+        },
+      );
+    }
   }
   const approvals = await watcher.stop();
   const used =
@@ -543,7 +565,8 @@ async function runAttempt(
         roots: shared.guardRoots,
         serverHost: new URL(shared.server.url).hostname,
         skills: shared.skills,
-        work: dirs.work,
+        works: realWorks(dirs.work),
+        home: isolatedHome ? dirs.home : homedir(),
         localSignIn: !isolatedHome,
       });
       steps.push(
@@ -1020,21 +1043,16 @@ export async function main(args: readonly string[]): Promise<number> {
         scenario.gate === null && round > 1
           ? gateReserve()
           : { usd: 0, minutes: 0 };
-      let held: Reason | null = stopped;
-      if (
-        held === null &&
-        options.agent === "claude" &&
-        run.cost_usd + scenario.caps.usd + reserve.usd > options.runBudget
-      ) {
-        held = "run_budget";
-      }
-      if (
-        held === null &&
-        Date.now() + (scenario.caps.minutes + reserve.minutes) * 60_000 >
-          deadline
-      ) {
-        held = "run_time";
-      }
+      const hold = {
+        paid: options.agent === "claude",
+        spent: run.cost_usd,
+        capUsd: scenario.caps.usd,
+        capMinutes: scenario.caps.minutes,
+        budget: options.runBudget,
+        deadline,
+      };
+      const held: Reason | null =
+        stopped ?? holdReason({ ...hold, now: Date.now(), reserve });
       // Only a stop without a reservation ends the run; a held skill retry leaves room for the gate runs.
       if (held !== null && reserve.usd === 0 && reserve.minutes === 0) {
         stopped = held;
@@ -1058,10 +1076,28 @@ export async function main(args: readonly string[]): Promise<number> {
       if (attempt.reason === "api_error") {
         // AC-13: one more try after 30 seconds, not counted against attempts.
         result.attempts.push(attempt);
-        console.log(`  api_error, retrying once in 30 seconds`);
-        await new Promise((r) => setTimeout(r, 30_000));
-        attempt = await runAttempt(shared, scenario, round);
-        run.cost_usd += attempt.cost_usd;
+        // The retry passes the same budget and time guard as any attempt.
+        const retryHeld = holdReason({
+          ...hold,
+          spent: run.cost_usd,
+          now: Date.now() + 30_000,
+          reserve,
+        });
+        if (retryHeld === null) {
+          console.log(`  api_error, retrying once in 30 seconds`);
+          await new Promise((r) => setTimeout(r, 30_000));
+          attempt = await runAttempt(shared, scenario, round);
+          run.cost_usd += attempt.cost_usd;
+        } else {
+          attempt = attemptOf(
+            round,
+            "error",
+            retryHeld,
+            retryHeld === "run_budget"
+              ? "the api_error retry would pass the run budget"
+              : "the api_error retry would pass the run's time limit",
+          );
+        }
       }
       result.attempts.push(attempt);
       console.log(
@@ -1073,6 +1109,15 @@ export async function main(args: readonly string[]): Promise<number> {
     rmSync(shared.workBase, { recursive: true, force: true });
   }
   return finish();
+}
+
+/** A folder as given and as its real path (on macOS the temp folder is `/var/...`, really `/private/var/...`). */
+function realWorks(dir: string): string[] {
+  try {
+    return [...new Set([dir, realpathSync(dir)])];
+  } catch {
+    return [dir];
+  }
 }
 
 async function run_(

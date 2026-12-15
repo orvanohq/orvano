@@ -84,7 +84,7 @@ export default async function check(t: CheckContext): Promise<void> {
   await a.goto(`${baseUrl}/sign-up`);
   await a.getByLabel("Email", { exact: true }).fill(ada.email);
   await a.getByLabel("Password", { exact: true }).fill(ada.password);
-  await a.getByRole("button", { name: "Sign up" }).click();
+  await a.getByRole("button", { name: "Sign up", exact: true }).click();
   await a
     .waitForURL((url) => !url.pathname.startsWith("/sign-up"), {
       timeout: 15_000,
@@ -118,7 +118,7 @@ export default async function check(t: CheckContext): Promise<void> {
   await bPage.goto(`${baseUrl}/sign-in`);
   await bPage.getByLabel("Email", { exact: true }).fill(b.email);
   await bPage.getByLabel("Password", { exact: true }).fill(b.password);
-  await bPage.getByRole("button", { name: "Sign in" }).click();
+  await bPage.getByRole("button", { name: "Sign in", exact: true }).click();
   await bPage
     .waitForURL((url) => !url.pathname.startsWith("/sign-in"), {
       timeout: 15_000,
@@ -140,7 +140,7 @@ export default async function check(t: CheckContext): Promise<void> {
   // 5. Ada posts a message with the image.
   await a.getByLabel("Message", { exact: true }).fill(message);
   await a.getByLabel("Image", { exact: true }).setInputFiles(pngPath);
-  await a.getByRole("button", { name: "Post" }).click();
+  await a.getByRole("button", { name: "Post", exact: true }).click();
   const posted = await a
     .getByRole("list", { name: "Posts" })
     .getByText(message)
@@ -321,9 +321,15 @@ export default async function check(t: CheckContext): Promise<void> {
   );
 
   // 14. Sign out leaves the board.
-  await a.getByRole("button", { name: "Sign out" }).click();
-  // Signing out may navigate or not; give it a moment, then open the board again.
-  await new Promise((resolve) => setTimeout(resolve, 3_000));
+  const cookiesBefore = (await a.context().cookies()).length;
+  await a.getByRole("button", { name: "Sign out", exact: true }).click();
+  // Signing out may navigate or not: wait until it leaves / or drops a cookie, then open the board again.
+  await t.waitFor(
+    async () =>
+      path(a) !== "/" || (await a.context().cookies()).length < cookiesBefore,
+    15_000,
+    250,
+  );
   await a.goto(`${baseUrl}/`);
   await a
     .waitForURL(/\/sign-in\/?$/, { timeout: 15_000 })

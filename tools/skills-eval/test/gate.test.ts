@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
@@ -18,6 +19,7 @@ import {
   gateStatus,
   guardedEnvNames,
   guardPath,
+  holdReason,
   inputsStep,
   inputsUsed,
   isolationBreach,
@@ -149,7 +151,8 @@ const input: IsolationInput = {
   roots: ["/repo", "/out"],
   serverHost: "127.0.0.1",
   skills: ["orvano-auth", "orvano-realtime"],
-  work: "/tmp/eval/a1/work",
+  works: ["/tmp/eval/a1/work", "/private/tmp/eval/a1/work"],
+  home: "/Users/me",
   localSignIn: false,
 };
 
@@ -423,4 +426,119 @@ test("the spec's passing commands are no breach (AC-8)", () => {
     ) ?? "",
     /guarded folder/,
   );
+});
+
+test("the web client check sees through wrappers and userinfo (review)", () => {
+  for (const command of [
+    'bash -c "curl https://evil.test/x"',
+    "env X=1 curl https://evil.test",
+    "timeout 5 curl https://evil.test",
+    "if true; then wget https://evil.test; fi",
+    "echo `curl https://evil.test`",
+    "curl https://localhost@evil.test/",
+    "NODE_OPTIONS= curl https://evil.test",
+  ]) {
+    assert.equal(webBreach(command, "127.0.0.1"), "evil.test", command);
+  }
+  assert.equal(
+    webBreach("timeout 5 curl http://127.0.0.1:3000", "127.0.0.1"),
+    null,
+  );
+});
+
+test("~ and $HOME forms of a guarded root are a breach (review)", () => {
+  const local = { ...input, roots: ["/Users/me/Orvano"] };
+  for (const command of [
+    "cat ~/Orvano/skills/x",
+    'ls "$HOME/Orvano"',
+    "ls ${HOME}/Orvano/tools",
+  ]) {
+    assert.match(
+      isolationBreach([use("Bash", { command })], local) ?? "",
+      /guarded folder/,
+      command,
+    );
+  }
+  assert.equal(
+    isolationBreach([use("Bash", { command: "ls ~/Orvano-other" })], local),
+    null,
+  );
+});
+
+test("an installed SKILL.md read by its real path passes, and .. out of it does not (review)", () => {
+  const local = { ...input, localSignIn: true };
+  const read = (file_path: string) =>
+    isolationBreach([use("Read", { file_path })], local);
+  assert.equal(
+    read("/private/tmp/eval/a1/work/.claude/skills/orvano-auth/SKILL.md"),
+    null,
+  );
+  assert.equal(read(".claude/skills/orvano-auth/SKILL.md"), null);
+  assert.match(
+    read("/tmp/eval/a1/work/.claude/skills/../../../x/SKILL.md") ?? "",
+    /outside the project/,
+  );
+  assert.match(
+    read("~/.claude/skills/x/SKILL.md") ?? "",
+    /outside the project/,
+  );
+  assert.match(
+    read("../../.claude/skills/x/SKILL.md") ?? "",
+    /outside the project/,
+  );
+});
+
+test("an attempt is held when its cap would pass the budget or the deadline (AC-7a, review)", () => {
+  const base = {
+    paid: true,
+    spent: 2,
+    capUsd: 3,
+    capMinutes: 45,
+    budget: 20,
+    now: 0,
+    deadline: 270 * 60_000,
+    reserve: { usd: 0, minutes: 0 },
+  };
+  assert.equal(holdReason(base), null);
+  assert.equal(holdReason({ ...base, spent: 17.5 }), "run_budget");
+  // A skill retry that would eat the room two gate runs still need.
+  assert.equal(
+    holdReason({
+      ...base,
+      spent: 12,
+      capUsd: 1,
+      reserve: { usd: 6, minutes: 90 },
+    }),
+    null,
+  );
+  assert.equal(
+    holdReason({
+      ...base,
+      spent: 14,
+      capUsd: 1,
+      reserve: { usd: 6, minutes: 90 },
+    }),
+    "run_budget",
+  );
+  assert.equal(holdReason({ ...base, now: 226 * 60_000 }), "run_time");
+  // A self test spends nothing, so only time holds it.
+  assert.equal(holdReason({ ...base, paid: false, spent: 99 }), null);
+});
+
+test("a large file is listed with its digest and never copied (AC-10, review)", () => {
+  const root = mkdtempSync(join(tmpdir(), "evidence-large-"));
+  const work = join(root, "work");
+  mkdirSync(work);
+  const big = Buffer.alloc(300 * 1024, "a");
+  writeFileSync(join(work, "dump.txt"), big);
+  const evidence = copySource(work, join(root, "source"), new Redactor());
+  assert.deepEqual(
+    evidence.entries.map((e) => [e.path, e.kind, e.size]),
+    [["dump.txt", "large", big.length]],
+  );
+  assert.equal(
+    evidence.entries[0]?.sha256,
+    createHash("sha256").update(big).digest("hex"),
+  );
+  assert.ok(!existsSync(join(root, "source", "files", "dump.txt")));
 });
