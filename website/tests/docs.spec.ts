@@ -394,7 +394,7 @@ test.describe("AC-6: the docs home", () => {
   // spec 0073 adds C# SDK after Flutter SDK.
   // spec 0076 adds Sites, with Static sites and deployments, between Functions and Webhooks.
   // spec 0082 adds Next.js SSR sites after Static sites and deployments, then spec 0083 Custom domains.
-  // spec 0087 adds the sites Deploys from GitHub after Custom domains.
+  // spec 0087 adds the sites Deploys from GitHub after Custom domains; spec 0090 adds Sites in the console after it.
   // spec 0079 adds Start a project after CLI quickstart.
   // spec 0084 adds The project overview after Projects and platforms; spec 0088 adds The command palette after it.
   // spec 0089 adds Install on a server before Install a release, and Coolify and Dokploy after it.
@@ -484,6 +484,7 @@ test.describe("AC-6: the docs home", () => {
       "Next.js SSR sites",
       "Custom domains",
       "Deploys from GitHub",
+      "Sites in the console",
       "Webhooks",
       "CLI quickstart",
       "Start a project",
