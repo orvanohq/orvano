@@ -18,8 +18,9 @@ public sealed class ContractCaseTests(PostgresFixture postgres, OidcStubFixture 
     {
         Assert.True(ContractCases.All.TryGetValue(operationId, out var call), $"No contract case for '{operationId}'. Add one to ContractCases.");
         // Spec 0060: a fake executor, so a deployment case can run its build job to success.
-        // Spec 0066: only the GitHub operations get the stub's settings, which need a loopback public URL.
+        // Spec 0066: only the GitHub operations get the stub's settings, which need a loopback public URL (spec 0087 adds the site link and alias ones).
         var more = operationId.StartsWith("github_", StringComparison.Ordinal) || operationId.StartsWith("function_github_", StringComparison.Ordinal)
+            || operationId.StartsWith("site_github_", StringComparison.Ordinal) || operationId == "site_alias.list"
             ? GitHubStub.Settings(github.Stub)
             : null;
         await using var host = await new OrvanoAppFactory(await postgres.CreateDatabaseAsync(), settings: AuthTestSupport.Settings(OAuthTestSupport.Settings(oidc.Stub, more)),
