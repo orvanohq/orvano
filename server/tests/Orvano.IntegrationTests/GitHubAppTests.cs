@@ -52,7 +52,9 @@ public sealed class GitHubAppTests(PostgresFixture postgres, GitHubStubFixture g
             Assert.Equal("http://localhost:8080/github/app/callback", root.GetProperty("redirect_url").GetString());
             Assert.False(root.GetProperty("public").GetBoolean());
             Assert.Equal("read", root.GetProperty("default_permissions").GetProperty("contents").GetString());
-            Assert.Equal(["push"], root.GetProperty("default_events").EnumerateArray().Select(e => e.GetString()));
+            // Spec 0087 adds pull_requests write and the pull_request event for preview comments.
+            Assert.Equal("write", root.GetProperty("default_permissions").GetProperty("pull_requests").GetString());
+            Assert.Equal(["push", "pull_request"], root.GetProperty("default_events").EnumerateArray().Select(e => e.GetString()));
         }
 
         Assert.Empty(stub.Calls);
