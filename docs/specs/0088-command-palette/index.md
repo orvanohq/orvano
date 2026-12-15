@@ -246,9 +246,21 @@ Tracer Bullet: one thin thread through shortcut, dialog, catalog, intent and one
 - `shortcutLabel()` and the platform test move to `src/lib/keys.ts`; the switcher's target address becomes `switchHref`.
 - The leave guard moves from a click capture to the router's blocker, so it now also guards the project switcher and Back, which it did not before.
 
+## Amendments
+
+- 2026-12-14, during the build: the trigger uses the Button's `secondary` variant (the bordered one); the console's Button has no `outline` (AC-2). Its accessible name is its visible words "Search or run" plus a visually hidden " a command" (the "…" is hidden), not an `aria-label`, so the name starts with what a voice user reads (WCAG 2.5.3, axe `label-content-name-mismatch`).
+- 2026-12-14, during the build: cmdk's own filter sorts groups by their best match, which breaks AC-9's fixed group order, so the palette sets `shouldFilter={false}` and filters its rows itself with cmdk's exported `defaultFilter(value, query, keywords)`; the results count (AC-10) counts those filtered rows, not `useCommandState`.
+- 2026-12-14, during the build: an item's extra words (", current page", ", table, open now", ", current project", ", current", "Instance") are visually hidden text inside the item, never an `aria-label`, so the name always starts with the visible text (axe `label-content-name-mismatch`); "Destructive." is a `hidden` span the item names only through `aria-describedby` (AC-17). A screen reader may read a short pause before the comma.
+- 2026-12-14, during the build: the listbox holds only options (axe `aria-required-children`): a kind's loading line is a disabled `CommandItem` that the keys skip, and the "No results" text sits below the list, outside it (AC-6, AC-10).
+- 2026-12-14, during the build: focus goes back after a close by the palette itself (`restorePaletteFocus`: the element that had focus when the palette opened, or the trigger), since the input's `autoFocus` made Radix record the input as the place to return to (AC-3, AC-11).
+- 2026-12-14, during the build: an intent's `project` is the address's project for a project page and null for an instance page (Invite member opens Members, an instance page, from inside a project), so the consumer's project check (AC-13) compares like with like.
+- 2026-12-14, during the build: the Webhooks list finds an intent's webhook in its loaded rows, else reads it with `client.fetchQuery(webhookQuery(project, id))` (the deliveries view's own query options, now exported); a `404` says "That webhook no longer exists." (AC-13).
+- 2026-12-14, during the build: Rename table and Drop table hook into `TableActions`, which only renders for developers and up, so a viewer's intent for them (never offered to a viewer) would expire with AC-13's note instead of being refused at once.
+- 2026-12-14, during the build: `isListed()` in `nav.ts` reads `import.meta.env?.DEV === true`, so the palette's page list also loads in the Playwright runner (no Vite env there; a stub is then not listed).
+
 ## Follow-up
 
-- [ ] Spec 0074's follow up "Add ⌘B to the command palette when feature 88 builds it" is done by AC-8; tick it in spec 0074 when this ships.
+- [x] Spec 0074's follow up "Add ⌘B to the command palette when feature 88 builds it" is done by AC-8; tick it in spec 0074 when this ships.
 - [ ] Feature 89 (completeness pass): any page level action it adds gets a catalog entry (the AGENTS.md rule).
 - [ ] Later, not v1: server backed search of users, rows and files, and actions on single list items, each its own spec if wanted.
 

@@ -27,15 +27,16 @@ export function PaletteTrigger() {
           ref={ref}
           variant="secondary"
           size="sm"
-          aria-label="Search or run a command"
           aria-keyshortcuts={ariaShortcut("K")}
           aria-haspopup="dialog"
           onClick={() => setPaletteOpen(true)}
           className="size-8 justify-center px-0 lg:w-55 lg:justify-start lg:gap-2 lg:px-2.5"
         >
           <Search aria-hidden="true" className="text-ink-muted" />
-          <span className="hidden flex-1 text-left font-normal text-ink-muted lg:inline">
-            Search or run…
+          {/* The name is the visible words plus the hidden rest, so it starts with what a voice user reads (WCAG 2.5.3). */}
+          <span className="sr-only lg:not-sr-only lg:flex-1 lg:text-left lg:font-normal lg:text-ink-muted">
+            Search or run<span className="sr-only"> a command</span>
+            <span aria-hidden="true">…</span>
           </span>
           <kbd
             aria-hidden="true"

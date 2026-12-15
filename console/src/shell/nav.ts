@@ -226,7 +226,7 @@ export const instanceNavFooter: NavItem = instanceSettingsItem;
 
 /** Placeholder pages show only on the dev server (spec 0074, AC-19). */
 export function isListed(item: Pick<NavItem, "stub">): boolean {
-  return !item.stub || import.meta.env.DEV;
+  return !item.stub || import.meta.env?.DEV === true;
 }
 
 /** One sub page of a service, a tab under its page header (spec 0026). */

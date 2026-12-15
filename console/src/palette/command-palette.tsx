@@ -364,8 +364,8 @@ type Row = {
   value: string;
   text: string;
   keywords: string[];
-  /** The accessible name, when it says more than the text. */
-  name?: string;
+  /** Words only a screen reader hears after the visible ones (", current page"). */
+  extra?: string;
   icon: LucideIcon;
   detail?: string;
   /** A template's key, shown in monospace. */
@@ -541,12 +541,19 @@ function PaletteBody({
         href = `${at.pathname}${at.search}`;
       }
     }
+    // The project the consumer will read from its own address: none on an instance page (AC-13).
+    const intentProject =
+      action.page === "place"
+        ? params.get("project")
+        : pages[action.page].rail === "service"
+          ? project
+          : null;
     onChoose({
       restoreFocus: false,
       run: () => {
         const now = currentAddress();
         requestIntent(
-          { action: id, project: params.get("project"), target, href },
+          { action: id, project: intentProject, target, href },
           now,
         );
         followIntent(now);
@@ -576,17 +583,19 @@ function PaletteBody({
 
   const pageRow = (p: PalettePage, value: string = p.key): Row => {
     const current = p.path === page.path;
+    // A title two pages share says where it is; the area label already shows for project pages.
     const where =
-      p.detail ?? ((repeated.get(p.title) ?? 0) > 1 ? "Instance" : null);
-    const name = [p.title, where, current ? "current page" : null]
+      p.detail === null && (repeated.get(p.title) ?? 0) > 1 ? "Instance" : null;
+    const extra = [where, current ? "current page" : null]
       .filter(Boolean)
-      .join(", ");
+      .map((words) => `, ${words}`)
+      .join("");
     const href = pageHref(p.path, p.area ? project : null);
     return {
       value,
       text: p.title,
       keywords: p.keywords,
-      name,
+      extra,
       icon: p.icon,
       detail: p.detail ?? undefined,
       href,
@@ -614,9 +623,7 @@ function PaletteBody({
       value,
       text: resource.label,
       keywords: [resource.key, noun],
-      name: [resource.label, noun, openNow ? "open now" : null]
-        .filter(Boolean)
-        .join(", "),
+      extra: `, ${noun}${openNow ? ", open now" : ""}`,
       icon: kindIcons[resource.kind],
       mono: resource.detail,
       href,
@@ -753,7 +760,7 @@ function PaletteBody({
           value: `project:${p.id}`,
           text: p.name,
           keywords: [p.id, "project", "switch"],
-          name: p.id === project ? `${p.name}, current project` : p.name,
+          extra: p.id === project ? ", current project" : undefined,
           icon: FolderOpen,
           onSelect: () => {
             consumeNewTab();
@@ -800,7 +807,7 @@ function PaletteBody({
           value: id,
           text: action.text,
           keywords: [...action.keywords],
-          name: current ? `${action.text}, current` : action.text,
+          extra: current ? ", current" : undefined,
           icon: action.destructive ? Trash2 : actionIcons[id],
           destructive: action.destructive === true,
           shortcut: action.shortcut
@@ -863,7 +870,6 @@ function PaletteBody({
             value: `tab:${tab.route}`,
             text: `${resource.label} › ${tab.label}`,
             keywords: [tab.label],
-            name: `${resource.label}, ${tab.label}`,
             icon: kindIcons[resource.kind],
             href,
             onSelect: () =>
@@ -988,25 +994,28 @@ function PaletteBody({
                 />
               ))}
               {group.loading && (
-                <div
-                  role="status"
-                  className="px-2 py-1.5 text-small text-ink-muted"
+                // A disabled option, so the listbox holds only options; the keys skip it.
+                <CommandItem
+                  value={`loading:${group.heading}`}
+                  disabled
+                  className="text-small text-ink-muted data-[disabled=true]:opacity-100"
                 >
                   {group.loading}
-                </div>
+                </CommandItem>
               )}
             </CommandGroup>
           ),
         )}
-        {typed !== "" && count === 0 && !loading && (
-          <div className="px-3 py-6 text-center">
-            <p className="text-body text-ink">No results for “{typed}”.</p>
-            <p className="mt-1 text-small text-ink-muted">
-              Try a page, a table name or an action such as New table.
-            </p>
-          </div>
-        )}
       </CommandList>
+      {typed !== "" && count === 0 && !loading && (
+        // Outside the listbox, which may hold only options (AC-10, AC-18).
+        <div className="px-3 pb-6 pt-5 text-center">
+          <p className="text-body text-ink">No results for “{typed}”.</p>
+          <p className="mt-1 text-small text-ink-muted">
+            Try a page, a table name or an action such as New table.
+          </p>
+        </div>
+      )}
       <ResultCount count={count} query={typed} />
     </Command>
   );
@@ -1039,7 +1048,6 @@ function PaletteRow({
       value={row.value}
       onSelect={row.onSelect}
       onPointerDown={onPointerDown}
-      aria-label={row.name ?? row.text}
       aria-describedby={described}
       className="min-h-9 data-[selected=true]:ring-2 data-[selected=true]:ring-ring data-[selected=true]:ring-inset pointer-coarse:min-h-11"
     >
@@ -1059,8 +1067,10 @@ function PaletteRow({
         </span>
       )}
       {row.shortcut && <CommandShortcut>{row.shortcut}</CommandShortcut>}
+      {row.extra && <span className="sr-only">{row.extra}</span>}
       {described && (
-        <span id={described} className="sr-only">
+        // Hidden, so it is only the item's description, never part of its name (AC-17).
+        <span id={described} hidden>
           Destructive.
         </span>
       )}
