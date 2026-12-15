@@ -117,6 +117,14 @@ export type OrvanoErrorCode =
   | "auth.token_invalid"
   /** Too many unknown tokens */
   | "auth.token_lookups_limited"
+  /** Backups are turned off */
+  | "backup.disabled"
+  /** A backup or restore is already running */
+  | "backup.in_progress"
+  /** The backup's key is not configured */
+  | "backup.key_missing"
+  /** No such backup */
+  | "backup.not_found"
   /** Console not built */
   | "console.not_built"
   /** Another change holds the schema */
@@ -171,6 +179,10 @@ export type OrvanoErrorCode =
   | "db.table_not_found"
   /** A row already holds this value */
   | "db.unique_violation"
+  /** The tables changed since that backup */
+  | "db_backup.schema_changed"
+  /** No such restore */
+  | "db_restore.not_found"
   /** Docs page not found */
   | "docs.page_not_found"
   /** Domain already added */
@@ -219,6 +231,8 @@ export type OrvanoErrorCode =
   | "function.name_taken"
   /** Function not found */
   | "function.not_found"
+  /** Function being rebuilt */
+  | "function.rebuilding"
   /** Build still running */
   | "function_build.active"
   /** Build has a deployment */
@@ -497,6 +511,8 @@ export type OrvanoErrorCode =
   | "site.no_previous_deployment"
   /** Site not found */
   | "site.not_found"
+  /** Site being rebuilt */
+  | "site.rebuilding"
   /** Site storage full */
   | "site.storage_limit_reached"
   /** Archive not valid */

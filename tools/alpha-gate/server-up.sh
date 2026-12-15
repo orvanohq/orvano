@@ -40,6 +40,10 @@ if [[ "$reset" == true ]]; then
     step "no compose.yaml in $dir; removing any $project volumes left"
     docker compose -p "$project" down -v --remove-orphans 2>/dev/null || true
   fi
+  # The backup folder belongs to uid 1654 (spec 0092), so a container removes it.
+  if [[ -d "$dir/backups" ]]; then
+    docker run --rm -v "$dir:/d" postgres:17 rm -rf /d/backups
+  fi
   rm -rf "$dir"
   step "reset: $dir and the $project volumes are gone"
   exit 0
@@ -118,9 +122,16 @@ setup_token="$(openssl rand -hex 16 | tr a-f A-F)"
   echo "ORVANO_SETUP_TOKEN=$setup_token"
   echo "ORVANO_DOMAIN=$domain"
   if [[ "$scheme" == http ]]; then echo "ORVANO_PUBLIC_URL=http://localhost"; fi
+  echo "ORVANO_BACKUP_PATH=$dir/backups"
 } >>"$dir/.env"
 chmod 600 "$dir/.env"
 umask 022
+
+# The backup folder (spec 0092): mode 700, owned by the orvano user (uid 1654), as server init makes it. This user is
+# not root, so a container sets the owner.
+step "making the backup folder $dir/backups"
+mkdir -p "$dir/backups"
+docker run --rm -v "$dir/backups:/b" postgres:17 sh -c 'chown 1654:1654 /b && chmod 700 /b' || fail "could not hand $dir/backups to uid 1654"
 
 step "starting the stack (docker compose -p $project up -d --wait)"
 (cd "$dir" && docker compose -p "$project" up -d --wait) || fail "the stack did not become healthy; see docker compose -p $project logs"

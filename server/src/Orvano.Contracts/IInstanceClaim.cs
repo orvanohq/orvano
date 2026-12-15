@@ -19,4 +19,5 @@ public interface IInstanceClaim
 /// member and deleted (spec 0011, AC-12). The instance stays claimed either way.
 /// </param>
 /// <param name="OrganizationName">The organization name from the setup form, trimmed.</param>
-public sealed record InstanceClaimInfo(AccountId? AccountId, string OrganizationName);
+/// <param name="ClaimedAt">When the instance was claimed (the backup setup check's grace, spec 0092).</param>
+public sealed record InstanceClaimInfo(AccountId? AccountId, string OrganizationName, DateTimeOffset ClaimedAt);

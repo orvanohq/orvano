@@ -70,6 +70,52 @@ public static class ContractCases
             // Spec 0091: the setup check, live (the test host's fakes answer the domain, executor and DNS).
             ["setup.get_checks"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/setup/checks", await c.AdminAsync(ct)), ct),
 
+            // Spec 0092: the instance backups. List and get read a real backup the runner made.
+            ["backup.get_status"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/backups/status", await c.AdminAsync(ct)), ct),
+            ["backup.list"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                await BackupCaseAsync(c, ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/backups?limit=10", admin), ct);
+            },
+            ["backup.get"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var id = await BackupCaseAsync(c, ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Get, $"/v1/backups/{id}", admin), ct);
+            },
+            ["backup.create"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Post, "/v1/backups", await c.AdminAsync(ct)), ct),
+
+            // Spec 0092: one project's backups and the rows restore. The restore stays queued: test hosts run no jobs.
+            ["db_backup.list"] = async (c, ct) =>
+            {
+                var (admin, project, _) = await ProjectBackupCaseAsync(c, ct);
+                return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/backups?limit=10", admin, project), ct);
+            },
+            ["db_backup.get"] = async (c, ct) =>
+            {
+                var (admin, project, id) = await ProjectBackupCaseAsync(c, ct);
+                return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/db/backups/{id}", admin, project), ct);
+            },
+            ["db_backup.create"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Backed", ct);
+                return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/backups", admin, project), ct);
+            },
+            ["db_backup.restore"] = async (c, ct) =>
+            {
+                var (admin, project, id) = await ProjectBackupCaseAsync(c, ct);
+                return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/db/backups/{id}/restore", admin, project), ct);
+            },
+            ["db_restore.get"] = async (c, ct) =>
+            {
+                var (admin, project, id) = await ProjectBackupCaseAsync(c, ct);
+                using var restore = await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/db/backups/{id}/restore", admin, project), ct);
+                var body = await JsonAsync(restore, HttpStatusCode.Created, ct);
+                return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/db/restores/{body.GetProperty("id").GetString()}", admin, project), ct);
+            },
+
             // Spec 0031: the CLI's device code sign in.
             ["cli_login.start"] = (c, ct) => c.Client.SendAsync(CliTestSupport.StartCliLogin(), ct),
             ["cli_login.get"] = async (c, ct) =>
@@ -1265,6 +1311,33 @@ public static class ContractCases
         }
 
         return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/messages", admin, project.ToString()), ct);
+    }
+
+    // A manual instance backup made in process through the runner, as the job would (spec 0092).
+    private static async Task<Orvano.Wire.Ids.BackupId> BackupCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        using var scope = c.Factory.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<Orvano.Infrastructure.Tenancy.TenantContextHolder>().Set(Orvano.Wire.Actor.System);
+        var id = Orvano.Wire.Ids.BackupId.New();
+        var outcome = await scope.ServiceProvider.GetRequiredService<Orvano.Modules.Backups.Engine.BackupRunner>()
+            .RunAsync(new Orvano.Modules.Backups.Engine.BackupRequest(id, Orvano.Modules.Backups.Persistence.BackupKinds.Manual, null, Queued: false, RequestedBy: null), ct);
+        Assert.True(outcome.Succeeded, outcome.Run?.FailureReason);
+        return id;
+    }
+
+    // A project backup of a new project, made in process through the runner (spec 0092).
+    private static async Task<(TestSession Admin, string Project, Orvano.Wire.Ids.BackupId Id)> ProjectBackupCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Backed", ct);
+        using var scope = c.Factory.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<Orvano.Infrastructure.Tenancy.TenantContextHolder>().Set(Orvano.Wire.Actor.System);
+        var id = Orvano.Wire.Ids.BackupId.New();
+        var outcome = await scope.ServiceProvider.GetRequiredService<Orvano.Modules.Backups.Engine.BackupRunner>()
+            .RunAsync(new Orvano.Modules.Backups.Engine.BackupRequest(id, Orvano.Modules.Backups.Persistence.BackupKinds.Project,
+                Orvano.Wire.Ids.ProjectId.Parse(project, null), Queued: false, RequestedBy: null), ct);
+        Assert.True(outcome.Succeeded, outcome.Run?.FailureReason);
+        return (admin, project, id);
     }
 
     private static async Task<HttpResponseMessage> SmtpCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct, bool dryRun = false)

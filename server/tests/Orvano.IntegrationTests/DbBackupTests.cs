@@ -1,0 +1,125 @@
+using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Infrastructure.Jobs;
+using Orvano.Infrastructure.Tenancy;
+using Orvano.Modules.Backups.Jobs;
+using Orvano.Wire;
+using Orvano.Wire.Ids;
+using static Orvano.IntegrationTests.AuthTestSupport;
+using static Orvano.IntegrationTests.DbTestSupport;
+using static Orvano.IntegrationTests.ProjectTestSupport;
+using static Orvano.IntegrationTests.TenancyTestHelpers;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>
+/// Project backups and the rows restore (spec 0092, AC-10, AC-11 and AC-13) through the real endpoints and jobs, real
+/// Postgres and the real <c>pg_dump</c> and <c>pg_restore</c>: a project backup lists with <c>schema_matches</c>, a dry run
+/// stores nothing, the restore takes a safety backup and brings the rows back exactly, and a changed table refuses.
+/// </summary>
+public sealed class DbBackupTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private const string Kept = "kept-rows-3b91";
+    private const string Later = "later-rows-77de";
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_project_backup_restores_its_rows_after_a_safety_backup()
+    {
+        var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        using var client = host.CreateClient();
+        var (project, key) = await client.RowsProjectAsync(admin, CreateTable("notes"), AddColumn("notes", "body", "text"));
+        await client.InsertAsync(key, project, "notes", new { body = Kept });
+
+        // The test owner login is no superuser, so it needs the grant the docs name (spec 0092, AC-13).
+        await ExecuteAsync(postgres.SuperuserConnectionString,
+            $"GRANT SET ON PARAMETER session_replication_role TO \"{new Npgsql.NpgsqlConnectionStringBuilder(owner).Username}\"", Cancel);
+
+        // Back up now: a queued project backup, run by its job.
+        var created = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/backups", admin, project), Cancel), HttpStatusCode.Created, Cancel);
+        Assert.Equal("project", created.GetProperty("kind").GetString());
+        Assert.Equal("queued", created.GetProperty("status").GetString());
+        var backupId = BackupId.Parse(created.GetProperty("id").GetString()!, null);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/backups", admin, project), Cancel), HttpStatusCode.Conflict, "backup.in_progress");
+        await RunAsync<RunBackupJob, RunBackup>(host, new RunBackup(backupId));
+
+        var list = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/backups", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        var listed = Assert.Single(list.GetProperty("data").EnumerateArray());
+        Assert.Equal(backupId.ToString(), listed.GetProperty("id").GetString());
+        Assert.True(listed.GetProperty("schema_matches").GetBoolean());
+        Assert.True(listed.GetProperty("restorable").GetBoolean());
+
+        // Rows change after the backup.
+        await client.InsertAsync(key, project, "notes", new { body = Later });
+        var schema = ProjectSchemaName(project);
+        await ExecuteAsync(owner, $"DELETE FROM \"{schema}\".notes WHERE body = $1", Cancel, Kept);
+
+        // The dry run answers the plan and stores nothing.
+        var dry = InProject(HttpMethod.Post, $"/v1/db/backups/{backupId}/restore", admin, project);
+        dry.Headers.Add("Orvano-Dry-Run", "true");
+        var plan = (await JsonAsync(await client.SendAsync(dry, Cancel), HttpStatusCode.OK, Cancel)).GetProperty("result");
+        Assert.Equal(["notes"], plan.GetProperty("replaced_tables").EnumerateArray().Select(t => t.GetString()));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM backups.restores", Cancel));
+
+        var restore = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/db/backups/{backupId}/restore", admin, project), Cancel),
+            HttpStatusCode.Created, Cancel);
+        var restoreId = RestoreId.Parse(restore.GetProperty("id").GetString()!, null);
+        await RunAsync<RestoreProjectJob, RestoreProject>(host, new RestoreProject(restoreId));
+
+        var done = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/restores/{restoreId}", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("succeeded", done.GetProperty("status").GetString());
+        Assert.Equal(1, done.GetProperty("tables").GetInt32());
+        Assert.Equal(1L, done.GetProperty("rows").GetInt64());
+        var safety = done.GetProperty("safety_backup_id").GetString()!;
+        Assert.Equal([Kept], await ColumnAsync(owner, $"SELECT body FROM \"{schema}\".notes ORDER BY body", Cancel));
+        Assert.Equal("pre_restore", await ScalarAsync<string>(owner, "SELECT kind FROM backups.runs WHERE id = $1", Cancel, BackupId.Parse(safety, null).Value));
+        Assert.Equal(["db_restore.requested", "db_restore.started", "db_restore.succeeded"],
+            await ColumnAsync(owner, "SELECT action FROM core.audit_events WHERE target_type = 'db_restore' ORDER BY occurred_at, id", Cancel));
+
+        // The safety backup also holds the project, so it lists beside the first.
+        var after = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/backups", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(2, after.GetProperty("data").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_changed_table_refuses_the_restore_and_other_projects_see_nothing()
+    {
+        var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        using var client = host.CreateClient();
+        var (project, _) = await client.RowsProjectAsync(admin, CreateTable("notes"), AddColumn("notes", "body", "text"));
+        var created = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/backups", admin, project), Cancel), HttpStatusCode.Created, Cancel);
+        var backupId = BackupId.Parse(created.GetProperty("id").GetString()!, null);
+        await RunAsync<RunBackupJob, RunBackup>(host, new RunBackup(backupId));
+
+        await client.MigrateAsync(admin, project, AddColumn("notes", "title", "text"));
+        var list = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/backups", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        var listed = Assert.Single(list.GetProperty("data").EnumerateArray());
+        Assert.False(listed.GetProperty("schema_matches").GetBoolean());
+        Assert.False(listed.GetProperty("restorable").GetBoolean());
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/db/backups/{backupId}/restore", admin, project), Cancel),
+            HttpStatusCode.Conflict, "db_backup.schema_changed");
+
+        // Another project sees neither the backup nor a restore of this one.
+        var other = await client.CreateProjectIdAsync(admin, "Other", Cancel);
+        var empty = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/backups", admin, other), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(0, empty.GetProperty("data").GetArrayLength());
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/backups/{backupId}", admin, other), Cancel),
+            HttpStatusCode.NotFound, "backup.not_found");
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM backups.restores", Cancel));
+    }
+
+    private static string ProjectSchemaName(string project) =>
+        Orvano.Infrastructure.Database.ProjectSchema.SchemaName(ProjectId.Parse(project, null));
+
+    private static async Task RunAsync<TJob, TPayload>(OrvanoAppFactory host, TPayload payload)
+        where TJob : IJobHandler<TPayload>
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
+        var job = ActivatorUtilities.CreateInstance<TJob>(scope.ServiceProvider);
+        await job.HandleAsync(new JobContext<TPayload>(JobId.New(), payload, 1, null, null, DateTimeOffset.UtcNow), Cancel);
+    }
+}

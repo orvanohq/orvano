@@ -41,6 +41,9 @@ public sealed class OwnerDataSource : IAsyncDisposable, IDisposable
     public ValueTask<NpgsqlConnection> OpenConnectionAsync(CancellationToken cancellationToken) =>
         _logged.OpenConnectionAsync(cancellationToken);
 
+    /// <summary>Drops every pooled owner connection, after the database was dropped and created again (spec 0092, AC-15).</summary>
+    internal void ClearPool() => _logged.Clear();
+
     /// <summary>Opens an owner connection with no logger, for the statements that carry a password verifier.</summary>
     internal ValueTask<NpgsqlConnection> OpenQuietConnectionAsync(CancellationToken cancellationToken) =>
         _quiet.OpenConnectionAsync(cancellationToken);

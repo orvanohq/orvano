@@ -52,7 +52,17 @@ if (contract.ExitCode is { } usageError)
     return usageError;
 }
 
-var builder = contract.Options is null ? WebApplication.CreateBuilder(args) : WebApplication.CreateBuilder(ContractCommand.BuilderOptions());
+// "backup create|list|verify|restore" build every service, start none, run one command and exit (spec 0092, AC-14).
+var backupCommand = Orvano.Modules.Backups.Commands.BackupCommands.IsRequested(args);
+var builder = backupCommand ? WebApplication.CreateBuilder(new WebApplicationOptions())
+    : contract.Options is null ? WebApplication.CreateBuilder(args) : WebApplication.CreateBuilder(ContractCommand.BuilderOptions());
+
+// A restore that did not finish keeps orvano from starting on a half restored database (spec 0092, AC-15).
+if (!backupCommand && contract.Options is null && Orvano.Modules.Backups.Commands.BackupCommands.RestoreUnfinished(builder.Configuration) is { } unfinished)
+{
+    await Console.Error.WriteLineAsync(unfinished);
+    return 1;
+}
 if (contract.Options is not null)
 {
     ContractCommand.UseContractConfiguration(builder);
@@ -61,6 +71,12 @@ if (contract.Options is not null)
 // Spec 0093: exported log records pass the credential patterns and the email pattern; the optional metrics port.
 builder.AddServiceDefaults(TelemetryText.Redact);
 builder.AddOrvanoMetricsPort();
+if (backupCommand)
+{
+    // The backup commands print JSON lines on stdout for the CLI; every log line goes to stderr.
+    builder.Services.Configure<Microsoft.Extensions.Logging.Console.ConsoleLoggerOptions>(console => console.LogToStandardErrorThreshold = LogLevel.Trace);
+    builder.Logging.AddFilter("Npgsql", LogLevel.Warning);
+}
 
 // The database comes first: its startup steps are the first hosted service, and core migrates before any module.
 builder.Services.AddOrvanoDatabase(builder.Configuration);
@@ -170,6 +186,11 @@ v1.MapBackupsEndpoints();
 if (contract.Options is { } export)
 {
     return await ContractCommand.RunAsync(app, export);
+}
+
+if (backupCommand)
+{
+    return await Orvano.Modules.Backups.Commands.BackupCommands.RunAsync(app.Services, args, Console.Out, CancellationToken.None);
 }
 
 try

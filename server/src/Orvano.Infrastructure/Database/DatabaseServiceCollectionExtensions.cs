@@ -80,7 +80,9 @@ public static class DatabaseServiceCollectionExtensions
         services.AddSingleton<BackupFence>();
         services.AddSingleton<IBackupFence>(provider => provider.GetRequiredService<BackupFence>());
         services.AddSingleton<PgTools>();
-        services.AddSingleton(provider => new BackupDatabase(provider.GetRequiredService<OwnerDataSource>(), provider.GetRequiredService<DatabaseSchemaRegistry>()));
+        services.AddSingleton(provider => new BackupDatabase(provider.GetRequiredService<OwnerDataSource>(), provider.GetRequiredService<DatabaseSchemaRegistry>(),
+            provider.GetRequiredService<AppLoginEnsurer>(), provider.GetRequiredService<PgTools>(),
+            provider.GetRequiredService<NpgsqlDataSource>()));
         services.AddSingleton<MigrationRunner>();
         services.AddHostedService<DatabaseBootstrapService>();
 

@@ -5,10 +5,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Infrastructure.Setup;
 using Orvano.Modules.Backups.Engine;
 using Orvano.Modules.Backups.Jobs;
 using Orvano.Modules.Backups.Persistence;
@@ -41,7 +43,15 @@ public static class BackupsModule
             return settings.Value.UsesS3 ? new S3Target(settings) : new LocalTarget(settings.Value.LocalPath);
         });
         services.AddScoped<BackupRunner>();
+        services.AddSingleton<Restore.BackupVerifier>();
+        services.AddScoped<Restore.InstanceRestore>();
         services.AddJob<RunBackup, RunBackupJob>(BackupJobs.Run);
+        services.AddScoped<BackupExpiry>();
+        services.AddJob<NoPayload, TrimBackupsJob>(BackupJobs.Trim);
+        services.AddSchedule(BackupJobs.Trim.Kind, BackupJobs.TrimCron, BackupJobs.Trim, NoPayload.Value);
+        services.AddJob<BackupProjectRef, ForgetProjectBackupsJob>(BackupJobs.ForgetProject);
+        services.AddJob<RestoreProject, RestoreProjectJob>(BackupJobs.RestoreProject);
+        services.AddEventConsumer<BackupsProjectsConsumer>();
 
         // The schedule is code (spec 0007); with backups off it is never registered, so the nightly enqueues nothing.
         var settings = new BackupsOptions();
@@ -63,6 +73,7 @@ public static class BackupsModule
             DbRestoreFailed.Definition,
             InstanceRestored.Definition);
         services.AddErrors([.. BackupsErrors.All]);
+        services.AddSetupCheck<Setup.BackupSetupCheck>();
         return services;
     }
 
@@ -70,7 +81,8 @@ public static class BackupsModule
     public static RouteGroupBuilder MapBackupsEndpoints(this RouteGroupBuilder v1)
     {
         ArgumentNullException.ThrowIfNull(v1);
-        _ = v1.MapGroup("/backups").WithSurface(ApiSurface.Management);
+        Endpoints.BackupEndpoints.Map(v1.MapGroup("/backups").WithSurface(ApiSurface.Management));
+        Endpoints.DbBackupEndpoints.Map(v1.MapGroup("/db").WithSurface(ApiSurface.Management).RequiresProject());
         return v1;
     }
 }

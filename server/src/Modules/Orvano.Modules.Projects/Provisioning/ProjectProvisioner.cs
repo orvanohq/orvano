@@ -278,6 +278,25 @@ internal sealed partial class ProjectProvisioner(
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Makes each project's <c>owner</c> and <c>api</c> roles and its SQL login role when missing, in one owner
+    /// transaction (spec 0092, AC-15 step 3): an instance restore runs it before the dump, whose grants and policies name them.
+    /// </summary>
+    public async Task EnsureRolesAsync(IReadOnlyList<ProjectId> projects, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(projects);
+        await using var connection = await owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var project in projects)
+        {
+            await EnsureRoleAsync(connection, transaction, ProjectSchema.OwnerRole(project), cancellationToken).ConfigureAwait(false);
+            await EnsureRoleAsync(connection, transaction, ProjectSchema.ApiRole(project), cancellationToken).ConfigureAwait(false);
+            await sqlLogin.EnsureRoleExistsAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>The module's startup task: runs <see cref="EnsureAsync"/> for every project, on its own owner connection.</summary>
     public async Task RepairAllAsync(CancellationToken cancellationToken)
     {

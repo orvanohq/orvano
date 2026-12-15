@@ -8,7 +8,9 @@ namespace Orvano.Modules.Backups.Engine;
 /// <summary>A project a backup holds, with its schema fingerprint at backup time (spec 0092, AC-12).</summary>
 /// <param name="Id">The project.</param>
 /// <param name="Fingerprint">The fingerprint of its tables.</param>
-internal sealed record ManifestProject(ProjectId Id, string Fingerprint);
+/// <param name="Schemas">The project's tenant schemas the backup holds. Today a project has exactly one; the list keeps the
+/// format open for a project with several databases.</param>
+internal sealed record ManifestProject(ProjectId Id, string Fingerprint, IReadOnlyList<string> Schemas);
 
 /// <summary>A platform schema's newest migration at backup time.</summary>
 /// <param name="Schema">The schema, such as <c>core</c>.</param>

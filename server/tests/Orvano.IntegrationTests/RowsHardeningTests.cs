@@ -18,7 +18,7 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private static readonly string[] Reserved = ["tables", "migrations", "schema", "transactions", "types", "sql"];
+    private static readonly string[] Reserved = ["tables", "migrations", "schema", "transactions", "types", "sql", "backups", "restores"];
 
     private static readonly HttpMethod[] Methods = [HttpMethod.Get, HttpMethod.Post, HttpMethod.Patch, HttpMethod.Delete];
 

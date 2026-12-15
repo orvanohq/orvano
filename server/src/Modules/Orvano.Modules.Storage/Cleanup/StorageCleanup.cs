@@ -62,9 +62,20 @@ internal sealed partial class DeleteBlobsJob(
     IBlobStore blobs,
     TransformCache cache,
     StorageMetrics metrics,
+    IBackupFence fence,
     ILogger<DeleteBlobsJob> logger) : IJobHandler<DeleteBlobs>
 {
     public async Task HandleAsync(JobContext<DeleteBlobs> job, CancellationToken cancellationToken)
+    {
+        // Spec 0092, AC-5: no file bytes are deleted while a backup holds the fence; the job comes back in 5 minutes.
+        var held = await fence.TryEnterSharedAsync(cancellationToken).ConfigureAwait(false) ?? throw new JobRetryException(BackupFenceWait.Retry);
+        await using (held.ConfigureAwait(false))
+        {
+            await HandleHeldAsync(job, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task HandleHeldAsync(JobContext<DeleteBlobs> job, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
         var payload = job.Payload;
@@ -153,9 +164,20 @@ internal sealed class StorageProjectsConsumer(IJobQueue queue) : IEventConsumer
 }
 
 /// <summary>Deletes a deleted project's buckets, files and folder (spec 0041, AC-18).</summary>
-internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, IBlobStore blobs, TransformCache cache, ILogger<ForgetProjectJob> logger) : IJobHandler<StorageProjectRef>
+internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, IBlobStore blobs, TransformCache cache, IBackupFence fence, ILogger<ForgetProjectJob> logger)
+    : IJobHandler<StorageProjectRef>
 {
     public async Task HandleAsync(JobContext<StorageProjectRef> job, CancellationToken cancellationToken)
+    {
+        // Spec 0092, AC-5: no file bytes are deleted while a backup holds the fence; the job comes back in 5 minutes.
+        var held = await fence.TryEnterSharedAsync(cancellationToken).ConfigureAwait(false) ?? throw new JobRetryException(BackupFenceWait.Retry);
+        await using (held.ConfigureAwait(false))
+        {
+            await HandleHeldAsync(job, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task HandleHeldAsync(JobContext<StorageProjectRef> job, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
         var projectId = job.Payload.ProjectId;
@@ -204,6 +226,7 @@ internal sealed partial class SweepJob(
     TransformCache cache,
     StorageMetrics metrics,
     TimeProvider time,
+    IBackupFence fence,
     ILogger<SweepJob> logger) : IJobHandler<NoPayload>
 {
     public static readonly TimeSpan OrphanAge = TimeSpan.FromHours(1);
@@ -211,6 +234,16 @@ internal sealed partial class SweepJob(
     public static readonly TimeSpan StagedAge = TimeSpan.FromDays(1);
 
     public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
+    {
+        // Spec 0092, AC-5: no file bytes are deleted while a backup holds the fence; the job comes back in 5 minutes.
+        var held = await fence.TryEnterSharedAsync(cancellationToken).ConfigureAwait(false) ?? throw new JobRetryException(BackupFenceWait.Retry);
+        await using (held.ConfigureAwait(false))
+        {
+            await HandleHeldAsync(job, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task HandleHeldAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         var orphans = 0;
@@ -342,4 +375,10 @@ internal sealed partial class SweepJob(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Storage sweep removed {Orphans} orphan blobs, {Staged} stale staged writes, {Folders} folders of deleted projects and {Cached} transform cache entries")]
     private static partial void LogSwept(ILogger logger, int orphans, int staged, int folders, int cached);
+}
+
+/// <summary>How long a delete job waits when a backup holds the fence (spec 0092, AC-5).</summary>
+internal static class BackupFenceWait
+{
+    public static readonly TimeSpan Retry = TimeSpan.FromMinutes(5);
 }

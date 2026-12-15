@@ -235,6 +235,9 @@ public static class OrvanoErrorCodes
     /// <summary>Function not found (404)</summary>
     public const string FunctionNotFound = "function.not_found";
 
+    /// <summary>Function being rebuilt (503)</summary>
+    public const string FunctionRebuilding = "function.rebuilding";
+
     /// <summary>Answer not valid (502)</summary>
     public const string FunctionCallBadAnswer = "function_call.bad_answer";
 
@@ -462,6 +465,9 @@ public static class OrvanoErrorCodes
 
     /// <summary>Service unavailable (503)</summary>
     public const string ServiceUnavailable = "service.unavailable";
+
+    /// <summary>Site being rebuilt (503)</summary>
+    public const string SiteRebuilding = "site.rebuilding";
 
     /// <summary>Bucket not found (404)</summary>
     public const string StorageBucketNotFound = "storage.bucket_not_found";

@@ -39,6 +39,7 @@ public static class StorageModule
         services.AddSingleton<IBackedUpRoot, Backups.StorageBackedUpRoot>();
         services.AddSingleton<IStoreIdentity, Backups.StoreIdentity>();
         services.AddScoped<StoreCheck>();
+        services.AddScoped<IStoreCheck, Backups.RestoreStoreCheck>();
         services.AddOrvanoDbContext<StorageDbContext>(
             StorageDbContext.Schema,
             startupTask: (provider, cancellationToken) => provider.GetRequiredService<StoreCheck>().RunAsync(cancellationToken),

@@ -52,6 +52,24 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
         [.. FixedSettings.Select(s => $"{s.Name}={s.Value}"), $"search_path={ProjectSchema.SchemaName(project)}"];
 
     /// <summary>
+    /// Creates the role, with the same attributes as <see cref="EnsureRoleAsync"/>, only when it is missing, and grants
+    /// nothing (spec 0092, AC-15 step 3): an instance restore needs it before the dump whose policies name it, while the
+    /// project's schema does not exist yet. The repair after the restore runs <see cref="EnsureRoleAsync"/>.
+    /// </summary>
+    public async Task EnsureRoleExistsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        var role = ProjectSchema.SqlRole(project);
+        await LockRoleAsync(connection, transaction, role, cancellationToken).ConfigureAwait(false);
+        if (await ReadRoleAsync(connection, transaction, role, cancellationToken).ConfigureAwait(false) is null)
+        {
+            await ExecuteAsync(connection, transaction, cancellationToken,
+                $"CREATE ROLE {ProjectSchema.Quote(role)} {Attributes} CONNECTION LIMIT {ConnectionLimit} VALID UNTIL 'infinity'").ConfigureAwait(false);
+            LogCreated(logger, role);
+        }
+    }
+
+    /// <summary>
     /// Makes the role right (AC-1 and AC-5): creates it without a password when missing, refuses to start when it has an
     /// attribute only a superuser can remove, revokes every membership it has and every membership in it except the
     /// owner login's, rewrites its settings when they differ, and sets its rights on the database and the project's

@@ -146,6 +146,40 @@ internal static class RunStore
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
     }
 
+    /// <summary>
+    /// Records a complete backup found on the target as <c>succeeded</c> (spec 0092, AC-15 step 8): inserts its row when
+    /// the restored database lacks it, or ends its row as succeeded when the dump caught it running. Answers whether it
+    /// changed anything. Its projects and fingerprints come from its manifest.
+    /// </summary>
+    public static async Task<bool> RecordCompleteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Engine.BackupManifest manifest, string target,
+        int retentionDays, CancellationToken cancellationToken)
+    {
+        var database = manifest.Files.Where(f => f.Role == "database").Sum(f => f.Bytes);
+        var total = manifest.Files.Sum(f => f.Bytes);
+        await using var command = new NpgsqlCommand($"""
+            INSERT INTO backups.runs ({Columns})
+            VALUES ($1, $2, $3, 'succeeded', $4, NULL, NULL, $5, $5, $6, $7, $8, $9, $10, $11, $12, NULL)
+            ON CONFLICT (id) DO UPDATE SET status = 'succeeded', finished_at = excluded.finished_at, expires_at = excluded.expires_at,
+                database_bytes = excluded.database_bytes, files_bytes = excluded.files_bytes, total_bytes = excluded.total_bytes, failure_reason = NULL
+             WHERE backups.runs.status <> 'succeeded'
+            """, connection, transaction);
+        command.Parameters.Add(BackupsSql.Uuid(manifest.Id.Value));
+        command.Parameters.Add(BackupsSql.Text(manifest.Kind));
+        command.Parameters.Add(BackupsSql.Uuid(manifest.ProjectId?.Value));
+        command.Parameters.Add(BackupsSql.Text(target));
+        command.Parameters.Add(BackupsSql.Time(manifest.CreatedAt));
+        command.Parameters.Add(BackupsSql.Time(manifest.FinishedAt));
+        command.Parameters.Add(BackupsSql.Time(manifest.FinishedAt.AddDays(retentionDays)));
+        command.Parameters.Add(BackupsSql.Bigint(database));
+        command.Parameters.Add(BackupsSql.Bigint(total - database));
+        command.Parameters.Add(BackupsSql.Bigint(total));
+        command.Parameters.Add(BackupsSql.Text(manifest.OrvanoVersion));
+        command.Parameters.Add(BackupsSql.Text(manifest.MasterKeyId));
+        var changed = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
+        await AddProjectsAsync(connection, transaction, manifest.Id, manifest.Projects, cancellationToken).ConfigureAwait(false);
+        return changed;
+    }
+
     /// <summary>Ends a queued or running run as failed; answers whether it was open.</summary>
     public static async Task<bool> FailAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, BackupId id, DateTimeOffset now, string reason, CancellationToken cancellationToken)
     {
@@ -192,6 +226,63 @@ internal static class RunStore
         command.Parameters.Add(BackupsSql.Uuid(id.Value));
         command.Parameters.Add(BackupsSql.Uuid(projectId.Value));
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string;
+    }
+
+    /// <summary>
+    /// Succeeded backups past <c>expires_at</c> (spec 0092, AC-7), except the newest succeeded instance backup and any
+    /// a queued or running restore names.
+    /// </summary>
+    public static async Task<List<BackupRun>> ExpiredAsync(NpgsqlConnection connection, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand($"""
+            SELECT {Columns} FROM backups.runs r
+            WHERE r.status = 'succeeded' AND r.expires_at <= $1
+              AND r.id IS DISTINCT FROM (SELECT n.id FROM backups.runs n WHERE n.status = 'succeeded' AND n.project_id IS NULL
+                                         ORDER BY n.finished_at DESC, n.id DESC LIMIT 1)
+              AND NOT EXISTS (SELECT 1 FROM backups.restores o WHERE o.status IN ('queued', 'running')
+                              AND (o.backup_id = r.id OR o.safety_backup_id = r.id))
+            ORDER BY r.expires_at, r.id
+            """, connection);
+        command.Parameters.Add(BackupsSql.Time(now));
+        return await ReadAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Deletes failed rows that finished before <paramref name="before"/>; their files were removed when they failed.</summary>
+    public static async Task<int> DeleteFailedAsync(NpgsqlConnection connection, DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("DELETE FROM backups.runs WHERE status = 'failed' AND coalesce(finished_at, created_at) < $1", connection);
+        command.Parameters.Add(BackupsSql.Time(before));
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The ID of every row, whatever its status.</summary>
+    public static async Task<HashSet<BackupId>> AllIdsAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT id FROM backups.runs", connection);
+        var ids = new HashSet<BackupId>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            ids.Add(BackupId.From(reader.GetGuid(0)));
+        }
+
+        return ids;
+    }
+
+    /// <summary>A project's own <c>project</c> backups that are not queued or running.</summary>
+    public static async Task<List<BackupRun>> ProjectBackupsAsync(NpgsqlConnection connection, ProjectId projectId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand($"SELECT {Columns} FROM backups.runs WHERE kind = 'project' AND project_id = $1 AND status IN ('succeeded', 'failed') ORDER BY created_at, id", connection);
+        command.Parameters.Add(BackupsSql.Uuid(projectId.Value));
+        return await ReadAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Deletes one row (its project rows go with it); false when it was already gone.</summary>
+    public static async Task<bool> DeleteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, BackupId id, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("DELETE FROM backups.runs WHERE id = $1", connection, transaction);
+        command.Parameters.Add(BackupsSql.Uuid(id.Value));
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
     }
 
     /// <summary>The IDs of every run marked running.</summary>
