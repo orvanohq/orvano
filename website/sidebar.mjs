@@ -48,6 +48,10 @@ export const sidebar = [
     ],
   },
   {
+    label: "Operate",
+    items: [{ slug: "docs/operate/backups" }],
+  },
+  {
     label: "Database",
     items: [
       { slug: "docs/database/tables-and-migrations" },

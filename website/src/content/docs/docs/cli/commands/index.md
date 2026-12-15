@@ -318,7 +318,77 @@ orvano auth signing-keys rotate
 
 Calls `signing_key.rotate` (`POST /v1/signing_keys`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
+## backups
+
+### orvano backups create
+
+Back up the whole instance now (kind manual). The answer is the queued run; it runs in the background.
+
+```bash
+orvano backups create
+```
+
+Calls `backup.create` (`POST /v1/backups`). `--dry-run` checks it and changes nothing.
+
+### orvano backups get
+
+Get one instance backup, with the command that restores the instance from it.
+
+```bash
+orvano backups get <backup_id>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<backup_id>` | The backup id. |
+
+Calls `backup.get` (`GET /v1/backups/{backup_id}`).
+
+### orvano backups list
+
+List the instance's backups (nightly, manual and pre\_restore), newest first.
+
+```bash
+orvano backups list
+```
+
+Calls `backup.list` (`GET /v1/backups`). A list: `--limit`, `--cursor` and `--all`.
+
+### orvano backups status
+
+Get the instance's backup settings, the next nightly run, the backup running now and the newest that succeeded and failed.
+
+```bash
+orvano backups status
+```
+
+Calls `backup.get_status` (`GET /v1/backups/status`).
+
 ## db
+
+### orvano db backups get
+
+Get one backup that holds this project's rows.
+
+```bash
+orvano db backups get <backup_id>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<backup_id>` | The backup id. |
+
+Calls `db_backup.get` (`GET /v1/db/backups/{backup_id}`).
+
+### orvano db backups list
+
+List the backups that hold this project's rows, newest first, with whether its tables still match each.
+
+```bash
+orvano db backups list
+```
+
+Calls `db_backup.list` (`GET /v1/db/backups`). A list: `--limit`, `--cursor` and `--all`.
 
 ### orvano db migrate discard
 
@@ -2248,8 +2318,10 @@ These operations are called by commands written by hand, documented on their own
 | `orvano agent-tokens create` | `agent_token.create` |
 | `orvano agent-tokens list` | `agent_token.list` |
 | `orvano agent-tokens revoke` | `agent_token.revoke` |
+| `orvano db backup` | `db_backup.create` |
 | `orvano db migrate status` | `migration.list` |
 | `orvano db migrate up` | `migration.plan`, `migration.apply` |
+| `orvano db restore` | `db_backup.restore`, `db_restore.get` |
 | `orvano db rows count` | `table_row.count` |
 | `orvano db rows delete` | `table_row.delete` |
 | `orvano db rows get` | `table_row.get` |

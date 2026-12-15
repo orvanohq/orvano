@@ -398,14 +398,15 @@ test.describe("AC-6: the docs home", () => {
   // spec 0079 adds Start a project after CLI quickstart.
   // spec 0084 adds The project overview after Projects and platforms; spec 0088 adds The command palette after it.
   // spec 0089 adds Install on a server before Install a release, and Coolify and Dokploy after it.
-  // spec 0093 adds Monitoring after Check your server.
-  test("the sidebar starts with Start here, holding Overview, Install on a server, Install a release, Coolify and Dokploy, Known gaps in the alpha, Check your server, Monitoring, Function sandbox, First run, Setup check, Members and roles, Projects and platforms, The project overview, The command palette, API keys, Agent tokens, MCP server, MCP sign in with OAuth, MCP resources and prompts, Local MCP server, Skills for coding agents, Docs for agents, Approvals, The AI area, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Database, then Storage, then Realtime, then Functions, then Sites, then Webhooks, then CLI (quickstart, start a project, config as code, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
+  // spec 0093 adds Monitoring after Check your server; spec 0092 adds the Operate group with Backups and restore.
+  test("the sidebar starts with Start here, holding Overview, Install on a server, Install a release, Coolify and Dokploy, Known gaps in the alpha, Check your server, Monitoring, Function sandbox, First run, Setup check, Members and roles, Projects and platforms, The project overview, The command palette, API keys, Agent tokens, MCP server, MCP sign in with OAuth, MCP resources and prompts, Local MCP server, Skills for coding agents, Docs for agents, Approvals, The AI area, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Operate (Backups and restore), then Database, then Storage, then Realtime, then Functions, then Sites, then Webhooks, then CLI (quickstart, start a project, config as code, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
     const sidebar = page.locator(".sidebar-content");
     await expect(sidebar.locator(".group-label")).toHaveText([
       "Start here",
+      "Operate",
       "Database",
       "Storage",
       "Realtime",
@@ -456,6 +457,7 @@ test.describe("AC-6: the docs home", () => {
       "Email topics",
       "Email templates",
       "Scheduling and the log",
+      "Backups and restore",
       "Tables and migrations",
       "Permissions",
       "SQL console",

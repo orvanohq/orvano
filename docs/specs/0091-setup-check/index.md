@@ -5,7 +5,7 @@
 
 ## Summary
 
-After you claim a fresh Orvano, the console takes you to a Setup check page that says, row by row, what works on this server and what still needs a fix: the domain, HTTPS, the function runner, the database (and the backup note), the admin account, SMTP, wildcard DNS for sites and the optional GitHub App. Each module checks its own piece live when the page asks (a few seconds of server cache, nothing stored), and one admin only read, `GET /v1/setup/checks`, gathers them. The domain and HTTPS checks prove the name really reaches this server: Orvano looks the name up on the public resolvers it already uses for custom domains, then asks itself over HTTPS at each address for a one time value only it can answer. The page then stays one click away in Instance settings and the command palette, and the Projects page shows a small notice while a required check needs attention.
+After you claim a fresh Orvano, the console takes you to a Setup check page that says, row by row, what works on this server and what still needs a fix: the domain, HTTPS, the function runner, the database (and its backups), the admin account, SMTP, wildcard DNS for sites and the optional GitHub App. Each module checks its own piece live when the page asks (a few seconds of server cache, nothing stored), and one admin only read, `GET /v1/setup/checks`, gathers them. The domain and HTTPS checks prove the name really reaches this server: Orvano looks the name up on the public resolvers it already uses for custom domains, then asks itself over HTTPS at each address for a one time value only it can answer. The page then stays one click away in Instance settings and the command palette, and the Projects page shows a small notice while a required check needs attention.
 
 ## Requirements
 
@@ -37,7 +37,7 @@ Domain and HTTPS (owned by the Sites module, next to `DomainDns`):
 The other checks (each owned by the module whose concept it is):
 
 - **AC-12**: `function_runner` (Functions module) reads `IExecutorClient.GetStatusAsync`: `passed` (reason `ready`) when Docker is reachable and supported and the runtime is available; `attention` otherwise with reason `executor_unreachable` (the call failed), `docker_unreachable`, `docker_unsupported` or `runtime_missing`, in that order of precedence.
-- **AC-13**: `database` (Infrastructure): reads `SHOW server_version` and `current_setting('server_version_num')` on the app login. `passed` (reason `connected_no_backups`) at 170000 or newer; `attention` with reason `old_version` under 17 and `unreachable` when the read fails. Feature 96 changes this check to read its backups and adds the reasons it needs.
+- **AC-13**: `database` (the Backups module since spec 0092, AC-19): reads `SHOW server_version` and `current_setting('server_version_num')` on the app login, then the instance backups. `attention` with reason `old_version` under 17 and `unreachable` when the read fails; the backup reasons (`backup_ok`, `backup_pending`, `backups_off`, `no_backup`, `backup_failed`, `backup_stale`, `backup_key_missing`, `backup_folder_unwritable`, `newer_version`) are spec 0092's.
 - **AC-14**: `admin` (Projects module, `Members/`): the instance's one organization from `IOrganizationDirectory.GetAsync`, its admins from `IMembershipDirectory.ListAdminAccountsAsync(organization, 3)` (by account ID, with the total), and their emails from `IAccountDirectory.GetManyAsync`. `passed` (reason `admins_present`) with one or more admins; `attention` with reason `no_admin` when there is no organization yet or no admin (only reachable through the database, since the caller is an admin, but kept so the check never lies).
 - **AC-15**: `smtp` (Email module): no instance SMTP setting is `attention`, reason `not_configured`. With one, the new `SmtpSender.ProbeAsync` runs the same conversation as `SendAsync`, through the same checked connect, security and certificate trust, up to and including `AUTH` (when a username is saved) and then `QUIT`, sending no message, under the smaller of `Email:Smtp:Timeout` and 10 seconds. `passed` (reason `signed_in`, whose detail says "connected to" instead of "signed in to" when no username is saved, since no `AUTH` ran); or `attention` with reason `connect_failed` (connect step, including a timeout there), `tls_failed` (an `SslHandshakeException` or no STARTTLS offered) or `auth_failed` (authenticate step), with the `SmtpFailure` text in the detail (the same text a failed test send shows; it never holds the password, and a probe has no recipient).
 - **AC-16**: `github` (GitHub module) is never required. No `github.app` row (no App, or a manifest flow not finished) is `optional`, reason `not_connected`. With an App, `PublicUrlCheck` decides: `unreachable` is `attention` reason `webhooks_unreachable`, `unlikely` is `attention` reason `webhooks_unlikely`, and `likely` or `unknown` is `passed` reason `connected`; the detail names the App's slug and adds the verdict's own reason sentence for every verdict but `likely`. (`PublicUrlCheck` asks the system resolver, so it can disagree with `domain`; the docs say so.)
@@ -97,7 +97,7 @@ The coverage check runs when `setup.get_checks` is mapped (at startup, contract 
 | `domain` | `reaches_this_server` | `ip_address`, `no_records`, `lookup_failed`, `loopback`, `points_elsewhere`, `unreachable`, `check_failed` | `local` |
 | `https` | `trusted` | `ip_address`, `expiring`, `untrusted`, `waiting_for_domain`, `check_failed` | `local` |
 | `function_runner` | `ready` | `executor_unreachable`, `docker_unreachable`, `docker_unsupported`, `runtime_missing`, `check_failed` | none |
-| `database` | `connected_no_backups` | `old_version`, `unreachable`, `check_failed` | none |
+| `database` | `backup_ok`, `backup_pending` | `old_version`, `newer_version`, `backups_off`, `backup_folder_unwritable`, `backup_key_missing`, `backup_failed`, `no_backup`, `backup_stale`, `unreachable`, `check_failed` | none |
 | `admin` | `admins_present` | `no_admin`, `check_failed` | none |
 | `smtp` | `signed_in` | `not_configured`, `connect_failed`, `tls_failed`, `auth_failed`, `check_failed` | none |
 | `sites_dns` | `wildcard_ok` | `no_wildcard`, `lookup_failed`, `points_elsewhere`, `unreachable`, `check_failed` | `sites_off`, `local`, `instance_local` |
@@ -127,7 +127,9 @@ The coverage check runs when `setup.get_checks` is mapped (at startup, contract 
 | `docker_unreachable` | orvano-executor could not reach Docker through the socket proxy. |
 | `docker_unsupported` | Docker <version> is too old: functions need Docker 25.0.5 or newer. |
 | `runtime_missing` | Docker has no runtime named <runtime>. Install it or set the executor's runtime to runc. |
-| `connected_no_backups` | PostgreSQL <version> answered. Automatic backups come in a later version: until then, back up the database, the volumes and .env by hand. |
+| `backup_ok` | PostgreSQL <version> connected. Nightly backup at <hh:mm> <zone> to <location>, kept <n> days. Last backup <age> ago. (On the local target it adds: Copy them off this server or use S3 so a lost disk does not take them too.) |
+| `backup_pending` | PostgreSQL <version> connected. Nightly backup at <hh:mm> <zone> to <location>, kept <n> days. The first backup has not run yet. |
+| `backups_off`, `no_backup`, `backup_failed`, `backup_stale`, `backup_key_missing`, `backup_folder_unwritable`, `newer_version` | Spec 0092, AC-19. |
 | `old_version` | PostgreSQL <version> answered, but Orvano needs 17 or newer. |
 | `unreachable` (`database`) | Orvano could not read from its database. |
 | `admins_present` | <email> is the instance admin. / <email> and <n> others are admins. |
@@ -252,7 +254,7 @@ Tracer Bullet: one check through every layer first, then the rest.
 
 ## Follow-up
 
-- [ ] Feature 96 (backups): replace `connected_no_backups` with the real backup facts (last backup, its age, its target) and reasons for a missing or failed backup.
+- [x] Feature 96 (backups): replace `connected_no_backups` with the real backup facts (last backup, its age, its target) and reasons for a missing or failed backup (spec 0092, AC-19).
 - [ ] Feature 95 (upgrades): `orvano server status` reads `setup.get_checks`, and an "update available" fact can join the page.
 - [ ] If hairpin failures show up in the field, consider an optional outside view (a public probe service), which needs its own spec because it sends the domain to a third party.
 

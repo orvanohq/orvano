@@ -74,26 +74,22 @@ Asks `orvano-executor` whether it can reach Docker through the socket proxy and 
 
 ## Database
 
-Reads from Orvano's own PostgreSQL database and checks its version.
+Reads from Orvano's own PostgreSQL database, checks its version, then checks the instance backups (see [Backups](/docs/operate/backups/)).
 
-| Reason                 | What to do                                                                                                                                                               |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `connected_no_backups` | The database answered. The row passes, with a note: automatic backups come in a later version, so [back up by hand](#back-up-by-hand) until then.                        |
-| `old_version`          | Orvano needs PostgreSQL 17 or newer.                                                                                                                                     |
-| `unreachable`          | Orvano could not read from its database. Check that the `postgres` container is running and `/readyz` answers (see [Check your server](/docs/start/check-your-server/)). |
-| `check_failed`         | The check did not finish. Check again in a moment.                                                                                                                       |
-
-### Back up by hand
-
-Until automatic backups ship, keep three things safe: the database, the volumes that hold files and function builds, and `deploy/.env`, which holds the master key that seals every secret. Without the `.env` a database backup cannot open its secrets.
-
-From the `deploy` folder, a database dump:
-
-```bash
-docker compose exec -T postgres pg_dump -U orvano -Fc orvano > orvano-$(date +%F).dump
-```
-
-Copy the dump, the `.env` file and the Docker volumes to another machine on a schedule, and try a restore once so you know it works.
+| Reason                     | What to do                                                                                                                                                               |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `backup_ok`                | Nothing. The row names the nightly time, where backups go, how long they are kept and the last backup's age. On a local folder, copy backups off the server or use S3.   |
+| `backup_pending`           | Nothing yet. The instance is new and the first nightly backup has not run. Run `sudo orvano server backup` if you want one now.                                          |
+| `backups_off`              | `Backups:Enabled` is false, so nothing is backed up. Turn it back on in `deploy/.env` (`ORVANO_BACKUPS_ENABLED=true`).                                                   |
+| `backup_folder_unwritable` | Orvano cannot write to the backup folder. Run the `sudo chown 1654:1654 <folder>` command the row shows.                                                                 |
+| `backup_key_missing`       | The newest backup was made with a master key this server no longer has. Put that key back, or back up now with the current key.                                          |
+| `backup_failed`            | The last backup failed; the row says why. Fix the cause (the [Backups](/docs/operate/backups/) page lists each reason), then back up now from Instance settings.         |
+| `no_backup`                | No backup has succeeded in the first 26 hours. Check the Backups section in Instance settings and the server logs.                                                       |
+| `backup_stale`             | The newest backup is more than 48 hours old. Check that the nightly run still works.                                                                                     |
+| `newer_version`            | The server runs a PostgreSQL major version newer than 17, which the backup tools cannot read. Run PostgreSQL 17.                                                         |
+| `old_version`              | Orvano needs PostgreSQL 17 or newer.                                                                                                                                     |
+| `unreachable`              | Orvano could not read from its database. Check that the `postgres` container is running and `/readyz` answers (see [Check your server](/docs/start/check-your-server/)). |
+| `check_failed`             | The check did not finish. Check again in a moment.                                                                                                                       |
 
 ## Admin
 
