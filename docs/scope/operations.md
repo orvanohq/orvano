@@ -68,7 +68,7 @@ Nightly backups for the instance and for each project database, and a restore th
 **Done when:** a nightly backup of Postgres and local files goes to a local folder or S3 and is kept 7 days by default; `orvano server backup|restore` and `orvano db backup|restore` work; a restore onto a fresh server brings back a working instance; the console shows backup status and offers restore.
 - [ ] Design it (spec): `/architect backups & restore`
 
-### 97. Metrics & tracing export · in-progress
+### 97. Metrics & tracing export · done
 Optional monitoring outputs for people who run their own dashboards.
 **Done when:** an optional Prometheus `/metrics` endpoint and an optional OpenTelemetry export (off by default) work and carry project and request id.
 Spec [0093](../specs/0093-metrics-tracing-export/index.md). Decided: `/metrics` on a separate port (`9464`) that Caddy never forwards to, picked by the socket's local port; OTLP through the existing `OTEL_EXPORTER_OTLP_*` switch for `orvano` (traces, metrics, logs) and the executor (traces, metrics); the project ID on the request metric (switchable, cardinality capped), spans and logs, the request ID on spans and logs only; spans allowlisted, logs through `CredentialPatterns` plus an email pattern.

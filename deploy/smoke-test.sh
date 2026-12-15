@@ -1357,7 +1357,9 @@ pass "http://orvano:9464/metrics answers on the edge network with the request an
 through_caddy="$(https_get /metrics)"
 [[ "$through_caddy" == 404* && "$through_caddy" != *"# TYPE"* ]] || fail "GET /metrics through Caddy returned '${through_caddy:0:120}'"
 pass "GET /metrics through Caddy -> 404, no metric text"
-collector_has() { docker logs "$OTEL_COLLECTOR" 2>&1 | grep -qF "$1"; }
+# The collector's log is large: grep -q stops at the first match, which under pipefail fails a pipe from docker logs
+# (SIGPIPE), so the log goes to a file first.
+collector_has() { docker logs "$OTEL_COLLECTOR" >"$WORK/otel.log" 2>&1 && grep -qF -- "$1" "$WORK/otel.log"; }
 poll_until 60000 "spans from orvano at the collector" collector_has 'service.name: Str(orvano)'
 poll_until 60000 "spans from orvano-executor at the collector" collector_has 'service.name: Str(orvano-executor)'
 collector_has 'orvano.request_id: Str(req_' || fail "no span at the collector carries orvano.request_id"

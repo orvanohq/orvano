@@ -1,7 +1,7 @@
 # 0093. Metrics and tracing export: an internal `/metrics` port and scrubbed OpenTelemetry export
 
 **Date**: 2026-12-15
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
