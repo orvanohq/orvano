@@ -30,5 +30,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          # Spec 0096: only a verified Dependabot commit on Dependabot's own pull request may skip the sign off.
+          DCO_PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          DCO_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          DCO_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+          DCO_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/commits?per_page=100" | bash check-dco.sh
