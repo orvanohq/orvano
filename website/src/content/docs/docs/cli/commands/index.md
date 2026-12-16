@@ -2118,6 +2118,22 @@ orvano storage files update <bucket> <file_id>
 
 Calls `bucket_file.update` (`PATCH /v1/storage/buckets/{bucket}/files/{file_id}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
+## updates
+
+### orvano updates status
+
+Read whether a newer Orvano release is out, from this server's last check of the release feed, with the commands that upgrade to it.
+
+```bash
+orvano updates status
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `--max-age <integer>` | Reuse the last check when it is younger than this many seconds: 0 to 86400, default 3600. 0 checks again, at most once a minute. |
+
+Calls `update.get_status` (`GET /v1/updates/status`).
+
 ## usage
 
 ### orvano usage

@@ -3976,6 +3976,30 @@ internal static class GeneratedOperations
         },
         new()
         {
+            Id = "update.get_status",
+            Method = "GET",
+            Path = "/v1/updates/status",
+            Command = ["updates", "status"],
+            Summary = "Read whether a newer Orvano release is out, from this server's last check of the release feed, with the commands that upgrade to it.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+                new("max_age", "max-age", FieldKind.Integer, [], false, "Reuse the last check when it is younger than this many seconds: 0 to 86400, default 3600. 0 checks again, at most once a minute."),
+            ],
+            NeedsProject = false,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
             Id = "project_usage.get",
             Method = "GET",
             Path = "/v1/usage",
@@ -4320,6 +4344,7 @@ internal static class GeneratedOperations
         new("skills", "Orvano skills: read them from the server, or install them for your coding agent."),
         new("storage buckets", "Buckets of the project in use."),
         new("storage files", "Files of a bucket, by ID."),
+        new("updates", "New Orvano releases. orvano server upgrade moves a server to this CLI's version."),
         new("users", "Users of the project in use."),
     ];
 }

@@ -69,6 +69,7 @@ public static class ContractCases
 
             // Spec 0091: the setup check, live (the test host's fakes answer the domain, executor and DNS).
             ["setup.get_checks"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/setup/checks", await c.AdminAsync(ct)), ct),
+            ["update.get_status"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/updates/status", await c.AdminAsync(ct)), ct),
 
             // Spec 0092: the instance backups. List and get read a real backup the runner made.
             ["backup.get_status"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/backups/status", await c.AdminAsync(ct)), ct),

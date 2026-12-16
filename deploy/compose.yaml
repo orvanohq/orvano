@@ -95,6 +95,11 @@ services:
       Auth__Limits__Enabled: ${ORVANO_AUTH_LIMITS_ENABLED:-true}
       Ai__Mcp__Enabled: ${ORVANO_MCP_ENABLED:-true}
       Ai__OAuth__Enabled: ${ORVANO_MCP_OAUTH_ENABLED:-true}
+      # The update check (spec 0095): one GET of the release feed a day with no value about this server, so the
+      # console can say when an update is out. Set false to send nothing; the feed URL may point at a mirror.
+      Updates__CheckEnabled: ${ORVANO_UPDATE_CHECK:-true}
+      Updates__FeedUrl: ${ORVANO_UPDATE_FEED_URL:-}
+      Updates__AllowHttp: ${ORVANO_UPDATE_FEED_ALLOW_HTTP:-false}
       # The address Google and Apple send people back to (spec 0022). Empty means the address each request came in on;
       # set it when the instance answers under more than one host name.
       Auth__OAuth__CallbackBaseUrl: ${ORVANO_OAUTH_CALLBACK_BASE_URL:-}

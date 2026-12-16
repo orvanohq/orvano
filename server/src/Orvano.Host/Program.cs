@@ -11,6 +11,7 @@ using Orvano.Infrastructure.Pipeline;
 using Orvano.Infrastructure.Redaction;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Infrastructure.Setup;
+using Orvano.Infrastructure.Updates;
 using Orvano.Modules.Ai;
 using Orvano.Modules.Auth;
 using Orvano.Modules.Backups;
@@ -94,6 +95,9 @@ builder.Services.AddOrvanoAudit();
 
 // The setup check (spec 0091): setup.get_checks for admins; each module adds its own checks.
 builder.Services.AddOrvanoSetupChecks();
+
+// The update check (spec 0095): update.get_status for admins and a daily read of the release feed, nothing stored.
+builder.Services.AddOrvanoUpdates();
 
 builder.Services.AddProjectsModule();
 
