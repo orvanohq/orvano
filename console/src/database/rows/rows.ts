@@ -13,9 +13,12 @@ import { management } from "@/lib/api/transport";
 
 import { databaseKey, findTable, isUniqueColumn, userColumns } from "../schema";
 
-/** Every cached row read of one table (spec 0037, _Data model_); the `"rows"` segment keeps it apart from other keys. */
-export function rowsKey(project: string, table: string) {
-  return [...databaseKey(project), "rows", table] as const;
+/**
+ * Every cached row read of one table of one database (spec 0037, _Data model_; spec 0094, AC-26); the `"rows"`
+ * segment keeps it apart from other keys.
+ */
+export function rowsKey(project: string, database: string, table: string) {
+  return [...databaseKey(project, database), "rows", table] as const;
 }
 
 /** The page sizes of the "Rows per page" select (AC-7). */
@@ -221,6 +224,7 @@ export type ShownPage = { page: Page<DbRow>; depth: number };
 /** One page of rows (AC-4, AC-7): the previous page stays on screen while the next one loads. */
 export function useRowsPage(
   project: string,
+  database: string,
   table: string,
   query: {
     select: string;
@@ -232,9 +236,10 @@ export function useRowsPage(
   },
 ) {
   return useQuery({
-    queryKey: [...rowsKey(project, table), "list", query],
+    queryKey: [...rowsKey(project, database, table), "list", query],
     queryFn: async ({ signal }): Promise<ShownPage> => ({
       page: await management.tableRow.list(
+        database,
         table,
         {
           select: query.select,
@@ -253,11 +258,17 @@ export function useRowsPage(
 }
 
 /** The exact count of rows matching the grid's filter (AC-7). */
-export function useRowCount(project: string, table: string, filter: string) {
+export function useRowCount(
+  project: string,
+  database: string,
+  table: string,
+  filter: string,
+) {
   return useQuery({
-    queryKey: [...rowsKey(project, table), "count", filter],
+    queryKey: [...rowsKey(project, database, table), "count", filter],
     queryFn: ({ signal }) =>
       management.tableRow.count(
+        database,
         table,
         { filter: filter || undefined },
         { project: project as ProjectId, signal },
@@ -270,14 +281,16 @@ export function useRowCount(project: string, table: string, filter: string) {
 /** One row for the sheet (AC-10), read with the grid's `select`. */
 export function useRow(
   project: string,
+  database: string,
   table: string,
   id: string | null,
   select: string,
 ) {
   return useQuery({
-    queryKey: [...rowsKey(project, table), "row", id, select],
+    queryKey: [...rowsKey(project, database, table), "row", id, select],
     queryFn: ({ signal }) =>
       management.tableRow.get(
+        database,
         table,
         id ?? "",
         { select },

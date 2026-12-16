@@ -25,9 +25,9 @@ test.describe("at 1440px", () => {
 
     await page
       .getByRole("navigation", { name: "Project" })
-      .getByRole("link", { name: "Database" })
+      .getByRole("link", { name: "Storage" })
       .click();
-    await expect(page).toHaveTitle("Database · Orvano");
+    await expect(page).toHaveTitle("Storage · Orvano");
     expect(await width(page)).toBe(56);
     await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
     // A move to the other page kind applies at once, never animated (AC-17).

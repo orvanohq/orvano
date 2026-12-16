@@ -33,7 +33,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       page,
       api,
     }) => {
-      api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+      api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
       api.set("GET /v1/projects", {
         status: 200,
         body: listPage([sampleProject]),
@@ -73,7 +73,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       page,
       api,
     }) => {
-      api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+      api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(projectPath("/project/database/"));
       await hydrated(page);

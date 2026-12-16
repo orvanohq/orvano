@@ -3,7 +3,13 @@ import type { PageArea, PageKey } from "@/router/pages";
 
 /** The kinds of named resource the palette searches in a project (spec 0088, AC-6). */
 export type ResourceKind =
-  "table" | "bucket" | "function" | "site" | "email_template" | "webhook";
+  | "database"
+  | "table"
+  | "bucket"
+  | "function"
+  | "site"
+  | "email_template"
+  | "webhook";
 
 /** Where an action runs: in place (the palette or a component that is always mounted), or on a page. */
 export type ActionScope = "any" | "project";
@@ -133,6 +139,15 @@ const catalog = {
     minRole: "admin",
     area: "instance",
     page: "instanceSettings",
+  }),
+  // Spec 0094, AC-26: the Databases page's Create database.
+  "database.create": action({
+    text: "Create database",
+    keywords: ["new", "add", "database", "postgres", "schema"],
+    scope: "project",
+    minRole: "developer",
+    area: "database",
+    page: "databases",
   }),
   "database.new_table": action({
     text: "New table",

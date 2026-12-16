@@ -8,6 +8,8 @@ import type {
   McpSetup,
   AuthTemplateList,
   ColumnModel,
+  DatabaseId,
+  DatabaseInfo,
   Member,
   Migration,
   MigrationId,
@@ -216,7 +218,33 @@ export const sampleTemplates: AuthTemplateList = {
   smtp_configured: true,
 };
 
-/** `GET /v1/db/schema` before any migration (spec 0028, AC-14). */
+/**
+ * One database of the project (spec 0094, AC-1): `default` carries the project's own ID suffix and the project's
+ * `created_at`; any other gets a made up `dbs_` ID from its name.
+ */
+export function databaseInfo(
+  name: string,
+  overrides: Partial<DatabaseInfo> = {},
+): DatabaseInfo {
+  const suffix =
+    name === "default"
+      ? sampleProject.id.slice(4)
+      : `01k${name.replace(/[^0-9a-hjkmnp-tv-z]/g, "0")}`
+          .padEnd(26, "0")
+          .slice(0, 26);
+  return {
+    id: `dbs_${suffix}` as DatabaseId,
+    name,
+    type: "postgres",
+    default: name === "default",
+    table_count: 0,
+    created_at:
+      name === "default" ? sampleProject.created_at : "2026-12-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+/** `GET /v1/db/default/schema` before any migration (spec 0028, AC-14). */
 export const emptySchema: Schema = { version: 0, updated_at: null, tables: [] };
 
 /** The four system columns every table starts with (spec 0028, AC-2). */
@@ -676,9 +704,17 @@ export class ApiMock {
     ["GET /v1/email/project_smtp", [{ status: 200, body: noSmtpSettings }]],
     ["GET /v1/auth/security_settings", [{ status: 200, body: sampleSecurity }]],
     ["GET /v1/auth/users", [{ status: 200, body: page([]) }]],
-    ["GET /v1/db/schema", [{ status: 200, body: emptySchema }]],
-    ["GET /v1/db/schema/stats", [{ status: 200, body: { tables: [] } }]],
-    ["GET /v1/db/migrations", [{ status: 200, body: page([]) }]],
+    // Spec 0094: every project has its `default` database.
+    [
+      "GET /v1/db/databases",
+      [{ status: 200, body: page([databaseInfo("default")]) }],
+    ],
+    ["GET /v1/db/default/schema", [{ status: 200, body: emptySchema }]],
+    [
+      "GET /v1/db/default/schema/stats",
+      [{ status: 200, body: { tables: [] } }],
+    ],
+    ["GET /v1/db/default/migrations", [{ status: 200, body: page([]) }]],
     ["GET /v1/db/backups", [{ status: 200, body: page([]) }]],
     ["GET /v1/realtime/room_rules", [{ status: 200, body: page([]) }]],
     ["GET /v1/storage/buckets", [{ status: 200, body: page([]) }]],

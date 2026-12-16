@@ -32,12 +32,17 @@ export const migrationIdPattern = /^mig_[0-7][0-9a-hjkmnp-tv-z]{25}$/;
 /** The page size of the Migrations list. */
 export const migrationPageSize = 25;
 
-/** `migration.list` newest first, 25 a page, for one status filter (AC-14). */
-export function useMigrations(project: string, status: StatusFilter) {
+/** `migration.list` of one database newest first, 25 a page, for one status filter (AC-14). */
+export function useMigrations(
+  project: string,
+  database: string,
+  status: StatusFilter,
+) {
   return useInfiniteQuery({
-    queryKey: [...migrationsKey(project), status] as const,
+    queryKey: [...migrationsKey(project, database), status] as const,
     queryFn: ({ pageParam, signal }) =>
       management.migration.list(
+        database,
         {
           limit: migrationPageSize,
           ...(status === "all" ? {} : { status }),
@@ -54,13 +59,14 @@ export function useMigrations(project: string, status: StatusFilter) {
 /** One migration (`migration.get`) for the sheet, read only when the list has not loaded it. */
 export function useMigration(
   project: string,
+  database: string,
   id: string | null,
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: migrationKey(project, id ?? ""),
+    queryKey: migrationKey(project, database, id ?? ""),
     queryFn: ({ signal }) =>
-      management.migration.get(id as MigrationId, {
+      management.migration.get(database, id as MigrationId, {
         signal,
         project: project as ProjectId,
       }),

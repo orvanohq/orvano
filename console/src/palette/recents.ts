@@ -20,6 +20,7 @@ const kept = 20;
 
 const kinds = new Set<RecentItem["kind"]>([
   "page",
+  "database",
   "table",
   "bucket",
   "function",

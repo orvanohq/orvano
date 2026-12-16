@@ -30,6 +30,7 @@ export function deleteReason(error: unknown): string {
  */
 export async function deleteRows(
   project: string,
+  database: string,
   table: string,
   ids: readonly string[],
   onProgress: (index: number) => void,
@@ -38,7 +39,7 @@ export async function deleteRows(
   for (const [i, id] of ids.entries()) {
     onProgress(i + 1);
     try {
-      await management.tableRow.delete(table, id, {
+      await management.tableRow.delete(database, table, id, {
         project: project as ProjectId,
       });
       report.deleted++;

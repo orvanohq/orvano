@@ -31,7 +31,8 @@ test("sidebar navigation stays in the app with no failed requests", async ({
 
   const rail = page.getByRole("navigation", { name: "Project" });
   for (const [label, heading] of [
-    ["Database", "Database"],
+    // The Database area opens on its Databases page (spec 0094, AC-26).
+    ["Database", "Databases"],
     ["Storage", "Storage"],
     ["Functions", "Functions"],
     ["Logs", "Logs"],

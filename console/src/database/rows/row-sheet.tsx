@@ -25,6 +25,7 @@ import { LoadError } from "@/components/states/load-error";
 import { TableSkeleton } from "@/components/states/loading";
 import { ConfirmDialog } from "@/members/confirm-dialog";
 
+import { useDatabaseName } from "../database-name";
 import { schemaKey, userColumns } from "../schema";
 
 import { CellValue, TimeValue } from "./cells";
@@ -179,7 +180,8 @@ function LoadedRow({
   canChange: boolean;
   onChanged: (change: RowChange, id: string) => void;
 }) {
-  const row = useRow(project, table.name, id, grid.select);
+  const database = useDatabaseName();
+  const row = useRow(project, database, table.name, id, grid.select);
   const missing =
     !uuidPattern.test(id) ||
     (row.error instanceof OrvanoApiError &&
@@ -323,6 +325,7 @@ function RowForm({
   onChanged: (change: RowChange, id: string) => void;
 }) {
   const client = useQueryClient();
+  const database = useDatabaseName();
   const columns = useMemo(() => formColumns(table), [table]);
   const initial = useMemo(() => {
     const texts: Record<string, string> = {};
@@ -362,11 +365,15 @@ function RowForm({
     setErrors(mapped.fields);
     setProblem(mapped.alert);
     if (mapped.schemaChanged) {
-      void client.invalidateQueries({ queryKey: schemaKey(project) });
+      void client.invalidateQueries({
+        queryKey: schemaKey(project, database),
+      });
     }
     if (mapped.gone) {
       setGone(true);
-      void client.invalidateQueries({ queryKey: rowsKey(project, table.name) });
+      void client.invalidateQueries({
+        queryKey: rowsKey(project, database, table.name),
+      });
     }
     requestAnimationFrame(() => {
       const first = Object.keys(mapped.fields)[0];
@@ -419,6 +426,7 @@ function RowForm({
     try {
       if (row && id) {
         await management.tableRow.update(
+          database,
           table.name,
           id,
           body,
@@ -428,6 +436,7 @@ function RowForm({
         onChanged("saved", id);
       } else {
         const created = await management.tableRow.create(
+          database,
           table.name,
           body,
           { select: grid.select },
@@ -447,7 +456,7 @@ function RowForm({
       return;
     }
     try {
-      await management.tableRow.delete(table.name, id, options);
+      await management.tableRow.delete(database, table.name, id, options);
       onChanged("deleted", id);
     } catch (error) {
       if (

@@ -88,7 +88,7 @@ test.describe("page actions through an intent (spec 0088, AC-13, AC-14)", () => 
     page,
     api,
   }) => {
-    api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+    api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
     await openPalette(page, projectPath("/project/overview/"));
     await paletteInput(page).fill("new table");
     await palette(page).getByRole("option", { name: "New table" }).click();
@@ -103,7 +103,7 @@ test.describe("page actions through an intent (spec 0088, AC-13, AC-14)", () => 
     page,
     api,
   }) => {
-    api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+    api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
     await openPalette(page, projectPath("/project/overview/"));
     await paletteInput(page).fill("add col");
     await page.keyboard.press("Enter");
@@ -320,7 +320,7 @@ test.describe("resources and projects (spec 0088, AC-6, AC-7, AC-9)", () => {
     );
 
     // The other project's tables, read under its own key.
-    api.set("GET /v1/db/schema", {
+    api.set("GET /v1/db/default/schema", {
       status: 200,
       body: { ...sampleSchema, tables: [table("orders", [])] },
     });
@@ -566,7 +566,7 @@ test.describe("the leave guard (spec 0088, AC-11)", () => {
     // Reaching the Database page another way later opens nothing.
     await page.getByRole("link", { name: "Database" }).first().click();
     await ask.getByRole("button", { name: "Discard changes" }).click();
-    await expect(page).toHaveURL(/\/project\/database\/\?project=/);
+    await expect(page).toHaveURL(/\/project\/databases\/\?project=/);
     await page.waitForTimeout(500);
     await expect(page.getByRole("dialog", { name: "New table" })).toHaveCount(
       0,

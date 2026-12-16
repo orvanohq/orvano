@@ -109,6 +109,8 @@ export const pages = {
   authEmails: project("/project/auth/emails/", "Auth emails", "auth"),
   authSecurity: project("/project/auth/security/", "Auth security", "auth"),
   authUser: project("/project/auth/user/", "Auth user", "auth"),
+  // Spec 0094, AC-26: the Database area opens on the project's databases; `?database=` picks one for the pages below.
+  databases: project("/project/databases/", "Databases", "database"),
   database: project("/project/database/", "Database", "database", database),
   databaseSchema: project(
     "/project/database/schema/",
@@ -140,12 +142,12 @@ export const pages = {
     "database",
     database,
   ),
-  // Spec 0092, AC-21: the project's database backups and its restore.
+  // Spec 0092, AC-21: the project's database backups and its restore; project wide, so linked from the Databases
+  // page, without the Tables panel (spec 0094, AC-26).
   databaseBackups: project(
-    "/project/database/backups/",
+    "/project/databases/backups/",
     "Database backups",
     "database",
-    database,
   ),
   storage: project("/project/storage/", "Storage", "storage", storage),
   storageRules: project(

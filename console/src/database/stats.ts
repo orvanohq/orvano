@@ -6,20 +6,23 @@ import { management } from "@/lib/api/transport";
 
 import { databaseKey } from "./schema";
 
-/** The cache key of every table's estimated row count (spec 0037, _Data model_). */
-export function statsKey(project: string) {
-  return [...databaseKey(project), "stats"] as const;
+/** The cache key of one database's estimated row counts (spec 0037, _Data model_). */
+export function statsKey(project: string, database: string) {
+  return [...databaseKey(project, database), "stats"] as const;
 }
 
 /**
  * Every table's estimated row count (`schema.stats`, spec 0037 AC-2). A failure shows no counts and nothing else, so it
  * is not retried; the numbers are estimates, so they stay fresh for 30 seconds.
  */
-export function useTableStats(project: string) {
+export function useTableStats(project: string, database: string) {
   return useQuery({
-    queryKey: statsKey(project),
+    queryKey: statsKey(project, database),
     queryFn: ({ signal }): Promise<SchemaStats> =>
-      management.schema.stats({ project: project as ProjectId, signal }),
+      management.schema.stats(database, {
+        project: project as ProjectId,
+        signal,
+      }),
     staleTime: 30_000,
     retry: false,
   });

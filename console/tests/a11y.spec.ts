@@ -88,6 +88,8 @@ const dropPlan = sampleMigration({
 });
 
 const databasePages = [
+  // Spec 0094, AC-26: where the Database area opens.
+  ["the databases page", projectPath("/project/databases/")],
   ["the database landing", projectPath("/project/database/")],
   ["the schema tab", tablePath("schema", "posts")],
   ["the permissions tab", tablePath("permissions", "posts")],
@@ -102,8 +104,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       page,
       api,
     }) => {
-      api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
-      api.set("GET /v1/db/migrations", {
+      api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
+      api.set("GET /v1/db/default/migrations", {
         status: 200,
         body: listPage([dropPlan]),
       });
@@ -122,7 +124,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     page,
     api,
   }) => {
-    api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+    api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
     answerPlan(api, dropPlan);
     await page.emulateMedia({ colorScheme });
     await page.goto(tablePath("schema", "posts"));
@@ -137,8 +139,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     page,
     api,
   }) => {
-    api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
-    api.set("GET /v1/db/migrations", {
+    api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
+    api.set("GET /v1/db/default/migrations", {
       status: 200,
       body: listPage([dropPlan]),
     });
@@ -322,7 +324,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       page,
       api,
     }) => {
-      api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+      api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
       await page.goto(projectPath("/project/overview/"));

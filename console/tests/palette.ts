@@ -129,7 +129,7 @@ export const testMessage: WebhookMessage = {
 
 /** One table (`posts`, with `authors`), bucket (`photos`), function (`hello`), template and webhook. */
 export function answerResources(api: ApiMock) {
-  api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+  api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
   answerBucket(api, bucket("photos"));
   answerFunction(api, fnInfo());
   api.set("GET /v1/email/templates", {
@@ -204,6 +204,7 @@ export const effects: Record<PaletteActionId, Effect> = {
   "members.invite": { dialog: "Invite member" },
   "backups.open": { focused: "Backups" },
   "backups.back_up_now": { request: "POST /v1/backups" },
+  "database.create": { dialog: "Create database" },
   "database.new_table": { dialog: "New table" },
   "database.add_column": { dialog: "Add column to posts" },
   "database.add_index": { dialog: "Add index on posts" },

@@ -102,7 +102,7 @@ test.describe("navigation and estimates (spec 0037, AC-1, AC-2)", () => {
     const dialog = page.getByRole("dialog", { name: "Rename recipes" });
     await dialog.getByLabel("New name").fill("dishes");
     await dialog.getByRole("button", { name: "Review change" }).click();
-    api.set("GET /v1/db/schema", {
+    api.set("GET /v1/db/default/schema", {
       status: 200,
       body: {
         ...rowsSchema,
@@ -228,7 +228,7 @@ test.describe("the grid (AC-4, AC-5, AC-6)", () => {
       ],
     };
     answerRecipes(api);
-    api.set("GET /v1/db/schema", { status: 200, body: wide });
+    api.set("GET /v1/db/default/schema", { status: 200, body: wide });
     api.set(listKey("wide"), rowsPage([row(1)]));
     api.set(countKey("wide"), { status: 200, body: { count: 1 } });
     await page.goto(rowsPath("wide"));

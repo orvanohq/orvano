@@ -28,6 +28,7 @@ import { useGuardedProjectId } from "@/shell/project-guard";
 
 import { WarningBadge } from "../review/change-lines";
 import { focusHeading, headingId } from "../review/use-migration-flow";
+import { useDatabaseName } from "../database-name";
 import { migrationsHref } from "../routes";
 import { databaseKey, migrationKey } from "../schema";
 import { ReadOnlyNote } from "../table-page";
@@ -51,6 +52,7 @@ import { When } from "@/components/when";
  */
 export function MigrationsPage() {
   const project = useGuardedProjectId();
+  const database = useDatabaseName();
   const params = useSearchParams();
   const router = useRouter();
   const client = useQueryClient();
@@ -58,14 +60,19 @@ export function MigrationsPage() {
   const status = parseStatus(params.get("status"));
   const migrationId = params.get("migration");
 
-  const list = useMigrations(project, status);
+  const list = useMigrations(project, database, status);
   const migrations = useMemo(
     () => list.data?.pages.flatMap((page) => page.data) ?? [],
     [list.data],
   );
   const idValid = migrationId !== null && migrationIdPattern.test(migrationId);
   const loaded = migrations.find((m) => m.id === migrationId);
-  const single = useMigration(project, migrationId, idValid && !loaded);
+  const single = useMigration(
+    project,
+    database,
+    migrationId,
+    idValid && !loaded,
+  );
   const sheet: MigrationSheetState = !idValid
     ? { kind: "missing" }
     : loaded
@@ -93,20 +100,24 @@ export function MigrationsPage() {
 
   const filterValue = (s: StatusFilter) => (s === "all" ? undefined : s);
   const hrefOf = (id: string | null, s: StatusFilter = status) =>
-    migrationsHref(project, {
+    migrationsHref(project, database, {
       status: filterValue(s),
       migration: id ?? undefined,
     });
 
   const discard = async (migration: Migration) => {
     try {
-      await management.migration.discard(migration.id, {
+      await management.migration.discard(database, migration.id, {
         project: project as ProjectId,
       });
     } finally {
-      void client.invalidateQueries({ queryKey: databaseKey(project) });
+      void client.invalidateQueries({
+        queryKey: databaseKey(project, database),
+      });
     }
-    client.removeQueries({ queryKey: migrationKey(project, migration.id) });
+    client.removeQueries({
+      queryKey: migrationKey(project, database, migration.id),
+    });
     router.push(hrefOf(null), { scroll: false });
   };
 
@@ -122,8 +133,10 @@ export function MigrationsPage() {
           Migrations
         </h1>
         <p className="text-body text-ink-muted">
-          Every change to this project&apos;s schema, with its SQL. Plans made
-          by the CLI or an agent wait here until someone applies them.
+          Every change to the{" "}
+          <span className="font-mono text-mono text-ink">{database}</span>{" "}
+          database&apos;s schema, with its SQL. Plans made by the CLI or an
+          agent wait here until someone applies them.
         </p>
       </header>
       {!canChange && <ReadOnlyNote />}

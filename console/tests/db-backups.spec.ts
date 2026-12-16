@@ -13,7 +13,7 @@ import {
 } from "./fixtures";
 import { hydrated, projectPath } from "./helpers";
 
-const backupsPath = projectPath("/project/database/backups/");
+const backupsPath = projectPath("/project/databases/backups/");
 
 async function axe(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -127,9 +127,16 @@ test.describe("Database, Backups (spec 0092, AC-21)", () => {
     await expect(rows.nth(2)).toContainText("Nightly");
     await expect(rows.nth(2)).toContainText("Instance backup");
     await expect(rows.nth(3)).toContainText("Schema changed");
-    await expect(page.getByRole("link", { name: "Backups" })).toHaveAttribute(
-      "aria-current",
-      "page",
+    // Project wide since spec 0094 (AC-26): no Tables panel, the rail's Database stays current and the heading's
+    // caption leads back to the Databases page.
+    await expect(
+      page
+        .getByRole("navigation", { name: "Project" })
+        .getByRole("link", { name: "Database" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: "Databases" })).toHaveAttribute(
+      "href",
+      /\/console\/project\/databases\/\?project=/,
     );
     await axe(page);
   });

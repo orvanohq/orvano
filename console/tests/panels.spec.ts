@@ -9,7 +9,7 @@ test.describe("at 1440px", () => {
     page,
     api,
   }) => {
-    api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+    api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
     await page.goto(projectPath("/project/database/"));
     await hydrated(page);
     const panel = page.getByRole("navigation", { name: "Tables" });
@@ -55,7 +55,7 @@ test.describe("below 1024px", () => {
     page,
     api,
   }) => {
-    api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+    api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
     await page.goto(projectPath("/project/database/"));
     await hydrated(page);
     await expect(page.getByRole("navigation", { name: "Tables" })).toHaveCount(

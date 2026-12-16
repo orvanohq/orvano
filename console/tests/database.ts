@@ -15,9 +15,11 @@ export const tablePath = (
 export const migrationsPath = (query = "") =>
   `${projectPath("/project/database/migrations/")}${query}`;
 
-export const plansKey = "POST /v1/db/migrations";
-export const applyKey = (id: string) => `POST /v1/db/migrations/${id}/apply`;
-export const discardKey = (id: string) => `DELETE /v1/db/migrations/${id}`;
+export const plansKey = "POST /v1/db/default/migrations";
+export const applyKey = (id: string) =>
+  `POST /v1/db/default/migrations/${id}/apply`;
+export const discardKey = (id: string) =>
+  `DELETE /v1/db/default/migrations/${id}`;
 
 /** Answers the next plan with `plan` (201), its apply with the applied migration and its discard with 204. */
 export function answerPlan(api: ApiMock, plan: Migration = sampleMigration()) {

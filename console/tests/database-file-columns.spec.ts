@@ -60,7 +60,7 @@ function answerPhotos(api: ApiMock) {
     }),
     recipe(2, { photo: { id: fileB, url: null, expires_at: null } }),
   ]);
-  api.set("GET /v1/db/schema", { status: 200, body: fileSchema });
+  api.set("GET /v1/db/default/schema", { status: 200, body: fileSchema });
 }
 
 /** A schema with `posts` holding a file column `cover` in `covers`, kept on row delete. */
@@ -204,7 +204,7 @@ test.describe("file cells (AC-17)", () => {
 
 test.describe("file column forms (AC-17)", () => {
   test.beforeEach(({ api }) => {
-    api.set("GET /v1/db/schema", { status: 200, body: postsSchema });
+    api.set("GET /v1/db/default/schema", { status: 200, body: postsSchema });
   });
 
   test("the Schema tab shows a file column's bucket and row delete action", async ({
@@ -367,7 +367,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     page,
     api,
   }) => {
-    api.set("GET /v1/db/schema", { status: 200, body: postsSchema });
+    api.set("GET /v1/db/default/schema", { status: 200, body: postsSchema });
     answerBuckets(api, ["avatars"]);
     await page.emulateMedia({ colorScheme });
     await page.goto(tablePath("schema", "posts"));

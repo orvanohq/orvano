@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, X } from "lucide-react";
+import { CheckCircle2, DatabaseX, Loader2, X } from "lucide-react";
 import { Link, useSearchParams } from "@/router/navigation";
 import type { ReactNode } from "react";
 
@@ -8,8 +8,14 @@ import { usePaletteDialog } from "@/palette/intent";
 import { useGuardedProjectId } from "@/shell/project-guard";
 import { SecondaryPanel } from "@/shell/secondary-panel";
 
-import { migrationsHref } from "./routes";
+import { DatabaseHeader } from "./database-header";
+import { useDatabaseName } from "./database-name";
+import { isDatabaseNotFound } from "./databases/databases";
+import { EmptyState } from "@/components/states/empty-state";
+import { databasesHref, migrationsHref } from "./routes";
+import { useSchema } from "./schema";
 import {
+  headingId,
   MigrationFlowProvider,
   useMigrationFlow,
 } from "./review/use-migration-flow";
@@ -17,24 +23,71 @@ import { NewTableDialog } from "./new-table-dialog";
 import { TablePanel } from "./table-panel";
 
 /**
- * The Database area's frame (spec 0034, AC-1): the Tables panel (in the shell's panel column, or the picker below
- * 1024px, spec 0074), the change flow every page shares, and above the page the notice of the last apply and the alert
- * of a change planned from a menu.
+ * The Database area's frame (spec 0034, AC-1): the area header with the database switcher (spec 0094, AC-26), the
+ * Tables panel (in the shell's panel column, or the picker below 1024px, spec 0074), the change flow every page shares,
+ * and above the page the notice of the last apply and the alert of a change planned from a menu. Every page below acts
+ * in the database `?database=` names (absent means `default`); one the project no longer has shows "Database not found"
+ * instead of the pages.
  */
 export function DatabaseFrame({ children }: { children: ReactNode }) {
   const project = useGuardedProjectId();
+  const database = useDatabaseName();
   const table = useSearchParams().get("table");
+  const schema = useSchema(project, database);
+  const missing = isDatabaseNotFound(schema.error);
   return (
-    <MigrationFlowProvider project={project}>
+    <MigrationFlowProvider project={project} database={database}>
       <div className="flex min-w-0 flex-col gap-4">
         <SecondaryPanel noun="Table" plural="Tables" current={table}>
-          <TablePanel project={project} />
+          <TablePanel project={project} database={database} />
         </SecondaryPanel>
-        <FlowMessages project={project} />
-        {children}
-        <PaletteNewTable project={project} />
+        <DatabaseHeader project={project} database={database} />
+        {missing ? (
+          <DatabaseNotFound project={project} database={database} />
+        ) : (
+          <>
+            <FlowMessages project={project} database={database} />
+            {children}
+            <PaletteNewTable project={project} database={database} />
+          </>
+        )}
       </div>
     </MigrationFlowProvider>
+  );
+}
+
+/** A `?database=` the project does not have (spec 0094, AC-26): the empty state, with the way back to the list. */
+function DatabaseNotFound({
+  project,
+  database,
+}: {
+  project: string;
+  database: string;
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex min-w-0 flex-col">
+        <p className="text-caption font-medium text-ink-muted">Database</p>
+        <h1
+          id={headingId}
+          tabIndex={-1}
+          className="truncate font-mono text-h1 font-medium text-ink outline-none"
+        >
+          {database}
+        </h1>
+      </div>
+      <EmptyState
+        icon={DatabaseX}
+        title="Database not found"
+        action={
+          <Button variant="secondary" asChild>
+            <Link href={databasesHref(project)}>See all databases</Link>
+          </Button>
+        }
+      >
+        This project has no database named {database}. It may have been deleted.
+      </EmptyState>
+    </div>
   );
 }
 
@@ -42,12 +95,19 @@ export function DatabaseFrame({ children }: { children: ReactNode }) {
  * The command palette's New table (spec 0088): its own copy of the dialog, since the panel's is not mounted while its
  * sheet is closed below 1024px. Focus goes back to the panel's New table button when it is on screen.
  */
-function PaletteNewTable({ project }: { project: string }) {
+function PaletteNewTable({
+  project,
+  database,
+}: {
+  project: string;
+  database: string;
+}) {
   const canChange = hasRole(useRole(), "developer");
   const dialog = usePaletteDialog("database.new_table", canChange);
   return canChange ? (
     <NewTableDialog
       project={project}
+      database={database}
       open={dialog.open}
       onOpenChange={dialog.setOpen}
       opener={dialog.opener}
@@ -55,7 +115,13 @@ function PaletteNewTable({ project }: { project: string }) {
   ) : null;
 }
 
-function FlowMessages({ project }: { project: string }) {
+function FlowMessages({
+  project,
+  database,
+}: {
+  project: string;
+  database: string;
+}) {
   const flow = useMigrationFlow();
   return (
     <>
@@ -87,7 +153,9 @@ function FlowMessages({ project }: { project: string }) {
               )}
               {flow.alert.limitReached && (
                 <Link
-                  href={migrationsHref(project, { status: "planned" })}
+                  href={migrationsHref(project, database, {
+                    status: "planned",
+                  })}
                   className="text-brand-ink underline underline-offset-4"
                 >
                   See the planned migrations

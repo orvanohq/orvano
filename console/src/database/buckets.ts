@@ -5,11 +5,14 @@ import type { ProjectId } from "@orvano/management";
 import { management } from "@/lib/api/transport";
 import { useProjectId } from "@/shell/project-id";
 
-import { databaseKey } from "./schema";
+import { dbProjectKey } from "./schema";
 
-/** The cache key of the project's bucket names, under the Database keys so an apply refreshes it too. */
+/**
+ * The cache key of the project's bucket names, under the project's Database key so a restore refreshes it too;
+ * `orvano_buckets` is a name no database can have (spec 0094, AC-2).
+ */
 export function bucketNamesKey(project: string) {
-  return [...databaseKey(project), "buckets"] as const;
+  return [...dbProjectKey(project), "orvano_buckets"] as const;
 }
 
 /**
