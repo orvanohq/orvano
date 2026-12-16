@@ -101,6 +101,8 @@ try
         ["Functions__SourcePath"] = Path.Combine(dataPath, "functions"),
         // Spec 0076: the host makes and probes its sites folder at startup; the default under /var/lib is not writable here.
         ["Sites__RootPath"] = Path.Combine(dataPath, "sites"),
+        // Spec 0092: the host makes and probes its backup work folder at startup; the default under /var/lib is not writable here.
+        ["Backups__LocalPath"] = Path.Combine(dataPath, "backups"),
     });
 
     step = "wait for /readyz";
