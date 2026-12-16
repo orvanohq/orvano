@@ -48,6 +48,8 @@ export function DatabasesPage() {
   const createButton = useRef<HTMLButtonElement>(null);
   const deleteButtons = useRef(new Map<string, HTMLButtonElement>());
   const deleted = useRef(false);
+  // The row whose Delete opened the dialog; `deleting` is already null when the dialog hands focus back.
+  const openedFrom = useRef<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
 
   const openCreate = () => setCreating(true);
@@ -150,7 +152,10 @@ export function DatabasesPage() {
                           size="sm"
                           className="text-destructive"
                           aria-label={`Delete database ${database.name}`}
-                          onClick={() => setDeleting(database)}
+                          onClick={() => {
+                            openedFrom.current = database.name;
+                            setDeleting(database);
+                          }}
                         >
                           Delete
                         </Button>
@@ -186,7 +191,8 @@ export function DatabasesPage() {
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              const name = deleting?.name;
+              const name = openedFrom.current;
+              openedFrom.current = null;
               const opener = name ? deleteButtons.current.get(name) : null;
               if (!deleted.current && opener?.isConnected) {
                 opener.focus();

@@ -369,7 +369,7 @@ export function RowsTab({
       </p>
 
       <RowsGrid
-        key={`${table.name}|${sending.filter}|${sending.sort}|${size}`}
+        key={`${database}|${table.name}|${sending.filter}|${sending.sort}|${size}`}
         project={project}
         database={database}
         table={table}

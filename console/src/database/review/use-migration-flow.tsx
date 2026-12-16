@@ -142,6 +142,16 @@ export function MigrationFlowProvider({
   const [alert, setAlert] = useState<PageAlert | null>(null);
   const focusAfter = useRef<FocusAfter>("origin");
   const live = useRef<Review | null>(null);
+  // A plan belongs to the database it was made in: when the database changes under an open review (history, an
+  // edited address), the review closes here and the cleanup below discards the plan in its own database.
+  const [reviewedIn, setReviewedIn] = useState(database);
+  if (reviewedIn !== database) {
+    setReviewedIn(database);
+    setReview(null);
+    setOpen(false);
+    setOutcome({ kind: "idle" });
+    setTyped([]);
+  }
   // The database rides with the options, so a plan left open in one database is discarded in that same database.
   const options = useMemo(
     () => ({ project: project as ProjectId, database }),
@@ -185,6 +195,7 @@ export function MigrationFlowProvider({
   useEffect(
     () => () => {
       const left = live.current;
+      live.current = null;
       if (left?.owned) {
         void management.migration
           .discard(options.database, left.plan.id, { project: options.project })

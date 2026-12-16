@@ -13,6 +13,8 @@ export type RecentItem = {
   project: string | null;
   /** The text shown when it was chosen. */
   label: string;
+  /** A table's database (spec 0094, AC-26), so a recent table never opens the same name in another database. */
+  database?: string;
 };
 
 /** At most this many are kept; the palette shows the first 5 that fit the address. */
@@ -53,6 +55,7 @@ function isRecent(value: unknown): value is RecentItem {
     typeof item.key === "string" &&
     (item.project === null || typeof item.project === "string") &&
     typeof item.label === "string" &&
+    (item.database === undefined || typeof item.database === "string") &&
     (item.kind !== "page" || item.key in pages)
   );
 }
@@ -93,7 +96,10 @@ export function readRecents(account: string): RecentItem[] {
 }
 
 const same = (a: RecentItem, b: RecentItem) =>
-  a.kind === b.kind && a.key === b.key && a.project === b.project;
+  a.kind === b.kind &&
+  a.key === b.key &&
+  a.project === b.project &&
+  a.database === b.database;
 
 /** Puts `item` first in the account's recents, at most {@link kept}. A failed write is ignored. */
 export function recordRecent(account: string, item: RecentItem) {

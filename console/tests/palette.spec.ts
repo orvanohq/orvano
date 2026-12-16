@@ -634,6 +634,37 @@ test.describe("recents (spec 0088, AC-15)", () => {
   });
 });
 
+test("a recent table keeps its database and opens there from another database (spec 0094, AC-26)", async ({
+  page,
+}) => {
+  await page.addInitScript(
+    ([key, project]) => {
+      window.localStorage.setItem(
+        key,
+        JSON.stringify({
+          v: 1,
+          recent: [
+            {
+              kind: "table",
+              key: "events",
+              project,
+              label: "events",
+              database: "analytics",
+            },
+          ],
+        }),
+      );
+    },
+    [`orvano:palette:${signedIn.account.id}`, sampleProject.id],
+  );
+  await openPalette(page, projectPath("/project/overview/"));
+  const recent = palette(page).getByRole("group", { name: "Recent" });
+  await expect(recent.getByRole("option")).toHaveText([/^events/]);
+  await recent.getByRole("option").first().click();
+  await expect(page).toHaveURL(/[?&]database=analytics(&|$)/);
+  await expect(page).toHaveURL(/[?&]table=events(&|$)/);
+});
+
 test("⌘ or Ctrl Enter opens the page in a new tab and keeps the palette open (spec 0088, AC-11)", async ({
   page,
   context,
