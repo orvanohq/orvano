@@ -16,7 +16,7 @@ internal sealed record FingerprintDatabase(string Name, DatabaseId Id, IReadOnly
 
 /// <summary>
 /// <see cref="ISchemaFingerprint"/> (spec 0092, AC-12; spec 0094, AC-21): for each database of the project,
-/// <c>default</c> first and then by name, the UTF-8 bytes of its name, a <c>0x00</c> byte, its tables' sorted lines
+/// <c>default</c> first and then by name, the UTF-8 bytes of its name, a <c>0x00</c> byte, its <c>dbs_</c> ID, a <c>0x00</c> byte, its tables' sorted lines
 /// <c>table|column|type|type name|nullable</c> per column and <c>table|constraint|definition</c> per constraint joined by
 /// newlines, and a <c>0x00</c> byte, all under one SHA-256. The tables come from each schema document, read under the
 /// project wall; their columns and constraints from <c>pg_catalog</c> (readable by every login, so the app login needs
@@ -100,6 +100,10 @@ internal sealed class SchemaFingerprint(NpgsqlDataSource database) : ISchemaFing
 
             lines.Sort(StringComparer.Ordinal);
             hash.AppendData(Encoding.UTF8.GetBytes(entry.Name));
+            hash.AppendData(separator);
+
+            // The ID too: a database deleted and made again under its name with the same tables is another schema, which the dump does not hold.
+            hash.AppendData(Encoding.UTF8.GetBytes(entry.Id.ToString()));
             hash.AppendData(separator);
             hash.AppendData(Encoding.UTF8.GetBytes(string.Join('\n', lines)));
             hash.AppendData(separator);

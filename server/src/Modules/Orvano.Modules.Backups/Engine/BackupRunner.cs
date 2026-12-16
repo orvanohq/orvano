@@ -313,11 +313,30 @@ internal sealed partial class BackupRunner(
         var held = new List<ManifestProject>();
         foreach (var id in ids)
         {
-            held.Add(new ManifestProject(id, await fingerprints.ComputeAsync(id, cancellationToken).ConfigureAwait(false),
-                await TenantSchemasAsync(id, cancellationToken).ConfigureAwait(false)));
+            held.Add(await FingerprintAsync(id, cancellationToken).ConfigureAwait(false));
         }
 
         return held;
+    }
+
+    // The fingerprint and the schema list come from two reads (the fingerprint is the Database module's), so a database
+    // made or deleted between them would leave them disagreeing (the review): the list is read on both sides of the
+    // fingerprint and the pair is kept only when both reads agree, a few tries before the run fails.
+    private async Task<ManifestProject> FingerprintAsync(ProjectId id, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var before = await TenantSchemasAsync(id, cancellationToken).ConfigureAwait(false);
+            var fingerprint = await fingerprints.ComputeAsync(id, cancellationToken).ConfigureAwait(false);
+            var after = await TenantSchemasAsync(id, cancellationToken).ConfigureAwait(false);
+            if (before.SequenceEqual(after, StringComparer.Ordinal))
+            {
+                return new ManifestProject(id, fingerprint, after);
+            }
+        }
+
+        throw new BackupFailedException(FailureReasons.DumpFailed,
+            $"The project {id}'s databases kept changing while the backup read them, so it was not backed up. Try again when no database is being created or deleted.");
     }
 
     private static async Task<ManifestFile> WriteFileAsync(IBackupWriter writer, BackupKey key, string name, string role,

@@ -89,6 +89,19 @@ internal static class DatabaseStore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Whether the database <paramref name="id"/> still exists, holding its row <c>FOR SHARE</c> to the end of the
+    /// caller's transaction, so a delete (which takes it <c>FOR UPDATE</c>) waits for the caller or has already gone
+    /// (the review: a plan stored for a database a delete had just removed).
+    /// </summary>
+    public static async Task<bool> HoldAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, DatabaseId id, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT 1 FROM db_meta.databases WHERE project_id = $1 AND id = $2 FOR SHARE", connection, transaction);
+        command.Parameters.Add(DbMetaSql.Uuid(projectId.Value));
+        command.Parameters.Add(DbMetaSql.Uuid(id.Value));
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+    }
+
     public static async Task DeleteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, DatabaseId id, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("DELETE FROM db_meta.databases WHERE project_id = $1 AND id = $2", connection, transaction);

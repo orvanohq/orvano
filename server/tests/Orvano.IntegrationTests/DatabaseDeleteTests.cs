@@ -1,4 +1,5 @@
 using System.Net;
+using Npgsql;
 using Orvano.Infrastructure.Database;
 using Orvano.Wire.Api;
 using Orvano.Wire.Ids;
@@ -115,6 +116,9 @@ public sealed class DatabaseDeleteTests(PostgresFixture postgres) : IClassFixtur
 
         // An agent never reaches DELETE, a person never asks, and default is never asked for.
         await ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Delete, "/v1/db/databases/shop?confirm=shop", agent), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
+        // The server twin takes an agent token by scope, and refuses it in the handler (review blocker, AC-8).
+        await ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Delete, "/v1/databases/shop?confirm=shop", agent), Cancel), HttpStatusCode.Forbidden, "agent.approval_required");
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/databases/shop", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/databases/shop/request_delete", admin, project, new { }), Cancel),
             HttpStatusCode.Forbidden, "auth.forbidden");
         await ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/databases/default/request_delete", agent, json: new { }), Cancel),
@@ -140,6 +144,75 @@ public sealed class DatabaseDeleteTests(PostgresFixture postgres) : IClassFixtur
         Assert.Contains("target_changed", stale.GetProperty("detail").GetString(), StringComparison.Ordinal);
         Assert.Equal("voided:target_changed", await ScalarAsync<string>(owner, Decision, Cancel, logs));
         await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/logs/schema", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+    }
+
+    // covers: AC-7 (review finding: the busy and apply refusals had no test)
+    [Fact]
+    public async Task A_held_database_row_answers_busy_and_a_held_schema_answers_apply_in_progress_and_nothing_changes()
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel,
+            new Dictionary<string, string> { ["Database:Databases:DeleteLockTimeout"] = "00:00:01" });
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin);
+        var shop = DatabaseId.Parse(await CreateAsync(client, key, project, "shop"), null);
+        var projectId = ProjectId.Parse(project, null);
+        await MigrateInAsync(client, admin, project, "shop", CreateTable("orders"));
+
+        // A request holding the database row (a plan being stored) outlasts the lock timeout: busy, retry later.
+        await HoldingAsync(owner, "SELECT 1 FROM db_meta.databases WHERE project_id = $1 AND id = $2 FOR SHARE", projectId, shop, async () =>
+        {
+            var busy = await client.SendAsync(WithUser(HttpMethod.Delete, "/v1/databases/shop?confirm=shop", key, project), Cancel);
+            Assert.Equal("5", busy.Headers.GetValues("Retry-After").Single());
+            await ProblemAsync(busy, HttpStatusCode.Conflict, "db.database_busy");
+        });
+
+        // A migration apply holding the schema row: the delete does not wait for it.
+        await HoldingAsync(owner, "SELECT 1 FROM db_meta.schemas WHERE project_id = $1 AND database_id = $2 FOR UPDATE", projectId, shop, async () =>
+        {
+            var applying = await client.SendAsync(WithUser(HttpMethod.Delete, "/v1/databases/shop?confirm=shop", key, project), Cancel);
+            Assert.Equal("5", applying.Headers.GetValues("Retry-After").Single());
+            await ProblemAsync(applying, HttpStatusCode.Conflict, "db.apply_in_progress");
+        });
+
+        // Neither refusal changed anything, and the delete runs once nothing holds the database.
+        var schema = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/shop/schema", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("orders", schema.GetProperty("tables")[0].GetProperty("name").GetString());
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'database.deleted'", Cancel));
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.SendAsync(WithUser(HttpMethod.Delete, "/v1/databases/shop?confirm=shop", key, project), Cancel)).StatusCode);
+    }
+
+    // covers: AC-11 (review finding: a plan stored for a database a delete had just removed)
+    [Fact]
+    public async Task A_plan_waits_for_no_delete_and_a_deleted_database_takes_no_plan()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin);
+        await CreateAsync(client, key, project, "shop");
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.SendAsync(WithUser(HttpMethod.Delete, "/v1/databases/shop?confirm=shop", key, project), Cancel)).StatusCode);
+
+        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/shop/migrations", admin, project, new { operations = new[] { CreateTable("orders") } }), Cancel),
+            HttpStatusCode.NotFound, "db.database_not_found");
+    }
+
+    private static async Task HoldingAsync(string owner, string sql, ProjectId project, DatabaseId database, Func<Task> body)
+    {
+        await using var connection = new NpgsqlConnection(owner);
+        await connection.OpenAsync(Cancel);
+        await using var transaction = await connection.BeginTransactionAsync(Cancel);
+        await using (var hold = new NpgsqlCommand(sql, connection, transaction))
+        {
+            hold.Parameters.AddWithValue(project.Value);
+            hold.Parameters.AddWithValue(database.Value);
+            Assert.NotNull(await hold.ExecuteScalarAsync(Cancel));
+        }
+
+        await body();
+        await transaction.RollbackAsync(Cancel);
     }
 
     private static async Task<string> CreateAsync(HttpClient client, string key, string project, string name) =>

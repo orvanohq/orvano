@@ -26,6 +26,6 @@ internal static partial class DatabaseNames
     public static bool IsReserved(string name) =>
         Reserved.Contains(name, StringComparer.Ordinal) || name.StartsWith("orvano_", StringComparison.Ordinal) || name.StartsWith("pg_", StringComparison.Ordinal);
 
-    [GeneratedRegex("^[a-z][a-z0-9_]{0,31}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[a-z][a-z0-9_]{0,31}\z", RegexOptions.CultureInvariant)]
     private static partial Regex Grammar();
 }
