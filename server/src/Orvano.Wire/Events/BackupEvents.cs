@@ -8,7 +8,7 @@ namespace Orvano.Wire.Events;
 
 /// <summary>The payload of the <c>backup.requested</c>, <c>backup.started</c> and <c>backup.expired</c> events.</summary>
 /// <param name="BackupId">The backup run.</param>
-/// <param name="Kind"><c>nightly</c>, <c>manual</c>, <c>pre_restore</c> or <c>project</c>.</param>
+/// <param name="Kind"><c>nightly</c>, <c>manual</c>, <c>pre_restore</c>, <c>pre_upgrade</c> or <c>project</c>.</param>
 /// <param name="Target">Where it is written: <c>local</c> or <c>s3</c>.</param>
 /// <param name="ProjectId">The project of a <c>project</c> backup or a project's safety backup; left out for an instance backup.</param>
 public sealed record BackupChanged(BackupId BackupId, string Kind, string Target,
@@ -47,7 +47,7 @@ public sealed record BackupChanged(BackupId BackupId, string Kind, string Target
 
 /// <summary>The payload of the <c>backup.succeeded</c> event.</summary>
 /// <param name="BackupId">The backup run.</param>
-/// <param name="Kind"><c>nightly</c>, <c>manual</c>, <c>pre_restore</c> or <c>project</c>.</param>
+/// <param name="Kind"><c>nightly</c>, <c>manual</c>, <c>pre_restore</c>, <c>pre_upgrade</c> or <c>project</c>.</param>
 /// <param name="Target"><c>local</c> or <c>s3</c>.</param>
 /// <param name="TotalBytes">The size of every file it wrote, encrypted.</param>
 /// <param name="DatabaseBytes">The size of its database file.</param>
@@ -70,7 +70,7 @@ public sealed record BackupSucceeded(BackupId BackupId, string Kind, string Targ
 
 /// <summary>The payload of the <c>backup.failed</c> event.</summary>
 /// <param name="BackupId">The backup run.</param>
-/// <param name="Kind"><c>nightly</c>, <c>manual</c>, <c>pre_restore</c> or <c>project</c>.</param>
+/// <param name="Kind"><c>nightly</c>, <c>manual</c>, <c>pre_restore</c>, <c>pre_upgrade</c> or <c>project</c>.</param>
 /// <param name="Target"><c>local</c> or <c>s3</c>.</param>
 /// <param name="FailureReason">A stable code: <c>timeout</c>, <c>interrupted</c>, <c>dump_failed</c>, <c>target_unavailable</c>, <c>target_unwritable</c>, <c>fence_busy</c>, <c>out_of_space</c> or <c>internal</c>.</param>
 /// <param name="ProjectId">The project of a project backup; left out for an instance backup.</param>
@@ -166,4 +166,22 @@ public sealed record InstanceRestored(BackupId BackupId, BackupId? SafetyBackupI
         "The instance was restored from a backup",
         "Sent once when the server's CLI restored the whole instance, database and files, from a backup. Events and jobs pending at the backup's moment run once more.",
         OrvanoJsonContext.Default.InstanceRestored);
+}
+
+/// <summary>The payload of the <c>instance.upgraded</c> event (spec 0095, AC-8).</summary>
+/// <param name="FromVersion">The Orvano version the server ran before the upgrade.</param>
+/// <param name="ToVersion">The Orvano version that migrated the database.</param>
+/// <param name="BackupId">The <c>pre_upgrade</c> backup taken just before.</param>
+/// <param name="MigrationsApplied">How many platform migrations this run applied.</param>
+public sealed record InstanceUpgraded(string FromVersion, string ToVersion, BackupId BackupId, int MigrationsApplied)
+{
+    /// <summary>The event type.</summary>
+    public const string Type = "instance.upgraded";
+
+    /// <summary>The definition, registered by the Backups module.</summary>
+    public static EventDefinition<InstanceUpgraded> Definition { get; } = new(
+        Type,
+        "The instance was upgraded to a new Orvano version",
+        "Sent when the server's CLI upgraded Orvano: a pre_upgrade backup was taken, then the new version migrated the platform database. A rollback restores that backup, so this event is gone afterwards.",
+        OrvanoJsonContext.Default.InstanceUpgraded);
 }

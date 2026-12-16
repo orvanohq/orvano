@@ -13,11 +13,20 @@ internal static class BackupKinds
 
     public const string PreRestore = "pre_restore";
 
+    /// <summary>Taken by <c>orvano server upgrade</c> just before it migrates (spec 0095, AC-10).</summary>
+    public const string PreUpgrade = "pre_upgrade";
+
+    /// <summary>The fewest days a <c>pre_upgrade</c> backup is kept, so a rollback stays possible (spec 0095, AC-10).</summary>
+    public const int PreUpgradeMinimumDays = 14;
+
     public const string Project = "project";
 
-    public static IReadOnlyList<string> Instance { get; } = [Nightly, Manual, PreRestore];
+    public static IReadOnlyList<string> Instance { get; } = [Nightly, Manual, PreRestore, PreUpgrade];
 
     public static bool IsInstance(string kind, ProjectId? projectId) => projectId is null && kind != Project;
+
+    /// <summary>How many days a backup of <paramref name="kind"/> is kept: the setting, and at least 14 for <c>pre_upgrade</c>.</summary>
+    public static int RetentionDaysOf(string kind, int retentionDays) => kind == PreUpgrade ? Math.Max(retentionDays, PreUpgradeMinimumDays) : retentionDays;
 }
 
 /// <summary>The statuses of a run or a restore.</summary>
@@ -169,7 +178,7 @@ internal static class RunStore
         command.Parameters.Add(BackupsSql.Text(target));
         command.Parameters.Add(BackupsSql.Time(manifest.CreatedAt));
         command.Parameters.Add(BackupsSql.Time(manifest.FinishedAt));
-        command.Parameters.Add(BackupsSql.Time(manifest.FinishedAt.AddDays(retentionDays)));
+        command.Parameters.Add(BackupsSql.Time(manifest.FinishedAt.AddDays(BackupKinds.RetentionDaysOf(manifest.Kind, retentionDays))));
         command.Parameters.Add(BackupsSql.Bigint(database));
         command.Parameters.Add(BackupsSql.Bigint(total - database));
         command.Parameters.Add(BackupsSql.Bigint(total));
@@ -315,7 +324,7 @@ internal static class RunStore
         var where = status is null ? "status IN ('queued', 'running')" : "status = $1";
         await using var command = new NpgsqlCommand($"""
             SELECT {Columns} FROM backups.runs
-             WHERE kind IN ('nightly', 'manual', 'pre_restore') AND project_id IS NULL AND {where}
+             WHERE kind IN ('nightly', 'manual', 'pre_restore', 'pre_upgrade') AND project_id IS NULL AND {where}
              ORDER BY {(status == RunStatuses.Succeeded ? "finished_at DESC," : "")} created_at DESC, id DESC LIMIT 1
             """, connection);
         if (status is not null)
@@ -342,7 +351,7 @@ internal static class RunStore
     {
         await using var command = new NpgsqlCommand($"""
             SELECT {Columns} FROM backups.runs
-             WHERE kind IN ('nightly', 'manual', 'pre_restore') AND project_id IS NULL
+             WHERE kind IN ('nightly', 'manual', 'pre_restore', 'pre_upgrade') AND project_id IS NULL
                AND ($1::timestamptz IS NULL OR (created_at, id) < ($1, $2))
              ORDER BY created_at DESC, id DESC LIMIT $3
             """, connection);

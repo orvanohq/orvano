@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -9,6 +8,7 @@ using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Secrets;
+using Orvano.Infrastructure.Versions;
 using Orvano.Modules.Backups.Persistence;
 using Orvano.Modules.Backups.Targets;
 using Orvano.Wire.Events;
@@ -73,19 +73,6 @@ internal static class BackupLocks
     }
 }
 
-/// <summary>The Orvano version a backup records and a restore compares (spec 0092, AC-15).</summary>
-internal static class OrvanoVersion
-{
-    public static string Current { get; } = Read();
-
-    private static string Read()
-    {
-        var version = (Assembly.GetEntryAssembly() ?? typeof(OrvanoVersion).Assembly).GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
-        var plus = version.IndexOf('+', StringComparison.Ordinal);
-        return plus < 0 ? version : version[..plus];
-    }
-}
-
 /// <summary>A run step failed with a stable reason; the message is safe to log.</summary>
 internal sealed class BackupFailedException(string reason, string message, Exception? inner = null) : Exception(message, inner)
 {
@@ -143,7 +130,7 @@ internal sealed partial class BackupRunner(
             writer = await target.BeginAsync(request.Id, token).ConfigureAwait(false);
             var manifest = await WriteContentAsync(request, started, writer, key, token).ConfigureAwait(false);
             await writer.WriteManifestAsync(manifest.Sign(key), token).ConfigureAwait(false);
-            return await SucceedAsync(request, manifest, clock.Elapsed, settings.RetentionDays, CancellationToken.None).ConfigureAwait(false);
+            return await SucceedAsync(request, manifest, clock.Elapsed, BackupKinds.RetentionDaysOf(request.Kind, settings.RetentionDays), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception) when (Classify(exception, timeout, cancellationToken) is { } reason)
         {

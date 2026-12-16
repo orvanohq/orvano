@@ -2342,6 +2342,28 @@ events:
         - "backup_version"
         - "orvano_version"
       additionalProperties: false
+  - type: "instance.upgraded"
+    summary: "The instance was upgraded to a new Orvano version"
+    description: "Sent when the server's CLI upgraded Orvano: a pre_upgrade backup was taken, then the new version migrated the platform database. A rollback restores that backup, so this event is gone afterwards."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        from_version:
+          type: "string"
+        to_version:
+          type: "string"
+        backup_id:
+          type: "string"
+          pattern: "^bkp_[0-9a-hjkmnp-tv-z]{26}$"
+        migrations_applied:
+          type: "integer"
+      required:
+        - "from_version"
+        - "to_version"
+        - "backup_id"
+        - "migrations_applied"
+      additionalProperties: false
   - type: "invitation.accepted"
     summary: "Someone accepted an invitation"
     description: "Sent when an invited person sets their name and password: their account exists, and they become a member with the invited role right after (`member.added`)."

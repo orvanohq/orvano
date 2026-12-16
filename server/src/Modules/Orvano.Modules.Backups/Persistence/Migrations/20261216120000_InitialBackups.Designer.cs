@@ -11,7 +11,7 @@ using Orvano.Modules.Backups.Persistence;
 namespace Orvano.Modules.Backups.Persistence.Migrations
 {
     [DbContext(typeof(BackupsDbContext))]
-    [Migration("20261215120000_InitialBackups")]
+    [Migration("20261216120000_InitialBackups")]
     partial class InitialBackups
     {
         /// <inheritdoc />

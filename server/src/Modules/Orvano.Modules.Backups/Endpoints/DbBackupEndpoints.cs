@@ -15,7 +15,7 @@ using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Secrets;
-using Orvano.Modules.Backups.Engine;
+using Orvano.Infrastructure.Versions;
 using Orvano.Modules.Backups.Jobs;
 using Orvano.Modules.Backups.Persistence;
 using Orvano.Modules.Backups.Targets;
@@ -30,7 +30,7 @@ namespace Orvano.Modules.Backups.Endpoints;
 
 /// <summary>A backup that holds this project's rows.</summary>
 /// <param name="Id">The backup's ID.</param>
-/// <param name="Kind"><c>project</c> (this project alone), <c>pre_restore</c> (taken just before a restore), or <c>nightly</c> or <c>manual</c> (the whole instance).</param>
+/// <param name="Kind"><c>project</c> (this project alone), <c>pre_restore</c> (taken just before a restore), or <c>nightly</c>, <c>manual</c> or <c>pre_upgrade</c> (the whole instance).</param>
 /// <param name="Status">Always <c>succeeded</c> in the list; <c>queued</c>, <c>running</c> or <c>failed</c> for a project backup just asked for.</param>
 /// <param name="Target">Where it is kept: <c>local</c> or <c>s3</c>.</param>
 /// <param name="CreatedAt">When it was asked for.</param>

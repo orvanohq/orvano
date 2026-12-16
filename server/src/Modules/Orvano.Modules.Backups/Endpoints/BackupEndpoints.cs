@@ -15,6 +15,7 @@ using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Jobs;
+using Orvano.Infrastructure.Versions;
 using Orvano.Modules.Backups.Engine;
 using Orvano.Modules.Backups.Jobs;
 using Orvano.Modules.Backups.Persistence;
@@ -33,7 +34,7 @@ internal sealed record BackupRequesterBody(string Type, string? Id);
 
 /// <summary>One backup run.</summary>
 /// <param name="Id">The backup's ID.</param>
-/// <param name="Kind"><c>nightly</c>, <c>manual</c>, <c>pre_restore</c> (taken just before a restore) or <c>project</c>.</param>
+/// <param name="Kind"><c>nightly</c>, <c>manual</c>, <c>pre_restore</c> (taken just before a restore), <c>pre_upgrade</c> (taken just before an upgrade) or <c>project</c>.</param>
 /// <param name="Status"><c>queued</c>, <c>running</c>, <c>succeeded</c> or <c>failed</c>.</param>
 /// <param name="Target">Where it is kept: <c>local</c> or <c>s3</c>.</param>
 /// <param name="CreatedAt">When it was asked for.</param>
@@ -116,7 +117,7 @@ internal static class BackupEndpoints
         backups.MapGet("", ListAsync)
             .RequiresRole(ApiRole.Admin)
             .WithName("backup.list")
-            .WithSummary("List the instance's backups (nightly, manual and pre_restore), newest first.");
+            .WithSummary("List the instance's backups (nightly, manual, pre_restore and pre_upgrade), newest first.");
 
         backups.MapGet("/{backup_id}", GetAsync)
             .RequiresRole(ApiRole.Admin)

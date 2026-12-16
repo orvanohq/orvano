@@ -71,7 +71,8 @@ public static class BackupsModule
             DbRestoreChanged.Started,
             DbRestoreSucceeded.Definition,
             DbRestoreFailed.Definition,
-            InstanceRestored.Definition);
+            InstanceRestored.Definition,
+            InstanceUpgraded.Definition);
         services.AddErrors([.. BackupsErrors.All]);
         services.AddSetupCheck<Setup.BackupSetupCheck>();
         return services;
