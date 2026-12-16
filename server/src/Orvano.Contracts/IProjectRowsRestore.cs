@@ -4,12 +4,16 @@ namespace Orvano.Contracts;
 
 /// <summary>
 /// Puts one project's table rows back from an instance or project dump (spec 0092, AC-13), owned by the Database module.
-/// In one transaction it holds the project, takes its migration lock, checks the fingerprint again, truncates every table
-/// of the schema document and loads the dump's <c>COPY</c> blocks and sequence values, or changes nothing.
+/// In one transaction it holds the project, takes the databases lock and every database's migration lock, checks the
+/// fingerprint again, truncates every table of every database (spec 0094, AC-21) and loads the dump's <c>COPY</c> blocks
+/// and sequence values, or changes nothing.
 /// </summary>
 public interface IProjectRowsRestore
 {
-    /// <summary>The names of the project's tables now, from its schema document, sorted (the dry run's answer).</summary>
+    /// <summary>
+    /// The project's tables now as <c>&lt;database&gt;.&lt;table&gt;</c> (<c>default.posts</c>), <c>default</c> first,
+    /// then by database name, each database's tables sorted (the dry run's answer, spec 0094, AC-21).
+    /// </summary>
     /// <param name="projectId">The project.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     Task<IReadOnlyList<string>> TableNamesAsync(ProjectId projectId, CancellationToken cancellationToken);
@@ -30,7 +34,7 @@ public interface IProjectRowsRestore
 }
 
 /// <summary>What a project rows restore loaded.</summary>
-/// <param name="Tables">The tables loaded (every table of the schema document).</param>
+/// <param name="Tables">The tables loaded (every table of every database's schema document).</param>
 /// <param name="Rows">The rows loaded across them.</param>
 public sealed record ProjectRowsRestored(int Tables, long Rows);
 

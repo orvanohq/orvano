@@ -232,7 +232,7 @@ internal sealed partial class BackupRunner(
             List<string> arguments = ["--format=custom", "--compress=zstd:3", "--no-password"];
             if (request.ProjectId is { } projectId)
             {
-                arguments.AddRange(TenantSchemas(projectId).Select(schema => $"--schema={schema}"));
+                arguments.AddRange(held.Single().Schemas.Select(schema => $"--schema={schema}"));
             }
             else
             {
@@ -300,8 +300,12 @@ internal sealed partial class BackupRunner(
     }
 
 
-    // A project's tenant schemas: one today (spec 0092 leaves room for a project with several databases).
-    private static IReadOnlyList<string> TenantSchemas(ProjectId projectId) => [ProjectSchema.SchemaName(projectId, DatabaseId.DefaultOf(projectId))];
+    // A project's tenant schemas, prj_<s> and every prj_<s>_<d>, from the catalog lookup a project delete uses (spec 0094, AC-21).
+    private async Task<IReadOnlyList<string>> TenantSchemasAsync(ProjectId projectId, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await Orvano.Infrastructure.Database.TenantSchemas.FindSchemasAsync(connection, null, projectId, cancellationToken).ConfigureAwait(false);
+    }
 
     private async Task<List<ManifestProject>> FingerprintsAsync(ProjectId? only, CancellationToken cancellationToken)
     {
@@ -309,7 +313,8 @@ internal sealed partial class BackupRunner(
         var held = new List<ManifestProject>();
         foreach (var id in ids)
         {
-            held.Add(new ManifestProject(id, await fingerprints.ComputeAsync(id, cancellationToken).ConfigureAwait(false), TenantSchemas(id)));
+            held.Add(new ManifestProject(id, await fingerprints.ComputeAsync(id, cancellationToken).ConfigureAwait(false),
+                await TenantSchemasAsync(id, cancellationToken).ConfigureAwait(false)));
         }
 
         return held;

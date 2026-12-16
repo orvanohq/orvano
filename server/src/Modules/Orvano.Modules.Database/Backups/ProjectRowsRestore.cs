@@ -6,19 +6,20 @@ using NpgsqlTypes;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Database.Changes;
+using Orvano.Modules.Database.Databases;
 using Orvano.Modules.Database.Persistence;
-using Orvano.Modules.Database.Schema;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Database.Backups;
 
 /// <summary>
-/// <see cref="IProjectRowsRestore"/> (spec 0092, AC-13). One transaction on the owner login: hold the project, take its
-/// migration lock (the schema row, as an apply does), check the fingerprint again, <c>session_replication_role =
-/// replica</c>, <c>SET LOCAL ROLE</c> to the project's owner role, one <c>TRUNCATE</c> of every table of the schema
-/// document, then the statements of <c>pg_restore --data-only --schema=prj_&lt;s&gt;</c>, read line by line as they
-/// stream: each <c>COPY ... FROM stdin</c> block through Npgsql's text <c>COPY</c> (only into the project's schema and a
-/// document table) and each <c>setval</c> of a sequence in the project's schema; its <c>SET</c> lines, its
+/// <see cref="IProjectRowsRestore"/> (spec 0092, AC-13; spec 0094, AC-21). One transaction on the owner login: hold the
+/// project, take the databases lock (so no create or delete slips in), lock every database's schema row in fingerprint
+/// order (<c>default</c> first, then by name, as an apply does), check the fingerprint again, <c>session_replication_role
+/// = replica</c>, <c>SET LOCAL ROLE</c> to the project's owner role, one <c>TRUNCATE</c> of every table of every schema
+/// document, then the statements of <c>pg_restore --data-only</c> with one <c>--schema</c> per database, read line by
+/// line as they stream: each <c>COPY ... FROM stdin</c> block through Npgsql's text <c>COPY</c> (only into a database's
+/// schema and one of its document's tables) and each <c>setval</c> of a sequence in one of those schemas; its <c>SET</c> lines, its
 /// <c>set_config</c> line, its <c>\restrict</c> lines and comments are skipped and any other statement refuses the load.
 /// No row value, path or tool output reaches an exception message.
 /// </summary>
@@ -36,9 +37,9 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, DatabaseId.DefaultOf(projectId), cancellationToken).ConfigureAwait(false);
+        var databases = await SchemaFingerprint.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return [.. schema.Document.Tables.Select(t => t.Name).Order(StringComparer.Ordinal)];
+        return [.. databases.SelectMany(d => d.Tables.Select(t => d.Name + "." + t))];
     }
 
     public async Task<ProjectRowsRestored> RestoreAsync(ProjectId projectId, string fingerprint, string toolsPath,
@@ -47,8 +48,6 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
         ArgumentException.ThrowIfNullOrEmpty(fingerprint);
         ArgumentException.ThrowIfNullOrEmpty(toolsPath);
         ArgumentNullException.ThrowIfNull(writeDump);
-        var schemaName = ProjectSchema.SchemaName(projectId, DatabaseId.DefaultOf(projectId));
-
         try
         {
             await using var connection = await owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -60,9 +59,9 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
             }
 
             await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-            var locked = await SchemaStore.LockAsync(connection, transaction, projectId, DatabaseId.DefaultOf(projectId), time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
-            var tables = locked.Document.Tables.Select(t => t.Name).Order(StringComparer.Ordinal).ToList();
-            var current = await SchemaFingerprint.ComputeAsync(connection, transaction, projectId, tables, cancellationToken).ConfigureAwait(false);
+            await DatabaseStore.LockAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+            var databases = await SchemaFingerprint.ReadAsync(connection, transaction, projectId, cancellationToken, time.GetUtcNow()).ConfigureAwait(false);
+            var current = await SchemaFingerprint.ComputeAsync(connection, transaction, projectId, databases, cancellationToken).ConfigureAwait(false);
             if (!string.Equals(current, fingerprint, StringComparison.Ordinal))
             {
                 throw new ProjectRowsRestoreException(SchemaChanged,
@@ -89,8 +88,10 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
                     "The database login may not act as the project's owner role; restart Orvano to repair the project's roles, then try again.");
             }
 
-            var quotedSchema = ProjectSchema.Quote(schemaName);
-            if (tables.Count > 0)
+            // Each database's schema and the tables a load may touch in it: nothing outside this map changes.
+            var allowed = databases.ToDictionary(d => ProjectSchema.SchemaName(projectId, d.Id), d => d.Tables.ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+            var targets = databases.SelectMany(d => d.Tables.Select(t => ProjectSchema.Quote(ProjectSchema.SchemaName(projectId, d.Id)) + "." + SqlText.Quote(t))).ToList();
+            if (targets.Count > 0)
             {
                 // A queued ACCESS EXCLUSIVE lock holds every new query on these tables behind it, so the wait for the
                 // project's open writes is short; the admin tries again later. The load after it holds the locks already.
@@ -98,7 +99,7 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
                 try
                 {
                     await ExecuteAsync(connection, transaction,
-                        "TRUNCATE TABLE " + string.Join(", ", tables.Select(t => quotedSchema + "." + SqlText.Quote(t))), cancellationToken).ConfigureAwait(false);
+                        "TRUNCATE TABLE " + string.Join(", ", targets), cancellationToken).ConfigureAwait(false);
                 }
                 catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.LockNotAvailable)
                 {
@@ -109,10 +110,11 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
                 await ExecuteAsync(connection, transaction, "SET LOCAL lock_timeout = 0", cancellationToken).ConfigureAwait(false);
             }
 
-            var loader = new Loader(connection, transaction, schemaName, [.. tables]);
-            var exit = await tools.RunAsync(toolsPath, "pg_restore",
-                ["--format=custom", "--data-only", $"--schema={schemaName}", "--no-owner", "--no-privileges", "--file=-"],
-                writeDump, loader.ReadAsync, cancellationToken).ConfigureAwait(false);
+            var loader = new Loader(connection, transaction, allowed);
+            List<string> arguments = ["--format=custom", "--data-only"];
+            arguments.AddRange(allowed.Keys.Order(StringComparer.Ordinal).Select(schema => $"--schema={schema}"));
+            arguments.AddRange(["--no-owner", "--no-privileges", "--file=-"]);
+            var exit = await tools.RunAsync(toolsPath, "pg_restore", arguments, writeDump, loader.ReadAsync, cancellationToken).ConfigureAwait(false);
             if (exit != 0)
             {
                 throw new ProjectRowsRestoreException(LoadFailed,
@@ -120,7 +122,7 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
             }
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return new ProjectRowsRestored(tables.Count, loader.Rows);
+            return new ProjectRowsRestored(targets.Count, loader.Rows);
         }
         catch (PostgresException exception)
         {
@@ -155,7 +157,7 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
     }
 
     /// <summary>Reads <c>pg_restore</c>'s script output as it streams and loads what it allows.</summary>
-    private sealed class Loader(NpgsqlConnection connection, NpgsqlTransaction transaction, string schemaName, HashSet<string> tables)
+    private sealed class Loader(NpgsqlConnection connection, NpgsqlTransaction transaction, Dictionary<string, HashSet<string>> allowed)
     {
         public long Rows { get; private set; }
 
@@ -247,7 +249,7 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
         private async Task SetvalAsync(Match setval, CancellationToken cancellationToken)
         {
             var sequence = setval.Groups["name"].Value.Replace("''", "'", StringComparison.Ordinal);
-            if (!sequence.StartsWith(schemaName + ".", StringComparison.Ordinal))
+            if (!allowed.Keys.Any(schema => sequence.StartsWith(schema + ".", StringComparison.Ordinal)))
             {
                 throw Refused("The backup's dump sets a sequence outside the project's schema, so nothing was restored.");
             }
@@ -271,7 +273,7 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
                 throw Refused("The backup's dump holds a COPY statement a rows restore does not read, so nothing was restored.");
             }
 
-            if (!string.Equals(schema, schemaName, StringComparison.Ordinal) || !tables.Contains(table))
+            if (!allowed.TryGetValue(schema, out var tables) || !tables.Contains(table))
             {
                 throw Refused("The backup's dump holds rows of a table that is not one of the project's tables, so nothing was restored.");
             }
@@ -301,7 +303,7 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
                 throw Refused("The backup's dump holds a COPY statement a rows restore does not read, so nothing was restored.");
             }
 
-            var target = ProjectSchema.Quote(schemaName) + "." + SqlText.Quote(table);
+            var target = ProjectSchema.Quote(schema) + "." + SqlText.Quote(table);
             return columns.Count == 0 ? $"COPY {target} FROM STDIN" : $"COPY {target} ({string.Join(", ", columns)}) FROM STDIN";
         }
 

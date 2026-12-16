@@ -61,7 +61,7 @@ public sealed class DbBackupTests(PostgresFixture postgres) : IClassFixture<Post
         var dry = InProject(HttpMethod.Post, $"/v1/db/backups/{backupId}/restore", admin, project);
         dry.Headers.Add("Orvano-Dry-Run", "true");
         var plan = (await JsonAsync(await client.SendAsync(dry, Cancel), HttpStatusCode.OK, Cancel)).GetProperty("result");
-        Assert.Equal(["notes"], plan.GetProperty("replaced_tables").EnumerateArray().Select(t => t.GetString()));
+        Assert.Equal(["default.notes"], plan.GetProperty("replaced_tables").EnumerateArray().Select(t => t.GetString()));
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM backups.restores", Cancel));
 
         var restore = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/db/backups/{backupId}/restore", admin, project), Cancel),
@@ -110,6 +110,54 @@ public sealed class DbBackupTests(PostgresFixture postgres) : IClassFixture<Post
         await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/backups/{backupId}", admin, other), Cancel),
             HttpStatusCode.NotFound, "backup.not_found");
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM backups.restores", Cancel));
+    }
+
+    // Spec 0094, AC-21: a project backup holds every database; its restore brings back each one's rows, and a database
+    // made after it changes the fingerprint.
+    [Fact]
+    public async Task A_project_backup_holds_every_database_and_a_new_database_refuses_its_restore()
+    {
+        var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        using var client = host.CreateClient();
+        var (project, key) = await client.RowsProjectAsync(admin, CreateTable("notes"), AddColumn("notes", "body", "text"));
+        await ExecuteAsync(postgres.SuperuserConnectionString,
+            $"GRANT SET ON PARAMETER session_replication_role TO \"{new Npgsql.NpgsqlConnectionStringBuilder(owner).Username}\"", Cancel);
+        await JsonAsync(await client.SendAsync(UserTestSupport.WithUser(HttpMethod.Post, "/v1/databases", key, project, new { name = "shop" }), Cancel), HttpStatusCode.Created, Cancel);
+        var plan = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/shop/migrations", admin, project,
+            new { operations = new[] { CreateTable("orders"), AddColumn("orders", "item", "text") } }), Cancel), HttpStatusCode.Created, Cancel);
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/db/shop/migrations/{plan.GetProperty("id").GetString()}/apply", admin, project, new { }), Cancel),
+            HttpStatusCode.OK, Cancel);
+        await client.InsertAsync(key, project, "notes", new { body = Kept });
+        await JsonAsync(await client.SendAsync(UserTestSupport.WithUser(HttpMethod.Post, "/v1/db/shop/orders", key, project, new { item = Kept }), Cancel), HttpStatusCode.Created, Cancel);
+
+        var created = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/backups", admin, project), Cancel), HttpStatusCode.Created, Cancel);
+        var backupId = BackupId.Parse(created.GetProperty("id").GetString()!, null);
+        await RunAsync<RunBackupJob, RunBackup>(host, new RunBackup(backupId));
+        var shopSchema = Assert.Single(await ColumnAsync(owner,
+            "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE $1 AND schema_name <> $2", Cancel, ProjectSchemaName(project) + "_%", ProjectSchemaName(project)));
+
+        // Both databases' rows change after the backup.
+        await ExecuteAsync(owner, $"DELETE FROM \"{ProjectSchemaName(project)}\".notes", Cancel);
+        await ExecuteAsync(owner, $"DELETE FROM \"{shopSchema}\".orders", Cancel);
+
+        var dry = InProject(HttpMethod.Post, $"/v1/db/backups/{backupId}/restore", admin, project);
+        dry.Headers.Add("Orvano-Dry-Run", "true");
+        Assert.Equal(["default.notes", "shop.orders"], (await JsonAsync(await client.SendAsync(dry, Cancel), HttpStatusCode.OK, Cancel))
+            .GetProperty("result").GetProperty("replaced_tables").EnumerateArray().Select(t => t.GetString()));
+        var restore = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/db/backups/{backupId}/restore", admin, project), Cancel),
+            HttpStatusCode.Created, Cancel);
+        var restoreId = RestoreId.Parse(restore.GetProperty("id").GetString()!, null);
+        await RunAsync<RestoreProjectJob, RestoreProject>(host, new RestoreProject(restoreId));
+        var done = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/restores/{restoreId}", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(("succeeded", 2, 2L), (done.GetProperty("status").GetString(), done.GetProperty("tables").GetInt32(), done.GetProperty("rows").GetInt64()));
+        Assert.Equal([Kept], await ColumnAsync(owner, $"SELECT body FROM \"{ProjectSchemaName(project)}\".notes", Cancel));
+        Assert.Equal([Kept], await ColumnAsync(owner, $"SELECT item FROM \"{shopSchema}\".orders", Cancel));
+
+        // A database made after the backup changes the fingerprint: the backup no longer restores.
+        await JsonAsync(await client.SendAsync(UserTestSupport.WithUser(HttpMethod.Post, "/v1/databases", key, project, new { name = "later" }), Cancel), HttpStatusCode.Created, Cancel);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/db/backups/{backupId}/restore", admin, project), Cancel),
+            HttpStatusCode.Conflict, "db_backup.schema_changed");
     }
 
     // covers: AC-10, AC-11
