@@ -166,7 +166,7 @@
         {
           "kind": "event",
           "events": [
-            "db.notes.*",
+            "db.default.notes.*",
             "user.created"
           ],
           "description": "Rows",
@@ -201,7 +201,7 @@
         "env": "WEBHOOK_URL_1"
       },
       "events": [
-        "db.notes.*",
+        "db.default.notes.*",
         "storage.file.*"
       ],
       "description": "Signed",

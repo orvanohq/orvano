@@ -12,6 +12,8 @@ import { DbQuery } from "./query.ts";
 
 /** Queries on the tables of one database, typed by a `Database` type argument. */
 export type DatabaseClient<D extends GenericDatabase = AnyDatabase> = {
+  /** The database's name, `default` for `orvano.db` (spec 0094, AC-25). */
+  readonly name: string;
   /** A query on `table`. With a generated `Database`, only its table names compile. */
   from<K extends keyof D["tables"] & string>(
     table: K,
@@ -41,6 +43,7 @@ const databaseName = /^[a-z][a-z0-9_]{0,31}$/;
 
 function databaseClient(row: RowService, database: string): DatabaseClient {
   return {
+    name: database,
     from: (table: string) =>
       new DbQuery(row, {
         database,

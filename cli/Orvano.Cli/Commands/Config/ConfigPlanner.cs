@@ -343,7 +343,7 @@ internal static class ConfigPlanner
             else if (!Orvano.Wire.Mcp.McpResources.IsDatabaseName(name))
             {
                 problems.Add(new CliFieldError(FolderPath(name), "invalid_database_name",
-                    "is not a database name (1 to 32 lowercase letters, digits and underscores, starting with a letter). Rename or remove the folder."));
+                    "is not a database name (1 to 32 lowercase letters, digits and underscores, starting with a letter), and every folder in orvano/migrations/ is read as a database's migrations. Rename or move the folder."));
             }
             else
             {
@@ -368,7 +368,7 @@ internal static class ConfigPlanner
 
         var problems = folders.Keys.Where(n => !known.Contains(n) && !created.Contains(n))
             .Select(n => new CliFieldError(FolderPath(n), "unknown_database",
-                $"names no database the project has or this plan creates. Add {{\"name\": \"{n}\"}} to databases in orvano.json, or remove the folder."))
+                $"names no database the project has or this plan creates (every folder in orvano/migrations/ is read as a database's migrations). Add {{\"name\": \"{n}\"}} to databases in orvano.json, or move the folder out."))
             .ToList();
         if (problems.Count > 0)
         {

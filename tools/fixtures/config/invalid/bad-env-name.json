@@ -1,1 +1,1 @@
-{ "version": 1, "webhooks": [ { "url": { "env": "1BAD" }, "events": ["db.notes.*"] } ] }
+{ "version": 1, "webhooks": [ { "url": { "env": "1BAD" }, "events": ["db.default.notes.*"] } ] }
