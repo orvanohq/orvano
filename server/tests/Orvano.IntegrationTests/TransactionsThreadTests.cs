@@ -49,7 +49,7 @@ public sealed class TransactionsThreadTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(ids.Order(StringComparer.Ordinal), ids);
         Assert.Equal(order.GetProperty("created_at").GetString(), results[2].GetProperty("row").GetProperty("created_at").GetString());
 
-        Assert.Equal(["db.row.created api_key orders", "db.row.created api_key order_items", "db.row.created api_key order_items"], await OutboxAsync(owner, project));
+        Assert.Equal(["db.row.created api_key default.orders", "db.row.created api_key default.order_items", "db.row.created api_key default.order_items"], await OutboxAsync(owner, project));
         Assert.Equal(["db.row.created api_key row", "db.row.created api_key row", "db.row.created api_key row"], await AuditAsync(owner, project));
     }
 
@@ -71,7 +71,7 @@ public sealed class TransactionsThreadTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(["body steps[2] step_failed"], Errors(problem));
         Assert.Empty(await client.ListAsync(key, project, "orders"));
         Assert.Single(await client.ListAsync(key, project, "order_items"));
-        Assert.Equal(["db.row.created api_key order_items"], await OutboxAsync(owner, project));
+        Assert.Equal(["db.row.created api_key default.order_items"], await OutboxAsync(owner, project));
         Assert.Equal(["db.row.created api_key row"], await AuditAsync(owner, project));
     }
 
@@ -92,7 +92,7 @@ public sealed class TransactionsThreadTests(PostgresFixture postgres) : IClassFi
 
         Assert.Empty(await client.ListAsync(key, project, "orders"));
         Assert.Empty(await client.ListAsync(key, project, "order_items"));
-        Assert.Equal(["db.row.created api_key orders", "db.row.created api_key order_items", "db.row.created api_key order_items", "db.row.deleted api_key orders"],
+        Assert.Equal(["db.row.created api_key default.orders", "db.row.created api_key default.order_items", "db.row.created api_key default.order_items", "db.row.deleted api_key default.orders"],
             await OutboxAsync(owner, project));
         Assert.Equal(4, (await AuditAsync(owner, project)).Count);
     }

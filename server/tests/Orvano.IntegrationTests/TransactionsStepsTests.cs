@@ -68,8 +68,8 @@ public sealed class TransactionsStepsTests(PostgresFixture postgres) : IClassFix
         Assert.Equal(results[2].GetProperty("row").GetProperty("id").GetString(), order.GetProperty("id").GetString());
         Assert.Equal(["p1"], (await client.ListAsync(key, project, "products")).Select(p => p.GetProperty("sku").GetString()));
         Assert.Equal(
-            ["db.row.created api_key orders", "db.row.created api_key order_items", "db.row.created api_key order_items", "db.row.updated api_key orders",
-                "db.row.updated api_key products", "db.row.deleted api_key products", "db.row.created api_key nodes", "db.row.deleted api_key nodes"],
+            ["db.row.created api_key default.orders", "db.row.created api_key default.order_items", "db.row.created api_key default.order_items", "db.row.updated api_key default.orders",
+                "db.row.updated api_key default.products", "db.row.deleted api_key default.products", "db.row.created api_key default.nodes", "db.row.deleted api_key default.nodes"],
             (await OutboxAsync(owner, project)).Skip(2));
     }
 
