@@ -266,6 +266,11 @@ public sealed class ApiStartupTests
             ["db.column_not_found"] = 400,
             ["db.condition_failed"] = 409,
             ["db.permission_denied"] = 403,
+            // Spec 0094, AC-28: the database codes.
+            ["db.database_not_found"] = 404,
+            ["db.database_exists"] = 409,
+            ["db.database_busy"] = 409,
+            ["db.database_protected"] = 409,
             ["db.relation_not_found"] = 422,
             ["db.unique_violation"] = 409,
             ["db.row_referenced"] = 409,
