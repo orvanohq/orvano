@@ -29,7 +29,7 @@ function textOf(content: unknown): string {
 // A table that does not exist: the call is refused, and its text ends with the request ID.
 const failed = await client.callTool({
   name: "query_rows",
-  arguments: { table: "no_such_table" },
+  arguments: { database: "default", table: "no_such_table" },
 });
 const requestId = /Request ID: (req_[0-9a-z]+)/.exec(
   textOf(failed.content),

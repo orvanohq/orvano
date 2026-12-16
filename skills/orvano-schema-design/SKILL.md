@@ -41,9 +41,9 @@ The operations are `create_table`, `rename_table`, `drop_table`, `add_column`, `
 ## Plan, read, apply with MCP
 
 1. Call `describe_schema` with the `database` you work in (or read `orvano://databases/<name>/schema`, `default` unless you chose another) for the real table and column names and the schema version.
-2. Call `plan_migration` with `operations`, and `dry_run: true` first if you are unsure. The answer is the plan: its `mig_` ID, the SQL, `warnings` and `confirm`. Nothing has changed yet.
+2. Call `plan_migration` with the same `database` and your `operations`, and `dry_run: true` first if you are unsure. The answer is the plan: its `mig_` ID, the SQL, `warnings` and `confirm`. Nothing has changed yet.
 3. Read every warning: `destructive` (a table or column and its data are dropped), `breaking` (a rename, enum values removed, or a rule that takes access away), `may_fail` (depends on the data, such as a unique index over duplicates), `locks` (the table is locked while it runs) and `exposes` (a rule opens rows to anyone). Tell the person about any `destructive`, `breaking` or `exposes` warning before you apply.
-4. Call `apply_migration` with the ID. A plan that drops something lists each dropped name in `confirm`; apply needs exactly that list back, or it answers `422` `db.confirmation_required` and nothing runs.
+4. Call `apply_migration` with the `database` and the ID. A plan that drops something lists each dropped name in `confirm`; apply needs exactly that list back, or it answers `422` `db.confirmation_required` and nothing runs.
 5. An agent never applies a drop itself, `admin` or not, and without `admin` it never applies a `set_rules` change. The answer is the plan, still planned, with a `pending_approval` (`apr_` ID). Send a `reason` so the person knows why, then poll `list_pending_approvals` until it is approved (the change ran), rejected (read the note) or voided (plan again). Never apply the same plan again yourself.
 6. Call `describe_schema` to see the result, then `generate_types` and write its `content` to the file it names.
 

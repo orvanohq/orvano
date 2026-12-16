@@ -43,16 +43,16 @@ Verified 2026-12-15 on `feat/multi-databases`. The first pass found callers stil
 - [x] The sample types tests now call `/v1/db/default/types` and get `200` (they answered `404` before the fix); on this server they compare against tables the other suites made, so they pass only on a fresh server, as CI runs them → AC-25
 - [x] The TypeScript realtime case "a server key subscribes with createAdminClient" timed out once in the full suite and passed alone on `db.default.notes` → AC-18
 - [x] The skills eval with `--agent golden`: all 12 scenarios pass, the reference app's live updates on `db.default.posts` included → AC-27
+- [x] The full integration suite (2,484 tests): 14 failed on the first run. Eight still expected a row event resource without its database, and the restore's table list without `default.`; both are fixed to match AC-14 and AC-21. Four ran a build older than the regenerated contract and skills. Two were load timing (an OAuth limit count and a cancelled setup claim). All 14, plus the new `DatabaseLimitsAndFilesTests`, pass on a rebuild → AC-4, AC-14, AC-19, AC-21
+- [x] Unit tests 2,326 of 2,326, architecture tests 275 of 275, `contract export --check` and `generate --check` current, the website lint and `samples:check` clean
 
-## Covered by tests, not by hand
+## Review fixes (after `/check review`)
 
-- Names, the type and the startup repair: `DatabasesThreadTests`, `DatabaseNamingTests`, `DatabaseStartupTests`, `DatabaseLifecycleTests` → AC-2, AC-3, AC-20
-- The cap, and two creates of one name at once: `DatabaseLimitsAndFilesTests` → AC-4
-- Deleting under load and the busy answer: `DatabaseDeleteTests` → AC-7
-- Isolation between projects and databases, the old paths and the four codes: `DatabaseIsolationTests`, `ApiStartupTests` → AC-10, AC-28
-- Row events, patterns, topics and realtime channels: `DatabaseEventsTests`, `RealtimeIsolationTests`, `WebhookEndpointTests`, and the outbox resources in the `Transactions*Tests` → AC-14 to AC-16, AC-18
-- File columns in another database (the plan time bucket check, the write check, the link and the row file delete with its database): `DatabaseLimitsAndFilesTests` → AC-19
-- Backups of every database (manifest format 2) and a project restore: `DbBackupTests`, `ProjectRowsRestoreTests`. The test server has no `pg_dump`, so no backup ran by hand → AC-21
-- Config as code: `ConfigDatabasesTests` → AC-23
-- The console: `console/tests/databases.spec.ts` and the per database tab suites → AC-26
-- Docs and samples: `samples:check`, the website lint and `SkillPackTests` → AC-27
+- [x] An agent token on the `server` delete gets `403` `agent.approval_required` and the database stays → AC-8
+- [x] A database deleted and made again under its name changes the backup fingerprint → AC-21
+- [x] A held database row answers `db.database_busy` and a held schema `db.apply_in_progress`, both with `Retry-After: 5`, and nothing changes; a deleted database takes no plan → AC-7, AC-11
+- [x] The console delete dialog gives focus back to the row on Close and Escape; a recent table opens in its own database → AC-26
+- [x] CLI `DatabasesTests`: `--database` on rows, types and `migrate new`, and `databases delete` for a person and an agent → AC-23, AC-24
+- [x] Unit 2,332, CLI 1,115 (7 integration skipped without a server), the TypeScript SDK 269, the console Database, palette and switcher suites 234, and the affected integration classes pass
+- [ ] Not this feature: `palette.spec.ts` "an intent never runs in another project" fails about half the runs on one worker, on `main` too (3 of 6); a follow up
+
