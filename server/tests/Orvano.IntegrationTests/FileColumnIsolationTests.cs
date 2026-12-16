@@ -173,7 +173,7 @@ public sealed class FileColumnIsolationTests(PostgresFixture postgres) : IClassF
         // A filtered subscription on the fil_ ID hears the row; the event carries the ID text, not a link.
         var (socket, _) = await host.SignedInAsync(project, a.AccessToken);
         await using var _s = socket;
-        await socket.SubscribeAsync("mine", "db.posts", new Dictionary<string, object> { ["photo"] = photo });
+        await socket.SubscribeAsync("mine", "db.default.posts", new Dictionary<string, object> { ["photo"] = photo });
 
         // A transaction step answers the link.
         var steps = (await JsonAsync(await client.SendAsync(WithKey(HttpMethod.Post, "/v1/db/default/transactions", key, project, new

@@ -484,7 +484,7 @@ internal static class WebhookEndpoints
         return trimmed;
     }
 
-    // The type with <noun> in the middle, such as db.<table>.created, or the type when it takes no resource.
+    // The type with each <noun> in the middle, such as db.<database>.<table>.created, or the type when it takes no resource.
     private static string ExampleTopic(string type, string? resource)
     {
         if (resource is null)
@@ -493,7 +493,7 @@ internal static class WebhookEndpoints
         }
 
         var parts = type.Split('.');
-        return $"{parts[0]}.<{resource}>.{parts[2]}";
+        return $"{parts[0]}.{string.Join('.', resource.Split('.').Select(noun => $"<{noun}>"))}.{parts[2]}";
     }
 
     private static ProjectId ProjectOf(ITenantContext tenant) =>

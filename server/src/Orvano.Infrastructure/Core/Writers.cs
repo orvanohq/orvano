@@ -155,9 +155,9 @@ internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, 
                 throw new ArgumentException($"The event '{definition.Type}' declares no resource noun, so it takes no resource.", nameof(items));
             }
 
-            if (definition.Resource is { } noun && !EventTopic.IsValidResource(resource))
+            if (definition.Resource is { } noun && !EventTopic.IsValidResource(resource, definition.ResourceParts))
             {
-                throw new ArgumentException($"The event '{definition.Type}' needs a {noun} name of 1 to 63 lowercase letters, digits, underscores or hyphens.", nameof(items));
+                throw new ArgumentException($"The event '{definition.Type}' needs a {noun} resource: one name per noun, joined by dots, each 1 to 63 lowercase letters, digits, underscores or hyphens.", nameof(items));
             }
         }
 

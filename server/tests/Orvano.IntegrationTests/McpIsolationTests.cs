@@ -75,15 +75,16 @@ public sealed class McpIsolationTests(PostgresFixture postgres) : IClassFixture<
 
         // A tool call counts twice in the token's own limit: its token check and the call. The direct read counts once.
         var before = await RemainingAsync(client, token);
-        await mcp.CallToolAsync("describe_schema", cancellationToken: Cancel);
+        await mcp.CallToolAsync("describe_schema", new Dictionary<string, object?> { ["database"] = "default" }, cancellationToken: Cancel);
         Assert.Equal(before - 3, await RemainingAsync(client, token));
 
         var plan = await mcp.CallToolAsync("plan_migration", new Dictionary<string, object?>
         {
+            ["database"] = "default",
             ["operations"] = new[] { new { type = "add_column", table = "notes", column = "secret_marker_column", column_type = "text" } },
         }, cancellationToken: Cancel);
-        await mcp.CallToolAsync("apply_migration", new Dictionary<string, object?> { ["migration_id"] = plan.Structured().GetProperty("id").GetString() }, cancellationToken: Cancel);
-        var refused = await mcp.CallToolAsync("query_rows", new Dictionary<string, object?> { ["table"] = "ghosts", ["filter"] = "body.eq.secret_filter_value" },
+        await mcp.CallToolAsync("apply_migration", new Dictionary<string, object?> { ["database"] = "default", ["migration_id"] = plan.Structured().GetProperty("id").GetString() }, cancellationToken: Cancel);
+        var refused = await mcp.CallToolAsync("query_rows", new Dictionary<string, object?> { ["database"] = "default", ["table"] = "ghosts", ["filter"] = "body.eq.secret_filter_value" },
             cancellationToken: Cancel);
         Assert.True(refused.IsError);
         await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(() => mcp.CallToolAsync("nope_tool", cancellationToken: Cancel).AsTask());
@@ -135,13 +136,13 @@ public sealed class McpIsolationTests(PostgresFixture postgres) : IClassFixture<
         }
 
         var started = Stopwatch.StartNew();
-        var result = await mcp.CallToolAsync("query_rows", new Dictionary<string, object?> { ["table"] = "notes" }, cancellationToken: Cancel);
+        var result = await mcp.CallToolAsync("query_rows", new Dictionary<string, object?> { ["database"] = "default", ["table"] = "notes" }, cancellationToken: Cancel);
         Assert.True(result.IsError, result.Text());
         Assert.Equal("request.timeout", result.Structured().GetProperty("code").GetString());
         Assert.InRange(started.Elapsed, TimeSpan.FromSeconds(29), TimeSpan.FromSeconds(90));
         await transaction.RollbackAsync(Cancel);
 
-        var ok = await mcp.CallToolAsync("query_rows", new Dictionary<string, object?> { ["table"] = "notes" }, cancellationToken: Cancel);
+        var ok = await mcp.CallToolAsync("query_rows", new Dictionary<string, object?> { ["database"] = "default", ["table"] = "notes" }, cancellationToken: Cancel);
         Assert.False(ok.IsError, ok.Text());
         Assert.Equal(0, await BusyConnectionsAsync(host, owner));
     }

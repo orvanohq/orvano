@@ -258,7 +258,7 @@ namespace Orvano.Infrastructure.Core.Migrations
                     table.PrimaryKey("pk_outbox_events", x => x.id);
                     table.CheckConstraint("ck_outbox_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
                     table.CheckConstraint("ck_outbox_events_call", "(call_run_id IS NULL) = (call_depth IS NULL) AND (call_depth IS NULL OR (actor_type = 'function' AND call_depth BETWEEN 1 AND 10))");
-                    table.CheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}$'");
+                    table.CheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}(\\.[a-z0-9_-]{1,63})?$'");
                 });
 
             migrationBuilder.CreateTable(

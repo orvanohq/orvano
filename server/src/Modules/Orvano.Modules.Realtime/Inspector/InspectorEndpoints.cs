@@ -46,7 +46,7 @@ internal static class InspectorEndpoints
         realtime.MapGet("/inspector/events", ReadAsync)
             .RequiresRole(ApiRole.Developer)
             .WithName("realtime_inspector.read")
-            .WithSummary("Read the events after an inspector cursor, oldest first, with the cursor for the next read. caught_up false means read again at once; gap true means events were skipped because the cursor was too old or trimmed. Filter by one realtime channel (db.{table}, db.{table}.{row id}, storage.{bucket} or account) and by event types.")
+            .WithSummary("Read the events after an inspector cursor, oldest first, with the cursor for the next read. caught_up false means read again at once; gap true means events were skipped because the cursor was too old or trimmed. Filter by one realtime channel (db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account) and by event types.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, InspectorErrors.CursorInvalid, InspectorErrors.Expired, InspectorErrors.Busy);
     }
 
@@ -82,7 +82,7 @@ internal static class InspectorEndpoints
     private static async Task<Results<Ok<RealtimeInspectorPage>, ProblemResult>> ReadAsync(
         [Description("The cursor realtime_inspector.open or the last read answered (ins_...).")][FromQuery(Name = "cursor"), Required] string? cursor,
         [Description("The most events to answer: 1 to Realtime:InspectorMaxEvents (100 by default), which is also the default.")][FromQuery(Name = "limit")] int? limit,
-        [Description("Only events on this realtime channel: db.{table}, db.{table}.{row id}, storage.{bucket} or account.")][FromQuery(Name = "channel")] string? channel,
+        [Description("Only events on this realtime channel: db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account.")][FromQuery(Name = "channel")] string? channel,
         [Description("Only these event types, separated by commas, such as db.row.created,db.row.deleted.")][FromQuery(Name = "types")] string? types,
         HttpContext context,
         ITenantContext tenant,
@@ -112,7 +112,7 @@ internal static class InspectorEndpoints
         ChannelName? channelName = null;
         if (query["channel"].Count > 1 || (channel is not null && ((channelName = ChannelName.TryParse(channel)) is null || channelName.IsRoom)))
         {
-            errors.Add(new FieldError("query", "channel", "invalid_value", "channel is one realtime channel: db.{table}, db.{table}.{row id}, storage.{bucket} or account. Presence and broadcast rooms are never stored, so the inspector cannot show them."));
+            errors.Add(new FieldError("query", "channel", "invalid_value", "channel is one realtime channel: db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account. Presence and broadcast rooms are never stored, so the inspector cannot show them."));
         }
 
         var typeList = ParseTypes(query["types"].Count > 1 ? "" : types);

@@ -107,7 +107,7 @@ internal static partial class DatabaseEndpoints
             .WithSummary("As an agent, ask a person to delete a database with every table and row in it. Nothing is deleted until a member approves it in the console.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.DatabaseNotFound, DatabaseErrors.DatabaseProtected,
                 PlatformErrors.AuthForbidden, ApprovalErrors.LimitReached, AccessErrors.CsrfFailed)
-            .McpTool("request_database_delete", "Ask to delete a database", RequestDeleteTool, destructive: true);
+            .McpTool("request_database_delete", "Ask to delete a database", RequestDeleteTool, destructive: false);
     }
 
     private static async Task<Results<NoContent, ProblemResult>> DeleteAsync(

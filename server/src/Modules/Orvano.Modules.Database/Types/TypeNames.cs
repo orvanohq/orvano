@@ -124,6 +124,8 @@ internal static class TypeNames
     /// </summary>
     public static readonly string[] SdkNames =
     [
+        "CreateDatabaseRequest", "CreateDatabaseType", "DatabaseClient", "DatabaseDeleteParams", "DatabaseDryRun", "DatabaseId", "DatabaseInfo",
+        "DatabaseListParams", "DatabaseServerDryRun", "DatabaseServerService", "DatabaseService",
         "AccountId", "AdminClient", "AdminClientBaseOptions", "AdminClientOptions", "AgentTokenId", "AgentTokenIssuer",
         "AgentTokenListAuditEventsParams", "AgentTokenProject", "AgentTokenServerDryRun", "AgentTokenServerService", "AnyColumn", "AnyDatabase",
         "ApiCall", "ApiErrorInit", "ApiKey", "ApiKeyId", "ApiKeyServerService", "AppleSheet", "Attempt", "AuditActor", "AuditActorType", "AuditDiff",

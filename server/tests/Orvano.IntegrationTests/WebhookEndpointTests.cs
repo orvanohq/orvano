@@ -16,7 +16,7 @@ public sealed class WebhookEndpointTests(PostgresFixture postgres) : IClassFixtu
 
     private static readonly string[] All = ["*"];
     private static readonly string[] UserCreated = ["user.created"];
-    private static readonly string[] PostsAndUsers = ["db.posts.*", "user.created"];
+    private static readonly string[] PostsAndUsers = ["db.default.posts.*", "user.created"];
     private static readonly string[] Nonsense = ["nonsense"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -58,7 +58,7 @@ public sealed class WebhookEndpointTests(PostgresFixture postgres) : IClassFixtu
         var updated = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, $"/v1/webhooks/{id}", admin, project,
             new { url = $"{Hook}/z?token=abc", events = PostsAndUsers, description = "  Orders  ", enabled = false }), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal($"{Hook}/z?token=abc", updated.GetProperty("url").GetString());
-        Assert.Equal(["db.posts.*", "user.created"], updated.GetProperty("events").EnumerateArray().Select(e => e.GetString()!));
+        Assert.Equal(["db.default.posts.*", "user.created"], updated.GetProperty("events").EnumerateArray().Select(e => e.GetString()!));
         Assert.Equal("Orders", updated.GetProperty("description").GetString());
         Assert.False(updated.GetProperty("enabled").GetBoolean());
         var diff = await ScalarAsync<string>(owner, "SELECT diff::text FROM core.audit_events WHERE action = 'webhook.updated'", Cancel);
@@ -153,10 +153,10 @@ public sealed class WebhookEndpointTests(PostgresFixture postgres) : IClassFixtu
         var project = await client.CreateProjectIdAsync(admin, "Hooks", Cancel);
         var types = (await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/webhooks/event_types", admin, project), Cancel), HttpStatusCode.OK, Cancel))
             .GetProperty("data").EnumerateArray().ToList();
-        Assert.Equal(25, types.Count);
+        Assert.Equal(27, types.Count);
         var row = types.Single(t => t.GetProperty("type").GetString() == "db.row.created");
-        Assert.Equal("table", row.GetProperty("resource").GetString());
-        Assert.Equal("db.<table>.created", row.GetProperty("topic").GetString());
+        Assert.Equal("database.table", row.GetProperty("resource").GetString());
+        Assert.Equal("db.<database>.<table>.created", row.GetProperty("topic").GetString());
         var user = types.Single(t => t.GetProperty("type").GetString() == "user.created");
         Assert.Equal(JsonValueKind.Null, user.GetProperty("resource").ValueKind);
         Assert.Equal("user.created", user.GetProperty("topic").GetString());

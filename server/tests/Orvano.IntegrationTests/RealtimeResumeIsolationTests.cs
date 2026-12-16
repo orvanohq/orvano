@@ -37,7 +37,7 @@ public sealed class RealtimeResumeIsolationTests(PostgresFixture postgres) : ICl
         await host.StartRealtimeAsync();
 
         var (asA, _) = await host.SignedInAsync(project, a.AccessToken);
-        await asA.SubscribeAsync("notes", "db.notes");
+        await asA.SubscribeAsync("notes", "db.default.notes");
         await client.InsertAsync(a.AccessToken, project, "notes", new { title = "a's first" });
         await host.DeliverAsync();
         var stolen = (await asA.ExpectAsync("event")).Cursor();
@@ -49,7 +49,7 @@ public sealed class RealtimeResumeIsolationTests(PostgresFixture postgres) : ICl
         var (asB, _) = await host.SignedInAsync(project, b.AccessToken);
         await using (asB)
         {
-            await asB.ResumeAsync(stolen, ("notes", "db.notes"));
+            await asB.ResumeAsync(stolen, ("notes", "db.default.notes"));
             await asB.ExpectResumedAsync("realtime.resume_invalid");
 
             // Live: B gets its own rows, never A's.
@@ -64,7 +64,7 @@ public sealed class RealtimeResumeIsolationTests(PostgresFixture postgres) : ICl
         var (asAAgain, _) = await host.SignedInAsync(project, a.AccessToken);
         await using (asAAgain)
         {
-            await asAAgain.ResumeAsync(stolen, ("notes", "db.notes"));
+            await asAAgain.ResumeAsync(stolen, ("notes", "db.default.notes"));
             Assert.Equal("a's while away", await asAAgain.ExpectTitleAsync());
             Assert.Equal("a's live", await asAAgain.ExpectTitleAsync());
             await asAAgain.ExpectResumedAsync(null, 2);
@@ -101,7 +101,7 @@ public sealed class RealtimeResumeIsolationTests(PostgresFixture postgres) : ICl
             var (socket, _) = await host.SignedInAsync(where, token);
             await using (socket)
             {
-                await socket.ResumeAsync(cursor, ("notes", "db.notes"));
+                await socket.ResumeAsync(cursor, ("notes", "db.default.notes"));
                 await socket.ExpectResumedAsync(reason);
             }
         }
@@ -174,7 +174,7 @@ public sealed class RealtimeResumeIsolationTests(PostgresFixture postgres) : ICl
             var (socket, _) = await host.SignedInAsync(project, token);
             await using (socket)
             {
-                await socket.ResumeAsync(cursor, ("notes", "db.notes"));
+                await socket.ResumeAsync(cursor, ("notes", "db.default.notes"));
                 for (var i = 0; i < replayed; i++)
                 {
                     await socket.ExpectAsync("event");
@@ -253,7 +253,7 @@ public sealed class RealtimeResumeIsolationTests(PostgresFixture postgres) : ICl
         var (next, nextReady) = await host.SignedInAsync(project, again.AccessToken);
         await using (next)
         {
-            await next.ResumeAsync(cursor, ("notes", "db.notes"));
+            await next.ResumeAsync(cursor, ("notes", "db.default.notes"));
             await next.ExpectResumedAsync("realtime.resume_invalid");
         }
 
@@ -265,7 +265,7 @@ public sealed class RealtimeResumeIsolationTests(PostgresFixture postgres) : ICl
         var (blocked, _) = await host.SignedInAsync(project, afterBlock.AccessToken);
         await using (blocked)
         {
-            await blocked.ResumeAsync(nextReady.Cursor(), ("notes", "db.notes"));
+            await blocked.ResumeAsync(nextReady.Cursor(), ("notes", "db.default.notes"));
             await blocked.ExpectResumedAsync("realtime.resume_invalid");
         }
     }

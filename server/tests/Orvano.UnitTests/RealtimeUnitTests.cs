@@ -31,8 +31,8 @@ public sealed class RealtimeUnitTests
 
     // covers: AC-3
     [Theory]
-    [InlineData("db.notes", "Table", "notes")]
-    [InlineData("db.notes.0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b", "Row", "notes")]
+    [InlineData("db.default.notes", "Table", "notes")]
+    [InlineData("db.shop.notes.0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b", "Row", "notes")]
     [InlineData("account", "Account", null)]
     [InlineData("storage.avatars", "Storage", null)]
     [InlineData("presence.lobby", "Presence", null)]
@@ -43,6 +43,7 @@ public sealed class RealtimeUnitTests
         Assert.NotNull(name);
         Assert.Equal(kind, name.Kind.ToString());
         Assert.Equal(table, name.Table);
+        Assert.Equal(table is null ? null : text.Split('.')[1], name.Database);
     }
 
     // covers: AC-3
@@ -52,9 +53,14 @@ public sealed class RealtimeUnitTests
     [InlineData("db.")]
     [InlineData("db.Notes")]
     [InlineData("db.1notes")]
-    [InlineData("db.notes.0190A9B2-7C3D-7E4F-8A1B-2C3D4E5F6A7B")]
-    [InlineData("db.notes.42")]
-    [InlineData("db.notes.0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b.x")]
+    [InlineData("db.notes")]
+    [InlineData("db.notes.0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b")]
+    [InlineData("db.default.Notes")]
+    [InlineData("db.Default.notes")]
+    [InlineData("db.a_database_name_of_33_letters_xyz.notes")]
+    [InlineData("db.default.notes.0190A9B2-7C3D-7E4F-8A1B-2C3D4E5F6A7B")]
+    [InlineData("db.default.notes.42")]
+    [InlineData("db.default.notes.0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b.x")]
     [InlineData("accounts")]
     [InlineData("account.x")]
     [InlineData("storage.")]
@@ -67,8 +73,9 @@ public sealed class RealtimeUnitTests
     public void Channel_keys_name_the_table_row_bucket_and_user()
     {
         var row = Guid.Parse("0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b");
-        Assert.Equal("db:notes", ChannelKeys.Table("notes"));
-        Assert.Equal("db:notes:0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b", ChannelKeys.Row("notes", row));
+        Assert.Equal("shop.notes", ChannelKeys.TableKey("shop", "notes"));
+        Assert.Equal("db:shop.notes", ChannelKeys.Table(ChannelKeys.TableKey("shop", "notes")));
+        Assert.Equal("db:default.notes:0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b", ChannelKeys.Row(ChannelKeys.TableKey("default", "notes"), row));
         Assert.Equal("storage:avatars", ChannelKeys.Storage("avatars"));
         Assert.Equal("account:0190a9b27c3d7e4f8a1b2c3d4e5f6a7b", ChannelKeys.Account(row));
     }

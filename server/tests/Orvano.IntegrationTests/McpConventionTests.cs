@@ -30,7 +30,7 @@ public sealed class McpConventionTests
             .Where(e => e.Mark is not null)
             .Select(e => $"{e.Mark!.Name} {e.Name}")
             .Order(StringComparer.Ordinal);
-        Assert.Equal(["activate_function_deployment function_deployment.activate", "apply_migration migration.apply", "configure_auth sign_in_methods.update", "create_bucket bucket.create", "create_database_backup db_backup.create",
+        Assert.Equal(["activate_function_deployment function_deployment.activate", "apply_migration migration.apply", "configure_auth sign_in_methods.update", "create_bucket bucket.create", "create_database project_database.create", "create_database_backup db_backup.create",
             "create_email_template template.create", "create_function function.create", "create_function_trigger function_trigger.create", "create_room_rule room_rule.create",
             "create_site site.create", "create_test_user user.create", "create_webhook webhook.create", "delete_bucket bucket.request_delete", "delete_function function.request_delete",
             "delete_function_trigger function_trigger.delete", "delete_room_rule room_rule.delete", "delete_site site.request_delete", "deploy_function function.deploy",
@@ -38,11 +38,11 @@ public sealed class McpConventionTests
             "get_auth_config sign_in_methods.get", "get_deployment_status site_deployment.get", "get_doc doc.get", "get_function_build_logs function_build.logs", "get_function_github_link function_github_link.get",
             "get_function_logs function_run.get", "get_logs log.list", "get_project_overview project.get_overview", "get_project_usage project_usage.get", "get_realtime_stats realtime_stats.get",
             "get_site site.get", "get_site_build_logs site_deployment.logs", "get_skill skill.get", "insert_rows table_row.create_many", "invoke_function function.invoke",
-            "link_function_github function_github_link.set", "list_buckets bucket.list", "list_database_backups db_backup.list", "list_email_templates template.list", "list_files bucket_file.list", "list_function_builds function_build.list",
+            "link_function_github function_github_link.set", "list_buckets bucket.list", "list_database_backups db_backup.list", "list_databases project_database.list", "list_email_templates template.list", "list_files bucket_file.list", "list_function_builds function_build.list",
             "list_function_deployments function_deployment.list", "list_function_runs function_run.list", "list_function_runtimes function_runtime.list", "list_function_triggers function_trigger.list",
             "list_functions function.list", "list_pending_approvals approval.list", "list_room_rules room_rule.list", "list_secrets secret.list", "list_site_deployments site_deployment.list",
             "list_sites site.list", "list_users user.list", "list_webhook_messages webhook_message.list", "list_webhooks webhook.list", "plan_migration migration.plan",
-            "promote_site_deployment site_deployment.promote", "query_rows table_row.list", "replay_webhook_message webhook_message.replay", "rollback_site site.rollback",
+            "promote_site_deployment site_deployment.promote", "query_rows table_row.list", "replay_webhook_message webhook_message.replay", "request_database_delete project_database.request_delete", "rollback_site site.rollback",
             "search_docs doc.search", "send_test_email email_template.test", "send_test_webhook webhook.send_test", "set_secret secret.set", "set_table_permissions table.plan_rules",
             "update_function_trigger function_trigger.update", "update_room_rule room_rule.update"], tools);
     }

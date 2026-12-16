@@ -426,14 +426,14 @@ server_messages:
       additionalProperties: false
 reserved_messages: []
 channels:
-  - pattern: "db.{table}"
-    grammar: "^db\\.[a-z][a-z0-9_]{0,62}$"
+  - pattern: "db.{database}.{table}"
+    grammar: "^db\\.[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,62}$"
     filter: true
-    description: "Row events of one table. Anyone; a server key or agent token also needs database.read. Takes an optional filter."
-  - pattern: "db.{table}.{row_id}"
-    grammar: "^db\\.[a-z][a-z0-9_]{0,62}\\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    description: "Row events of one table of one database (spec 0094: default for the project's own). Anyone; a server key or agent token also needs database.read. Takes an optional filter."
+  - pattern: "db.{database}.{table}.{row_id}"
+    grammar: "^db\\.[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,62}\\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
     filter: false
-    description: "Row events of one row, its ID a lowercase UUID. The same rules as db.{table}; no filter."
+    description: "Row events of one row, its ID a lowercase UUID. The same rules as db.{database}.{table}; no filter."
   - pattern: "storage.{bucket}"
     grammar: "^storage\\.[a-z0-9][a-z0-9_-]{0,62}$"
     filter: false
@@ -481,13 +481,13 @@ errors:
   - code: "realtime.message_invalid"
     description: "The message is not a JSON object, names an unknown or reserved type, or has a field of the wrong kind. The field says which one, when there is one. The connection stays open."
   - code: "realtime.channel_invalid"
-    description: "The channel breaks the grammar or names no known kind. Channels are db.{table}, db.{table}.{row id}, storage.{bucket}, account, presence.{room} and broadcast.{room}."
+    description: "The channel breaks the grammar or names no known kind. Channels are db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket}, account, presence.{room} and broadcast.{room}."
   - code: "realtime.channel_not_found"
-    description: "The project has no such table or bucket, or its read rules let no caller like you read it. Both answer the same."
+    description: "The project has no such database, table or bucket, or its read rules let no caller like you read it. All answer the same."
   - code: "realtime.channel_forbidden"
     description: "The account channel is only for an end user, a server key or agent token needs database.read for db channels and storage.read for storage channels, and a presence or broadcast room takes only the callers its room rules let join (signed in users when no rule matches). Also sent as the reason of an unsubscribed message when a room rule or label change takes the room away."
   - code: "realtime.filter_invalid"
-    description: "A filter is an object of 1 to 8 column names and values, on db.{table} only. The column must be text, enum, integer, boolean, relation, file, id or owner_id, and the value of its type."
+    description: "A filter is an object of 1 to 8 column names and values, on db.{database}.{table} only. The column must be text, enum, integer, boolean, relation, file, id or owner_id, and the value of its type."
   - code: "realtime.subscription_exists"
     description: "This connection already has a subscription with that id."
   - code: "realtime.subscription_not_found"

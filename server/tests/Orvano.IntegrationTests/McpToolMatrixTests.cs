@@ -117,8 +117,8 @@ public sealed class McpToolMatrixTests(PostgresFixture postgres) : IClassFixture
                 Assert.Equal("pending", asked.Structured().GetProperty("pending_approval").GetProperty("status").GetString());
             }
 
-            var drop = await CallAsync(mcp, "plan_migration", new() { ["operations"] = new[] { new { type = "drop_table", table = "notes" } } });
-            var waits = await CallAsync(mcp, "apply_migration", new() { ["migration_id"] = drop.Structured().GetProperty("id").GetString(), ["confirm"] = new[] { "notes" } });
+            var drop = await CallAsync(mcp, "plan_migration", new() { ["database"] = "default", ["operations"] = new[] { new { type = "drop_table", table = "notes" } } });
+            var waits = await CallAsync(mcp, "apply_migration", new() { ["database"] = "default", ["migration_id"] = drop.Structured().GetProperty("id").GetString(), ["confirm"] = new[] { "notes" } });
             Assert.Equal("pending", waits.Structured().GetProperty("pending_approval").GetProperty("status").GetString());
         }
 

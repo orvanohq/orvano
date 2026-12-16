@@ -64,6 +64,14 @@ internal sealed partial class McpResourceReader(
         [
             new ResourceTemplate
             {
+                UriTemplate = McpResources.DatabaseSchemaTemplate,
+                Name = "database_schema",
+                Title = McpResources.DatabaseSchemaTemplateTitle,
+                Description = McpResources.DatabaseSchemaTemplateDescription,
+                MimeType = McpResources.Json,
+            },
+            new ResourceTemplate
+            {
                 UriTemplate = McpResources.DocsTemplate,
                 Name = "docs",
                 Title = McpResources.DocsTemplateTitle,
@@ -99,13 +107,14 @@ internal sealed partial class McpResourceReader(
             using var timeout = Deadline();
             var contents = parsed.Kind switch
             {
-                McpResourceKind.Schema => await SchemaAsync(outer, requestIds, timeout.Token).ConfigureAwait(false),
+                McpResourceKind.Databases => await DatabasesAsync(outer, requestIds, timeout.Token).ConfigureAwait(false),
+                McpResourceKind.DatabaseSchema => await SchemaAsync(outer, parsed.Slug!, requestIds, timeout.Token).ConfigureAwait(false),
                 McpResourceKind.Events => await EventsAsync(outer, requestIds, timeout.Token).ConfigureAwait(false),
                 McpResourceKind.Config => await ConfigAsync(outer, caller, requestIds, timeout.Token).ConfigureAwait(false),
                 McpResourceKind.Skill => await SkillAsync(outer, parsed.Slug!, requestIds, timeout.Token).ConfigureAwait(false),
                 _ => await DocAsync(outer, parsed.Slug!, requestIds, timeout.Token).ConfigureAwait(false),
             };
-            if (parsed.Kind is McpResourceKind.Doc or McpResourceKind.Skill)
+            if (parsed.Kind is McpResourceKind.Doc or McpResourceKind.Skill or McpResourceKind.DatabaseSchema)
             {
                 slug = parsed.Slug;
             }
@@ -128,10 +137,31 @@ internal sealed partial class McpResourceReader(
         }
     }
 
-    private async Task<(string Uri, string MimeType, string Text)> SchemaAsync(HttpContext outer, List<string> ids, CancellationToken cancellationToken)
+    private async Task<(string Uri, string MimeType, string Text)> DatabasesAsync(HttpContext outer, List<string> ids, CancellationToken cancellationToken)
     {
-        var answer = await GetAsync(outer, "schema.get", "/v1/db/schema", "", "resource:schema", cancellationToken).ConfigureAwait(false);
+        var answer = await GetAsync(outer, "project_database.list", "/v1/db/databases", "?limit=100", "resource:databases", cancellationToken).ConfigureAwait(false);
         Track(ids, answer);
+        McpRefusals.ThrowUnlessOk(answer);
+        var body = JsonNode.Parse(answer.Body);
+        McpRedaction.Scrub(body);
+        return (McpResources.DatabasesUri, McpResources.Json, Json(body));
+    }
+
+    private async Task<(string Uri, string MimeType, string Text)> SchemaAsync(HttpContext outer, string database, List<string> ids, CancellationToken cancellationToken)
+    {
+        // Spec 0094, AC-22: a name off the grammar is never sent; it and a database the project lacks answer not found.
+        if (!McpResources.IsDatabaseName(database))
+        {
+            throw new McpProtocolException(McpResources.MissingDatabaseMessage(database), McpErrorCode.ResourceNotFound);
+        }
+
+        var answer = await GetAsync(outer, "schema.get", $"/v1/db/{database}/schema", "", "resource:schema", cancellationToken).ConfigureAwait(false);
+        Track(ids, answer);
+        if (answer.Status == StatusCodes.Status404NotFound && McpRefusals.CodeOf(answer) == "db.database_not_found")
+        {
+            throw new McpProtocolException(McpResources.MissingDatabaseMessage(database), McpErrorCode.ResourceNotFound);
+        }
+
         McpRefusals.ThrowUnlessOk(answer);
         if (answer.Truncated)
         {
@@ -140,7 +170,7 @@ internal sealed partial class McpResourceReader(
 
         var body = JsonNode.Parse(answer.Body);
         McpRedaction.Scrub(body);
-        return (McpResources.SchemaUri, McpResources.Json, Json(body));
+        return (McpResources.DatabaseSchemaUri(database), McpResources.Json, Json(body));
     }
 
     private async Task<(string Uri, string MimeType, string Text)> EventsAsync(HttpContext outer, List<string> ids, CancellationToken cancellationToken)
@@ -303,7 +333,8 @@ internal sealed partial class McpResourceReader(
     private static string KindName(McpResourceKind kind) => kind switch
     {
         McpResourceKind.Config => "config",
-        McpResourceKind.Schema => "schema",
+        McpResourceKind.Databases => "databases",
+        McpResourceKind.DatabaseSchema => "schema",
         McpResourceKind.Events => "events",
         McpResourceKind.Skill => "skill",
         _ => "doc",

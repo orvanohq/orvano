@@ -35,18 +35,18 @@ public sealed class WebhookDeliveryTests(PostgresFixture postgres) : IClassFixtu
         await client.MigrateAsync(admin, project, [.. Table("posts", ("title", "text")), .. Table("drafts", ("title", "text"))]);
         await using var receiver = new WebhookReceiver();
 
-        var created = await client.CreateWebhookAsync(admin, project, receiver.Url("/hook?token=abc"), ["db.posts.*"], description: "Posts");
+        var created = await client.CreateWebhookAsync(admin, project, receiver.Url("/hook?token=abc"), ["db.default.posts.*"], description: "Posts");
         Assert.Matches("^whk_[0-9a-hjkmnp-tv-z]{26}$", created.GetProperty("id").GetString());
         var secret = created.GetProperty("secret").GetString()!;
         Assert.Matches("^whsec_[A-Za-z0-9+/]{43}=$", secret);
-        Assert.Equal(["db.posts.*"], created.GetProperty("events").EnumerateArray().Select(e => e.GetString()!));
+        Assert.Equal(["db.default.posts.*"], created.GetProperty("events").EnumerateArray().Select(e => e.GetString()!));
         Assert.True(created.GetProperty("enabled").GetBoolean());
         Assert.Equal(JsonValueKind.Null, created.GetProperty("last_delivery").ValueKind);
 
         // A server key's socket sees the same event, the body webhooks must send.
         var (socket, _) = await host.SignedInAsync(project, key);
         await using var _s = socket;
-        await socket.SubscribeAsync("posts", "db.posts");
+        await socket.SubscribeAsync("posts", "db.default.posts");
 
         var row = await client.InsertAsync(key, project, "posts", new { title = "Hello" });
         await client.InsertAsync(key, project, "drafts", new { title = "Not this one" });
@@ -80,7 +80,7 @@ public sealed class WebhookDeliveryTests(PostgresFixture postgres) : IClassFixtu
 
         Assert.Equal(realtime.GetRawText(), request.Json.GetRawText());
         Assert.Equal("db.row.created", request.Json.GetProperty("type").GetString());
-        Assert.Equal("db.posts.created", request.Json.GetProperty("topic").GetString());
+        Assert.Equal("db.default.posts.created", request.Json.GetProperty("topic").GetString());
         Assert.Equal(row.GetProperty("id").GetString(), request.Json.GetProperty("data").GetProperty("row").GetProperty("id").GetString());
 
         Assert.Equal(["succeeded - 200"], await MessagesAsync(owner, project));
@@ -101,7 +101,7 @@ public sealed class WebhookDeliveryTests(PostgresFixture postgres) : IClassFixtu
         Assert.DoesNotContain(secret[6..], diff, StringComparison.Ordinal);
     }
 
-    private static readonly string[] Posts = ["db.posts.*"];
+    private static readonly string[] Posts = ["db.default.posts.*"];
 
     private static readonly object[] PostsTable = Table("posts", ("title", "text"));
 

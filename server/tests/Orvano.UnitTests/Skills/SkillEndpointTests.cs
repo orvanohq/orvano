@@ -26,10 +26,10 @@ public sealed class SkillEndpointTests
     public void The_instructions_point_to_get_skill_within_their_limit()
     {
         Assert.EndsWith(
-            "Read orvano://project/config and orvano://schema for context, read the skill for the job with get_skill (start with orvano-quickstart), and call search_docs for how to questions.",
+            "Read orvano://project/config and orvano://databases for context, read the skill for the job with get_skill (start with orvano-quickstart), and call search_docs for how to questions.",
             McpServerSetup.Instructions,
             StringComparison.Ordinal);
-        Assert.Equal(946, McpServerSetup.Instructions.Length);
+        Assert.Equal(949, McpServerSetup.Instructions.Length);
         Assert.Contains("get_skill", McpPrompts.MentionedTools);
     }
 

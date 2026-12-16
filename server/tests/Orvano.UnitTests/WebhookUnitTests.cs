@@ -229,14 +229,21 @@ public sealed class WebhookUnitTests
     }
 
     [Theory]
-    [InlineData("*", "db.row.created", "posts", true)]
-    [InlineData("db.row.created", "db.row.created", "posts", true)]
-    [InlineData("db.row.*", "db.row.deleted", "posts", true)]
-    [InlineData("db.posts.*", "db.row.updated", "posts", true)]
-    [InlineData("db.posts.created", "db.row.created", "posts", true)]
-    [InlineData("db.posts.created", "db.row.updated", "posts", false)]
-    [InlineData("db.posts.*", "db.row.created", "drafts", false)]
-    [InlineData("db.*.created", "db.row.created", "anything", true)]
+    [InlineData("*", "db.row.created", "default.posts", true)]
+    [InlineData("db.row.created", "db.row.created", "default.posts", true)]
+    [InlineData("db.row.*", "db.row.deleted", "default.posts", true)]
+    [InlineData("db.default.posts.*", "db.row.updated", "default.posts", true)]
+    [InlineData("db.default.posts.created", "db.row.created", "default.posts", true)]
+    [InlineData("db.default.posts.created", "db.row.updated", "default.posts", false)]
+    [InlineData("db.default.posts.*", "db.row.created", "default.drafts", false)]
+    [InlineData("db.default.posts.*", "db.row.created", "shop.posts", false)]
+    [InlineData("db.shop.*.*", "db.row.deleted", "shop.orders", true)]
+    [InlineData("db.*.posts.created", "db.row.created", "shop.posts", true)]
+    [InlineData("db.*.*.*", "db.row.created", "shop.posts", true)]
+    [InlineData("db.*.*.*", "storage.file.created", "avatars", false)]
+    [InlineData("db.posts.*", "db.row.created", "default.posts", false)]
+    [InlineData("db.*.*", "db.row.created", "shop.posts", true)]
+    [InlineData("db.*.created", "db.row.created", "default.anything", true)]
     [InlineData("*.*.created", "storage.file.created", "avatars", true)]
     [InlineData("storage.avatars.*", "storage.file.deleted", "avatars", true)]
     [InlineData("user.created", "user.created", null, true)]
@@ -248,7 +255,11 @@ public sealed class WebhookUnitTests
         Assert.Equal(matches, EventPattern.Parse(pattern)!.Matches(type, resource));
 
     [Theory]
-    [InlineData(new[] { "db.posts.*" }, null)]
+    [InlineData(new[] { "db.default.posts.*" }, null)]
+    [InlineData(new[] { "db.shop.*.*", "db.*.posts.created" }, null)]
+    [InlineData(new[] { "database.created", "database.deleted" }, null)]
+    [InlineData(new[] { "db.posts.*" }, "matches no event")]
+    [InlineData(new[] { "storage.a.b.created" }, "matches no event")]
     [InlineData(new[] { "*" }, null)]
     [InlineData(new[] { "user.created", "db.row.*" }, null)]
     [InlineData(new[] { "api_key.created" }, "matches no event")]
@@ -256,7 +267,8 @@ public sealed class WebhookUnitTests
     [InlineData(new[] { "db.posts.renamed" }, "matches no event")]
     [InlineData(new[] { "DB.posts.*" }, "is not an event pattern")]
     [InlineData(new[] { "db..created" }, "is not an event pattern")]
-    [InlineData(new[] { "a.b.c.d" }, "is not an event pattern")]
+    [InlineData(new[] { "a.b.c.d.e" }, "is not an event pattern")]
+    [InlineData(new[] { "a.b.c.d" }, "matches no event")]
     [InlineData(new[] { "user" }, "is not an event pattern")]
     [InlineData(new[] { "user.created", "user.created" }, "listed twice")]
     [InlineData(new string[0], "Give 1 to 50")]
@@ -278,9 +290,9 @@ public sealed class WebhookUnitTests
     [Fact]
     public void More_than_fifty_patterns_or_a_null_one_are_refused()
     {
-        Assert.Null(EventPatternSet.Parse([.. Enumerable.Range(0, 51).Select(i => $"db.t{i}.created")], 50, "webhook", out var tooMany));
+        Assert.Null(EventPatternSet.Parse([.. Enumerable.Range(0, 51).Select(i => $"db.default.t{i}.created")], 50, "webhook", out var tooMany));
         Assert.Contains("at most 50", tooMany, StringComparison.Ordinal);
-        Assert.NotNull(EventPatternSet.Parse([.. Enumerable.Range(0, 50).Select(i => $"db.t{i}.created")], 50, "webhook", out _));
+        Assert.NotNull(EventPatternSet.Parse([.. Enumerable.Range(0, 50).Select(i => $"db.default.t{i}.created")], 50, "webhook", out _));
         Assert.Null(EventPatternSet.Parse(["user.created", null], 50, "webhook", out _));
     }
 

@@ -1,5 +1,6 @@
 using System.Net;
 using Orvano.Wire.Api;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.PermissionTestSupport;
 using static Orvano.IntegrationTests.RowsTestSupport;
 
@@ -46,15 +47,15 @@ public sealed class RealtimeIsolationTests(PostgresFixture postgres) : IClassFix
         await using (elsewhere)
         await using (strangerSocket)
         {
-            await asA.SubscribeAsync("mine", "db.notes");
-            await asB.SubscribeAsync("all", "db.notes");
-            await asB.SubscribeAsync("by-owner", "db.notes", new Dictionary<string, object> { ["owner_id"] = a.UserId });
-            await asB.SubscribeAsync("by-id", "db.notes", new Dictionary<string, object> { ["id"] = first });
-            await asB.SubscribeAsync("row", $"db.notes.{first}");
-            await guest.SubscribeAsync("all", "db.notes");
-            await watcher.SubscribeAsync("all", "db.notes");
-            await elsewhere.SubscribeAsync("all", "db.notes");
-            await strangerSocket.SubscribeAsync("all", "db.notes");
+            await asA.SubscribeAsync("mine", "db.default.notes");
+            await asB.SubscribeAsync("all", "db.default.notes");
+            await asB.SubscribeAsync("by-owner", "db.default.notes", new Dictionary<string, object> { ["owner_id"] = a.UserId });
+            await asB.SubscribeAsync("by-id", "db.default.notes", new Dictionary<string, object> { ["id"] = first });
+            await asB.SubscribeAsync("row", $"db.default.notes.{first}");
+            await guest.SubscribeAsync("all", "db.default.notes");
+            await watcher.SubscribeAsync("all", "db.default.notes");
+            await elsewhere.SubscribeAsync("all", "db.default.notes");
+            await strangerSocket.SubscribeAsync("all", "db.default.notes");
 
             await client.RowsJsonAsync(Rows(HttpMethod.Patch, $"notes/{first}", a.AccessToken, project, new { title = "a's first, edited" }));
             await client.InsertAsync(a.AccessToken, project, "notes", new { title = "a's second" });
@@ -100,9 +101,9 @@ public sealed class RealtimeIsolationTests(PostgresFixture postgres) : IClassFix
         await using (asB)
         await using (asC)
         {
-            await asA.SubscribeAsync("mine", "db.notes", new Dictionary<string, object> { ["title"] = "never matches" });
-            await asB.SubscribeAsync("mine", "db.notes");
-            await asC.SubscribeAsync("mine", "db.notes");
+            await asA.SubscribeAsync("mine", "db.default.notes", new Dictionary<string, object> { ["title"] = "never matches" });
+            await asB.SubscribeAsync("mine", "db.default.notes");
+            await asC.SubscribeAsync("mine", "db.default.notes");
 
             var id = (await client.InsertAsync(a.AccessToken, project, "notes", new { title = "moving" })).GetProperty("id").GetString()!;
             await client.RowsJsonAsync(Rows(HttpMethod.Patch, $"notes/{id}", key, project, new { owner_id = b.UserId }));
@@ -113,8 +114,8 @@ public sealed class RealtimeIsolationTests(PostgresFixture postgres) : IClassFix
             var (ids, left) = await asA.ExpectEventAsync();
             Assert.Equal(["mine"], ids);
             Assert.Equal("db.row.left", left.GetProperty("type").GetString());
-            Assert.Equal("db.notes.left", left.GetProperty("topic").GetString());
-            Assert.Equal($"{{\"table\":\"notes\",\"row\":{{\"id\":\"{id}\"}}}}", left.GetProperty("data").GetRawText());
+            Assert.Equal("db.default.notes.left", left.GetProperty("topic").GetString());
+            Assert.Equal(ShortBody(project, id), left.GetProperty("data").GetRawText());
             await asA.ExpectNothingAsync();
 
             var (_, updated) = await asB.ExpectEventAsync();
@@ -124,7 +125,7 @@ public sealed class RealtimeIsolationTests(PostgresFixture postgres) : IClassFix
             Assert.False(updated.TryGetProperty("actor", out _));
             var (_, deleted) = await asB.ExpectEventAsync();
             Assert.Equal("db.row.deleted", deleted.GetProperty("type").GetString());
-            Assert.Equal($"{{\"table\":\"notes\",\"row\":{{\"id\":\"{id}\"}}}}", deleted.GetProperty("data").GetRawText());
+            Assert.Equal(ShortBody(project, id), deleted.GetProperty("data").GetRawText());
             await asB.ExpectNothingAsync();
 
             // C could read neither owner, so it hears of no move.
@@ -146,14 +147,14 @@ public sealed class RealtimeIsolationTests(PostgresFixture postgres) : IClassFix
         var (guest, _) = await host.SignedInAsync(project, null);
         await using (guest)
         {
-            await guest.SubscribeAsync("all", "db.notes");
+            await guest.SubscribeAsync("all", "db.default.notes");
             var id = (await client.InsertAsync(a.AccessToken, project, "notes", new { title = new string('x', 5000) })).GetProperty("id").GetString()!;
             await client.InsertAsync(a.AccessToken, project, "notes", new { title = "short" });
             await host.DeliverAsync();
 
             var (_, big) = await guest.ExpectEventAsync();
             Assert.True(big.GetProperty("truncated").GetBoolean());
-            Assert.Equal($"{{\"table\":\"notes\",\"row\":{{\"id\":\"{id}\"}}}}", big.GetProperty("data").GetRawText());
+            Assert.Equal(ShortBody(project, id), big.GetProperty("data").GetRawText());
             var (_, small) = await guest.ExpectEventAsync();
             Assert.False(small.TryGetProperty("truncated", out _));
             Assert.Equal("short", small.GetProperty("data").GetProperty("row").GetProperty("title").GetString());
@@ -171,4 +172,8 @@ public sealed class RealtimeIsolationTests(PostgresFixture postgres) : IClassFix
 
         return [.. types];
     }
+
+    // A short row body (spec 0094, AC-17): the table, its database and the database's ID, then the row's ID alone.
+    private static string ShortBody(string project, string id) =>
+        $"{{\"table\":\"notes\",\"database\":\"default\",\"database_id\":\"{DatabaseId.DefaultOf(ProjectId.Parse(project, null))}\",\"row\":{{\"id\":\"{id}\"}}}}";
 }

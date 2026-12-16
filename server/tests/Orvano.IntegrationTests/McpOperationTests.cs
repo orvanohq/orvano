@@ -45,14 +45,15 @@ public sealed class McpOperationTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(OrvanoAppFactory.TestPublicUrl + "/v1", urls.GetProperty("api").GetString());
         Assert.Equal(OrvanoAppFactory.TestPublicUrl + "/mcp", urls.GetProperty("mcp").GetString());
         Assert.Equal($"{OrvanoAppFactory.TestPublicUrl}/console/project/overview/?project={project}", urls.GetProperty("console").GetString());
-        Assert.Equal(0, empty.GetProperty("database").GetProperty("version").GetInt32());
-        Assert.Equal(JsonValueKind.Null, empty.GetProperty("database").GetProperty("updated_at").ValueKind);
+        var only = Assert.Single(empty.GetProperty("databases").EnumerateArray());
+        Assert.Equal(("default", "postgres", 0), (only.GetProperty("name").GetString(), only.GetProperty("type").GetString(), only.GetProperty("version").GetInt32()));
+        Assert.Equal(JsonValueKind.Null, only.GetProperty("updated_at").ValueKind);
         Assert.Equal([OverviewHints.NoTables, OverviewHints.Guest, OverviewHints.CannotWrite], Steps(empty));
 
         await client.MigrateAsync(admin, project, CreateTable("todos"), AddColumn("todos", "title", "text"),
             Op("set_rules", "todos", new { rules = new { read = new[] { "guests" }, create = Array.Empty<string>(), update = Array.Empty<string>(), delete = Array.Empty<string>() } }));
         var full = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/project/overview", reader), Cancel), HttpStatusCode.OK, Cancel);
-        var table = Assert.Single(full.GetProperty("database").GetProperty("tables").EnumerateArray());
+        var table = Assert.Single(full.GetProperty("databases")[0].GetProperty("tables").EnumerateArray());
         Assert.Equal("todos", table.GetProperty("name").GetString());
         Assert.Equal("title", table.GetProperty("columns").EnumerateArray().Last().GetString());
         Assert.Contains("id", table.GetProperty("columns").EnumerateArray().Select(c => c.GetString()));
@@ -62,7 +63,7 @@ public sealed class McpOperationTests(PostgresFixture postgres) : IClassFixture<
 
         // Without database.read the database stays hidden; admin alone does not count.
         var dry = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/project/overview", writer), Cancel), HttpStatusCode.OK, Cancel);
-        Assert.Equal(JsonValueKind.Null, dry.GetProperty("database").ValueKind);
+        Assert.Equal(JsonValueKind.Null, dry.GetProperty("databases").ValueKind);
         Assert.True(dry.GetProperty("caller").GetProperty("dry_run_only").GetBoolean());
         Assert.Equal([OverviewHints.Guest, OverviewHints.DryRunOnly], Steps(dry));
         var bossView = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/project/overview", boss), Cancel), HttpStatusCode.OK, Cancel);

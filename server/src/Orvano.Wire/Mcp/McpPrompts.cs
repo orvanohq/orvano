@@ -246,7 +246,7 @@ public static class McpPrompts
         Design the database tables for this idea: {values["idea"]}
 
         Steps:
-        1. Read the resource orvano://schema (or call describe_schema) to see the tables that exist.
+        1. Read the resource orvano://databases, then orvano://databases/<name>/schema (or call describe_schema with the database, default unless you were told another) to see the tables that exist.
         2. Name tables and columns in snake_case. Orvano gives every table the system columns id, created_at, updated_at and owner_id; do not add them.
         3. Pick column types and relations from the guide: call get_doc with the slug database/tables-and-migrations.
         4. Plan one change at a time with plan_migration, read its warnings and confirm, then apply it with apply_migration. A plan that drops data waits for a person's approval.

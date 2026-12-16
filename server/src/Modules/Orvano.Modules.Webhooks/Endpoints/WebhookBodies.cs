@@ -11,7 +11,7 @@ internal sealed class CreateWebhookRequest
     [Required(AllowEmptyStrings = true)]
     public required string Url { get; init; }
 
-    /// <summary>1 to 50 event patterns: <c>*</c>, a type such as <c>user.created</c>, or a topic such as <c>db.posts.*</c>. A <c>*</c> part matches any part.</summary>
+    /// <summary>1 to 50 event patterns: <c>*</c>, a type such as <c>user.created</c>, or a topic such as <c>db.default.posts.*</c>. A <c>*</c> part matches exactly one part.</summary>
     [Required]
     public required IReadOnlyList<string?> Events { get; init; }
 
@@ -141,8 +141,8 @@ internal sealed record WebhookWithSecretBody(
 /// <summary>An event type a webhook can receive.</summary>
 /// <param name="Type">The type, such as <c>db.row.created</c>.</param>
 /// <param name="Summary">One line on when it is sent.</param>
-/// <param name="Resource">The noun a topic puts in the middle, such as <c>table</c>, or null when the topic is the type.</param>
-/// <param name="Topic">An example topic: the type with <c>&lt;resource&gt;</c> in the middle, such as <c>db.&lt;table&gt;.created</c>, or the type.</param>
+/// <param name="Resource">The nouns a topic puts in the middle, such as <c>bucket</c> or <c>database.table</c>, or null when the topic is the type.</param>
+/// <param name="Topic">An example topic: the type with each <c>&lt;noun&gt;</c> in the middle, such as <c>db.&lt;database&gt;.&lt;table&gt;.created</c>, or the type.</param>
 internal sealed record WebhookEventTypeBody(string Type, string Summary, string? Resource, string Topic);
 
 /// <summary>The event types a webhook can receive, in a fixed order.</summary>

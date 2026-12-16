@@ -27,7 +27,7 @@ public sealed class RealtimeThreadTests(PostgresFixture postgres) : IClassFixtur
         var ready = await socket.ExpectAsync("ready");
         Assert.Equal("guest", ready.GetProperty("caller").GetProperty("type").GetString());
         Assert.Equal(JsonValueKind.Null, ready.GetProperty("expires_at").ValueKind);
-        await socket.SubscribeAsync("s1", "db.notes");
+        await socket.SubscribeAsync("s1", "db.default.notes");
 
         var a = await client.SignedInUserAsync(key, project, Cancel);
         var created = await client.InsertAsync(a.AccessToken, project, "notes", new { title = "hello" });
@@ -36,7 +36,7 @@ public sealed class RealtimeThreadTests(PostgresFixture postgres) : IClassFixtur
         var (subscriptions, message) = await socket.ExpectEventAsync();
         Assert.Equal(["s1"], subscriptions);
         Assert.Equal("db.row.created", message.GetProperty("type").GetString());
-        Assert.Equal("db.notes.created", message.GetProperty("topic").GetString());
+        Assert.Equal("db.default.notes.created", message.GetProperty("topic").GetString());
         Assert.StartsWith("evt_", message.GetProperty("id").GetString(), StringComparison.Ordinal);
         Assert.Equal("notes", message.GetProperty("data").GetProperty("table").GetString());
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(created.GetRawText()), JsonNode.Parse(message.GetProperty("data").GetProperty("row").GetRawText())));

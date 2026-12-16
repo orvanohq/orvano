@@ -50,7 +50,7 @@ internal sealed partial class RealtimeConnection
         var filter = ClientMessage.Field(message, "filter");
         if (filter is not null && name.Kind != ChannelKind.Table)
         {
-            TryEnqueue(ServerFrames.Error(RealtimeErrors.FilterInvalid, "Only a db.{table} channel takes a filter.", id: id));
+            TryEnqueue(ServerFrames.Error(RealtimeErrors.FilterInvalid, "Only a db.{database}.{table} channel takes a filter.", id: id));
             return;
         }
 
@@ -128,9 +128,10 @@ internal sealed partial class RealtimeConnection
             }
             else
             {
-                if (!rules.Tables.TryGetValue(name.Table!, out var table) || !table.OpenTo(caller.Permission))
+                // A database the project lacks answers like an unknown table (spec 0094, AC-18).
+                if (!rules.Tables.TryGetValue(name.TableKey!, out var table) || !table.OpenTo(caller.Permission))
                 {
-                    TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelNotFound, $"The project has no table {name.Table} you may read.", id: id));
+                    TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelNotFound, $"The project has no table {name.Table} in database {name.Database} you may read.", id: id));
                     return;
                 }
 
@@ -145,7 +146,7 @@ internal sealed partial class RealtimeConnection
                     }
                 }
 
-                var key = name.Kind == ChannelKind.Row ? ChannelKeys.Row(name.Table!, name.RowId!.Value) : ChannelKeys.Table(name.Table!);
+                var key = name.Kind == ChannelKind.Row ? ChannelKeys.Row(name.TableKey!, name.RowId!.Value) : ChannelKeys.Table(name.TableKey!);
                 subscription = new Subscription(id, channel, name, key, rowFilter);
             }
 

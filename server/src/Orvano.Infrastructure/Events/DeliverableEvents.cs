@@ -30,6 +30,8 @@ public static class DeliverableEvents
         UserSessionCreated.Definition,
         UserSessionEnded.Definition,
         MigrationApplied.Definition,
+        DatabaseCreated.Definition,
+        DatabaseDeleted.Definition,
         EmailTopicChanged.Created,
         EmailTopicChanged.Updated,
         EmailTopicChanged.Deleted,

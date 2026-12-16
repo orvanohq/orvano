@@ -47,7 +47,7 @@ public sealed class RowsThreadTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         await ProblemAsync(await client.SendAsync(Rows(HttpMethod.Get, $"notes/{id}", a.AccessToken, project), Cancel), HttpStatusCode.NotFound, "db.row_not_found");
 
-        Assert.Equal(["db.row.created user notes", "db.row.updated user notes", "db.row.deleted user notes"], await OutboxAsync(owner, project));
+        Assert.Equal(["db.row.created user default.notes", "db.row.updated user default.notes", "db.row.deleted user default.notes"], await OutboxAsync(owner, project));
         Assert.Equal(["db.row.created user row", "db.row.updated user row", "db.row.deleted user row"], await AuditAsync(owner, project));
         var payload = Assert.Single(await PayloadsAsync(owner, project, "db.row.created"));
         Assert.Equal("notes", payload.GetProperty("table").GetString());
@@ -68,7 +68,7 @@ public sealed class RowsThreadTests(PostgresFixture postgres) : IClassFixture<Po
         var created = await client.InsertAsync(null, project, "notes", new { title = "from a guest" });
         Assert.Equal(JsonValueKind.Null, created.GetProperty("owner_id").ValueKind);
 
-        Assert.Equal(["db.row.created anonymous notes"], await OutboxAsync(owner, project));
+        Assert.Equal(["db.row.created anonymous default.notes"], await OutboxAsync(owner, project));
         Assert.Equal(["db.row.created anonymous row"], await AuditAsync(owner, project));
     }
 

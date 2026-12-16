@@ -58,7 +58,7 @@ internal readonly record struct PlannedFrame(RealtimeConnection Connection, IRea
 /// <summary>An event as the inspector shows it (spec 0050): the bypass body, its channels, and what the channel filter matches on.</summary>
 /// <param name="Body">The event and its JSON, exactly as a server key's socket gets it.</param>
 /// <param name="Channels">The channels that would carry it.</param>
-/// <param name="Table">The table, for a row event.</param>
+/// <param name="Table">The table as <c>{database}.{table}</c> (spec 0094), for a row event.</param>
 /// <param name="RowId">The row's ID, for a row event whose row has a UUID <c>id</c>.</param>
 /// <param name="Bucket">The bucket, for a file event.</param>
 internal sealed record InspectedEvent(BuiltEvent Body, IReadOnlyList<string> Channels, string? Table, Guid? RowId, string? Bucket);
@@ -91,7 +91,8 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
     {
         var envelope = recorded.Event;
         var payload = envelope.Payload;
-        if (payload.ValueKind != JsonValueKind.Object
+        // The resource is {database}.{table} (spec 0094, AC-15), the table's key in the rules and the channel index.
+        if (payload.ValueKind != JsonValueKind.Object || envelope.Resource is not { } tableKey
             || !payload.TryGetProperty("table", out var tableElement) || tableElement.GetString() is not { } table
             || !payload.TryGetProperty("row", out var row) || row.ValueKind != JsonValueKind.Object)
         {
@@ -100,10 +101,10 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
 
         var rowId = row.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
             && Guid.TryParse(idElement.GetString(), out var parsedId) ? parsedId : (Guid?)null;
-        var candidates = candidatesOf(ChannelKeys.Table(table));
+        var candidates = candidatesOf(ChannelKeys.Table(tableKey));
         if (rowId is { } id)
         {
-            candidates = candidates.AddRange(candidatesOf(ChannelKeys.Row(table, id)));
+            candidates = candidates.AddRange(candidatesOf(ChannelKeys.Row(tableKey, id)));
         }
 
         if (candidates.IsEmpty)
@@ -111,7 +112,7 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
             return [];
         }
 
-        rules.Tables.TryGetValue(table, out var tableRules);
+        rules.Tables.TryGetValue(tableKey, out var tableRules);
         var ownerKnown = TryOwner(row, "owner_id", out var owner);
         var isUpdate = envelope.Type == RowUpdated.Type;
         var oldOwnerKnown = false;
@@ -168,7 +169,7 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
 
         if (left.Count > 0)
         {
-            Plan(frames, left, Body(envelope, RowEvents.LeftType, EventTopic.Of(RowEvents.LeftType, table), ShortRow(table, row), truncated: null));
+            Plan(frames, left, Body(envelope, RowEvents.LeftType, EventTopic.Of(RowEvents.LeftType, tableKey), ShortRow(table, row, payload), truncated: null));
         }
 
         return frames;
@@ -299,7 +300,8 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
 
         if (RowEvents.Types.Contains(envelope.Type))
         {
-            if (!payload.TryGetProperty("table", out var tableElement) || tableElement.ValueKind != JsonValueKind.String || tableElement.GetString() is not { } table
+            if (envelope.Resource is not { } tableKey
+                || !payload.TryGetProperty("table", out var tableElement) || tableElement.ValueKind != JsonValueKind.String || tableElement.GetString() is not { } table
                 || !payload.TryGetProperty("row", out var row) || row.ValueKind != JsonValueKind.Object)
             {
                 return null;
@@ -307,8 +309,8 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
 
             var rowId = row.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
                 && Guid.TryParse(idElement.GetString(), out var parsedId) ? parsedId : (Guid?)null;
-            string[] channels = rowId is { } id ? ["db." + table, "db." + table + "." + id.ToString("D")] : ["db." + table];
-            return new InspectedEvent(RowEvent(envelope, table, row, envelope.Type), channels, table, rowId, null);
+            string[] channels = rowId is { } id ? ["db." + tableKey, "db." + tableKey + "." + id.ToString("D")] : ["db." + tableKey];
+            return new InspectedEvent(RowEvent(envelope, table, row, envelope.Type), channels, tableKey, rowId, null);
         }
 
         if (FileEvents.Types.Contains(envelope.Type))
@@ -375,7 +377,7 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
 
     private static JsonElement ShortFile(string bucket, JsonElement file) => EventBodies.ShortFile(bucket, file);
 
-    private static JsonElement ShortRow(string table, JsonElement row) => EventBodies.ShortRow(table, row);
+    private static JsonElement ShortRow(string table, JsonElement row, JsonElement payload) => EventBodies.ShortRow(table, row, payload);
 
     private static JsonElement WithoutSession(JsonElement payload) => EventBodies.WithoutSession(payload);
 

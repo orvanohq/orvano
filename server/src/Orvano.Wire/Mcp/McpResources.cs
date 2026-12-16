@@ -10,8 +10,11 @@ public enum McpResourceKind
     /// <summary><c>orvano://project/config</c>.</summary>
     Config,
 
-    /// <summary><c>orvano://schema</c>.</summary>
-    Schema,
+    /// <summary><c>orvano://databases</c>, the project's databases (spec 0094, AC-22).</summary>
+    Databases,
+
+    /// <summary><c>orvano://databases/&lt;database&gt;/schema</c>, one database's schema (spec 0094, AC-22).</summary>
+    DatabaseSchema,
 
     /// <summary><c>orvano://events</c>.</summary>
     Events,
@@ -36,7 +39,7 @@ public sealed record McpResourceEntry(string Uri, string Name, string Title, str
 /// break the slug grammar; the reader answers that as a missing page).
 /// </summary>
 /// <param name="Kind">What the URI names.</param>
-/// <param name="Slug">The docs slug or the skill name (spec 0078), or null.</param>
+/// <param name="Slug">The docs slug, the skill name (spec 0078) or the database name (spec 0094), or null.</param>
 public readonly record struct McpResourceUri(McpResourceKind Kind, string? Slug)
 {
     /// <summary>
@@ -63,12 +66,26 @@ public readonly record struct McpResourceUri(McpResourceKind Kind, string? Slug)
             case McpResources.ConfigUri:
                 parsed = new McpResourceUri(McpResourceKind.Config, null);
                 return true;
-            case McpResources.SchemaUri:
-                parsed = new McpResourceUri(McpResourceKind.Schema, null);
+            case McpResources.DatabasesUri:
+                parsed = new McpResourceUri(McpResourceKind.Databases, null);
                 return true;
             case McpResources.EventsUri:
                 parsed = new McpResourceUri(McpResourceKind.Events, null);
                 return true;
+        }
+
+        // A database's schema: one segment between the prefix and /schema. The reader checks the name's grammar, so a bad
+        // name answers the same not found as a database the project lacks.
+        if (text.StartsWith(McpResources.DatabasesPrefix, StringComparison.Ordinal) && text.EndsWith(McpResources.SchemaSuffix, StringComparison.Ordinal))
+        {
+            var name = text[McpResources.DatabasesPrefix.Length..^McpResources.SchemaSuffix.Length];
+            if (name.Length == 0 || name.Contains('/', StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            parsed = new McpResourceUri(McpResourceKind.DatabaseSchema, name);
+            return true;
         }
 
         var (kind, prefix) = text.StartsWith(McpResources.DocsPrefix, StringComparison.Ordinal) ? (McpResourceKind.Doc, McpResources.DocsPrefix)
@@ -149,8 +166,27 @@ public static partial class McpResources
     /// <summary>The project configuration snapshot.</summary>
     public const string ConfigUri = "orvano://project/config";
 
-    /// <summary>The database schema.</summary>
-    public const string SchemaUri = "orvano://schema";
+    /// <summary>The project's databases (spec 0094, AC-22).</summary>
+    public const string DatabasesUri = "orvano://databases";
+
+    /// <summary>The prefix of a database's schema.</summary>
+    public const string DatabasesPrefix = "orvano://databases/";
+
+    /// <summary>The end of a database's schema URI.</summary>
+    public const string SchemaSuffix = "/schema";
+
+    /// <summary>The database schema template.</summary>
+    public const string DatabaseSchemaTemplate = "orvano://databases/{database}/schema";
+
+    /// <summary>The database schema template's title.</summary>
+    public const string DatabaseSchemaTemplateTitle = "Database schema";
+
+    /// <summary>The database schema template's description.</summary>
+    public const string DatabaseSchemaTemplateDescription =
+        "One database's tables with their columns, indexes and permission rules, as describe_schema answers. Read orvano://databases for the names; every project has default.";
+
+    /// <summary>A database name as the API takes it (spec 0094, AC-2).</summary>
+    public const string DatabaseNamePattern = "^[a-z][a-z0-9_]{0,31}$";
 
     /// <summary>The deliverable event catalog.</summary>
     public const string EventsUri = "orvano://events";
@@ -197,9 +233,19 @@ public static partial class McpResources
         "What this project has set up, in orvano.json's format: auth settings, platforms, buckets, room rules, email topics and templates, functions with their triggers, secret names and webhooks. A read only snapshot; sections your token cannot read are listed under omitted.",
         Json);
 
-    /// <summary>The schema resource entry.</summary>
-    public static readonly McpResourceEntry Schema = new(SchemaUri, "schema", "Database schema",
-        "Every table with its columns, indexes and permission rules, as describe_schema answers.", Json);
+    /// <summary>The databases resource entry.</summary>
+    public static readonly McpResourceEntry Databases = new(DatabasesUri, "databases", "Databases",
+        "The project's databases (default first) with their type and table count, as list_databases answers. Read orvano://databases/<name>/schema for one database's tables.", Json);
+
+    /// <summary>The schema URI of the database <paramref name="name"/>.</summary>
+    public static string DatabaseSchemaUri(string name) => DatabasesPrefix + name + SchemaSuffix;
+
+    /// <summary>Whether <paramref name="name"/> follows the database name grammar.</summary>
+    public static bool IsDatabaseName(string? name) => name is { Length: > 0 and <= 32 } && DatabaseName().IsMatch(name);
+
+    /// <summary>The message of a database the project does not have (spec 0094, AC-22); the name is shown only when valid.</summary>
+    public static string MissingDatabaseMessage(string? name) =>
+        $"No database {(IsDatabaseName(name) ? name : "with that name")}. Read orvano://databases for the names.";
 
     /// <summary>The events resource entry.</summary>
     public static readonly McpResourceEntry Events = new(EventsUri, "events", "Events your app can receive",
@@ -211,7 +257,7 @@ public static partial class McpResources
     /// <summary>The docs template's title.</summary>
     public const string DocsTemplateTitle = "Orvano docs page";
 
-    /// <summary>The scope a token needs to see and read the schema resource.</summary>
+    /// <summary>The scope a token needs to see and read the databases and schema resources.</summary>
     public const string SchemaScope = "database.read";
 
     /// <summary>The message of a URI no resource has (AC-7).</summary>
@@ -243,8 +289,11 @@ public static partial class McpResources
     public static IReadOnlyList<McpResourceEntry> Fixed(IReadOnlyCollection<string> scopes)
     {
         ArgumentNullException.ThrowIfNull(scopes);
-        return scopes.Contains(SchemaScope) ? [Config, Schema, Events] : [Config, Events];
+        return scopes.Contains(SchemaScope) ? [Config, Databases, Events] : [Config, Events];
     }
+
+    [GeneratedRegex(DatabaseNamePattern, RegexOptions.CultureInvariant)]
+    private static partial Regex DatabaseName();
 
     [GeneratedRegex(SlugPattern, RegexOptions.CultureInvariant)]
     private static partial Regex Slug();
@@ -256,7 +305,7 @@ public static class McpEvents
     /// <summary>How an app receives these events.</summary>
     public const string Receive =
         "Webhooks (create_webhook) and function triggers (create_function_trigger) take these types as event patterns, such as db.row.* or storage.file.created. "
-        + "The realtime SDK clients deliver the db.row.* and storage.file.* events of a table or bucket the user may read on the channels db.<table> and storage.<bucket>.";
+        + "The realtime SDK clients deliver the db.row.* and storage.file.* events of a table or bucket the user may read on the channels db.<database>.<table> and storage.<bucket>.";
 
     private static readonly string[] Fields = ["type", "summary", "description", "resource", "payload"];
 

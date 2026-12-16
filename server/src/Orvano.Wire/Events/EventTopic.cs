@@ -4,7 +4,8 @@ namespace Orvano.Wire.Events;
 
 /// <summary>
 /// The topic of an event (spec 0008, "Topic name"): the type with the resource put in its middle, such as
-/// <c>db.posts.created</c> for the type <c>db.row.created</c> and the resource <c>posts</c>.
+/// <c>storage.photos.created</c> for the type <c>storage.file.created</c> and the resource <c>photos</c>, or
+/// <c>db.shop.posts.created</c> for the type <c>db.row.created</c> and the two part resource <c>shop.posts</c> (spec 0094).
 /// </summary>
 public static partial class EventTopic
 {
@@ -27,7 +28,7 @@ public static partial class EventTopic
 
         if (!IsValidResource(resource))
         {
-            throw new ArgumentException("A resource is 1 to 63 lowercase letters, digits, underscores or hyphens.", nameof(resource));
+            throw new ArgumentException("A resource is one or two names joined by a dot, each 1 to 63 lowercase letters, digits, underscores or hyphens.", nameof(resource));
         }
 
         var parts = type.Split('.');
@@ -39,9 +40,13 @@ public static partial class EventTopic
         return $"{parts[0]}.{resource}.{parts[2]}";
     }
 
-    /// <summary>Whether a resource name matches <c>^[a-z0-9_-]{1,63}$</c>.</summary>
+    /// <summary>Whether a resource matches <c>^[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})?$</c>: one name or two.</summary>
     public static bool IsValidResource(string? resource) => resource is not null && ResourceGrammar().IsMatch(resource);
 
-    [GeneratedRegex("^[a-z0-9_-]{1,63}$", RegexOptions.CultureInvariant)]
+    /// <summary>Whether a resource is valid and has exactly <paramref name="parts"/> dot separated names.</summary>
+    public static bool IsValidResource(string? resource, int parts) =>
+        IsValidResource(resource) && resource!.Count(c => c == '.') + 1 == parts;
+
+    [GeneratedRegex("^[a-z0-9_-]{1,63}(\\.[a-z0-9_-]{1,63})?$", RegexOptions.CultureInvariant)]
     private static partial Regex ResourceGrammar();
 }

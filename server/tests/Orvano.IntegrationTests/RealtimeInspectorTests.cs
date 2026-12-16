@@ -58,8 +58,8 @@ public sealed class RealtimeInspectorTests(PostgresFixture postgres) : IClassFix
         var row = events[1];
         var id = created.GetProperty("id").GetString()!;
         Assert.StartsWith("evt_", row.GetProperty("id").GetString(), StringComparison.Ordinal);
-        Assert.Equal("db.notes.created", row.GetProperty("topic").GetString());
-        Assert.Equal(["db.notes", $"db.notes.{id}"], Strings(row.GetProperty("channels")));
+        Assert.Equal("db.default.notes.created", row.GetProperty("topic").GetString());
+        Assert.Equal(["db.default.notes", $"db.default.notes.{id}"], Strings(row.GetProperty("channels")));
         Assert.Equal("private", row.GetProperty("data").GetProperty("row").GetProperty("title").GetString());
         Assert.False(row.TryGetProperty("truncated", out _));
 
@@ -95,19 +95,19 @@ public sealed class RealtimeInspectorTests(PostgresFixture postgres) : IClassFix
         await host.DeliverAsync();
 
         Assert.Equal(["user_session.created", "db.row.created", "db.row.created", "db.row.created"], TypesOf((await client.ReadAllAsync(admin, project, cursor)).Events));
-        var notes = (await client.ReadAllAsync(admin, project, cursor, "channel=db.notes")).Events;
+        var notes = (await client.ReadAllAsync(admin, project, cursor, "channel=db.default.notes")).Events;
         Assert.Equal(["one", "two"], notes.Select(e => e.GetProperty("data").GetProperty("row").GetProperty("title").GetString()));
-        Assert.Equal("one", Assert.Single((await client.ReadAllAsync(admin, project, cursor, $"channel=db.notes.{n1}")).Events).GetProperty("data").GetProperty("row").GetProperty("title").GetString());
+        Assert.Equal("one", Assert.Single((await client.ReadAllAsync(admin, project, cursor, $"channel=db.default.notes.{n1}")).Events).GetProperty("data").GetProperty("row").GetProperty("title").GetString());
         Assert.Equal("user_session.created", Assert.Single((await client.ReadAllAsync(admin, project, cursor, "channel=account")).Events).GetProperty("type").GetString());
         Assert.Equal(3, (await client.ReadAllAsync(admin, project, cursor, "types=db.row.created")).Events.Count);
         Assert.Equal(4, (await client.ReadAllAsync(admin, project, cursor, "types=db.row.created,user_session.created")).Events.Count);
-        Assert.Empty((await client.ReadAllAsync(admin, project, cursor, "channel=db.tasks&types=db.row.updated")).Events);
+        Assert.Empty((await client.ReadAllAsync(admin, project, cursor, "channel=db.default.tasks&types=db.row.updated")).Events);
         Assert.Empty((await client.ReadAllAsync(admin, project, cursor, "channel=storage.photos")).Events);
-        Assert.Empty((await client.ReadAllAsync(admin, project, cursor, "channel=db.missing")).Events);
+        Assert.Empty((await client.ReadAllAsync(admin, project, cursor, "channel=db.default.missing")).Events);
 
         foreach (var (query, field) in new[]
         {
-            ("channel=presence.doc.1", "channel"), ("channel=broadcast.doc", "channel"), ("channel=db.", "channel"), ("channel=db.notes&channel=db.tasks", "channel"),
+            ("channel=presence.doc.1", "channel"), ("channel=broadcast.doc", "channel"), ("channel=db.", "channel"), ("channel=db.tasks", "channel"), ("channel=db.default.notes&channel=db.default.tasks", "channel"),
             ("types=db.row.created,db.row.created", "types"), ("types=db.row.moved", "types"), ("types=", "types"), ("types=db.row.created&types=db.row.deleted", "types"),
         })
         {
@@ -308,12 +308,12 @@ public sealed class RealtimeInspectorTests(PostgresFixture postgres) : IClassFix
 
         await host.DeliverAsync();
 
-        var notes = await client.ReadInspectorAsync(admin, project, cursor, "channel=db.notes&limit=1");
+        var notes = await client.ReadInspectorAsync(admin, project, cursor, "channel=db.default.notes&limit=1");
         Assert.Equal(["n1"], Titles(notes.GetProperty("events")));
         Assert.False(notes.GetProperty("caught_up").GetBoolean());
 
         // The new filter reads on from after n1: t1 is not skipped, n1 is not shown again.
-        var (tasks, next) = await client.ReadAllAsync(admin, project, notes.GetProperty("cursor").GetString()!, "channel=db.tasks");
+        var (tasks, next) = await client.ReadAllAsync(admin, project, notes.GetProperty("cursor").GetString()!, "channel=db.default.tasks");
         Assert.Equal(["t1", "t2"], tasks.Select(Title));
         Assert.Empty((await client.ReadAllAsync(admin, project, next)).Events);
 
@@ -330,10 +330,10 @@ public sealed class RealtimeInspectorTests(PostgresFixture postgres) : IClassFix
 
         await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "notes", key, project, new { title = "n4" }), HttpStatusCode.Created);
         await host.DeliverAsync();
-        var dropped = await client.ReadInspectorAsync(admin, project, window, "channel=db.notes&limit=2");
+        var dropped = await client.ReadInspectorAsync(admin, project, window, "channel=db.default.notes&limit=2");
         Assert.Empty(dropped.GetProperty("events").EnumerateArray());
         Assert.False(dropped.GetProperty("caught_up").GetBoolean());
-        Assert.Equal(["n4"], (await client.ReadAllAsync(admin, project, dropped.GetProperty("cursor").GetString()!, "channel=db.notes&limit=2")).Events.Select(Title));
+        Assert.Equal(["n4"], (await client.ReadAllAsync(admin, project, dropped.GetProperty("cursor").GetString()!, "channel=db.default.notes&limit=2")).Events.Select(Title));
     }
 
     // covers: AC-8

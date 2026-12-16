@@ -42,7 +42,7 @@ public sealed partial class McpLogToolTests(PostgresFixture postgres) : IClassFi
         Assert.Contains("When a call fails, call explain_error with its request ID.", overview.Structured().GetProperty("next_steps").EnumerateArray().Select(s => s.GetString()));
 
         // The agent's call fails; its result names the inner request.
-        var failed = await mcp.CallToolAsync("query_rows", new Dictionary<string, object?> { ["table"] = "missing" }, cancellationToken: Cancel);
+        var failed = await mcp.CallToolAsync("query_rows", new Dictionary<string, object?> { ["database"] = "default", ["table"] = "missing" }, cancellationToken: Cancel);
         Assert.True(failed.IsError);
         var requestId = RequestIdPattern().Match(failed.Text()).Value;
         Assert.NotEmpty(requestId);

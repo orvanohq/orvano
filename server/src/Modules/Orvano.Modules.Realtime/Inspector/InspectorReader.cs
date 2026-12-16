@@ -107,8 +107,8 @@ internal sealed class InspectorReader(IEventLog log, EventDelivery delivery, IOp
     private static bool Matches(ChannelName? channel, InspectedEvent inspected) => channel?.Kind switch
     {
         null => true,
-        ChannelKind.Table => inspected.Table == channel.Table,
-        ChannelKind.Row => inspected.Table == channel.Table && inspected.RowId == channel.RowId,
+        ChannelKind.Table => inspected.Table == channel.TableKey,
+        ChannelKind.Row => inspected.Table == channel.TableKey && inspected.RowId == channel.RowId,
         ChannelKind.Storage => inspected.Bucket == channel.Bucket,
         ChannelKind.Account => inspected.Table is null && inspected.Bucket is null,
         _ => false,

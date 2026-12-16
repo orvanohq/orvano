@@ -1611,14 +1611,14 @@ errors:
   - code: "realtime.channel_invalid"
     status: 400
     title: "Channel name not valid"
-    description: "The channel breaks the grammar or names no known kind. Channels are db.{table}, db.{table}.{row id}, storage.{bucket}, account, presence.{room} and broadcast.{room}."
-    default_hint: "Check the table or bucket name, that a row ID is a lowercase UUID, and that a room is 1 to 8 segments of letters, digits, _ and - joined by dots, 128 characters at most."
+    description: "The channel breaks the grammar or names no known kind. Channels are db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket}, account, presence.{room} and broadcast.{room}."
+    default_hint: "Check the database, table or bucket name, that a row ID is a lowercase UUID, and that a room is 1 to 8 segments of letters, digits, _ and - joined by dots, 128 characters at most. A db channel names its database first, such as db.default.posts."
     docs_path: "/docs/realtime/"
     type: "https://orvano.dev/errors/realtime.channel_invalid"
   - code: "realtime.channel_not_found"
     status: 404
     title: "Channel not found"
-    description: "The project has no such table or bucket, or its read rules let no caller like you read it. Both answer the same."
+    description: "The project has no such database, table or bucket, or its read rules let no caller like you read it. All answer the same."
     default_hint: "Check the name, and the table's read rule: a table whose read rule is empty is open only to server keys."
     docs_path: "/docs/realtime/"
     type: "https://orvano.dev/errors/realtime.channel_not_found"
@@ -1639,7 +1639,7 @@ errors:
   - code: "realtime.filter_invalid"
     status: 400
     title: "Filter not valid"
-    description: "A filter is an object of 1 to 8 column names and values, on db.{table} only. The column must be text, enum, integer, boolean, relation, file, id or owner_id, and the value of its type."
+    description: "A filter is an object of 1 to 8 column names and values, on db.{database}.{table} only. The column must be text, enum, integer, boolean, relation, file, id or owner_id, and the value of its type."
     default_hint: "Fix the column the field names. decimal, datetime, json, created_at and updated_at cannot be filtered on."
     docs_path: "/docs/realtime/"
     type: "https://orvano.dev/errors/realtime.filter_invalid"
@@ -2284,7 +2284,7 @@ errors:
     status: 422
     title: "That event pattern matches nothing"
     description: "An event pattern is *, or 2 or 3 dot separated parts of lowercase letters, digits, _ and - or *, that matches a deliverable event type or topic. A webhook holds 1 to 50 patterns, none twice."
-    default_hint: "Use a type or topic such as db.posts.* or user.created; list the types with GET /v1/webhooks/event_types."
+    default_hint: "Use a type or topic such as db.default.posts.* or user.created; list the types with GET /v1/webhooks/event_types."
     docs_path: "/docs/webhooks/"
     type: "https://orvano.dev/errors/webhook.event_pattern_invalid"
   - code: "webhook.limit_reached"

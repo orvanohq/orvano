@@ -59,8 +59,8 @@ public static class RealtimeProtocol
     /// <summary>The channels.</summary>
     public static IReadOnlyList<RealtimeChannelInfo> Channels { get; } =
     [
-        new("db.{table}", "^db\\.[a-z][a-z0-9_]{0,62}$", "Row events of one table. Anyone; a server key or agent token also needs database.read. Takes an optional filter.", true),
-        new("db.{table}.{row_id}", "^db\\.[a-z][a-z0-9_]{0,62}\\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "Row events of one row, its ID a lowercase UUID. The same rules as db.{table}; no filter.", false),
+        new("db.{database}.{table}", "^db\\.[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,62}$", "Row events of one table of one database (spec 0094: default for the project's own). Anyone; a server key or agent token also needs database.read. Takes an optional filter.", true),
+        new("db.{database}.{table}.{row_id}", "^db\\.[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,62}\\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "Row events of one row, its ID a lowercase UUID. The same rules as db.{database}.{table}; no filter.", false),
         new("storage.{bucket}", "^storage\\.[a-z0-9][a-z0-9_-]{0,62}$", "File events of one bucket. A server key or agent token also needs storage.read; no filter.", false),
         new("account", "^account$", "The signed in end user's own account and session events; end users only; no filter.", false),
         new("presence.{room}", "^presence\\.[A-Za-z0-9_-]{1,64}(\\.[A-Za-z0-9_-]{1,64}){0,7}$", "Who is in a room, each with a small state. The room's join rule decides who may subscribe (signed in users when no rule matches); tracking also needs its send rule, and realtime.write for a key or agent. The room is at most 128 characters; no filter.", false),

@@ -29,7 +29,7 @@ internal sealed partial class RealtimeConnection
 
     // The types one resume reads in its single log pass: the boundaries, the control events and the deliverable ones.
     private static readonly string[] ResumeTypes =
-        [.. new HashSet<string>([MigrationApplied.Type, .. BucketEvents.Types, .. ControlEvents.Types, .. RowEvents.Types, .. FileEvents.Types, .. AccountEvents.Types], StringComparer.Ordinal)];
+        [.. new HashSet<string>([.. SchemaEvents.Types, .. BucketEvents.Types, .. ControlEvents.Types, .. RowEvents.Types, .. FileEvents.Types, .. AccountEvents.Types], StringComparer.Ordinal)];
 
     private readonly List<HeldFrame> _hold = [];
     private ResumeState _resume;
@@ -320,12 +320,12 @@ internal sealed partial class RealtimeConnection
         return new ReplayResult(null, frames, epoch, caller);
     }
 
-    // AC-7: a rules or bucket change, an ending of the caller, any change to its own user, or for an end user any
+    // AC-7: a rules or bucket change (spec 0094: a database created or deleted too), an ending of the caller, any change to its own user, or for an end user any
     // signing key revocation, inside the gap: the replay stops and the client fetches again.
     private static bool Crosses(ConnectionCaller caller, RecordedEvent recorded)
     {
         var type = recorded.Event.Type;
-        if (type == MigrationApplied.Type || BucketEvents.Types.Contains(type))
+        if (SchemaEvents.Types.Contains(type) || BucketEvents.Types.Contains(type))
         {
             return true;
         }
