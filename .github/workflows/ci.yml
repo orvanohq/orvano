@@ -844,6 +844,30 @@ jobs:
       - name: Run deploy/restore-test.sh
         run: deploy/restore-test.sh
 
+  # The upgrade proof (spec 0095, AC-20): the images and the CLI built twice from this checkout (the second with a probe
+  # migration and a new .env.example setting), an old stack claimed and filled, then `orvano server upgrade` through a
+  # failing migration that rolls back on its own, a good upgrade checked through Caddy, a refused downgrade and
+  # `orvano server rollback`. It has the restore test's inputs, so it runs on that flag. No secret.
+  upgrade:
+    name: Upgrade test
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.restore == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # The test builds the CLI twice with Native AOT, which links with clang on Linux.
+      - name: Install the AOT tools
+        run: .github/scripts/apt-install.sh clang zlib1g-dev
+      # Prints the stack's logs and upgrade.json when it fails.
+      - name: Run deploy/upgrade-test.sh
+        run: deploy/upgrade-test.sh
+
   # The release machinery (spec 0029, AC-16): every workflow through actionlint with shellcheck, the release scripts'
   # own tests, and the npm and Dart publish dry runs on stamped copies, so a change that would break a release shows
   # here. A new job; it is not one of the required checks unless branch protection adds it.

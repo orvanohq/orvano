@@ -198,7 +198,8 @@ while IFS= read -r path; do
   if dotnet_root "$path" || node_root "$path"; then install=true; fi
 
   # The restore test (spec 0092, AC-24): the script, the stack it starts twice, the images it builds (but not the docs
-  # pages, which change no step of a backup or restore) and the CLI whose server backup and restore it drives.
+  # pages, which change no step of a backup or restore) and the CLI whose server backup and restore it drives. The
+  # upgrade test (spec 0095, AC-20) has the same inputs and runs on the same flag.
   case "$path" in
     deploy/* | cli/* | server/src/* | console/* | sdks/ts/* | contract/* | runtimes/* | .dockerignore) restore=true ;;
     examples/next/package.json | tools/alpha-gate/package.json | tools/skills-eval/package.json) restore=true ;;
