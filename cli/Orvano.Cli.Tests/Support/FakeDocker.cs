@@ -54,6 +54,9 @@ internal sealed class FakeDocker
 
     public bool ImagesPresent { get; set; } = true;
 
+    /// <summary>The tag the server's orvano and orvano-executor containers run (spec 0095).</summary>
+    public string ServerImageTag { get; set; } = "0.3.0";
+
     /// <summary>When set, the server stack's <c>up</c> creates the containers but fails with this line.</summary>
     public string? UpError { get; set; }
 
@@ -214,7 +217,7 @@ internal sealed class FakeDocker
             var lines = ServerServices
                 .Select(name => _serverState is { } states && states.TryGetValue(name, out var s) ? (name, s.State, s.Health) : (name, State: "running", Health: Health))
                 .Where(service => service.State != "missing")
-                .Select(service => $$"""{"Name":"orvano-{{service.name}}-1","Service":"{{service.name}}","State":"{{service.State}}","Health":"{{service.Health}}","Publishers":[]}""");
+                .Select(service => $$"""{"Name":"orvano-{{service.name}}-1","Service":"{{service.name}}","State":"{{service.State}}","Health":"{{service.Health}}","Image":"{{ServerImage(service.name)}}","RunningFor":"2 days ago","Publishers":[]}""");
             return Ok(string.Join('\n', lines) + "\n");
         }
 
@@ -235,6 +238,15 @@ internal sealed class FakeDocker
 
         return Ok("");
     }
+
+    private string ServerImage(string service) => service switch
+    {
+        "orvano" => $"ghcr.io/orvanohq/orvano:{ServerImageTag}",
+        "orvano-executor" => $"ghcr.io/orvanohq/orvano-executor:{ServerImageTag}",
+        "postgres" => "postgres:17",
+        "caddy" => "caddy:2",
+        _ => "tecnativa/docker-socket-proxy:0.3",
+    };
 
     private string Services()
     {

@@ -84,6 +84,13 @@ internal static class ServerInit
         }
         else
         {
+            // An upgrade that did not end owns the stack until it is finished or rolled back (spec 0095, AC-14).
+            if (UpgradeFiles.ReadRecord(folder) is { Status: UpgradeStatuses.Running } upgrading)
+            {
+                throw UpgradeErrors.Blocked("upgrade_unfinished", $"the upgrade from {upgrading.FromVersion} to {upgrading.ToVersion} did not finish.",
+                    $"Finish it with sudo orvano server upgrade (the CLI of version {upgrading.ToVersion}), or go back with sudo orvano server rollback.");
+            }
+
             var env = ReadEnv(folder);
             foreach (var name in ServerEnv.Generated)
             {
@@ -232,17 +239,25 @@ internal static class ServerInit
                 folder.RemoveOwnTemps();
             }
 
+            var wrote = false;
             foreach (var (name, bytes) in new[] { (ServerFolder.ComposeFile, ServerAssets.Compose), (ServerFolder.CaddyFile, ServerAssets.Caddyfile) })
             {
                 var path = Path.Combine(folder.Dir, name);
                 if (fresh || !File.Exists(path))
                 {
                     folder.Write(name, bytes, ServerFolder.SharedMode);
+                    wrote = true;
                 }
                 else if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))
                 {
                     warnings.Add($"{path} differs from the one this CLI carries; it is left as it is. Upgrades come with orvano server upgrade.");
                 }
+            }
+
+            // The release record (spec 0095, AC-15), so a later upgrade can tell a local change.
+            if (wrote || UpgradeFiles.ReadRelease(folder) is null)
+            {
+                UpgradeFiles.WriteRelease(folder, version);
             }
         }
         catch

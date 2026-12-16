@@ -28,7 +28,7 @@ internal static class ServerBackups
     public static Task RestoreAsync(CliContext outer, ParseResult parse, string dir, RestoreFlags flags, CancellationToken cancellationToken) =>
         WithRedactorAsync(outer, parse, (context, redactor) => RunRestoreAsync(context, redactor, dir, flags, cancellationToken));
 
-    private static async Task WithRedactorAsync(CliContext outer, ParseResult parse, Func<CliContext, Redactor, Task> body)
+    internal static async Task WithRedactorAsync(CliContext outer, ParseResult parse, Func<CliContext, Redactor, Task> body)
     {
         var redactor = new Redactor();
         await using var output = redactor.Wrap(outer.Host.Out);
@@ -46,7 +46,7 @@ internal static class ServerBackups
 
     // ---- The server folder ---------------------------------------------------------------------------------------
 
-    private sealed record Session(CliContext Context, ServerFolder Folder, Dictionary<string, string> Env, ServerStack Stack, Redactor Redactor)
+    internal sealed record Session(CliContext Context, ServerFolder Folder, Dictionary<string, string> Env, ServerStack Stack, Redactor Redactor)
     {
         public string BackupPath => BackupFolder.Resolve(Folder, Env);
 
@@ -77,7 +77,7 @@ internal static class ServerBackups
     /// The checks every command shares: Linux, the folder (no link), its <c>.env</c> (root only), then Docker. Every value
     /// of <c>.env</c> whose name marks a secret joins the redactor before anything runs.
     /// </summary>
-    private static async Task<Session> OpenAsync(CliContext context, Redactor redactor, string dirFlag, string command, CancellationToken cancellationToken)
+    internal static async Task<Session> OpenAsync(CliContext context, Redactor redactor, string dirFlag, string command, CancellationToken cancellationToken)
     {
         var host = context.Host;
         if (!Path.IsPathFullyQualified(dirFlag))
@@ -155,10 +155,10 @@ internal static class ServerBackups
         return full;
     }
 
-    private static void Progress(CliContext context, string stage) => context.Output.Notice($"  {BackupLines.StageText(stage)}");
+    internal static void Progress(CliContext context, string stage) => context.Output.Notice($"  {BackupLines.StageText(stage)}");
 
     /// <summary>The result of a command that changes nothing on the host, or its failure as <c>cli.backup_&lt;reason&gt;</c>.</summary>
-    private static T Expect<T>(Session session, BackupOutcome outcome, JsonTypeInfo<T> typeInfo, string what)
+    internal static T Expect<T>(Session session, BackupOutcome outcome, JsonTypeInfo<T> typeInfo, string what)
         where T : class
     {
         if (outcome.Failure is { } failure)
@@ -169,7 +169,7 @@ internal static class ServerBackups
         return Parse(outcome, typeInfo) ?? throw BackupErrors.NoAnswer(what, outcome.LastError, outcome.ExitCode, session.Folder.Dir);
     }
 
-    private static T? Parse<T>(BackupOutcome outcome, JsonTypeInfo<T> typeInfo)
+    internal static T? Parse<T>(BackupOutcome outcome, JsonTypeInfo<T> typeInfo)
         where T : class
     {
         if (outcome.ExitCode != 0 || outcome.Result is not { } result)
@@ -449,7 +449,7 @@ internal static class ServerBackups
         });
     }
 
-    private static IDisposable Lock(Session session)
+    internal static IDisposable Lock(Session session)
     {
         try
         {

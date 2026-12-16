@@ -4,7 +4,7 @@ using Orvano.Cli.Core;
 namespace Orvano.Cli.Commands.Dev;
 
 /// <summary>One service as <c>docker compose ps --format json</c> reports it.</summary>
-internal sealed record ComposeService(string Service, string State, string? Health, IReadOnlyList<int> PublishedPorts)
+internal sealed record ComposeService(string Service, string State, string? Health, IReadOnlyList<int> PublishedPorts, string? Image = null, string? RunningFor = null)
 {
     public bool Running => State == "running";
 
@@ -114,7 +114,8 @@ internal sealed class DevDocker(CliHost host, DevStack stack)
             }
         }
 
-        return new ComposeService(Text(element, "Service") ?? Text(element, "Name") ?? "unknown", Text(element, "State") ?? "unknown", Text(element, "Health"), ports);
+        return new ComposeService(Text(element, "Service") ?? Text(element, "Name") ?? "unknown", Text(element, "State") ?? "unknown", Text(element, "Health"), ports,
+            Text(element, "Image"), Text(element, "RunningFor"));
     }
 
     private static string? Text(JsonElement element, string name) =>

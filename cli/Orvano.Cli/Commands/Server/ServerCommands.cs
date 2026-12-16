@@ -5,7 +5,7 @@ namespace Orvano.Cli.Commands.Server;
 
 /// <summary>
 /// <c>orvano server</c>: set up Orvano on a Linux server (<c>init</c>, spec 0089), and back it up and restore it
-/// (<c>backup</c>, <c>backups</c>, <c>restore</c>, spec 0092).
+/// (<c>backup</c>, <c>backups</c>, <c>restore</c>, spec 0092), and upgrade it (<c>upgrade</c>, <c>rollback</c>, <c>status</c>, spec 0095).
 /// </summary>
 internal static class ServerCommands
 {
@@ -53,6 +53,9 @@ internal static class ServerCommands
         server.Add(Backup(host));
         server.Add(Backups(host));
         server.Add(Restore(host));
+        server.Add(Upgrade(host));
+        server.Add(Rollback(host));
+        server.Add(Status(host));
         return server;
     }
 
@@ -76,6 +79,50 @@ internal static class ServerCommands
         backups.SetAction(Cli.Action(host, (context, parse, cancellationToken) =>
             ServerBackups.ListAsync(context, parse, parse.GetValue(dir) ?? ServerFolder.DefaultDir, parse.GetValue(from), cancellationToken)));
         return backups;
+    }
+
+    private static Command Upgrade(CliHost host)
+    {
+        var dir = Dir();
+        var yes = new Option<bool>("--yes") { Description = "Upgrade without asking for the typed word upgrade." };
+        var noRollback = new Option<bool>("--no-rollback") { Description = "When the migrations fail, leave Orvano stopped instead of rolling back on its own." };
+        var replace = new Option<bool>("--replace-local-changes") { Description = "Replace a compose.yaml or Caddyfile you changed with the new version's (the old ones are kept in previous/)." };
+        var timeout = new Option<int>("--migrate-timeout") { Description = "Minutes the database migrations may take before they are stopped and rolled back. Default: 120.", DefaultValueFactory = _ => 120 };
+        var upgrade = new Command("upgrade", "Upgrade this server's Orvano to this CLI's version: a backup first, then the new images, the database migrations and a restart. A failed migration rolls back on its own.")
+        {
+            dir, yes, noRollback, replace, timeout,
+        };
+        upgrade.SetAction(Cli.Action(host, (context, parse, cancellationToken) =>
+        {
+            var minutes = parse.GetValue(timeout);
+            if (minutes is < 1 or > 1440)
+            {
+                throw CliErrors.Usage($"--migrate-timeout {minutes} is not between 1 and 1440 minutes.", "Pass the minutes the migrations may take, such as --migrate-timeout 240.");
+            }
+
+            return ServerUpgrade.RunAsync(context, parse, parse.GetValue(dir) ?? ServerFolder.DefaultDir,
+                new UpgradeFlags(parse.GetValue(yes), parse.GetValue(noRollback), parse.GetValue(replace), TimeSpan.FromMinutes(minutes)), cancellationToken);
+        }));
+        return upgrade;
+    }
+
+    private static Command Rollback(CliHost host)
+    {
+        var dir = Dir();
+        var yes = new Option<bool>("--yes") { Description = "Roll back without asking for the typed word rollback." };
+        var rollback = new Command("rollback", "Undo the last upgrade: restore the backup taken just before it with the old version. Everything written since that backup is lost.") { dir, yes };
+        rollback.SetAction(Cli.Action(host, (context, parse, cancellationToken) =>
+            ServerRollback.RunAsync(context, parse, parse.GetValue(dir) ?? ServerFolder.DefaultDir, parse.GetValue(yes), cancellationToken)));
+        return rollback;
+    }
+
+    private static Command Status(CliHost host)
+    {
+        var dir = Dir();
+        var status = new Command("status", "Report this server's Orvano: the versions, each service's health, the database and the last upgrade.") { dir };
+        status.SetAction(Cli.Action(host, (context, parse, cancellationToken) =>
+            ServerStatus.RunAsync(context, parse, parse.GetValue(dir) ?? ServerFolder.DefaultDir, cancellationToken)));
+        return status;
     }
 
     private static Command Restore(CliHost host)
