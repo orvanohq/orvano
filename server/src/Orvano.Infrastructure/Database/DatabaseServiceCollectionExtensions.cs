@@ -84,6 +84,9 @@ public static class DatabaseServiceCollectionExtensions
             provider.GetRequiredService<AppLoginEnsurer>(), provider.GetRequiredService<PgTools>(),
             provider.GetRequiredService<NpgsqlDataSource>()));
         services.AddSingleton<MigrationRunner>();
+        services.AddSingleton(provider => new DatabaseStartup(provider.GetRequiredService<OwnerDataSource>(), provider.GetRequiredService<AppLoginEnsurer>(),
+            provider.GetRequiredService<MigrationRunner>(), provider.GetRequiredService<DatabaseSchemaRegistry>(), provider,
+            provider.GetRequiredService<ILogger<DatabaseStartup>>()));
         services.AddHostedService<DatabaseBootstrapService>();
 
         services.AddScoped<TenantContextHolder>();

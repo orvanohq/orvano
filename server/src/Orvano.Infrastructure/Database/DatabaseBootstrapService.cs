@@ -1,5 +1,4 @@
 using System.Net.Sockets;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -7,24 +6,19 @@ using Npgsql;
 namespace Orvano.Infrastructure.Database;
 
 /// <summary>
-/// The database startup steps (spec 0005, "Startup steps"), run in order while holding one advisory lock: ensure the
-/// app login, harden the database, migrate <c>core</c> then each module, apply grants, ensure the <c>orvano_rls</c> permission functions (spec 0030), run each module's startup task,
-/// then mark the database ready. A connection problem is retried from step 1 with backoff; anything else logs at
+/// Runs <see cref="DatabaseStartup"/>'s steps at start (spec 0005, "Startup steps"), then marks the database ready.
+/// A database off this image's migration path (spec 0095, AC-7) stops the process with exit 1 and a Critical log. A connection problem is retried from step 1 with backoff; anything else logs at
 /// <c>Critical</c>, sets the exit code to 1 and stops the process.
 /// </summary>
 internal sealed partial class DatabaseBootstrapService(
-    OwnerDataSource owner,
-    AppLoginEnsurer appLogin,
-    MigrationRunner migrations,
-    DatabaseSchemaRegistry registry,
+    DatabaseStartup startup,
     DatabaseReadiness readiness,
-    IServiceProvider services,
     IHostApplicationLifetime lifetime,
     TimeProvider time,
     ILogger<DatabaseBootstrapService> logger) : BackgroundService
 {
     /// <summary>The advisory lock key: the bytes of <c>ORVANO</c>.</summary>
-    public const long LockKey = 87215053033039;
+    public const long LockKey = DatabaseStartup.LockKey;
 
     private static readonly TimeSpan FirstDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(30);
@@ -37,13 +31,20 @@ internal sealed partial class DatabaseBootstrapService(
         {
             try
             {
-                await RunStepsAsync(stoppingToken).ConfigureAwait(false);
+                await startup.RunAsync(stoppingToken).ConfigureAwait(false);
                 readiness.MarkReady();
                 LogReady(logger);
                 return;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
+                return;
+            }
+            catch (MigrationPathException exception)
+            {
+                LogRefusedPath(logger, exception.Message);
+                Environment.ExitCode = 1;
+                lifetime.StopApplication();
                 return;
             }
             catch (Exception exception) when (IsConnectionProblem(exception))
@@ -71,39 +72,6 @@ internal sealed partial class DatabaseBootstrapService(
 
             delay = delay * 2 > MaxDelay ? MaxDelay : delay * 2;
         }
-    }
-
-    private async Task RunStepsAsync(CancellationToken cancellationToken)
-    {
-        await using var connection = await owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await ExecuteAsync(connection, $"SELECT pg_advisory_lock({LockKey})", cancellationToken).ConfigureAwait(false);
-
-        await appLogin.EnsureAsync(connection, cancellationToken).ConfigureAwait(false);
-        await DatabaseGrants.HardenAsync(connection, owner.Logins, cancellationToken).ConfigureAwait(false);
-        await migrations.RunAsync(connection, cancellationToken).ConfigureAwait(false);
-        await DatabaseGrants.ApplyAsync(connection, owner.Logins, registry.Registrations, cancellationToken).ConfigureAwait(false);
-        await Permissions.RlsRuntime.EnsureAsync(connection, owner.Logins, cancellationToken).ConfigureAwait(false);
-        LogRlsRuntime(logger);
-
-        foreach (var registration in registry.Registrations)
-        {
-            if (registration.StartupTask is { } task)
-            {
-                var scope = services.CreateAsyncScope();
-                await using (scope.ConfigureAwait(false))
-                {
-                    await task(scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
-                }
-            }
-        }
-
-        await ExecuteAsync(connection, $"SELECT pg_advisory_unlock({LockKey})", cancellationToken).ConfigureAwait(false);
-    }
-
-    private static async Task ExecuteAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -134,8 +102,8 @@ internal sealed partial class DatabaseBootstrapService(
     [LoggerMessage(Level = LogLevel.Information, Message = "The database is ready: logins, migrations and grants are in place")]
     private static partial void LogReady(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "The permission functions in orvano_rls are in place")]
-    private static partial void LogRlsRuntime(ILogger logger);
+    [LoggerMessage(Level = LogLevel.Critical, Message = "The database startup steps refused this database and orvano is stopping: {Reason}")]
+    private static partial void LogRefusedPath(ILogger logger, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Postgres is not reachable yet, trying the startup steps again in {Seconds} seconds: {Reason}")]
     private static partial void LogRetry(ILogger logger, double seconds, string reason);

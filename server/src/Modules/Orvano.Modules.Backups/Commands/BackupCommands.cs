@@ -15,9 +15,9 @@ using Orvano.Wire.Ids;
 namespace Orvano.Modules.Backups.Commands;
 
 /// <summary>
-/// The commands inside the image (spec 0092, AC-14): <c>backup create [--kind manual|pre_restore]</c>,
+/// The commands inside the image (spec 0092, AC-14): <c>backup create [--kind manual|pre_restore|pre_upgrade]</c>,
 /// <c>backup list [--source &lt;dir&gt;]</c>, <c>backup verify &lt;id&gt; [--source &lt;dir&gt;]</c>,
-/// <c>backup restore &lt;id&gt; [--source &lt;dir&gt;] [--into-empty]</c> and <c>backup restore --abandon</c>. The host
+/// <c>backup restore &lt;id&gt; [--source &lt;dir&gt;] [--into-empty] [--skip-safety-backup]</c> and <c>backup restore --abandon</c>. The host
 /// builds every service and starts none, then runs one. Each prints JSON lines: <c>{"stage":…}</c> while it works, then
 /// <c>{"result":{…}}</c> or <c>{"error":{"reason","message","safety_backup_id"}}</c>, never a secret, a path of a secret or
 /// a tool's output. Exit codes: <c>0</c> done, <c>1</c> failed, <c>2</c> bad input. <c>--json</c> is accepted and changes
@@ -31,15 +31,15 @@ public static class BackupCommands
 
     private const string Usage = """
         Usage:
-          backup create [--kind manual|pre_restore]
+          backup create [--kind manual|pre_restore|pre_upgrade]
           backup list [--source <dir>]
           backup verify <bkp_id> [--source <dir>]
-          backup restore <bkp_id> [--source <dir>] [--into-empty]
+          backup restore <bkp_id> [--source <dir>] [--into-empty] [--skip-safety-backup]
           backup restore --abandon
         """;
 
     /// <summary>Whether the arguments ask for a backup command.</summary>
-    public static bool IsRequested(string[] args) => args is ["backup", ..];
+    public static bool IsRequested(string[] args) => args is ["backup", ..] || InstanceCommands.IsRequested(args);
 
     /// <summary>
     /// The line <c>orvano</c> prints, and so refuses to start, while a restore marker exists (spec 0092, AC-15), or
@@ -60,6 +60,13 @@ public static class BackupCommands
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
         var lines = new JsonLines(output);
+        if (InstanceCommands.IsRequested(args))
+        {
+            await using var instanceScope = services.CreateAsyncScope();
+            instanceScope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
+            return await InstanceCommands.RunAsync(instanceScope.ServiceProvider, args, lines, cancellationToken).ConfigureAwait(false);
+        }
+
         if (!Parse(args, out var command))
         {
             await Console.Error.WriteLineAsync(Usage).ConfigureAwait(false);
@@ -128,6 +135,14 @@ public static class BackupCommands
                 writer.WriteString("backup_id", run.Id.ToString());
                 writer.WriteString("status", run.Status);
                 writer.WriteNumber("total_bytes", run.TotalBytes ?? 0);
+                if (run.ExpiresAt is { } expires)
+                {
+                    writer.WriteString("expires_at", expires);
+                }
+                else
+                {
+                    writer.WriteNull("expires_at");
+                }
             });
             return Done;
         }
@@ -194,7 +209,7 @@ public static class BackupCommands
         }
 
         var restore = provider.GetRequiredService<InstanceRestore>();
-        var result = await restore.RunAsync(Source(provider, command), command.Id!.Value, command.IntoEmpty, lines.Stage, cancellationToken).ConfigureAwait(false);
+        var result = await restore.RunAsync(Source(provider, command), command.Id!.Value, command.IntoEmpty, command.SkipSafetyBackup, lines.Stage, cancellationToken).ConfigureAwait(false);
         lines.Result(writer =>
         {
             writer.WriteString("backup_id", result.BackupId.ToString());
@@ -218,7 +233,7 @@ public static class BackupCommands
 
     private static bool Parse(string[] args, out Command command)
     {
-        command = new Command("", null, null, BackupKinds.Manual, false, false);
+        command = new Command("", null, null, BackupKinds.Manual, false, false, false);
         if (args.Length < 2 || args[1] is not ("create" or "list" or "verify" or "restore"))
         {
             return false;
@@ -228,7 +243,7 @@ public static class BackupCommands
         BackupId? id = null;
         string? source = null;
         var kind = BackupKinds.Manual;
-        bool intoEmpty = false, abandon = false;
+        bool intoEmpty = false, abandon = false, skipSafety = false;
         for (var i = 2; i < args.Length; i++)
         {
             switch (args[i])
@@ -238,7 +253,7 @@ public static class BackupCommands
                 case "--source" when i + 1 < args.Length && verb is "list" or "verify" or "restore" && Path.IsPathRooted(args[i + 1]):
                     source = args[++i];
                     break;
-                case "--kind" when i + 1 < args.Length && verb == "create" && args[i + 1] is BackupKinds.Manual or BackupKinds.PreRestore:
+                case "--kind" when i + 1 < args.Length && verb == "create" && args[i + 1] is BackupKinds.Manual or BackupKinds.PreRestore or BackupKinds.PreUpgrade:
                     kind = args[++i];
                     break;
                 case "--into-empty" when verb == "restore":
@@ -246,6 +261,9 @@ public static class BackupCommands
                     break;
                 case "--abandon" when verb == "restore":
                     abandon = true;
+                    break;
+                case "--skip-safety-backup" when verb == "restore":
+                    skipSafety = true;
                     break;
                 default:
                     if (id is null && verb is "verify" or "restore" && BackupId.TryParse(args[i], null, out var parsed))
@@ -258,19 +276,19 @@ public static class BackupCommands
             }
         }
 
-        if (verb is "verify" && id is null || verb is "restore" && (id is null) != abandon)
+        if (verb is "verify" && id is null || verb is "restore" && ((id is null) != abandon || abandon && skipSafety))
         {
             return false;
         }
 
-        command = new Command(verb, id, source, kind, intoEmpty, abandon);
+        command = new Command(verb, id, source, kind, intoEmpty, abandon, skipSafety);
         return true;
     }
 
-    private sealed record Command(string Verb, BackupId? Id, string? Source, string Kind, bool IntoEmpty, bool Abandon);
+    private sealed record Command(string Verb, BackupId? Id, string? Source, string Kind, bool IntoEmpty, bool Abandon, bool SkipSafetyBackup);
 
     /// <summary>Writes one JSON object per line and flushes it at once, so the CLI can stream progress.</summary>
-    private sealed class JsonLines(TextWriter output)
+    internal sealed class JsonLines(TextWriter output)
     {
         public void Stage(string name) => Write(writer => writer.WriteString("stage", name));
 

@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using Orvano.Infrastructure.Secrets;
+using Orvano.Infrastructure.Versions;
 using Orvano.Modules.Backups.Engine;
 using Orvano.Modules.Backups.Targets;
 using Orvano.Wire.Ids;
+using Orvano.Wire.Versions;
 
 namespace Orvano.Modules.Backups.Restore;
 
@@ -28,6 +30,8 @@ internal static class RestoreReasons
     public const string RestoreFailed = "restore_failed";
     public const string StoreMismatch = "store_mismatch";
     public const string InProgress = "in_progress";
+    public const string MigrationsIncompatible = "migrations_incompatible";
+    public const string BadInput = "bad_input";
 }
 
 /// <summary>A backup that passed <see cref="BackupVerifier"/>, with its open data key. Dispose it to wipe the key.</summary>
@@ -71,7 +75,7 @@ internal sealed class BackupVerifier(BackupKeys keys)
                 await CheckFileAsync(source, manifest, file, cancellationToken).ConfigureAwait(false);
             }
 
-            if (Versions.Compare(manifest.OrvanoVersion, OrvanoVersion.Current) > 0)
+            if (ReleaseVersion.Compare(manifest.OrvanoVersion, OrvanoVersion.Current) > 0)
             {
                 throw new RestoreException(RestoreReasons.NewerVersion,
                     $"Backup {id} was made by Orvano {manifest.OrvanoVersion}, newer than this server's {OrvanoVersion.Current}. Install Orvano {manifest.OrvanoVersion}, restore, then upgrade.");
@@ -95,7 +99,7 @@ internal sealed class BackupVerifier(BackupKeys keys)
             return RestoreReasons.KeyMissing;
         }
 
-        return Versions.Compare(manifest.OrvanoVersion, OrvanoVersion.Current) > 0 ? RestoreReasons.NewerVersion : null;
+        return ReleaseVersion.Compare(manifest.OrvanoVersion, OrvanoVersion.Current) > 0 ? RestoreReasons.NewerVersion : null;
     }
 
     private BackupKey Open(BackupManifest manifest)
@@ -145,23 +149,5 @@ internal sealed class BackupVerifier(BackupKeys keys)
                 throw new RestoreException(RestoreReasons.VerifyFailed, $"The file {file.Name} of backup {manifest.Id} does not match its manifest.");
             }
         }
-    }
-}
-
-/// <summary>Compares Orvano versions by their numeric core (<c>0.3.0-dev</c> reads as <c>0.3.0</c>); an unreadable one compares equal.</summary>
-internal static class Versions
-{
-    public static int Compare(string left, string right) =>
-        Core(left) is { } a && Core(right) is { } b ? a.CompareTo(b) : 0;
-
-    private static Version? Core(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return null;
-        }
-
-        var core = text.Split('-', '+')[0];
-        return Version.TryParse(core, out var version) ? version : null;
     }
 }

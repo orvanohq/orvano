@@ -346,7 +346,7 @@ Calls `backup.get` (`GET /v1/backups/{backup_id}`).
 
 ### orvano backups list
 
-List the instance's backups (nightly, manual and pre\_restore), newest first.
+List the instance's backups (nightly, manual, pre\_restore and pre\_upgrade), newest first.
 
 ```bash
 orvano backups list

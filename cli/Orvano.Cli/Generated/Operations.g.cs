@@ -720,7 +720,7 @@ internal static class GeneratedOperations
             Method = "GET",
             Path = "/v1/backups",
             Command = ["backups", "list"],
-            Summary = "List the instance's backups (nightly, manual and pre_restore), newest first.",
+            Summary = "List the instance's backups (nightly, manual, pre_restore and pre_upgrade), newest first.",
             Arguments =
             [
             ],

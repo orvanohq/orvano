@@ -161,6 +161,7 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(DbRestoreSucceeded))]
 [JsonSerializable(typeof(DbRestoreFailed))]
 [JsonSerializable(typeof(InstanceRestored))]
+[JsonSerializable(typeof(InstanceUpgraded))]
 [JsonSerializable(typeof(SiteChanged))]
 [JsonSerializable(typeof(SiteDeleted))]
 [JsonSerializable(typeof(SitePointersMoved))]

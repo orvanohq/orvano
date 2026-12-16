@@ -14101,7 +14101,7 @@
         "tags": [
           "backup"
         ],
-        "summary": "List the instance's backups (nightly, manual and pre_restore), newest first.",
+        "summary": "List the instance's backups (nightly, manual, pre_restore and pre_upgrade), newest first.",
         "operationId": "backup.list",
         "responses": {
           "200": {

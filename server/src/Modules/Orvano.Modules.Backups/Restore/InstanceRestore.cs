@@ -8,6 +8,7 @@ using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Tenancy;
+using Orvano.Infrastructure.Versions;
 using Orvano.Modules.Backups.Engine;
 using Orvano.Modules.Backups.Persistence;
 using Orvano.Modules.Backups.Targets;
@@ -32,15 +33,17 @@ internal sealed partial class InstanceRestore(
     IBackupTarget target,
     BackupVerifier verifier,
     BackupDatabase platform,
+    DatabaseStartup startup,
     IServiceScopeFactory scopes,
     NpgsqlDataSource database,
     IEnumerable<IBackedUpRoot> roots,
     TimeProvider time,
     ILogger<InstanceRestore> logger)
 {
-    private const long WorkHeadroom = 1L << 30;
+    /// <summary>The free space a restore needs in the work folder (spec 0092), which <c>instance status</c> reports.</summary>
+    internal const long WorkHeadroom = 1L << 30;
 
-    public async Task<RestoreResult> RunAsync(IBackupTarget source, BackupId id, bool intoEmpty, Action<string> stage, CancellationToken cancellationToken)
+    public async Task<RestoreResult> RunAsync(IBackupTarget source, BackupId id, bool intoEmpty, bool skipSafetyBackup, Action<string> stage, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(stage);
@@ -55,6 +58,19 @@ internal sealed partial class InstanceRestore(
             throw new RestoreException(RestoreReasons.NotInstance, $"Backup {id} holds one project's tables. Restore it with orvano db restore.");
         }
 
+        // The migration path rule (spec 0095, AC-7): never restore a database this image could not run.
+        var path = MigrationPath.ClassifyNewest(startup.KnownMigrations(), manifest.Migrations.ToDictionary(m => m.Schema, m => m.Migration, StringComparer.Ordinal));
+        if (!path.CanMigrate)
+        {
+            throw new RestoreException(RestoreReasons.MigrationsIncompatible, $"Backup {id} cannot be restored by this version: {MigrationPathException.Describe(path)} Nothing was changed.");
+        }
+
+        // The automatic rollback of an upgrade (spec 0095, AC-10): the pre_upgrade backup is itself the safety copy.
+        if (skipSafetyBackup && manifest.Kind != BackupKinds.PreUpgrade)
+        {
+            throw new RestoreException(RestoreReasons.BadInput, $"--skip-safety-backup is only for a pre_upgrade backup, and {id} is a {manifest.Kind} backup. Nothing was changed.");
+        }
+
         stage("space");
         CheckSpace(manifest, work);
 
@@ -63,7 +79,7 @@ internal sealed partial class InstanceRestore(
         var marker = RestoreMarker.Read(work);
         var firstRun = marker is not { DatabaseChanging: true };
         var safety = firstRun ? null : marker!.SafetyBackupId;
-        if (firstRun)
+        if (firstRun && !skipSafetyBackup)
         {
             new RestoreMarker(id, time.GetUtcNow(), null, DatabaseChanging: false).Write(work);
             stage("safety_backup");

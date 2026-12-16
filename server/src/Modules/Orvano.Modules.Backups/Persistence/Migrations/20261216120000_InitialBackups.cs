@@ -38,7 +38,7 @@ namespace Orvano.Modules.Backups.Persistence.Migrations
                     master_key_id text NULL,
                     failure_reason text NULL,
                     CONSTRAINT pk_runs PRIMARY KEY (id),
-                    CONSTRAINT ck_runs_kind CHECK (kind IN ('nightly', 'manual', 'pre_restore', 'project')),
+                    CONSTRAINT ck_runs_kind CHECK (kind IN ('nightly', 'manual', 'pre_restore', 'pre_upgrade', 'project')),
                     CONSTRAINT ck_runs_status CHECK (status IN ('queued', 'running', 'succeeded', 'failed')),
                     CONSTRAINT ck_runs_target CHECK (target IN ('local', 's3')),
                     CONSTRAINT ck_runs_project CHECK (kind <> 'project' OR project_id IS NOT NULL),
