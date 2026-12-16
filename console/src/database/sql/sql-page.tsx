@@ -23,6 +23,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
+import { useDatabaseName } from "../database-name";
+
 import { ReadOnlyNote } from "../table-page";
 
 import { ResultsGrid } from "./results-grid";
@@ -42,11 +44,13 @@ import { Loading } from "@/components/states/loading";
 
 /**
  * The SQL console (spec 0039, AC-20 to AC-23): one read only query at a time for developers and admins, a note for
- * viewers, and a loading line while the role loads. The console is keyed by project, so a project change starts it
- * afresh (no result, that project's saved text) and aborts a running request.
+ * viewers, and a loading line while the role loads. It runs in the open database (spec 0094, AC-26). The console is
+ * keyed by project and database, so a change of either starts it afresh (no result, that database's saved text) and
+ * aborts a running request.
  */
 export function SqlPage() {
   const project = useGuardedProjectId();
+  const database = useDatabaseName();
   const session = useSession();
 
   return (
@@ -60,14 +64,19 @@ export function SqlPage() {
           Run one read only query (<code className="font-mono">SELECT</code>,{" "}
           <code className="font-mono">WITH</code>,{" "}
           <code className="font-mono">VALUES</code> or{" "}
-          <code className="font-mono">TABLE</code>) on this project&apos;s
-          tables. It cannot change data and stops after a few seconds.
+          <code className="font-mono">TABLE</code>) on the tables of the{" "}
+          <span className="font-mono text-mono text-ink">{database}</span>{" "}
+          database. It cannot change data and stops after a few seconds.
         </p>
       </header>
       {session === undefined ? (
         <Loading thing="your role" />
       ) : hasRole(session.role, "developer") ? (
-        <SqlConsole key={project} project={project} />
+        <SqlConsole
+          key={`${project}:${database}`}
+          project={project}
+          database={database}
+        />
       ) : (
         <ReadOnlyNote text="Only developers and admins can run SQL in the console." />
       )}
@@ -86,9 +95,15 @@ const editorId = "sql-query";
 const helpId = "sql-query-help";
 const errorId = "sql-query-error";
 
-function SqlConsole({ project }: { project: string }) {
+function SqlConsole({
+  project,
+  database,
+}: {
+  project: string;
+  database: string;
+}) {
   // The page renders only after hydration (the project guard), so storage can be read on the first render.
-  const [text, setText] = useState(() => readSaved(project));
+  const [text, setText] = useState(() => readSaved(project, database));
   const [rowLimit, setRowLimit] = useState<RowLimit>(defaultRowLimit);
   const [running, setRunning] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
@@ -109,11 +124,11 @@ function SqlConsole({ project }: { project: string }) {
       const pending = pendingSave.current;
       if (pending) {
         window.clearTimeout(pending.timer);
-        writeSaved(project, pending.text);
+        writeSaved(project, database, pending.text);
         pendingSave.current = null;
       }
     },
-    [project],
+    [project, database],
   );
 
   const change = (next: string) => {
@@ -128,7 +143,7 @@ function SqlConsole({ project }: { project: string }) {
       text: next,
       timer: window.setTimeout(() => {
         pendingSave.current = null;
-        writeSaved(project, next);
+        writeSaved(project, database, next);
       }, saveDelayMs),
     };
   };
@@ -160,7 +175,13 @@ function SqlConsole({ project }: { project: string }) {
     controller.current = current;
     setRunning(true);
     try {
-      const result = await runSql(project, text, rowLimit, current.signal);
+      const result = await runSql(
+        project,
+        database,
+        text,
+        rowLimit,
+        current.signal,
+      );
       if (!current.signal.aborted) {
         setOutcome({ kind: "result", result });
       }

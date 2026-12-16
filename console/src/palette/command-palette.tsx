@@ -3,7 +3,9 @@ import {
   ArrowRight,
   Bot,
   Columns3,
+  Database,
   DatabaseBackup,
+  DatabaseZap,
   Copy,
   FolderOpen,
   FolderPlus,
@@ -58,6 +60,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { inDialog, isModKey, shortcutLabel } from "@/lib/keys";
+import { databaseOf, withDatabase } from "@/database/database-name";
 import { cn } from "@/lib/utils";
 import { useAllProjects } from "@/projects/projects";
 import { NewProjectDialog } from "@/projects/new-project-dialog";
@@ -70,7 +73,7 @@ import {
   useRouter,
   useSearch,
 } from "@/router/navigation";
-import { pages, type PageArea } from "@/router/pages";
+import { pages, type PageArea, type PageEntry } from "@/router/pages";
 import {
   databaseTabs,
   functionTabs,
@@ -142,6 +145,7 @@ const actionIcons: Record<PaletteActionId, LucideIcon> = {
   "members.invite": UserPlus,
   "backups.open": Archive,
   "backups.back_up_now": DatabaseBackup,
+  "database.create": DatabaseZap,
   "database.new_table": Plus,
   "database.add_column": Columns3,
   "database.add_index": ListPlus,
@@ -193,6 +197,7 @@ const kindTabs: Partial<Record<ResourceKind, readonly SubNavItem[]>> = {
 
 /** Each resource kind's rail icon, for its items. */
 const kindIcons: Record<ResourceKind, LucideIcon> = {
+  database: Database,
   table: serviceNav.database.icon,
   bucket: serviceNav.storage.icon,
   function: serviceNav.functions.icon,
@@ -453,7 +458,9 @@ function PaletteBody({
   const [step, setStep] = useState<Step>({ kind: "root" });
   const [selected, setSelected] = useState("");
 
-  const resources = useProjectResources(project ?? "", true);
+  // The open database (spec 0094, AC-26): its tables are the palette's, and its table actions act in it.
+  const openDatabase = databaseOf(params.get("database"));
+  const resources = useProjectResources(project ?? "", true, openDatabase);
   const projects = useAllProjects(true);
   const recents = useRecents(account);
   const listOf = (kind: ResourceKind) =>
@@ -553,9 +560,19 @@ function PaletteBody({
         action.scope === "project" && project
           ? projectHref(path, project)
           : path;
-      if (action.target && target !== null && action.targetIn !== "intent") {
+      const actionPage: PageEntry = pages[action.page];
+      const inDatabase = actionPage.panel === "database";
+      if (
+        (action.target && target !== null && action.targetIn !== "intent") ||
+        inDatabase
+      ) {
         const at = new URL(href, "http://console");
-        at.searchParams.set(resourceKinds[action.target].param, target);
+        if (inDatabase) {
+          withDatabase(at.searchParams, openDatabase);
+        }
+        if (action.target && target !== null && action.targetIn !== "intent") {
+          at.searchParams.set(resourceKinds[action.target].param, target);
+        }
         href = `${at.pathname}${at.search}`;
       }
     }
@@ -639,7 +656,11 @@ function PaletteBody({
     const noun = resourceKinds[resource.kind].noun;
     return {
       value,
-      text: resource.label,
+      // A database reads as what choosing it does (spec 0094, AC-26).
+      text:
+        resource.kind === "database"
+          ? `Open database ${resource.label}`
+          : resource.label,
       keywords: [resource.key, noun],
       extra: `, ${noun}${openNow ? ", open now" : ""}`,
       icon: kindIcons[resource.kind],
@@ -882,7 +903,7 @@ function PaletteBody({
         heading: `Open ${resource.label} in`,
         rows: tabs.map((tab) => {
           const href = project
-            ? resourceHref(tab.route, project, resource.kind, resource.key)
+            ? resourceHref(tab.route, project, resource)
             : "/";
           return {
             value: `tab:${tab.route}`,
@@ -1041,17 +1062,19 @@ function PaletteBody({
 
 /** The landing page of a kind's area, for the cut line. */
 function landingPageOf(kind: ResourceKind) {
-  return kind === "table"
-    ? "database"
-    : kind === "bucket"
-      ? "storage"
-      : kind === "function"
-        ? "functions"
-        : kind === "site"
-          ? "sites"
-          : kind === "email_template"
-            ? "emailTemplates"
-            : "webhooks";
+  return kind === "database"
+    ? "databases"
+    : kind === "table"
+      ? "database"
+      : kind === "bucket"
+        ? "storage"
+        : kind === "function"
+          ? "functions"
+          : kind === "site"
+            ? "sites"
+            : kind === "email_template"
+              ? "emailTemplates"
+              : "webhooks";
 }
 
 function PaletteRow({

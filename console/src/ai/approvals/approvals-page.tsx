@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { hasRole, useRole } from "@/auth/roles";
 import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
-import { databaseKey } from "@/database/schema";
+import { dbProjectKey } from "@/database/schema";
 import { allSitesKey, domainsKey, sitesKey } from "@/sites/sites";
 import { bucketsKey } from "@/storage/buckets";
 import {
@@ -58,7 +58,8 @@ export function ApprovalsTab({ project }: { project: string }) {
   const [announcement, setAnnouncement] = useState("");
 
   // An approve ran the change: read again what it changed (spec 0067: a bucket delete refreshes the buckets; spec
-  // 0090, AC-17: a site delete refreshes the sites and the domains it detached).
+  // 0090, AC-17: a site delete refreshes the sites and the domains it detached; a migration or database delete
+  // refreshes every database of the project, spec 0094).
   const changedBy = (kind: string): readonly (readonly string[])[] =>
     kind === "bucket_delete"
       ? [bucketsKey(project)]
@@ -66,7 +67,7 @@ export function ApprovalsTab({ project }: { project: string }) {
         ? [sitesKey(project), allSitesKey(project), domainsKey(project)]
         : kind === "function_delete"
           ? []
-          : [databaseKey(project)];
+          : [dbProjectKey(project)];
 
   const refresh = async (approvedKind: string | null) => {
     await Promise.all([

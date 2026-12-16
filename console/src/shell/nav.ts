@@ -109,12 +109,13 @@ export const serviceNav = {
     description: "Users, sign in methods and security settings.",
     milestone: "M2",
   },
+  // Spec 0094, AC-26: the Database item opens the Databases page and stays current on every database's pages.
   database: {
     label: "Database",
-    title: pages.database.title,
+    title: pages.databases.title,
     icon: Database,
-    route: pages.database.path,
-    description: "Tables, schema, migrations and permissions.",
+    route: pages.databases.path,
+    description: "Databases, their tables, schema, migrations and permissions.",
     milestone: "M3",
   },
   storage: {
@@ -276,15 +277,16 @@ export const authUserPage = {
 } as const satisfies SubNavItem;
 
 /**
- * The Database area's sub pages (spec 0034, AC-1): the table tabs, which take `?table=`, the Migrations page, the
- * SQL console (spec 0039, AC-20) and Backups (spec 0092, AC-21). The landing page is the rail item itself; with `?table=` the same route is the Rows
- * tab (spec 0037, AC-1), so `rows` shares the Database entry's route and title.
+ * The Database area's sub pages (spec 0034, AC-1): one database's landing, its table tabs, which take `?table=`, its
+ * Migrations page and SQL console (spec 0039, AC-20), all with `?database=` (spec 0094, AC-26), and the project's
+ * Backups (spec 0092, AC-21), linked from the Databases page. With `?table=` the landing route is the Rows tab (spec
+ * 0037, AC-1), so `rows` is the landing's entry.
  */
 export const databaseNav = {
   rows: {
     label: "Rows",
-    title: serviceNav.database.title,
-    route: serviceNav.database.route,
+    title: pages.database.title,
+    route: pages.database.path,
   },
   schema: {
     label: "Schema",

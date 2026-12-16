@@ -16,13 +16,16 @@ import type {
 import { backupPollMs, isOpen } from "@/instance-settings/backups";
 import { management } from "@/lib/api/transport";
 
-import { databaseKey } from "../schema";
+import { dbProjectKey } from "../schema";
 
 export { backupPollMs, isOpen };
 
-/** The cache key of the project's backups and restores (under the Database key, so a restore reads both again). */
+/**
+ * The cache key of the project's backups and restores, under the project's Database key so a restore reads both again;
+ * `backups` is a name no database can have (spec 0094, AC-2).
+ */
 export function dbBackupsKey(project: string) {
-  return [...databaseKey(project), "backups"] as const;
+  return [...dbProjectKey(project), "backups"] as const;
 }
 
 /** The page size of the backup list. */
@@ -126,7 +129,7 @@ export function useDbRestore(project: string, id: RestoreId | null) {
       });
       if (!isOpen(restore)) {
         void client.invalidateQueries({
-          queryKey: databaseKey(project),
+          queryKey: dbProjectKey(project),
           predicate: (query) => query.queryKey[2] !== "backups",
         });
         void client.invalidateQueries({

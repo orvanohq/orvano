@@ -11,7 +11,7 @@ import { answerPlan, lastBody, plansKey, review, tablePath } from "./database";
 import { hydrated } from "./helpers";
 
 test.beforeEach(({ api }) => {
-  api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+  api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
 });
 
 test.describe("the Permissions tab (spec 0034, AC-8)", () => {
@@ -173,7 +173,7 @@ test.describe("the Permissions tab (spec 0034, AC-8)", () => {
           : t,
       ),
     };
-    api.set("GET /v1/db/schema", { status: 200, body: moved });
+    api.set("GET /v1/db/default/schema", { status: 200, body: moved });
     // Coming back to the tab refetches the schema (TanStack Query's focus refetch).
     await page.evaluate(() =>
       window.dispatchEvent(new Event("visibilitychange")),

@@ -25,7 +25,7 @@ import { hydrated, projectPath } from "./helpers";
 const landing = projectPath("/project/database/");
 
 test.beforeEach(({ api }) => {
-  api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+  api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
 });
 
 test.describe("the Database area (spec 0034, AC-1, AC-2)", () => {
@@ -108,7 +108,7 @@ test.describe("the Database area (spec 0034, AC-1, AC-2)", () => {
     page,
     api,
   }) => {
-    api.set("GET /v1/db/schema", { status: 200, body: emptySchema });
+    api.set("GET /v1/db/default/schema", { status: 200, body: emptySchema });
     await page.goto(landing);
     await hydrated(page);
     await expect(page.getByText("No tables yet").first()).toBeVisible();
@@ -150,7 +150,7 @@ test.describe("the Database area (spec 0034, AC-1, AC-2)", () => {
 
   test("a failed schema read offers Try again", async ({ page, api }) => {
     api.set(
-      "GET /v1/db/schema",
+      "GET /v1/db/default/schema",
       problem(503, "service.unavailable", "The database is not ready."),
       { status: 200, body: sampleSchema },
     );
@@ -239,7 +239,7 @@ test.describe("the Schema tab (AC-3 to AC-5)", () => {
     await expect(add).toBeFocused();
     // The schema is read again after the apply.
     await expect
-      .poll(() => api.sent("GET /v1/db/schema").length)
+      .poll(() => api.sent("GET /v1/db/default/schema").length)
       .toBeGreaterThan(1);
   });
 
@@ -488,7 +488,7 @@ test.describe("apply failures (AC-12)", () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await page.route("**/v1/db/migrations/*/apply", async (route) => {
+    await page.route("**/v1/db/default/migrations/*/apply", async (route) => {
       await held;
       await route.fallback();
     });
@@ -654,7 +654,7 @@ test.describe("tables (AC-6) and plan errors (AC-13)", () => {
         t.name === "posts" ? { ...t, name: "articles" } : t,
       ),
     };
-    api.set("GET /v1/db/schema", { status: 200, body: renamed });
+    api.set("GET /v1/db/default/schema", { status: 200, body: renamed });
     await review(page).getByRole("button", { name: "Apply" }).click();
     await expect(page).toHaveURL(/\/database\/indexes\/.*table=articles$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -680,7 +680,7 @@ test.describe("tables (AC-6) and plan errors (AC-13)", () => {
     await page.getByRole("menuitem", { name: "Drop table" }).click();
     const r = review(page);
     await r.getByLabel("Type authors to confirm").fill("authors");
-    api.set("GET /v1/db/schema", {
+    api.set("GET /v1/db/default/schema", {
       status: 200,
       body: {
         ...sampleSchema,
@@ -750,7 +750,7 @@ test.describe("roles (AC-16)", () => {
       status: 200,
       body: { ...signedIn, role: "viewer" },
     });
-    api.set("GET /v1/db/schema", {
+    api.set("GET /v1/db/default/schema", {
       status: 200,
       body: {
         ...sampleSchema,

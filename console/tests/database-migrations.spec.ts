@@ -61,8 +61,8 @@ const rules = sampleMigration({
 });
 
 test.beforeEach(({ api }) => {
-  api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
-  api.set("GET /v1/db/migrations", {
+  api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
+  api.set("GET /v1/db/default/migrations", {
     status: 200,
     body: listPage([planned, stale, rules, applied]),
   });
@@ -107,11 +107,14 @@ test.describe("the Migrations page (spec 0034, AC-14)", () => {
       "aria-current",
       "page",
     );
-    api.set("GET /v1/db/migrations", { status: 200, body: listPage([]) });
+    api.set("GET /v1/db/default/migrations", {
+      status: 200,
+      body: listPage([]),
+    });
     await filters.getByRole("link", { name: "Planned" }).click();
     await expect(page).toHaveURL(/status=planned/);
     await expect(page.getByText("No migrations match")).toBeVisible();
-    const sent = api.sent("GET /v1/db/migrations");
+    const sent = api.sent("GET /v1/db/default/migrations");
     expect(sent[sent.length - 1].search).toContain("status=planned");
     await page.getByRole("link", { name: "Show all" }).click();
     await expect(page).not.toHaveURL(/status=/);
@@ -125,12 +128,14 @@ test.describe("the Migrations page (spec 0034, AC-14)", () => {
         .getByRole("navigation", { name: "Filter by status" })
         .getByRole("link", { name: "All" }),
     ).toHaveAttribute("aria-current", "page");
-    expect(api.sent("GET /v1/db/migrations")[0].search).not.toContain("status");
+    expect(api.sent("GET /v1/db/default/migrations")[0].search).not.toContain(
+      "status",
+    );
   });
 
   test("Load more asks for the next page", async ({ page, api }) => {
     api.set(
-      "GET /v1/db/migrations",
+      "GET /v1/db/default/migrations",
       { status: 200, body: listPage([planned], "cursor-2") },
       { status: 200, body: listPage([applied]) },
     );
@@ -141,13 +146,16 @@ test.describe("the Migrations page (spec 0034, AC-14)", () => {
     await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
       0,
     );
-    expect(api.sent("GET /v1/db/migrations")[1].search).toContain(
+    expect(api.sent("GET /v1/db/default/migrations")[1].search).toContain(
       "cursor=cursor-2",
     );
   });
 
   test("no migrations shows the empty state", async ({ page, api }) => {
-    api.set("GET /v1/db/migrations", { status: 200, body: listPage([]) });
+    api.set("GET /v1/db/default/migrations", {
+      status: 200,
+      body: listPage([]),
+    });
     await page.goto(migrationsPath());
     await hydrated(page);
     await expect(
@@ -277,7 +285,7 @@ test.describe("the migration sheet (AC-15)", () => {
     api,
   }) => {
     api.set(
-      `GET /v1/db/migrations/${id(9)}`,
+      `GET /v1/db/default/migrations/${id(9)}`,
       problem(404, "db.migration_not_found", "No such migration."),
     );
     await page.goto(migrationsPath(`&migration=${id(9)}`));

@@ -20,27 +20,24 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { LoadError } from "@/components/states/load-error";
 import { TableSkeleton } from "@/components/states/loading";
-import {
-  databaseNav,
-  databaseTabs,
-  normalisePath,
-  serviceNav,
-} from "@/shell/nav";
-import { projectHref } from "@/shell/project-id";
+import { databaseNav, databaseTabs, normalisePath } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
 import { describe, dropTable } from "./operations";
 import { RenameTableDialog } from "./rename-table-dialog";
 import { headingId, useMigrationFlow } from "./review/use-migration-flow";
-import { tableHref } from "./routes";
+import { useDatabaseName } from "./database-name";
+import { databaseHref, tableHref } from "./routes";
 import { findTable, schemaKey, useSchema } from "./schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { SectionNav } from "@/components/section-nav";
 import { usePaletteAction } from "@/palette/intent";
 
-/** What a table tab gets: the project, the schema and its table, and whether the person may change it. */
+/** What a table tab gets: the project, the open database, its schema and the table, and whether the person may change it. */
 export type TabProps = {
   project: string;
+  /** The open database (spec 0094, AC-26). */
+  database: string;
   schema: Schema;
   table: TableModel;
   canChange: boolean;
@@ -62,16 +59,17 @@ export function TablePage({
   children: (props: TabProps) => ReactNode;
 }) {
   const project = useGuardedProjectId();
+  const database = useDatabaseName();
   const name = useSearchParams().get("table");
   const router = useRouter();
-  const schema = useSchema(project);
+  const schema = useSchema(project, database);
   const canChange = hasRole(useRole(), "developer");
 
   useEffect(() => {
     if (!name) {
-      router.replace(projectHref(serviceNav.database.route, project));
+      router.replace(databaseHref(project, database));
     }
-  }, [name, project, router]);
+  }, [name, project, database, router]);
 
   if (!name) {
     return null;
@@ -94,14 +92,12 @@ export function TablePage({
           title="Table not found"
           action={
             <Button variant="secondary" asChild>
-              <Link href={projectHref(serviceNav.database.route, project)}>
-                See all tables
-              </Link>
+              <Link href={databaseHref(project, database)}>See all tables</Link>
             </Button>
           }
         >
-          This project has no table named {name}. It may have been renamed or
-          dropped.
+          The {database} database has no table named {name}. It may have been
+          renamed or dropped.
         </EmptyState>
       </div>
     );
@@ -109,6 +105,7 @@ export function TablePage({
 
   const props: TabProps = {
     project,
+    database,
     schema: schema.data,
     table,
     canChange,
@@ -119,10 +116,12 @@ export function TablePage({
         <Heading name={table.name} />
         <div className="flex flex-wrap items-center gap-2">
           {actions?.(props)}
-          {canChange && <TableActions project={project} table={table} />}
+          {canChange && (
+            <TableActions project={project} database={database} table={table} />
+          )}
         </div>
       </header>
-      <TableTabs project={project} table={table.name} />
+      <TableTabs project={project} database={database} table={table.name} />
       {!canChange && <ReadOnlyNote text={readOnlyNote} />}
       {children(props)}
     </div>
@@ -159,13 +158,21 @@ export function ReadOnlyNote({
 }
 
 /** The table's tab strip (AC-1; spec 0074, AC-25): `SectionNav` over `databaseTabs`. */
-function TableTabs({ project, table }: { project: string; table: string }) {
+function TableTabs({
+  project,
+  database,
+  table,
+}: {
+  project: string;
+  database: string;
+  table: string;
+}) {
   const path = normalisePath(usePathname());
   return (
     <SectionNav
       label="Table pages"
       items={databaseTabs.map((tab) => ({
-        href: tableHref(tab.route, project, table),
+        href: tableHref(tab.route, project, database, table),
         label: tab.label,
         current: tab.route === path ? "page" : false,
       }))}
@@ -176,9 +183,11 @@ function TableTabs({ project, table }: { project: string; table: string }) {
 /** "Table actions": Rename table (a dialog) and Drop table (planned at once), AC-6. */
 function TableActions({
   project,
+  database,
   table,
 }: {
   project: string;
+  database: string;
   table: TableModel;
 }) {
   const flow = useMigrationFlow();
@@ -198,7 +207,7 @@ function TableActions({
       {
         origin: trigger.current,
         onApplied: () => {
-          router.replace(projectHref(serviceNav.database.route, project));
+          router.replace(databaseHref(project, database));
           return "heading";
         },
       },
@@ -242,11 +251,13 @@ function TableActions({
         onOpenChange={setRenaming}
         opener={trigger}
         onApplied={async (newName) => {
-          await client.refetchQueries({ queryKey: schemaKey(project) });
+          await client.refetchQueries({
+            queryKey: schemaKey(project, database),
+          });
           const route =
             databaseTabs.find((t) => t.route === path)?.route ??
             databaseNav.schema.route;
-          router.replace(tableHref(route, project, newName));
+          router.replace(tableHref(route, project, database, newName));
           return "heading";
         }}
       />

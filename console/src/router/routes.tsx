@@ -52,6 +52,8 @@ const components: Record<PageKey, LazyPage> = {
   authSecurity: () =>
     import("@/auth-security/security-page").then((m) => m.SecurityPage),
   authUser: () => import("@/users/user-page").then((m) => m.UserPage),
+  databases: () =>
+    import("@/database/databases/databases-page").then((m) => m.DatabasesPage),
   database: () =>
     import("@/database/database-route").then((m) => m.DatabaseRoute),
   databaseSchema: () =>

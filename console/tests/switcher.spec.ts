@@ -24,14 +24,14 @@ function twoProjects(api: ApiMock) {
     body: listPage([sampleProject, staging]),
   });
   api.set(`GET /v1/projects/${staging.id}`, { status: 200, body: staging });
-  api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+  api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
 }
 
 const switcher = (name = "recipes-prod") => ({
   name: `${name}, switch project`,
 });
 
-test("from a table's Schema tab, choosing a project opens its Database landing with only the project", async ({
+test("from a table's Schema tab, choosing a project opens its Databases page with only the project", async ({
   page,
   api,
 }) => {
@@ -51,10 +51,11 @@ test("from a table's Schema tab, choosing a project opens its Database landing w
   await page.keyboard.press("Enter");
 
   await expect(page).toHaveURL(
-    new RegExp(`/console/project/database/\\?project=${staging.id}$`),
+    new RegExp(`/console/project/databases/\\?project=${staging.id}$`),
   );
-  // A page change: announced, and focus on the new page's heading (spec 0074, AC-20 with AC-5 and AC-6).
-  await expect(page.locator("#route-announcer")).toHaveText("Database");
+  // A page change: announced, and focus on the new page's heading (spec 0074, AC-20 with AC-5 and AC-6); the
+  // Database area opens on its Databases page (spec 0094, AC-26).
+  await expect(page.locator("#route-announcer")).toHaveText("Databases");
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await expect(
     page.getByRole("button", switcher("recipes-staging")),

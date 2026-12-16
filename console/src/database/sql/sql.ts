@@ -4,6 +4,8 @@ import type { DbSqlResult, ProjectId } from "@orvano/management";
 
 import { management } from "@/lib/api/transport";
 
+import { defaultDatabase } from "../database-name";
+
 /** The Row limit choices (spec 0039, AC-20), sent as `max_rows`. */
 export const rowLimits = [100, 500, 1000] as const;
 export type RowLimit = (typeof rowLimits)[number];
@@ -15,40 +17,47 @@ export const saveDelayMs = 300;
 /** Values longer than this many characters are cut in the grid, with a "Show full value" button (AC-21). */
 export const cellLimit = 200;
 
-/** Runs one query (`sql_query.run`) in a project; `signal` stops it. */
+/** Runs one query (`sql_query.run`) in one database of a project; `signal` stops it. */
 export function runSql(
   project: string,
+  database: string,
   sql: string,
   maxRows: RowLimit,
   signal: AbortSignal,
 ): Promise<DbSqlResult> {
   return management.sqlQuery.run(
+    database,
     { sql, max_rows: maxRows },
     { project: project as ProjectId, signal },
   );
 }
 
-/** The `sessionStorage` key of a project's editor text (AC-20). */
-export function storageKey(project: string) {
-  return `orvano.sql.${project}`;
+/**
+ * The `sessionStorage` key of one database's editor text (AC-20; spec 0094, AC-26): the project's own key for
+ * `default`, as before there were databases, and the database's name after it for any other.
+ */
+export function storageKey(project: string, database: string) {
+  return database === defaultDatabase
+    ? `orvano.sql.${project}`
+    : `orvano.sql.${project}.${database}`;
 }
 
-/** The saved editor text of a project, or "" when there is none or storage is not available. */
-export function readSaved(project: string): string {
+/** The saved editor text of a database, or "" when there is none or storage is not available. */
+export function readSaved(project: string, database: string): string {
   try {
-    return window.sessionStorage.getItem(storageKey(project)) ?? "";
+    return window.sessionStorage.getItem(storageKey(project, database)) ?? "";
   } catch {
     return "";
   }
 }
 
-/** Saves a project's editor text; the page works without storage, so a failure is ignored. */
-export function writeSaved(project: string, text: string) {
+/** Saves a database's editor text; the page works without storage, so a failure is ignored. */
+export function writeSaved(project: string, database: string, text: string) {
   try {
     if (text === "") {
-      window.sessionStorage.removeItem(storageKey(project));
+      window.sessionStorage.removeItem(storageKey(project, database));
     } else {
-      window.sessionStorage.setItem(storageKey(project), text);
+      window.sessionStorage.setItem(storageKey(project, database), text);
     }
   } catch {
     // Storage is full, blocked or missing: the text just is not kept.

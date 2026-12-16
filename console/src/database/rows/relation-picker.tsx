@@ -23,6 +23,8 @@ import { management } from "@/lib/api/transport";
 import { cn } from "@/lib/utils";
 
 import { quote } from "./filter";
+import { useDatabaseName } from "../database-name";
+
 import { rowsKey, uuidPattern } from "./rows";
 
 /** A chosen related row: its ID and the display value shown for it. */
@@ -76,6 +78,8 @@ export function RelationPicker({
   disabled?: boolean;
   onChange: (next: Picked | null) => void;
 }) {
+  // A relation's target is a table of the same database (spec 0094, AC-26).
+  const database = useDatabaseName();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const search = useDebounced(typed, 250);
@@ -83,9 +87,10 @@ export function RelationPicker({
   const fields = display === "id" ? "id" : `id,${display}`;
 
   const results = useQuery({
-    queryKey: [...rowsKey(project, target), "picker", fields, filter],
+    queryKey: [...rowsKey(project, database, target), "picker", fields, filter],
     queryFn: ({ signal }) =>
       management.tableRow.list(
+        database,
         target,
         {
           filter: filter || undefined,

@@ -2,6 +2,8 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import type { ProjectId } from "@orvano/management";
 
+import { defaultDatabase, withDatabase } from "@/database/database-name";
+import { useDatabases } from "@/database/databases/databases";
 import { useSchema } from "@/database/schema";
 import { useAllEmailTemplatesQuery } from "@/email/templates";
 import { management } from "@/lib/api/transport";
@@ -22,6 +24,8 @@ export type Resource = {
   label: string;
   /** A second, smaller text (a template's key). */
   detail?: string;
+  /** A table's database (spec 0094, AC-26): its addresses carry `?database=` unless it is `default`. */
+  database?: string;
 };
 
 /** What the palette shows for one kind: its items, whether the list was cut, and its state. */
@@ -44,6 +48,13 @@ export const resourceKinds: Record<
     landing: string;
   }
 > = {
+  database: {
+    heading: "Databases",
+    noun: "database",
+    plural: "databases",
+    param: "database",
+    landing: pages.database.path,
+  },
   table: {
     heading: "Tables",
     noun: "table",
@@ -88,26 +99,33 @@ export const resourceKinds: Record<
   },
 };
 
-/** The address of `route` in `project` with the resource's parameter (a table tab, a bucket's settings). */
+/**
+ * The address of `route` in `project` with the resource's parameter (a table tab, a bucket's settings); a table's
+ * address also names its database (spec 0094, AC-26), and a database's is the database itself.
+ */
 export function resourceHref(
   route: string,
   project: string,
-  kind: ResourceKind,
-  key: string,
+  resource: Pick<Resource, "kind" | "key" | "database">,
 ): string {
   const params = new URLSearchParams({ project });
-  params.set(resourceKinds[kind].param, key);
+  if (resource.kind === "database") {
+    withDatabase(params, resource.key);
+  } else {
+    if (resource.database !== undefined) {
+      withDatabase(params, resource.database);
+    }
+    params.set(resourceKinds[resource.kind].param, resource.key);
+  }
   return `${route}?${params.toString()}`;
 }
 
-/** The landing of a resource: a table's Rows, a bucket's Files, a function's Deployments, a template's editor. */
+/**
+ * The landing of a resource: a database's tables, a table's Rows, a bucket's Files, a function's Deployments, a
+ * template's editor.
+ */
 export function resourceLanding(project: string, resource: Resource): string {
-  return resourceHref(
-    resourceKinds[resource.kind].landing,
-    project,
-    resource.kind,
-    resource.key,
-  );
+  return resourceHref(resourceKinds[resource.kind].landing, project, resource);
 }
 
 /** The palette's own key for a paged list, apart from the pages' infinite queries. */
@@ -148,15 +166,18 @@ function toList<T>(
 /**
  * The project's named resources, read when the palette is open in a project (AC-6). Each list is keyed by the
  * project and never keeps another project's data on screen. `project` is empty outside a project: nothing is read.
+ * The tables are those of the open database, `database` (spec 0094, AC-26), and the databases are every one.
  */
 export function useProjectResources(
   project: string,
   open: boolean,
+  database: string = defaultDatabase,
 ): ResourceList[] {
   const enabled = open && project !== "";
   const options = { project: project as ProjectId };
 
-  const schema = useSchema(project, enabled);
+  const databases = useDatabases(project, enabled);
+  const schema = useSchema(project, database, enabled);
   const buckets = useQuery({
     queryKey: paletteKey(project, "bucket"),
     enabled,
@@ -202,13 +223,28 @@ export function useProjectResources(
         kind: "table" as const,
         key: t.name,
         label: t.name,
+        database,
       })) ?? [],
     capped: false,
     status: schema.status,
     retry: () => void schema.refetch(),
   };
 
+  const databaseList: ResourceList = {
+    kind: "database",
+    items:
+      databases.data?.map((d) => ({
+        kind: "database" as const,
+        key: d.name,
+        label: d.name,
+      })) ?? [],
+    capped: false,
+    status: databases.status,
+    retry: () => void databases.refetch(),
+  };
+
   return [
+    databaseList,
     tables,
     toList("bucket", buckets, (b) => ({
       kind: "bucket",

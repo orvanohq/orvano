@@ -19,7 +19,7 @@ import { hydrated, projectPath } from "./helpers";
 /** The SQL console's address (spec 0039, AC-20). */
 const sqlPath = (project = sampleProject.id) =>
   projectPath("/project/database/sql/", project);
-const sqlKey = "POST /v1/db/sql";
+const sqlKey = "POST /v1/db/default/sql";
 
 const otherProject: Project = {
   ...sampleProject,
@@ -94,7 +94,7 @@ async function typeAndRun(page: Page, sql = "SELECT * FROM posts") {
 }
 
 /**
- * Holds every `POST /v1/db/sql` until `release` is called, so the running state can be seen; a held request the page
+ * Holds every `POST /v1/db/default/sql` until `release` is called, so the running state can be seen; a held request the page
  * aborts is left alone.
  */
 async function holdSql(page: Page, answer: DbSqlResult = sqlResult()) {
@@ -102,7 +102,7 @@ async function holdSql(page: Page, answer: DbSqlResult = sqlResult()) {
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/v1/db/sql", async (route) => {
+  await page.route("**/v1/db/default/sql", async (route) => {
     await held;
     await route
       .fulfill({
@@ -128,7 +128,7 @@ async function noViolations(page: Page) {
 }
 
 test.beforeEach(({ api }) => {
-  api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+  api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
   api.set(`GET /v1/projects/${otherProject.id}`, {
     status: 200,
     body: otherProject,
@@ -344,7 +344,7 @@ test.describe("running and results (spec 0039, AC-21)", () => {
     await open(page);
     await holdSql(page);
     const aborted = page.waitForEvent("requestfailed", (request) =>
-      request.url().includes("/v1/db/sql"),
+      request.url().includes("/v1/db/default/sql"),
     );
     await typeAndRun(page, "SELECT pg_sleep(30)");
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();

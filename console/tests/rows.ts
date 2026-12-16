@@ -7,16 +7,17 @@ import { projectPath } from "./helpers";
 export const rowsPath = (tableName: string, query = "") =>
   `${projectPath("/project/database/")}&table=${tableName}${query}`;
 
-export const listKey = (t: string) => `GET /v1/db/tables/${t}/rows`;
-export const countKey = (t: string) => `GET /v1/db/tables/${t}/rows/count`;
+export const listKey = (t: string) => `GET /v1/db/default/tables/${t}/rows`;
+export const countKey = (t: string) =>
+  `GET /v1/db/default/tables/${t}/rows/count`;
 export const rowKey = (t: string, id: string) =>
-  `GET /v1/db/tables/${t}/rows/${id}`;
-export const createKey = (t: string) => `POST /v1/db/tables/${t}/rows`;
+  `GET /v1/db/default/tables/${t}/rows/${id}`;
+export const createKey = (t: string) => `POST /v1/db/default/tables/${t}/rows`;
 export const updateKey = (t: string, id: string) =>
-  `PATCH /v1/db/tables/${t}/rows/${id}`;
+  `PATCH /v1/db/default/tables/${t}/rows/${id}`;
 export const deleteKey = (t: string, id: string) =>
-  `DELETE /v1/db/tables/${t}/rows/${id}`;
-export const statsKey = "GET /v1/db/schema/stats";
+  `DELETE /v1/db/default/tables/${t}/rows/${id}`;
+export const statsKey = "GET /v1/db/default/schema/stats";
 
 /** Row IDs that sort as their number. */
 export const rid = (n: number) =>
@@ -102,7 +103,7 @@ export function answerRecipes(
   rows: DbRow[] = [recipe(1), recipe(2)],
   count = rows.length,
 ) {
-  api.set("GET /v1/db/schema", { status: 200, body: rowsSchema });
+  api.set("GET /v1/db/default/schema", { status: 200, body: rowsSchema });
   api.set(listKey("recipes"), rowsPage(rows));
   api.set(countKey("recipes"), { status: 200, body: { count } });
   api.set(statsKey, {

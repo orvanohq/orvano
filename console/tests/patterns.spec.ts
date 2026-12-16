@@ -183,7 +183,7 @@ test.describe("shared states (AC-27)", () => {
     ).toBeVisible();
 
     api.set(
-      "GET /v1/db/schema",
+      "GET /v1/db/default/schema",
       problem(500, "server.error", "The schema could not be read."),
       { status: 200, body: sampleSchema },
     );
@@ -215,7 +215,7 @@ test.describe("page and dialog widths (AC-28)", () => {
   });
 
   test("dialogs come in the four sizes", async ({ page, api }) => {
-    api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+    api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
     await page.goto(projectPath("/project/database/"));
     await hydrated(page);
     await page

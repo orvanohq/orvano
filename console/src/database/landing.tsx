@@ -19,6 +19,7 @@ import { TableSkeleton } from "@/components/states/loading";
 import { databaseNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
+import { useDatabaseName } from "./database-name";
 import { Estimate } from "./estimate";
 import { NewTableDialog } from "./new-table-dialog";
 import { headingId } from "./review/use-migration-flow";
@@ -28,12 +29,13 @@ import { useSchema, userColumns } from "./schema";
 import { estimatesOf, useTableStats } from "./stats";
 import { ReadOnlyNote } from "./table-page";
 
-/** The Database landing page (spec 0034, AC-2): every table with its counts and who may read it. */
+/** One database's landing page (spec 0034, AC-2; spec 0094, AC-26): every table with its counts and who may read it. */
 export function DatabaseLanding() {
   const project = useGuardedProjectId();
-  const schema = useSchema(project);
+  const database = useDatabaseName();
+  const schema = useSchema(project, database);
   const canChange = hasRole(useRole(), "developer");
-  const estimates = estimatesOf(useTableStats(project).data);
+  const estimates = estimatesOf(useTableStats(project, database).data);
 
   return (
     <div className="flex flex-col gap-4">
@@ -47,7 +49,9 @@ export function DatabaseLanding() {
             Database
           </h1>
           <p className="text-body text-ink-muted">
-            Your project&apos;s tables, their columns, indexes and rules.
+            The tables of the{" "}
+            <span className="font-mono text-mono text-ink">{database}</span>{" "}
+            database, their columns, indexes and rules.
           </p>
         </div>
       </header>
@@ -60,7 +64,11 @@ export function DatabaseLanding() {
         <EmptyState
           icon={Database}
           title="No tables yet"
-          action={canChange ? <NewTableButton project={project} /> : undefined}
+          action={
+            canChange ? (
+              <NewTableButton project={project} database={database} />
+            ) : undefined
+          }
         >
           A table holds your app&apos;s rows. Each change you make is shown as a
           migration you review before it runs.
@@ -85,6 +93,7 @@ export function DatabaseLanding() {
                       href={tableHref(
                         databaseNav.rows.route,
                         project,
+                        database,
                         table.name,
                       )}
                       className="rounded-sm font-mono text-mono text-brand-ink underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -116,7 +125,13 @@ export function DatabaseLanding() {
   );
 }
 
-function NewTableButton({ project }: { project: string }) {
+function NewTableButton({
+  project,
+  database,
+}: {
+  project: string;
+  database: string;
+}) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
@@ -127,6 +142,7 @@ function NewTableButton({ project }: { project: string }) {
       </Button>
       <NewTableDialog
         project={project}
+        database={database}
         open={open}
         onOpenChange={setOpen}
         opener={button}

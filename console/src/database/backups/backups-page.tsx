@@ -25,6 +25,9 @@ import { useProject } from "@/projects/projects";
 import { useGuardedProjectId } from "@/shell/project-guard";
 import { formatBytes } from "@/storage/sizes";
 
+import { Link } from "@/router/navigation";
+
+import { databasesHref } from "../routes";
 import { ReadOnlyNote } from "../table-page";
 
 import {
@@ -43,7 +46,7 @@ import { RestoreDialog } from "./restore-dialog";
 const headingId = "backups-heading";
 
 /**
- * The Database Backups page (spec 0092, AC-21): the backups that hold this project's rows, Back up now for developers
+ * The Database Backups page (spec 0092, AC-21; linked from the Databases page since spec 0094, AC-26): the backups that hold this project's rows, Back up now for developers
  * and admins, and Restore for admins, which replaces every table's rows after a backup of the current ones. A viewer
  * sees the list only.
  */
@@ -105,7 +108,12 @@ export function BackupsPage() {
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col">
-          <p className="text-caption font-medium text-ink-muted">Database</p>
+          <Link
+            href={databasesHref(project)}
+            className="self-start rounded-sm text-caption font-medium text-brand-ink underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            Databases
+          </Link>
           <h1
             id={headingId}
             tabIndex={-1}
@@ -115,8 +123,9 @@ export function BackupsPage() {
           </h1>
           <p className="max-w-prose text-body text-ink-muted">
             The backups that hold this project&apos;s rows: the nightly backups
-            of the instance and the ones made here. A restore brings back the
-            rows of every table; it changes no table, column or file.
+            of the instance and the ones made here. Each holds every database of
+            the project. A restore brings back the rows of every table; it
+            changes no table, column or file.
           </p>
         </div>
         {canBackUp && (

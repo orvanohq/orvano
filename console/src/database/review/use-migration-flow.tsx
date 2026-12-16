@@ -21,6 +21,7 @@ import type {
 import { management } from "@/lib/api/transport";
 
 import { problemWords, type AlertEntry } from "../field-errors";
+import { databasesKey } from "../databases/databases";
 import { databaseKey, migrationsKey } from "../schema";
 
 import { MigrationReview } from "./migration-review";
@@ -119,12 +120,16 @@ function failedStatement(error: OrvanoApiError): number | null {
 /**
  * Holds the review dialog for the Database area (spec 0034, AC-9 to AC-13): plans, applies, test runs and discards,
  * keeps the page notice and the page alert, and discards a plan it made when the area unmounts with it still open.
+ * Every call goes to the open database (spec 0094, AC-26), and an apply refreshes that database's reads only, plus
+ * the database list's table counts.
  */
 export function MigrationFlowProvider({
   project,
+  database,
   children,
 }: {
   project: string;
+  database: string;
   children: ReactNode;
 }) {
   const client = useQueryClient();
@@ -137,21 +142,43 @@ export function MigrationFlowProvider({
   const [alert, setAlert] = useState<PageAlert | null>(null);
   const focusAfter = useRef<FocusAfter>("origin");
   const live = useRef<Review | null>(null);
-  const options = useMemo(() => ({ project: project as ProjectId }), [project]);
+  // The database rides with the options, so a plan left open in one database is discarded in that same database.
+  const options = useMemo(
+    () => ({ project: project as ProjectId, database }),
+    [project, database],
+  );
+  const call = useMemo(
+    () => ({ project: options.project }) as const,
+    [options],
+  );
 
   const refreshMigrations = useCallback(
-    () => void client.invalidateQueries({ queryKey: migrationsKey(project) }),
-    [client, project],
+    () =>
+      void client.invalidateQueries({
+        queryKey: migrationsKey(options.project, options.database),
+      }),
+    [client, options],
+  );
+
+  const refreshDatabase = useCallback(
+    () =>
+      Promise.all([
+        client.invalidateQueries({
+          queryKey: databaseKey(options.project, options.database),
+        }),
+        client.invalidateQueries({ queryKey: databasesKey(options.project) }),
+      ]),
+    [client, options],
   );
 
   const discard = useCallback(
     (id: MigrationId) => {
       management.migration
-        .discard(id, options)
+        .discard(options.database, id, call)
         .catch(() => undefined)
         .finally(refreshMigrations);
     },
-    [options, refreshMigrations],
+    [call, options, refreshMigrations],
   );
 
   // A plan this flow made and left open is discarded when the area goes away (spec 0034, AC-9).
@@ -160,7 +187,7 @@ export function MigrationFlowProvider({
       const left = live.current;
       if (left?.owned) {
         void management.migration
-          .discard(left.plan.id, options)
+          .discard(options.database, left.plan.id, { project: options.project })
           .catch(() => undefined);
       }
     },
@@ -192,7 +219,11 @@ export function MigrationFlowProvider({
     async (request: PlanMigrationRequest, change: ChangeOptions) => {
       setNotice(null);
       try {
-        const planned = await management.migration.plan(request, options);
+        const planned = await management.migration.plan(
+          options.database,
+          request,
+          call,
+        );
         refreshMigrations();
         show({ plan: planned, request, owned: true, options: change });
         return null;
@@ -200,7 +231,7 @@ export function MigrationFlowProvider({
         return error;
       }
     },
-    [options, refreshMigrations, show],
+    [call, options, refreshMigrations, show],
   );
 
   const planFromMenu = useCallback(
@@ -263,7 +294,7 @@ export function MigrationFlowProvider({
   const applied = useCallback(
     async (result: Migration, current: Review) => {
       live.current = null;
-      await client.invalidateQueries({ queryKey: databaseKey(project) });
+      await refreshDatabase();
       focusAfter.current = current.options.onApplied
         ? await current.options.onApplied(result)
         : "origin";
@@ -274,7 +305,7 @@ export function MigrationFlowProvider({
       );
       setOpen(false);
     },
-    [client, project],
+    [refreshDatabase],
   );
 
   const handleFailure = useCallback(
@@ -303,7 +334,7 @@ export function MigrationFlowProvider({
             setNotice(
               "That plan was applied or discarded elsewhere. The page shows the schema as it is now.",
             );
-            void client.invalidateQueries({ queryKey: databaseKey(project) });
+            void refreshDatabase();
             setOpen(false);
             return;
         }
@@ -318,7 +349,7 @@ export function MigrationFlowProvider({
             : [],
       });
     },
-    [client, project],
+    [refreshDatabase],
   );
 
   const apply = useCallback(async () => {
@@ -330,15 +361,16 @@ export function MigrationFlowProvider({
     try {
       const body = current.plan.confirm.length > 0 ? { confirm: typed } : {};
       const result = await management.migration.apply(
+        options.database,
         current.plan.id,
         body,
-        options,
+        call,
       );
       await applied(result, current);
     } catch (error) {
       handleFailure(error, false);
     }
-  }, [applied, handleFailure, options, typed]);
+  }, [applied, call, handleFailure, options, typed]);
 
   const testRun = useCallback(async () => {
     const current = live.current;
@@ -349,15 +381,16 @@ export function MigrationFlowProvider({
     try {
       // The answer looks applied, so it never goes into a cache (spec 0034, AC-11).
       await management.migration.dryRun.apply(
+        options.database,
         current.plan.id,
         { confirm: current.plan.confirm },
-        options,
+        call,
       );
       setOutcome({ kind: "test_passed" });
     } catch (error) {
       handleFailure(error, true);
     }
-  }, [handleFailure, options]);
+  }, [call, handleFailure, options]);
 
   const replan = useCallback(async () => {
     const current = live.current;
@@ -370,7 +403,11 @@ export function MigrationFlowProvider({
       operations: current.plan.operations,
     };
     try {
-      const planned = await management.migration.plan(request, options);
+      const planned = await management.migration.plan(
+        options.database,
+        request,
+        call,
+      );
       if (current.owned) {
         discard(current.plan.id);
       } else {
@@ -397,7 +434,7 @@ export function MigrationFlowProvider({
             : [],
       });
     }
-  }, [discard, options, refreshMigrations]);
+  }, [call, discard, options, refreshMigrations]);
 
   const restoreFocus = useCallback(
     (event: Event) => {

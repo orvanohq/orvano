@@ -9,33 +9,48 @@ import type {
 
 import { management } from "@/lib/api/transport";
 
-/** Every cached Database read of a project starts with this key, so an apply can refresh them all (spec 0034). */
-export function databaseKey(project: string) {
+/**
+ * Every cached Database read of a project starts with this key (spec 0034): a restore or an approval, which may touch
+ * any database, refreshes them all. Project wide reads under it use a name no database can have (spec 0094, AC-2):
+ * `databases`, `backups` and `orvano_buckets`.
+ */
+export function dbProjectKey(project: string) {
   return ["db", project] as const;
 }
 
-/** The cache key of the project's schema document. */
-export function schemaKey(project: string) {
-  return [...databaseKey(project), "schema"] as const;
+/**
+ * Every cached read of one database starts with this key (spec 0094, AC-26), so two databases never share a cache
+ * entry and an apply in one refreshes only that database's reads.
+ */
+export function databaseKey(project: string, database: string) {
+  return [...dbProjectKey(project), database] as const;
 }
 
-/** Every cached list of the project's migrations (one per status filter). */
-export function migrationsKey(project: string) {
-  return [...databaseKey(project), "migrations"] as const;
+/** The cache key of one database's schema document. */
+export function schemaKey(project: string, database: string) {
+  return [...databaseKey(project, database), "schema"] as const;
+}
+
+/** Every cached list of one database's migrations (one per status filter). */
+export function migrationsKey(project: string, database: string) {
+  return [...databaseKey(project, database), "migrations"] as const;
 }
 
 /** The cache key of one migration. */
-export function migrationKey(project: string, id: string) {
-  return [...databaseKey(project), "migration", id] as const;
+export function migrationKey(project: string, database: string, id: string) {
+  return [...databaseKey(project, database), "migration", id] as const;
 }
 
-/** The project's schema document (`schema.get`): the one read every Database page shares (spec 0034, Decision). */
-export function useSchema(project: string, enabled = true) {
+/** One database's schema document (`schema.get`): the one read every Database page shares (spec 0034, Decision). */
+export function useSchema(project: string, database: string, enabled = true) {
   return useQuery({
-    queryKey: schemaKey(project),
+    queryKey: schemaKey(project, database),
     enabled,
     queryFn: ({ signal }): Promise<Schema> =>
-      management.schema.get({ project: project as ProjectId, signal }),
+      management.schema.get(database, {
+        project: project as ProjectId,
+        signal,
+      }),
     retry: false,
   });
 }

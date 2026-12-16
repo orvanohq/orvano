@@ -1,4 +1,4 @@
-import { DatabaseBackup, History, Plus, SquareTerminal } from "lucide-react";
+import { History, Plus, SquareTerminal } from "lucide-react";
 import { Link, usePathname, useSearchParams } from "@/router/navigation";
 import { useRef, useState } from "react";
 
@@ -9,7 +9,7 @@ import { databaseNav, normalisePath } from "@/shell/nav";
 
 import { Estimate } from "./estimate";
 import { NewTableDialog } from "./new-table-dialog";
-import { backupsHref, tableHref, migrationsHref, sqlHref } from "./routes";
+import { tableHref, migrationsHref, sqlHref } from "./routes";
 import { useSchema } from "./schema";
 import { estimatesOf, useTableStats } from "./stats";
 import { EmptyLine } from "@/components/states/empty-line";
@@ -17,12 +17,19 @@ import { LoadError } from "@/components/states/load-error";
 import { Loading } from "@/components/states/loading";
 
 /**
- * The table panel of every Database page (spec 0034, AC-1; the `TableEditor` mockup's left column): the tables, New
- * table for developers, the Migrations link, the SQL console link for developers (spec 0039, AC-20), the Backups link
- * (spec 0092, AC-21), the schema version and the note. It sits in the shell's panel column, or below 1024px in the picker's sheet (spec 0074).
+ * The table panel of every Database page (spec 0034, AC-1; the `TableEditor` mockup's left column): the open
+ * database's tables (spec 0094, AC-26), New table for developers, the Migrations link, the SQL console link for
+ * developers (spec 0039, AC-20), the schema version and the note. Backups are project wide, so the Databases page links
+ * them (spec 0094, AC-26). It sits in the shell's panel column, or below 1024px in the picker's sheet (spec 0074).
  */
-export function TablePanel({ project }: { project: string }) {
-  const schema = useSchema(project);
+export function TablePanel({
+  project,
+  database,
+}: {
+  project: string;
+  database: string;
+}) {
+  const schema = useSchema(project, database);
   const path = normalisePath(usePathname());
   const current = useSearchParams().get("table");
   const canChange = hasRole(useRole(), "developer");
@@ -30,9 +37,8 @@ export function TablePanel({ project }: { project: string }) {
   const newButton = useRef<HTMLButtonElement>(null);
   const onMigrations = path === databaseNav.migrations.route;
   const onSql = path === databaseNav.sql.route;
-  const onBackups = path === databaseNav.backups.route;
   const tables = schema.data?.tables ?? [];
-  const estimates = estimatesOf(useTableStats(project).data);
+  const estimates = estimatesOf(useTableStats(project, database).data);
 
   return (
     <nav aria-label="Tables" className="flex flex-col gap-1 px-2 py-4">
@@ -66,12 +72,16 @@ export function TablePanel({ project }: { project: string }) {
       ) : (
         <ul className="flex flex-col gap-0.5">
           {tables.map((table) => {
-            const isCurrent =
-              current === table.name && !onMigrations && !onSql && !onBackups;
+            const isCurrent = current === table.name && !onMigrations && !onSql;
             return (
               <li key={table.name}>
                 <Link
-                  href={tableHref(databaseNav.rows.route, project, table.name)}
+                  href={tableHref(
+                    databaseNav.rows.route,
+                    project,
+                    database,
+                    table.name,
+                  )}
                   aria-current={isCurrent ? "page" : undefined}
                   className={cn(
                     "flex h-8 items-center rounded-md px-2 font-mono text-mono outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -104,7 +114,7 @@ export function TablePanel({ project }: { project: string }) {
       )}
       <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
         <Link
-          href={migrationsHref(project)}
+          href={migrationsHref(project, database)}
           aria-current={onMigrations ? "page" : undefined}
           className={cn(
             "flex h-8 items-center gap-2 rounded-md px-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -118,7 +128,7 @@ export function TablePanel({ project }: { project: string }) {
         </Link>
         {canChange && (
           <Link
-            href={sqlHref(project)}
+            href={sqlHref(project, database)}
             aria-current={onSql ? "page" : undefined}
             className={cn(
               "flex h-8 items-center gap-2 rounded-md px-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -131,19 +141,6 @@ export function TablePanel({ project }: { project: string }) {
             SQL console
           </Link>
         )}
-        <Link
-          href={backupsHref(project)}
-          aria-current={onBackups ? "page" : undefined}
-          className={cn(
-            "flex h-8 items-center gap-2 rounded-md px-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-            onBackups
-              ? "bg-brand-subtle text-brand-ink"
-              : "text-ink hover:bg-surface",
-          )}
-        >
-          <DatabaseBackup aria-hidden="true" className="size-4" />
-          Backups
-        </Link>
         {schema.data && (
           <p className="px-2 text-caption text-ink-muted">
             {schema.data.version === 0
@@ -158,6 +155,7 @@ export function TablePanel({ project }: { project: string }) {
       {canChange && (
         <NewTableDialog
           project={project}
+          database={database}
           open={creating}
           onOpenChange={setCreating}
           opener={newButton}

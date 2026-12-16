@@ -102,6 +102,7 @@ const plural = (n: number, word: string) =>
  */
 export function RowsTab({
   project,
+  database,
   schema,
   table,
   canChange,
@@ -111,6 +112,8 @@ export function RowsTab({
   insertButton,
 }: {
   project: string;
+  /** The open database (spec 0094, AC-26). */
+  database: string;
   schema: Schema;
   table: TableModel;
   canChange: boolean;
@@ -198,8 +201,10 @@ export function RowsTab({
     navigate({ filter: filterText(next) }, "push");
 
   const changed = (change: RowChange, id: string) => {
-    void client.invalidateQueries({ queryKey: rowsKey(project, table.name) });
-    void client.invalidateQueries({ queryKey: statsKey(project) });
+    void client.invalidateQueries({
+      queryKey: rowsKey(project, database, table.name),
+    });
+    void client.invalidateQueries({ queryKey: statsKey(project, database) });
     setChangeVersion((v) => v + 1);
     if (change === "inserted") {
       setOutcome({ kind: "notice", text: "Row inserted." });
@@ -350,7 +355,12 @@ export function RowsTab({
         You see every row. Project members skip this table&apos;s rules; app
         users see only what{" "}
         <Link
-          href={tableHref(databaseNav.permissions.route, project, table.name)}
+          href={tableHref(
+            databaseNav.permissions.route,
+            project,
+            database,
+            table.name,
+          )}
           className="rounded-sm text-brand-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           the Permissions tab
@@ -361,6 +371,7 @@ export function RowsTab({
       <RowsGrid
         key={`${table.name}|${sending.filter}|${sending.sort}|${size}`}
         project={project}
+        database={database}
         table={table}
         columns={columns}
         grid={grid}
@@ -381,9 +392,11 @@ export function RowsTab({
         onNotice={(text) => setOutcome({ kind: "notice", text })}
         onDeleted={(report, total) => {
           void client.invalidateQueries({
-            queryKey: rowsKey(project, table.name),
+            queryKey: rowsKey(project, database, table.name),
           });
-          void client.invalidateQueries({ queryKey: statsKey(project) });
+          void client.invalidateQueries({
+            queryKey: statsKey(project, database),
+          });
           setChangeVersion((v) => v + 1);
           setOutcome({ kind: "report", report, total });
         }}
@@ -431,6 +444,7 @@ export function RowsTab({
 /** The ID cell's button and the row's checkbox are the only controls in a row; a click elsewhere opens the row. */
 function RowsGrid({
   project,
+  database,
   table,
   columns,
   grid,
@@ -452,6 +466,7 @@ function RowsGrid({
   onClearAll,
 }: {
   project: string;
+  database: string;
   table: TableModel;
   columns: ColumnModel[];
   grid: GridSelect;
@@ -484,7 +499,7 @@ function RowsGrid({
   const backedFor = useRef(0);
   const schemaRetried = useRef(false);
 
-  const list = useRowsPage(project, table.name, {
+  const list = useRowsPage(project, database, table.name, {
     select: grid.select,
     limit: size,
     filter,
@@ -492,7 +507,7 @@ function RowsGrid({
     cursor: stack[stack.length - 1],
     depth: stack.length,
   });
-  const count = useRowCount(project, table.name, filter);
+  const count = useRowCount(project, database, table.name, filter);
   const rows = useMemo(() => list.data?.page.data ?? [], [list.data]);
   const depth = list.data?.depth ?? stack.length;
   const start = (depth - 1) * size + 1;
@@ -558,10 +573,12 @@ function RowsGrid({
   useEffect(() => {
     if (error?.code === "db.schema_changed" && !schemaRetried.current) {
       schemaRetried.current = true;
-      void client.invalidateQueries({ queryKey: schemaKey(project) });
+      void client.invalidateQueries({
+        queryKey: schemaKey(project, database),
+      });
       void refetch();
     }
-  }, [error, client, project, refetch]);
+  }, [error, client, project, database, refetch]);
 
   const nextCursor = list.data?.page.next_cursor ?? null;
   const nextOff = !nextCursor || list.isPlaceholderData;
@@ -845,6 +862,7 @@ function RowsGrid({
             const total = chosen.length;
             const report = await deleteRows(
               project,
+              database,
               table.name,
               chosen,
               setProgress,

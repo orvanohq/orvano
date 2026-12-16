@@ -9,7 +9,7 @@ import { answerPlan, lastBody, plansKey, review, tablePath } from "./database";
 import { hydrated } from "./helpers";
 
 test.beforeEach(({ api }) => {
-  api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+  api.set("GET /v1/db/default/schema", { status: 200, body: sampleSchema });
 });
 
 test.describe("the Indexes tab (spec 0034, AC-7)", () => {

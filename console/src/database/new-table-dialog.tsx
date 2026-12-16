@@ -47,11 +47,14 @@ type NewTableField = "table" | `columns.${number}.${ColumnField}`;
  */
 export function NewTableDialog({
   project,
+  database,
   open,
   onOpenChange,
   opener,
 }: {
   project: string;
+  /** The open database, where the table is made (spec 0094, AC-26). */
+  database: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   opener: RefObject<HTMLElement | null>;
@@ -59,7 +62,12 @@ export function NewTableDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && (
-        <Body project={project} onOpenChange={onOpenChange} opener={opener} />
+        <Body
+          project={project}
+          database={database}
+          onOpenChange={onOpenChange}
+          opener={opener}
+        />
       )}
     </Dialog>
   );
@@ -67,10 +75,12 @@ export function NewTableDialog({
 
 function Body({
   project,
+  database,
   onOpenChange,
   opener,
 }: {
   project: string;
+  database: string;
   onOpenChange: (open: boolean) => void;
   opener: RefObject<HTMLElement | null>;
 }) {
@@ -78,7 +88,7 @@ function Body({
   const flow = useMigrationFlow();
   const buckets = useBucketNames();
   const router = useRouter();
-  const schema = useSchema(project);
+  const schema = useSchema(project, database);
   const [name, setName] = useState("");
   const [columns, setColumns] = useState<ColumnFormValues[]>([]);
   const [errors, setErrors] = useState<Partial<Record<NewTableField, string>>>(
@@ -164,7 +174,9 @@ function Body({
       {
         origin: opener.current,
         onApplied: () => {
-          router.push(tableHref(databaseNav.schema.route, project, name));
+          router.push(
+            tableHref(databaseNav.schema.route, project, database, name),
+          );
           return "heading";
         },
       },
