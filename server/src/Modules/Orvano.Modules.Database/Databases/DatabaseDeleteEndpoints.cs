@@ -89,7 +89,7 @@ internal static partial class DatabaseEndpoints
             .WithQueryParameters<DeleteConfirmation, RouteHandlerBuilder>([ConfirmParameter])
             .WithName("database.delete")
             .WithSummary("Delete a database with every table and row in it, its migrations and its SQL console login, for good. confirm must repeat its name; default is never deleted.")
-            .WithErrors(DeleteErrors);
+            .WithErrors([.. DeleteErrors, AccessErrors.AgentApprovalRequired]);
 
     private static void MapManagementDelete(RouteGroupBuilder databases)
     {
@@ -123,6 +123,15 @@ internal static partial class DatabaseEndpoints
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(confirmation);
+
+        // AC-8: an agent token reaches server routes by scope, so the server twin refuses it here; it asks with request_delete.
+        if (tenant.Actor.Type == ActorType.Agent)
+        {
+            return AccessErrors.AgentApprovalRequired.Problem(
+                "An agent never deletes a database itself.",
+                "Call request_database_delete (POST /v1/db/databases/{database}/request_delete) with a reason; a person approves it in the console.");
+        }
+
         if (databaseName == DatabaseNames.Default)
         {
             return Protected();

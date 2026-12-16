@@ -15731,7 +15731,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent.approval_required, agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15856,6 +15856,7 @@
         },
         "x-orvano-scope": "database.write",
         "x-orvano-errors": [
+          "agent.approval_required",
           "agent_token.dry_run_only",
           "agent_token.expired",
           "agent_token.invalid",

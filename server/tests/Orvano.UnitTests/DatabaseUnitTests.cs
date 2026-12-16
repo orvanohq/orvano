@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Orvano.Modules.Database.Changes;
+using Orvano.Modules.Database.Databases;
 using Orvano.Modules.Database.Schema;
 
 namespace Orvano.UnitTests;
@@ -246,6 +247,16 @@ public sealed class DatabaseUnitTests
 
     private static ColumnType TypeOf(string name) =>
         ColumnTypes.TryParse(name, out var type) ? type : throw new ArgumentException($"No column type {name}.", nameof(name));
+
+    // Spec 0094, AC-2 (review finding: `$` took a trailing newline, which the table's check then refused with a 500).
+    [Theory]
+    [InlineData("shop", true)]
+    [InlineData("a", true)]
+    [InlineData("shop\n", false)]
+    [InlineData("Shop", false)]
+    [InlineData("1shop", false)]
+    [InlineData("", false)]
+    public void A_database_name_matches_the_whole_text(string name, bool valid) => Assert.Equal(valid, DatabaseNames.IsName(name));
 
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement.Clone();
 }

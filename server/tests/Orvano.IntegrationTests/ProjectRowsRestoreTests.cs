@@ -4,8 +4,11 @@ using Orvano.Contracts;
 using Orvano.Infrastructure.Database;
 using Orvano.Wire.Api;
 using Orvano.Wire.Ids;
+using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.DbTestSupport;
+using static Orvano.IntegrationTests.ProjectTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
+using static Orvano.IntegrationTests.UserTestSupport;
 
 namespace Orvano.IntegrationTests;
 
@@ -96,6 +99,35 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
         Assert.Equal("schema_changed", refused.Reason);
         Assert.Equal(before, await RowsAsync(owner, schema));
         Assert.Equal(["default.later", "default.notes"], await restore.TableNamesAsync(id, Cancel));
+    }
+
+    // covers: spec 0094, AC-21 (review finding: the fingerprint holds each database's ID, not only its name)
+    [Fact]
+    public async Task A_database_made_again_under_its_name_changes_the_fingerprint()
+    {
+        var (host, _, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var _ = host;
+        using var client = host.CreateClient();
+        var (project, key) = await client.RowsProjectAsync(admin);
+        var id = ProjectId.Parse(project, null);
+        var fingerprints = host.Services.GetRequiredService<ISchemaFingerprint>();
+
+        await MakeShopAsync(client, admin, project, key);
+        var before = await fingerprints.ComputeAsync(id, Cancel);
+        Assert.Equal(System.Net.HttpStatusCode.NoContent,
+            (await client.SendAsync(WithUser(HttpMethod.Delete, "/v1/databases/shop?confirm=shop", key, project), Cancel)).StatusCode);
+        await MakeShopAsync(client, admin, project, key);
+
+        Assert.NotEqual(before, await fingerprints.ComputeAsync(id, Cancel));
+    }
+
+    private static async Task MakeShopAsync(HttpClient client, TestSession admin, string project, string key)
+    {
+        await JsonAsync(await client.SendAsync(WithUser(HttpMethod.Post, "/v1/databases", key, project, new { name = "shop" }), Cancel), System.Net.HttpStatusCode.Created, Cancel);
+        var plan = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/shop/migrations", admin, project,
+            new { operations = new[] { CreateTable("items") } }), Cancel), System.Net.HttpStatusCode.Created, Cancel);
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/db/shop/migrations/{plan.GetProperty("id").GetString()}/apply", admin, project, new { }), Cancel),
+            System.Net.HttpStatusCode.OK, Cancel);
     }
 
     [Fact]

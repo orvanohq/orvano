@@ -251,6 +251,12 @@ internal static partial class MigrationEndpoints
             return ProjectErrors.ProjectNotFound.Problem($"The project {projectId} no longer exists.");
         }
 
+        // default has no databases row and is never deleted; any other database is held so a delete cannot slip in.
+        if (!target.IsDefault && !await DatabaseStore.HoldAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false))
+        {
+            return DatabaseErrors.DatabaseNotFound.Problem($"The database {target.Name} was deleted.", "List the project's databases to see what exists.");
+        }
+
         var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false);
         if (await MigrationStore.CountOpenAsync(connection, transaction, projectId, target.Id, schema.Version, now, cancellationToken).ConfigureAwait(false) >= MaxOpenPlans)
         {
