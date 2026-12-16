@@ -19,7 +19,7 @@ export function LiveMessages({
 
   useEffect(() => {
     const client = createClient({ url, project, storage: null });
-    const channel = client.realtime.channel("db.messages");
+    const channel = client.realtime.channel("db.default.messages");
     const load = async () => {
       const { data } = await client.db
         .from("messages")

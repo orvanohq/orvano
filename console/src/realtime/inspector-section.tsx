@@ -205,7 +205,7 @@ function Inspector({ project }: { project: string }) {
           <Input
             id={`${fieldId}-channel`}
             value={channel}
-            placeholder="db.notes"
+            placeholder="db.default.notes"
             className="w-64 font-mono"
             aria-invalid={channelError ? true : undefined}
             aria-describedby={

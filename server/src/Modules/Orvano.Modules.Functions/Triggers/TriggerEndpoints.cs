@@ -28,7 +28,7 @@ namespace Orvano.Modules.Functions.Triggers;
 internal static class TriggerEndpoints
 {
     private const string ListTool = """
-        List a function's triggers, oldest first. Each is an event trigger (events: the event patterns that run the function, such as db.orders.created or user.*) or a cron trigger (cron: a 5 field cron line, time_zone: its IANA zone, next_run_at: when it runs next), with enabled, description, dropped_firings (event firings dropped because too many were waiting) and last_run (the newest run's id, outcome and started_at; read its logs with get_function_logs).
+        List a function's triggers, oldest first. Each is an event trigger (events: the event patterns that run the function, such as db.default.orders.created or user.*) or a cron trigger (cron: a 5 field cron line, time_zone: its IANA zone, next_run_at: when it runs next), with enabled, description, dropped_firings (event firings dropped because too many were waiting) and last_run (the newest run's id, outcome and started_at; read its logs with get_function_logs).
         """;
 
     private const string CreateTool = """

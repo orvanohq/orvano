@@ -14,7 +14,7 @@ type EventEnvelope = {
 };
 
 // With no resource the topic is the type. With one, the resource takes the middle part:
-// db.row.created about the table posts becomes db.posts.created.
+// db.row.created about the table posts of the database default (resource default.posts) becomes db.default.posts.created.
 function topicOf(event: EventEnvelope): string {
   if (event.resource === null) {
     return event.type;

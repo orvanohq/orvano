@@ -23,7 +23,7 @@ internal sealed record RealtimeInspectorPage(IReadOnlyList<RealtimeInspectorEven
 /// <summary>An event as a server key subscribed to its channel receives it over the realtime socket.</summary>
 /// <param name="Id">The event.</param>
 /// <param name="Type">Its type, such as db.row.created.</param>
-/// <param name="Topic">Its topic, such as db.notes.created.</param>
+/// <param name="Topic">Its topic, such as db.default.notes.created.</param>
 /// <param name="OccurredAt">When the change happened.</param>
 /// <param name="Channels">The realtime channels that carry it: db.{database}.{table} and db.{database}.{table}.{row id}, storage.{bucket}, or account.</param>
 /// <param name="Data">The event's data exactly as the socket sends it.</param>

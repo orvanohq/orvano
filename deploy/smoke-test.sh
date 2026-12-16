@@ -568,7 +568,7 @@ pass "MCP orvano://events, a docs page, search_docs and the debug_request prompt
   -d '{"name":"Smoke logs","scopes":["database.read","logs.read"],"expires_in_seconds":3600}')" == 201 ]] \
   || fail "the logs agent token create did not answer 201: $(cat "$WORK/api.body")"
 mcp_token="$(jq -r .token "$WORK/api.body")"
-[[ "$(mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"query_rows","arguments":{"table":"no_such_table"}}}')" == 200 \
+[[ "$(mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"query_rows","arguments":{"database":"default","table":"no_such_table"}}}')" == 200 \
   && "$(jq -r '.result.isError' "$WORK/mcp.json")" == true ]] \
   || fail "the MCP query_rows call on a missing table was not refused: $(cat "$WORK/api.body")"
 failed_request="$(jq -r '.result.content[0].text' "$WORK/mcp.json" | sed -n 's/^Request ID: \(req_[0-9a-z]*\)$/\1/p')"
@@ -882,7 +882,7 @@ export default async function handler(request) {
     const read = async (project) => {
       const headers = { authorization: `Bearer ${key}` };
       if (project) headers['orvano-project'] = project;
-      const answer = await fetch(`${process.env.ORVANO_API_URL}/v1/db/notes/${url.searchParams.get('id')}`, { headers });
+      const answer = await fetch(`${process.env.ORVANO_API_URL}/v1/db/default/notes/${url.searchParams.get('id')}`, { headers });
       return { status: answer.status, body: await answer.json() };
     };
     return Response.json({ own: await read(null), other: await read(url.searchParams.get('other')) });
@@ -913,16 +913,16 @@ probe_built() {
 }
 poll_until 300000 "the probe build" probe_built
 # A notes table with one row, written with a key, for the probe to read through the API route.
-[[ "$(api POST /v1/db/migrations "${function_headers[@]}" -H 'Content-Type: application/json' -d '{"description":"Probe notes","operations":[
+[[ "$(api POST /v1/db/default/migrations "${function_headers[@]}" -H 'Content-Type: application/json' -d '{"description":"Probe notes","operations":[
   {"type":"create_table","table":"notes"},{"type":"add_column","table":"notes","column":"title","column_type":"text"}]}')" == 201 ]] \
   || fail "the notes migration plan did not answer 201: $(cat "$WORK/api.body")"
-[[ "$(api POST "/v1/db/migrations/$(jq -r .id "$WORK/api.body")/apply" "${function_headers[@]}" -H 'Content-Type: application/json' -d '{}')" == 200 ]] \
+[[ "$(api POST "/v1/db/default/migrations/$(jq -r .id "$WORK/api.body")/apply" "${function_headers[@]}" -H 'Content-Type: application/json' -d '{}')" == 200 ]] \
   || fail "the notes migration apply did not answer 200: $(cat "$WORK/api.body")"
 [[ "$(api POST /v1/api_keys "${function_headers[@]}" -H 'Content-Type: application/json' \
   -d '{"name":"Smoke probe","scopes":["database.write","auth.read","auth.write"]}')" == 201 ]] \
   || fail "the probe key create did not answer 201: $(cat "$WORK/api.body")"
 probe_key="$(jq -r .secret "$WORK/api.body")"
-[[ "$(api POST /v1/db/notes -H "Authorization: Bearer $probe_key" -H 'Content-Type: application/json' -d '{"title":"from the smoke test"}')" == 201 ]] \
+[[ "$(api POST /v1/db/default/notes -H "Authorization: Bearer $probe_key" -H 'Content-Type: application/json' -d '{"title":"from the smoke test"}')" == 201 ]] \
   || fail "the note insert did not answer 201: $(cat "$WORK/api.body")"
 note_id="$(jq -r .id "$WORK/api.body")"
 [[ "$(api POST /v1/users -H "Authorization: Bearer $probe_key" -H 'Content-Type: application/json' -d '{"email":"probe@orvano.example.com"}')" == 201 ]] \
@@ -996,7 +996,7 @@ jq -e '[.logs[].message] | any(startswith("secret [redacted] key [redacted] toke
 # The key expires at its call's start plus timeout_ms (4 s) plus Functions:Calls:KeyGrace (10 s).
 key_expired() { (($(now_ms) - key_call_started > 15000)); }
 poll_until 20000 "the function key's expiry" key_expired
-[[ "$(api GET "/v1/db/notes/$note_id" -H "Authorization: Bearer $function_key")" == 401 \
+[[ "$(api GET "/v1/db/default/notes/$note_id" -H "Authorization: Bearer $function_key")" == 401 \
   && "$(jq -r .code "$WORK/api.body")" == auth.function_key_expired ]] || fail "the expired function key was not refused: $(cat "$WORK/api.body")"
 pass "the run's log holds the secret, the key and the user token as [redacted]; the key is refused as expired after its timeout and grace"
 
@@ -1021,13 +1021,13 @@ pass "GET /v1/logs?request_id= finds the /fn call's api entry and the probe's li
 # Spec 0064: an event trigger and a cron trigger on the probe fire through the running pipeline (relay, consumer,
 # job runner and scheduler loops), the real executor and Node, with no manual step; each try leaves a system run.
 [[ "$(api POST /v1/functions/probe/triggers "${function_headers[@]}" -H 'Content-Type: application/json' \
-  -d '{"kind":"event","events":["db.notes.created"]}')" == 201 ]] || fail "the event trigger create did not answer 201: $(cat "$WORK/api.body")"
+  -d '{"kind":"event","events":["db.default.notes.created"]}')" == 201 ]] || fail "the event trigger create did not answer 201: $(cat "$WORK/api.body")"
 event_trigger="$(jq -r .id "$WORK/api.body")"
 [[ "$(api POST /v1/functions/probe/triggers "${function_headers[@]}" -H 'Content-Type: application/json' \
   -d '{"kind":"cron","cron":"* * * * *"}')" == 201 && "$(jq -r .next_run_at "$WORK/api.body")" != null ]] \
   || fail "the cron trigger create did not answer 201 with next_run_at: $(cat "$WORK/api.body")"
 cron_trigger="$(jq -r .id "$WORK/api.body")"
-[[ "$(api POST /v1/db/notes -H "Authorization: Bearer $probe_key" -H 'Content-Type: application/json' -d '{"title":"fires the trigger"}')" == 201 ]] \
+[[ "$(api POST /v1/db/default/notes -H "Authorization: Bearer $probe_key" -H 'Content-Type: application/json' -d '{"title":"fires the trigger"}')" == 201 ]] \
   || fail "the triggering note insert did not answer 201: $(cat "$WORK/api.body")"
 triggered_run() { # trigger id; succeeds once a system run of that trigger ended ok
   api GET /v1/functions/probe/runs "${function_headers[@]}" >/dev/null || return 1
@@ -1045,7 +1045,7 @@ jq -e --arg t "$cron_trigger" '[.data[] | select(.trigger_id == $t)] | .[0].trig
 [[ "$(api DELETE "/v1/functions/probe/triggers/$cron_trigger" "${function_headers[@]}")" == 204 \
   && "$(api DELETE "/v1/functions/probe/triggers/$event_trigger" "${function_headers[@]}")" == 204 ]] \
   || fail "the trigger deletes did not answer 204: $(cat "$WORK/api.body")"
-pass "an event trigger on db.notes.created and a cron trigger on every minute each ran the probe as system, with no manual step"
+pass "an event trigger on db.default.notes.created and a cron trigger on every minute each ran the probe as system, with no manual step"
 [[ "$(api DELETE /v1/functions/probe "${function_headers[@]}")" == 204 ]] || fail "the probe delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api DELETE /v1/secrets/SMOKE_KEY "${function_headers[@]}")" == 204 ]] || fail "the secret unset did not answer 204: $(cat "$WORK/api.body")"
 compose logs --no-color orvano orvano-executor >"$WORK/functions.log" 2>&1 || fail "the logs did not read"

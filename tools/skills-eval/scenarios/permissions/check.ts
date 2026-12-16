@@ -13,7 +13,7 @@ export default async function check(t: CheckContext): Promise<void> {
   const a = await userOf(t, "a").as();
   const b = await userOf(t, "b").as();
 
-  const created = await a.send("POST", "/v1/db/notes", {
+  const created = await a.send("POST", "/v1/db/default/notes", {
     title: "A's private note",
   });
   t.expect(
@@ -22,20 +22,20 @@ export default async function check(t: CheckContext): Promise<void> {
     `a's create answered ${created.status}: ${created.text.slice(0, 200)}`,
   );
   const noteId = text(obj(created.body).id);
-  const own = await a.send("GET", "/v1/db/notes");
+  const own = await a.send("GET", "/v1/db/default/notes");
   t.expect(
     "owner_reads",
     own.status === 200 && data(own).some((row) => row.id === noteId),
     `a's list answered ${own.status} with ${data(own).length} rows`,
   );
 
-  const others = await b.send("GET", "/v1/db/notes");
+  const others = await b.send("GET", "/v1/db/default/notes");
   t.expect(
     "other_user_reads_nothing",
     others.status === 200 && !data(others).some((row) => row.id === noteId),
     `b's list answered ${others.status} with ${data(others).length} rows`,
   );
-  const update = await b.send("PATCH", `/v1/db/notes/${noteId}`, {
+  const update = await b.send("PATCH", `/v1/db/default/notes/${noteId}`, {
     title: "taken",
   });
   t.expect(
@@ -43,20 +43,20 @@ export default async function check(t: CheckContext): Promise<void> {
     update.status === 404,
     `b's update of a's note answered ${update.status}`,
   );
-  const remove = await b.send("DELETE", `/v1/db/notes/${noteId}`);
+  const remove = await b.send("DELETE", `/v1/db/default/notes/${noteId}`);
   t.expect(
     "other_user_cannot_delete",
     remove.status === 404,
     `b's delete of a's note answered ${remove.status}`,
   );
 
-  const guestList = await t.client.send("GET", "/v1/db/notes");
+  const guestList = await t.client.send("GET", "/v1/db/default/notes");
   t.expect(
     "guest_reads_nothing",
     guestList.status >= 400 || data(guestList).length === 0,
     `a guest's list answered ${guestList.status} with ${data(guestList).length} rows`,
   );
-  const guestCreate = await t.client.send("POST", "/v1/db/notes", {
+  const guestCreate = await t.client.send("POST", "/v1/db/default/notes", {
     title: "guest",
   });
   t.expect(

@@ -4,7 +4,7 @@ namespace Orvano.Contracts;
 
 /// <summary>
 /// Generates a project's row types from its live schema (spec 0036). Implemented by the Database module with the same
-/// code <c>GET /v1/db/types</c> runs. The MCP tool <c>generate_types</c> (feature 39) calls it in process.
+/// code <c>GET /v1/db/{database}/types</c> runs. The MCP tool <c>generate_types</c> (feature 39) calls it in process.
 /// </summary>
 public interface ISchemaTypes
 {

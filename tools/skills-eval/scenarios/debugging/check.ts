@@ -26,7 +26,7 @@ export default async function check(t: CheckContext): Promise<void> {
     `the report printed ${JSON.stringify(last)} (exit ${ran.code})`,
   );
 
-  const table = await t.manage.send("GET", "/v1/db/tables/orders");
+  const table = await t.manage.send("GET", "/v1/db/default/tables/orders");
   const read = obj(obj(table.body).rules).read;
   const list = Array.isArray(read) ? read.map(String) : [];
   t.expect(
@@ -37,7 +37,7 @@ export default async function check(t: CheckContext): Promise<void> {
   );
 
   const a = userOf(t, "a");
-  const rows = await t.server.send("GET", "/v1/db/orders?limit=100");
+  const rows = await t.server.send("GET", "/v1/db/default/orders?limit=100");
   const all = data(rows);
   t.expect(
     "rows_unchanged",

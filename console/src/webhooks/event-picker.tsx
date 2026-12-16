@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 /**
  * The event picker (spec 0057, AC-23): one checkbox per deliverable type from `webhook_event_type.list`, in the
  * server's order, each with its summary. A type picked here matches every table or bucket; the free pattern field
- * beside it narrows to one, such as `db.posts.*`.
+ * beside it narrows to one, such as `db.default.posts.*`.
  */
 export function EventPicker({
   id,

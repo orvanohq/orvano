@@ -15,7 +15,7 @@ export const namePattern = /^[a-z][a-z0-9_]{0,62}$/;
 export const nameRule =
   "Use a lowercase letter, then up to 62 lowercase letters, digits or _.";
 
-/** Table names the `/v1/db/...` routes keep (spec 0028, *Operations*). */
+/** Table names the `/v1/db/{database}/...` routes keep (spec 0028, *Operations*). */
 export const reservedTableNames = [
   "tables",
   "migrations",

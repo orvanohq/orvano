@@ -249,7 +249,7 @@
               "additionalProperties": false,
               "properties": {
                 "kind": { "description": "event or cron.", "enum": ["event", "cron"] },
-                "events": { "$ref": "#/$defs/names", "description": "For an event trigger: the event patterns, such as db.posts.created." },
+                "events": { "$ref": "#/$defs/names", "description": "For an event trigger: the event patterns, such as db.default.posts.created." },
                 "cron": { "description": "For a cron trigger: a five field cron line, such as 0 9 * * *.", "type": "string", "minLength": 1, "maxLength": 100 },
                 "time_zone": { "description": "For a cron trigger: an IANA time zone. UTC when left out.", "type": "string", "minLength": 1, "maxLength": 64 },
                 "description": { "description": "What the trigger is for, or null.", "type": ["string", "null"], "maxLength": 500 },
@@ -283,7 +283,7 @@
               { "$ref": "#/$defs/env" }
             ]
           },
-          "events": { "$ref": "#/$defs/names", "description": "The event patterns, such as db.posts.created or *. Required to create." },
+          "events": { "$ref": "#/$defs/names", "description": "The event patterns, such as db.default.posts.created or *. Required to create." },
           "description": { "description": "What the webhook is for, or null.", "type": ["string", "null"], "maxLength": 500 },
           "enabled": { "description": "Whether events are sent.", "type": "boolean" }
         }

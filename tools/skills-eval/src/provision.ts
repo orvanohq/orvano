@@ -117,14 +117,14 @@ export async function migrate(
   operations: readonly unknown[],
 ): Promise<void> {
   const planned = await manage.post(
-    "/v1/db/migrations",
+    "/v1/db/default/migrations",
     { description, operations },
     [201],
   );
   const id = str(planned, "id");
   const confirm = obj(planned.body).confirm;
   await manage.post(
-    `/v1/db/migrations/${id}/apply`,
+    `/v1/db/default/migrations/${id}/apply`,
     Array.isArray(confirm) && confirm.length > 0 ? { confirm } : {},
     [200],
   );
@@ -219,7 +219,7 @@ export async function provision(
           : guest.as(user?.accessToken ?? null);
       for (const row of step.rows.values) {
         await caller.post(
-          `/v1/db/${encodeURIComponent(step.rows.table)}`,
+          `/v1/db/default/${encodeURIComponent(step.rows.table)}`,
           row,
           [201],
         );

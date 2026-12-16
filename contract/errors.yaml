@@ -618,7 +618,7 @@ errors:
     status: 400
     title: "No such column"
     description: "filter, sort or select names a column the table does not have. errors lists each one; the hint names the closest column."
-    default_hint: "Fix the column names, or read the table's columns with GET /v1/db/tables/{table}."
+    default_hint: "Fix the column names, or read the table's columns with GET /v1/db/{database}/tables/{table}."
     docs_path: "/docs/database/rows/"
     type: "https://orvano.dev/errors/db.column_not_found"
   - code: "db.condition_failed"
@@ -695,14 +695,14 @@ errors:
     status: 422
     title: "The operations do not fit the schema"
     description: "The operations are well formed, but at least one does not fit the project's current schema. errors lists each, with the operation and field."
-    default_hint: "Fix each listed operation, or read the schema with GET /v1/db/schema first, then plan again."
+    default_hint: "Fix each listed operation, or read the schema with GET /v1/db/{database}/schema first, then plan again."
     docs_path: "/docs/database/tables-and-migrations/"
     type: "https://orvano.dev/errors/db.migration_invalid"
   - code: "db.migration_not_found"
     status: 404
     title: "No such migration"
     description: "This project has no migration with that ID. It may have been discarded, or trimmed after it expired."
-    default_hint: "List the project's migrations with GET /v1/db/migrations."
+    default_hint: "List the database's migrations with GET /v1/db/{database}/migrations."
     docs_path: "/docs/database/tables-and-migrations/"
     type: "https://orvano.dev/errors/db.migration_not_found"
   - code: "db.migration_not_planned"
@@ -751,7 +751,7 @@ errors:
     status: 404
     title: "No such row"
     description: "The table has no row with that ID, or the table's rules do not let you read it. The two answer alike, so a hidden row stays hidden."
-    default_hint: "Check the ID, or list the rows you can read with GET /v1/db/{table}."
+    default_hint: "Check the ID, or list the rows you can read with GET /v1/db/{database}/{table}."
     docs_path: "/docs/database/rows/"
     type: "https://orvano.dev/errors/db.row_not_found"
   - code: "db.row_referenced"
@@ -814,7 +814,7 @@ errors:
     status: 404
     title: "No such table"
     description: "This project has no table with that name."
-    default_hint: "List the project's tables with GET /v1/db/schema."
+    default_hint: "List the database's tables with GET /v1/db/{database}/schema."
     docs_path: "/docs/database/tables-and-migrations/"
     type: "https://orvano.dev/errors/db.table_not_found"
   - code: "db.unique_violation"
@@ -1248,7 +1248,7 @@ errors:
     status: 422
     title: "Event pattern not valid"
     description: "An event pattern is not valid, is repeated, matches no event a trigger can receive, or there are more than 20. The detail names the first bad one."
-    default_hint: "Use an event type such as db.orders.created or user.created, a type with * for its last part such as db.orders.* or storage.file.*, or * for every event. List the event types with GET /v1/webhooks/event_types."
+    default_hint: "Use an event type such as db.default.orders.created or user.created, a type with * for its last part such as db.default.orders.* or storage.file.*, or * for every event. List the event types with GET /v1/webhooks/event_types."
     docs_path: "/docs/functions/triggers/"
     type: "https://orvano.dev/errors/function_trigger.event_pattern_invalid"
   - code: "function_trigger.limit_reached"

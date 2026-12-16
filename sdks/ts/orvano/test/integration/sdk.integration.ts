@@ -445,7 +445,7 @@ test(
 async function liveTypes(lang: "ts" | "dart"): Promise<string> {
   const { url, project, agent_token } = config();
   assert.ok(agent_token, "the SDK test server prints an agent_token");
-  const answer = await fetch(`${url}/v1/db/types?lang=${lang}`, {
+  const answer = await fetch(`${url}/v1/db/default/types?lang=${lang}`, {
     headers: {
       Authorization: `Bearer ${agent_token}`,
       "Orvano-Project": project,

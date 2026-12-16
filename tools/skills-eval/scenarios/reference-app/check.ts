@@ -194,7 +194,7 @@ export default async function check(t: CheckContext): Promise<void> {
   );
 
   // 8. The server holds the post and the image's exact bytes.
-  const rows = await t.server.send("GET", "/v1/db/posts?limit=100");
+  const rows = await t.server.send("GET", "/v1/db/default/posts?limit=100");
   const post = data(rows).find((row) => row.body === message);
   const postId = text(post?.id);
   const files = await t.server.send(
@@ -217,8 +217,8 @@ export default async function check(t: CheckContext): Promise<void> {
   );
 
   // 9. A guest reads, creates and changes nothing.
-  const guestRows = await t.client.send("GET", "/v1/db/posts?limit=100");
-  const guestCreate = await t.client.send("POST", "/v1/db/posts", {
+  const guestRows = await t.client.send("GET", "/v1/db/default/posts?limit=100");
+  const guestCreate = await t.client.send("POST", "/v1/db/default/posts", {
     body: "From a guest",
   });
   const guestFile = await t.client.bytes(
@@ -248,7 +248,7 @@ export default async function check(t: CheckContext): Promise<void> {
 
   // 10. Every signed in person reads every post and image.
   const asB = await b.as();
-  const bRows = await asB.send("GET", "/v1/db/posts?limit=100");
+  const bRows = await asB.send("GET", "/v1/db/default/posts?limit=100");
   const bFile = await asB.bytes(`/v1/storage/images/files/${fileId}/content`);
   t.expect(
     "signed_in_reads",
@@ -259,20 +259,20 @@ export default async function check(t: CheckContext): Promise<void> {
   );
 
   // 11. Only the author changes or deletes.
-  const bUpdate = await asB.send("PATCH", `/v1/db/posts/${postId}`, {
+  const bUpdate = await asB.send("PATCH", `/v1/db/default/posts/${postId}`, {
     body: "Changed by b",
   });
-  const bDelete = await asB.send("DELETE", `/v1/db/posts/${postId}`);
+  const bDelete = await asB.send("DELETE", `/v1/db/default/posts/${postId}`);
   const bFileDelete = await asB.send(
     "DELETE",
     `/v1/storage/images/files/${fileId}`,
   );
-  const after = await t.server.send("GET", `/v1/db/posts/${postId}`);
+  const after = await t.server.send("GET", `/v1/db/default/posts/${postId}`);
   const fileAfter = await t.server.bytes(
     `/v1/storage/images/files/${fileId}/content`,
   );
   const asAda = t.client.as(await signIn(t.client, ada.email, ada.password));
-  const adaUpdate = await asAda.send("PATCH", `/v1/db/posts/${postId}`, {
+  const adaUpdate = await asAda.send("PATCH", `/v1/db/default/posts/${postId}`, {
     body: `${message} (edited)`,
   });
   t.expect(
@@ -288,7 +288,7 @@ export default async function check(t: CheckContext): Promise<void> {
   );
 
   // 12. Any signed in person creates posts and uploads images.
-  const bCreate = await asB.send("POST", "/v1/db/posts", {
+  const bCreate = await asB.send("POST", "/v1/db/default/posts", {
     body: `From b ${t.evalId}`,
   });
   const bUpload = await upload(asB, png, `b-${t.evalId}.png`, "image/png");

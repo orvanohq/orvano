@@ -228,7 +228,7 @@ export function TriggerDialog({
                   errorId={`${id}-patterns-error`}
                   help={{
                     id: `${id}-patterns-help`,
-                    text: "One per line, such as db.orders.created for one table or storage.avatars.* for one bucket, or * for every event.",
+                    text: "One per line, such as db.default.orders.created for one table or storage.avatars.* for one bucket, or * for every event.",
                   }}
                 >
                   <Textarea

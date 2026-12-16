@@ -15,7 +15,7 @@ namespace Orvano.Wire.Mcp;
 /// <param name="Idempotent">Calling it again with the same arguments changes nothing more.</param>
 /// <param name="OperationId">The contract operation, such as <c>schema.get</c>.</param>
 /// <param name="Method">The HTTP method, upper case.</param>
-/// <param name="PathTemplate">The path with <c>{name}</c> placeholders, such as <c>/v1/db/tables/{table}/rows</c>.</param>
+/// <param name="PathTemplate">The path with <c>{name}</c> placeholders, such as <c>/v1/db/{database}/tables/{table}/rows</c>.</param>
 /// <param name="PathArguments">The arguments that fill the path placeholders.</param>
 /// <param name="QueryArguments">The arguments sent as query parameters.</param>
 /// <param name="BodyArguments">The arguments sent as properties of the JSON body.</param>

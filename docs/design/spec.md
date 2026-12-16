@@ -212,7 +212,7 @@ Status: **locked** for v1.
 - **Deploy:** `orvano functions deploy`, a zip upload in the console, or GitHub. Every deployment is kept; switching the active one is an instant rollback.
 - **GitHub deploy:** the console's setup wizard creates a GitHub App for this instance through GitHub's app-manifest flow (one click, no shared Orvano app). Link a repo, branch and folder to a function; a push triggers a build. GitHub must be able to reach the instance's public URL for webhooks; an instance behind a firewall uses CLI deploys from CI instead.
 - **Builds:** the worker queues the build, the executor builds an image from the runtime base and stores it locally. Build logs stream to the console.
-- **Triggers:** HTTP (`https://<host>/fn/<project>/<function>` or a custom domain), events from the catalog (`db.orders.created`, `auth.user.created`), cron schedules, and direct calls from SDKs.
+- **Triggers:** HTTP (`https://<host>/fn/<project>/<function>` or a custom domain), events from the catalog (`db.default.orders.created`, `auth.user.created`), cron schedules, and direct calls from SDKs.
 - **Context:** request data, the calling user (if any), a short-lived server key scoped to the project, project secrets as env vars, structured logs.
 - **Limits:** timeout 15s by default, configurable up to 5 min; memory and concurrency caps per function.
 - **Sandbox:** each function runs in its own Docker container with CPU/memory limits, a read-only root filesystem and no access to Orvano's internal network. Warm containers are kept for active functions. gVisor (`runsc`) is an optional hardening setting.

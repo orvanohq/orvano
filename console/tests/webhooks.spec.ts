@@ -24,7 +24,7 @@ const webhooksPath = projectPath("/project/webhooks/");
 const orders: Webhook = {
   id: "whk_01jf8k2m4q0000000000000001",
   url: "https://api.example.com/orvano",
-  events: ["db.row.created", "db.posts.*"],
+  events: ["db.row.created", "db.default.posts.*"],
   description: "Orders",
   enabled: true,
   disabled_reason: null,
@@ -93,7 +93,7 @@ test.describe("webhooks page (spec 0057, AC-23)", () => {
     await expect(page).toHaveTitle("Webhooks · Orvano");
     await expect(page.getByText("isn't built yet")).toHaveCount(0);
     const first = section(page).getByRole("row", { name: /api\.example\.com/ });
-    await expect(first).toContainText("db.row.created, db.posts.*");
+    await expect(first).toContainText("db.row.created, db.default.posts.*");
     await expect(first).toContainText("On");
     await expect(first).toContainText("Failed (500): Error status");
     const second = section(page).getByRole("row", { name: /paused/ });
@@ -117,7 +117,7 @@ test.describe("webhooks page (spec 0057, AC-23)", () => {
     const made: WebhookWithSecret = {
       ...paused,
       url: "https://api.example.com/new",
-      events: ["user.created", "db.posts.*"],
+      events: ["user.created", "db.default.posts.*"],
       enabled: true,
       secret,
     };
@@ -143,7 +143,9 @@ test.describe("webhooks page (spec 0057, AC-23)", () => {
 
     await dialog.getByLabel("URL").fill("https://api.example.com/new");
     await dialog.getByRole("checkbox", { name: "user.created" }).check();
-    await dialog.getByLabel("More patterns (optional)").fill("db.posts.*\n");
+    await dialog
+      .getByLabel("More patterns (optional)")
+      .fill("db.default.posts.*\n");
     await dialog.getByRole("button", { name: "Add webhook" }).click();
 
     const reveal = page.getByRole("dialog", {
@@ -152,7 +154,7 @@ test.describe("webhooks page (spec 0057, AC-23)", () => {
     await expect(reveal.getByLabel("Signing secret")).toHaveValue(secret);
     expect(api.sent("POST /v1/webhooks")[0]!.body).toEqual({
       url: "https://api.example.com/new",
-      events: ["user.created", "db.posts.*"],
+      events: ["user.created", "db.default.posts.*"],
     });
     await page.keyboard.press("Escape");
     await expect(reveal).toBeVisible();
@@ -212,7 +214,7 @@ test.describe("webhooks page (spec 0057, AC-23)", () => {
       dialog.getByRole("checkbox", { name: "db.row.created" }),
     ).toBeChecked();
     await expect(dialog.getByLabel("More patterns (optional)")).toHaveValue(
-      "db.posts.*",
+      "db.default.posts.*",
     );
     await dialog.getByRole("checkbox", { name: "On" }).uncheck();
     await dialog.getByLabel("Description (optional)").fill("");

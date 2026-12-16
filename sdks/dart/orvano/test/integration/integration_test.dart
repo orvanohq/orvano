@@ -378,7 +378,7 @@ void main() {
       'the committed Flutter sample types equal schema.types (spec 0036, AC-16)',
       () async {
         final answer = await http.get(
-          Uri.parse('${server.url}/v1/db/types?lang=dart'),
+          Uri.parse('${server.url}/v1/db/default/types?lang=dart'),
           headers: {
             'Authorization': 'Bearer ${server.agentToken}',
             'Orvano-Project': server.project,

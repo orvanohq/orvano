@@ -455,6 +455,7 @@ export async function gateRun(
           },
         ];
         const dry = await mcp.ok("plan_migration", {
+          database: "default",
           description: "add_priority",
           operations,
           dry_run: true,
@@ -465,6 +466,7 @@ export async function gateRun(
           );
         }
         const plan = await mcp.ok("plan_migration", {
+          database: "default",
           description: "add_priority",
           operations,
         });
@@ -478,8 +480,11 @@ export async function gateRun(
             `plan_migration answered no non destructive mig_ plan: ${JSON.stringify(plan)}`,
           );
         }
-        await mcp.ok("apply_migration", { migration_id: migrationId });
-        const schema = await mcp.ok("describe_schema");
+        await mcp.ok("apply_migration", {
+          database: "default",
+          migration_id: migrationId,
+        });
+        const schema = await mcp.ok("describe_schema", { database: "default" });
         if (!JSON.stringify(schema).includes(`"${agentColumn}"`)) {
           throw new StepFailure(
             `describe_schema does not list ${agentColumn}: ${JSON.stringify(schema)}`,

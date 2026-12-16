@@ -38,9 +38,9 @@ function rowEvent(n: number, type = "db.row.created"): RealtimeInspectorEvent {
   return {
     id: `evt_${String(n).padStart(26, "0")}`,
     type,
-    topic: `db.notes.${type.split(".")[2]}`,
+    topic: `db.default.notes.${type.split(".")[2]}`,
     occurred_at: `2026-12-10T12:00:${String(n % 60).padStart(2, "0")}.123000Z`,
-    channels: ["db.notes", `db.notes.${id}`],
+    channels: ["db.default.notes", `db.default.notes.${id}`],
     data: { table: "notes", row: { id, title: `note ${n}` } },
   };
 }
@@ -178,7 +178,7 @@ test.describe("realtime, live events (spec 0050, AC-13, AC-14)", () => {
     await s.getByRole("button", { name: "Start" }).click();
     await expect(s.getByRole("status")).toHaveText("Live");
     const rows = s.getByRole("row");
-    await expect(rows.nth(1)).toContainText("db.notes");
+    await expect(rows.nth(1)).toContainText("db.default.notes");
     await expect(rows.nth(1)).toContainText(rowId(2));
     await expect(rows.nth(2)).toContainText(rowId(1));
     expect(api.sent(Open)[0]!.headers["orvano-project"]).toBe(sampleProject.id);
@@ -238,7 +238,8 @@ test.describe("realtime, live events (spec 0050, AC-13, AC-14)", () => {
     // The channel grammar of the socket (spec 0042), checked before anything is sent.
     for (const bad of [
       "db.Notes",
-      "db.notes.not-a-uuid",
+      "db.notes",
+      "db.default.notes.not-a-uuid",
       "storage.",
       "accounts",
     ]) {
@@ -252,14 +253,14 @@ test.describe("realtime, live events (spec 0050, AC-13, AC-14)", () => {
     for (const good of [
       "account",
       "storage.photos",
-      "db.notes.0193b1f2-0000-7000-8000-000000000001",
+      "db.default.notes.0193b1f2-0000-7000-8000-000000000001",
     ]) {
       await s.getByLabel("Channel").fill(good);
       await s.getByRole("button", { name: "Apply" }).click();
       await expect(s.getByLabel("Channel")).not.toHaveAttribute("aria-invalid");
     }
 
-    await s.getByLabel("Channel").fill("db.notes");
+    await s.getByLabel("Channel").fill("db.default.notes");
     await s.getByLabel("Events", { exact: true }).click();
     await page.getByRole("option", { name: "Deleted" }).click();
     await s.getByRole("button", { name: "Apply" }).click();
@@ -270,7 +271,7 @@ test.describe("realtime, live events (spec 0050, AC-13, AC-14)", () => {
           .sent(Read)
           .some(
             (r) =>
-              r.search.includes("channel=db.notes") &&
+              r.search.includes("channel=db.default.notes") &&
               r.search.includes("types=db.row.deleted%2Cstorage.file.deleted"),
           ),
       )
