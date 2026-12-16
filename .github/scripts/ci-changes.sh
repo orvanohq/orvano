@@ -43,6 +43,12 @@ while IFS= read -r path; do
       ;;
   esac
 
+  # The runner's apt step: the gVisor job (with the .NET jobs), the C# SDK, install and restore jobs and the release's
+  # CLI build call it; the release check below runs for every .github/ path.
+  case "$path" in
+    .github/scripts/apt-install.sh) dotnet=true csharp_sdk=true install=true restore=true ;;
+  esac
+
   # The skills pack (spec 0078): the CLI and the server embed it and their tests check it, the docs lint counts the
   # sample markers in it, the image copies it and the release mirrors it.
   case "$path" in

@@ -272,8 +272,7 @@ jobs:
           curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
           echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" \
             | sudo tee /etc/apt/sources.list.d/gvisor.list
-          sudo apt-get update
-          sudo apt-get install -y runsc
+          .github/scripts/apt-install.sh runsc
           sudo runsc install
           sudo systemctl restart docker
           grep -q runsc <<< "$(docker info --format '{{json .Runtimes}}')"
@@ -416,7 +415,7 @@ jobs:
           # The package depends on nothing outside .NET itself.
           if grep -q '<dependency ' < <(unzip -p "$package" Orvano.Sdk.nuspec); then echo "The package has a dependency."; exit 1; fi
       - name: Install the native toolchain
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+        run: .github/scripts/apt-install.sh clang zlib1g-dev
       - name: Publish the docs samples ahead of time
         run: dotnet publish website/samples/csharp -c Release -r linux-x64 -p:TreatWarningsAsErrors=true -o "$RUNNER_TEMP/samples"
       - name: Run a published sample
@@ -817,7 +816,7 @@ jobs:
           global-json-file: global.json
       # The harness builds the CLI with Native AOT, which links with clang on Linux.
       - name: Install the AOT tools
-        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends clang zlib1g-dev
+        run: .github/scripts/apt-install.sh clang zlib1g-dev
       - name: Run deploy/install-test.sh
         run: deploy/install-test.sh ${{ matrix.distro }}
 
@@ -840,7 +839,7 @@ jobs:
           global-json-file: global.json
       # The test builds the CLI with Native AOT, which links with clang on Linux.
       - name: Install the AOT tools
-        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends clang zlib1g-dev
+        run: .github/scripts/apt-install.sh clang zlib1g-dev
       # Prints both stacks' logs when it fails.
       - name: Run deploy/restore-test.sh
         run: deploy/restore-test.sh
