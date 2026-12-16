@@ -39,6 +39,7 @@ What a self hoster runs: the Docker Compose file, the Caddyfile and the Dockerfi
 
 ## Gotchas
 
+- Every `FROM` in `orvano.Dockerfile`, `orvano-executor.Dockerfile` and `orvano-caddy.Dockerfile` names `image:tag@sha256:<index digest>` (spec 0096; `release-test.sh` fails otherwise), and Dependabot moves tag and digest together in one grouped weekly pull request. A release image gets only `VERSION` as a build argument, because its `mode=max` provenance records every build argument's value; never add a secret as a build argument.
 - Dockerfiles build with the repo root as context (or `pnpm deploy`), because the server shares one .NET solution and one pnpm workspace.
 - `deploy/.env` only fills Compose's own `${...}` variables; it never reaches a container. An `orvano` setting such as `Api__RateLimits__User`, `Api__TrustedProxies__0` or `Audit__Retention` goes under the service's `environment:`, for a self hoster in a `compose.override.yaml`.
 - Orvano trusts `X-Forwarded-For` only from loopback and private ranges, one hop back (`Api:TrustedProxies`, `Api:ForwardLimit`, spec 0006). That is safe only while Caddy alone can reach port 8080; publishing that port needs a narrower list.
@@ -95,5 +96,6 @@ Declined: docker-buildx and docker-cicd skills (`full-stack-skills/docker-skills
 - [0082 Next.js SSR sites](../docs/specs/0082-nextjs-ssr-sites/index.md): `flush_interval -1` in the sites and custom domain blocks and the smoke test's SSR step (the executor fixture `server/tests/Orvano.Executor.Tests/Sites/NextApp/` as a `nextjs` site)
 - [0065 Tenant logs](../docs/specs/0065-tenant-logs/index.md): the smoke test finds the `/fn` print call's api entry and its redacted stdout line by request ID through Caddy
 - [0066 GitHub App and push deploys](../docs/specs/0066-github-app-push-deploys/index.md): no Compose variable (`ORVANO_PUBLIC_URL` is all GitHub needs); the smoke test reads the App status through Caddy, refuses a delivery with no App, and checks the console's CSP `form-action` names `https://github.com`
+- [0096 Supply chain hardening](../docs/specs/0096-supply-chain-hardening/index.md): the digest pinned `FROM` lines, the images' SBOM, provenance and cosign signature, and `/docs/operate/verify-a-release/`
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
