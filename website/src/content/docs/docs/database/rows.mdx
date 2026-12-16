@@ -103,4 +103,4 @@ Every change works with `Orvano-Dry-Run: true` (it runs and rolls back, answerin
 
 A relation value must name a row that exists and that you may read (`422` `db.relation_not_found`). Deleting a row another table still points at with `restrict` answers `409` `db.row_referenced`. A repeated value in a unique column answers `409` `db.unique_violation`, naming the columns, never the value.
 
-Each create, update and delete writes an event (`db.row.created`, `db.row.updated`, `db.row.deleted`, topic `db.<table>.<change>`) holding the whole row, and an audit row that names the columns, never their values.
+Each create, update and delete writes an event (`db.row.created`, `db.row.updated`, `db.row.deleted`, topic `db.<database>.<table>.<change>`) holding the whole row, and an audit row that names the columns, never their values.

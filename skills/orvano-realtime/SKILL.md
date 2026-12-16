@@ -21,14 +21,14 @@ Use `orvano-permissions` for the table and bucket read rules that decide which e
 
 | Channel | Carries | Who may subscribe |
 | --- | --- | --- |
-| `db.<table>` | Row events of one table, with an optional filter | Anyone the table's read rules can let read; a key or agent token also needs database.read |
-| `db.<table>.<row id>` | Events of one row (a lowercase UUID) | The same |
+| `db.<database>.<table>` | Row events of one table of one database (`db.default.notes`), with an optional filter | Anyone the table's read rules can let read; a key or agent token also needs database.read |
+| `db.<database>.<table>.<row id>` | Events of one row (a lowercase UUID) | The same |
 | `storage.<bucket>` | File events of one bucket | A user or guest the bucket's read rule can let read some file; a key or agent token with storage.read |
 | `account` | The signed in user's own account and session events | End users only |
 | `presence.<room>` | Who is in a room, with a small state each | Whoever the room rules let join; signed in users by default |
 | `broadcast.<room>` | Short messages to everyone else in a room, never stored | The same as presence |
 
-A `db.<table>` filter is an object of 1 to 8 columns, each compared for equality, all of which must hold. It only narrows what the rules already let the user see. A filter on any other channel, or a bad channel name, throws at once and sends nothing. A table that does not exist and a table closed to the user answer the same: `realtime.channel_not_found`.
+A `db.<database>.<table>` filter is an object of 1 to 8 columns, each compared for equality, all of which must hold. It only narrows what the rules already let the user see. A filter on any other channel, or a bad channel name, throws at once and sends nothing. A table that does not exist and a table closed to the user answer the same: `realtime.channel_not_found`.
 
 Row events: db.row.created carries the row, db.row.updated the row and `changed` (the columns that changed), db.row.deleted only the row's `id`, and db.row.left tells a subscriber that a row moved to an owner they cannot read. An event over 64 KiB comes with only the `id` and `truncated` true: read the row with the Rows API. A row deleted or cleared by a relation's `on_delete` writes no event.
 

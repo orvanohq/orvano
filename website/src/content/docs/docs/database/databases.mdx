@@ -55,7 +55,7 @@ A name the project does not have answers `404` `db.database_not_found`. A transa
 
 ## Events and realtime
 
-Row events name their database. The event's `resource` is `<database>.<table>` and its topic `db.<database>.<table>.<action>`, so a webhook or trigger pattern names the database too: `db.default.posts.*` or `db.analytics.*`. Realtime channels are `db.<database>.<table>` and `db.<database>.<table>.<row_id>`. Creating and deleting a database send `database.created` and `database.deleted`.
+Row events name their database. The event's `resource` is `<database>.<table>` and its topic `db.<database>.<table>.<action>`, so a webhook or trigger pattern names the database too: `db.default.posts.*`, or `db.analytics.*.*` for every table of `analytics`. A pattern of three parts, such as `db.posts.*`, matches no row event and is refused. Realtime channels are `db.<database>.<table>` and `db.<database>.<table>.<row_id>`. Creating and deleting a database send `database.created` and `database.deleted`.
 
 ## Migrations as code
 
