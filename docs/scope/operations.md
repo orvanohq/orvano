@@ -89,10 +89,17 @@ Spec [0093](../specs/0093-metrics-tracing-export/index.md). Decided: `/metrics` 
   - [x] Compose, the smoke test with a local collector, and the docs page (AC-14, AC-15)
 - [x] Verify it: `/check verify metrics & tracing export`
 
-### 98. Supply chain hardening
+### 98. Supply chain hardening · in-progress
 Proof that what people pull is what was built.
 **Done when:** images are signed and ship with SBOMs; packages publish with provenance; dependency update automation is on.
+Spec [0096](../specs/0096-supply-chain-hardening/index.md) · code in `.github/workflows/release.yml`, `.github/scripts/release-images.sh`, `.github/dependabot.yml`. Decided: cosign keyless signatures on the promoted image digests in `Publish`, with BuildKit's SBOM (pinned scanner) and `mode=max` provenance inside the signed index; `actions/attest` for the release files plus a Sigstore bundle asset; npm provenance; pub.dev and nuget.org have none to give (said plainly); the dry run proves the image path on a registry on the runner with a throwaway key; Dependabot with weekly groups and a cooldown; a DCO exception only for verified Dependabot commits. CLI code signing for macOS and Windows is deferred (needs paid certificates and secrets).
+- [x] Design it (spec): `/architect supply chain hardening`
 - [ ] Build it: `/develop supply chain hardening`
+  - [ ] The image path: `release-images.sh`, attestations in `images`, the dry run on a runner registry, promote and sign in `Publish` (AC-1 to AC-4, AC-8, AC-9)
+  - [ ] The release files and npm: `actions/attest`, the bundle asset, `--provenance`, the fresh server verification (AC-5 to AC-7)
+  - [ ] Pins, Dependabot and the DCO exception (AC-10 to AC-12)
+  - [ ] The docs page, `RELEASING.md` and the `AGENTS.md` lines (AC-13, AC-14)
+- [ ] Verify it: `/check verify supply chain hardening`
 
 ### 99. Security review & threat model · needs a decision · Beta
 A written threat model and a review of every security critical area against it, before strangers run this on their servers.

@@ -118,7 +118,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 95 | Upgrades & update notice | M10 | planned |
 | 96 | Backups & restore | M10 | done |
 | 97 | Metrics & tracing export | M10 | done |
-| 98 | Supply chain hardening | M10 | planned |
+| 98 | Supply chain hardening | M10 | in-progress |
 | 99 | Security review & threat model | M10 | planned |
 | 100 | Public beta | M11 | planned |
 | 101 | Gate: v1.0 release | M11 | planned |
