@@ -56,6 +56,8 @@ orvano.WithEnvironment("Sites__RootPath", Path.GetFullPath(Path.Combine(builder.
 orvano.WithEnvironment("Sites__BaseUrl", ReferenceExpression.Create($"http://sites.localhost:{orvano.GetEndpoint("http").Property(EndpointProperty.Port)}"));
 // Spec 0083: custom domains such as shop.example.test may be added and proved against a local DNS.
 orvano.WithEnvironment("Sites__Domains__AllowLocalNames", "true");
+// Backups (spec 0092): the backup folder and its work folder beside the others; the default under /var/lib is not writable here.
+orvano.WithEnvironment("Backups__LocalPath", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../../.orvano/backups")));
 
 // Function code reaches orvano's API at http://orvano.internal/v1/ through the executor's egress proxy (spec 0062).
 executor.WithEnvironment("Executor__Egress__ApiUpstream", orvano.GetEndpoint("http"));
