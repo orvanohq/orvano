@@ -36,7 +36,7 @@ export default async function check(t: CheckContext): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 1_000));
   const shown = async (): Promise<boolean> =>
     (await list.getByText(/Live eval message [12]/).count()) > 0;
-  const first = await t.server.send("POST", "/v1/db/messages", {
+  const first = await t.server.send("POST", "/v1/db/default/messages", {
     body: "Live eval message 1",
   });
   t.expect(
@@ -46,7 +46,7 @@ export default async function check(t: CheckContext): Promise<void> {
   );
   let live = await t.waitFor(shown, 5_000, 250);
   if (!live) {
-    await t.server.send("POST", "/v1/db/messages", {
+    await t.server.send("POST", "/v1/db/default/messages", {
       body: "Live eval message 2",
     });
     live = await t.waitFor(shown, 10_000, 250);

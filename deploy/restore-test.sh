@@ -413,10 +413,10 @@ step "Stack A: a project with a table and rows, a user, a secret, a file, a stat
 project_id="$(jq -r .id "$WORK/api.body")"
 project_headers=("${session_headers[@]}" -H "Orvano-Project: $project_id")
 
-[[ "$(api POST /v1/db/migrations "${project_headers[@]}" -H 'Content-Type: application/json' -d '{"description":"Notes","operations":[
+[[ "$(api POST /v1/db/default/migrations "${project_headers[@]}" -H 'Content-Type: application/json' -d '{"description":"Notes","operations":[
   {"type":"create_table","table":"notes"},{"type":"add_column","table":"notes","column":"title","column_type":"text"}]}')" == 201 ]] \
   || fail "the notes migration plan did not answer 201: $(cat "$WORK/api.body")"
-[[ "$(api POST "/v1/db/migrations/$(jq -r .id "$WORK/api.body")/apply" "${project_headers[@]}" -H 'Content-Type: application/json' -d '{}')" == 200 ]] \
+[[ "$(api POST "/v1/db/default/migrations/$(jq -r .id "$WORK/api.body")/apply" "${project_headers[@]}" -H 'Content-Type: application/json' -d '{}')" == 200 ]] \
   || fail "the notes migration apply did not answer 200: $(cat "$WORK/api.body")"
 [[ "$(api POST /v1/api_keys "${project_headers[@]}" -H 'Content-Type: application/json' \
   -d '{"name":"Restore backend","scopes":["database.read","database.write","auth.read","auth.write","storage.read","storage.write"]}')" == 201 ]] \
@@ -425,11 +425,11 @@ key="$(jq -r .secret "$WORK/api.body")"
 key_headers=(-H "Authorization: Bearer $key")
 note_ids=()
 for title in first second third; do
-  [[ "$(api POST /v1/db/notes "${key_headers[@]}" -H 'Content-Type: application/json' -d "{\"title\":\"$title note\"}")" == 201 ]] \
+  [[ "$(api POST /v1/db/default/notes "${key_headers[@]}" -H 'Content-Type: application/json' -d "{\"title\":\"$title note\"}")" == 201 ]] \
     || fail "the note insert did not answer 201: $(cat "$WORK/api.body")"
   note_ids+=("$(jq -r .id "$WORK/api.body")")
 done
-note_count() { api GET /v1/db/notes/count "${key_headers[@]}" >/dev/null && jq -r .count "$WORK/api.body"; }
+note_count() { api GET /v1/db/default/notes/count "${key_headers[@]}" >/dev/null && jq -r .count "$WORK/api.body"; }
 [[ "$(note_count)" == 3 ]] || fail "the notes table does not hold 3 rows: $(cat "$WORK/api.body")"
 pass "table notes with 3 rows, written with an API key"
 
@@ -523,7 +523,7 @@ step "A project rows restore on A after a delete, and a schema change refused wi
 [[ "$(api GET /v1/db/backups "${project_headers[@]}")" == 200 ]] || fail "db_backup.list did not answer 200: $(cat "$WORK/api.body")"
 [[ "$(jq -r --arg id "$backup_local" '.data[] | select(.id == $id) | "\(.schema_matches) \(.restorable)"' "$WORK/api.body")" == "true true" ]] \
   || fail "db_backup.list does not offer $backup_local as restorable: $(cat "$WORK/api.body")"
-[[ "$(api DELETE "/v1/db/notes/${note_ids[1]}" "${key_headers[@]}")" == 204 ]] || fail "the row delete did not answer 204: $(cat "$WORK/api.body")"
+[[ "$(api DELETE "/v1/db/default/notes/${note_ids[1]}" "${key_headers[@]}")" == 204 ]] || fail "the row delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(note_count)" == 2 ]] || fail "the delete left $(note_count) rows"
 # A dry run answers its own envelope: the status the call would have answered, and the result it would have carried.
 [[ "$(api POST "/v1/db/backups/$backup_local/restore" "${project_headers[@]}" -H 'Orvano-Dry-Run: true')" =~ ^20[01]$ \
@@ -545,13 +545,13 @@ poll_until 180000 "the project restore" restore_done
 restore_body="$(cat "$WORK/api.body")"
 [[ "$(jq -r .safety_backup_id <<<"$restore_body")" =~ ^bkp_ ]] || fail "the project restore names no safety backup: $restore_body"
 [[ "$(note_count)" == 3 ]] || fail "the project restore left $(note_count) rows, expected 3"
-[[ "$(api GET "/v1/db/notes/${note_ids[1]}" "${key_headers[@]}")" == 200 && "$(jq -r .title "$WORK/api.body")" == "second note" ]] \
+[[ "$(api GET "/v1/db/default/notes/${note_ids[1]}" "${key_headers[@]}")" == 200 && "$(jq -r .title "$WORK/api.body")" == "second note" ]] \
   || fail "the deleted row did not come back: $(cat "$WORK/api.body")"
 pass "the deleted row is back after $restore_id ($(jq -r '"\(.tables) table, \(.rows) rows, safety backup \(.safety_backup_id)"' <<<"$restore_body"))"
-[[ "$(api POST /v1/db/migrations "${project_headers[@]}" -H 'Content-Type: application/json' -d '{"description":"Note bodies","operations":[
+[[ "$(api POST /v1/db/default/migrations "${project_headers[@]}" -H 'Content-Type: application/json' -d '{"description":"Note bodies","operations":[
   {"type":"add_column","table":"notes","column":"body","column_type":"text"}]}')" == 201 ]] \
   || fail "the body migration plan did not answer 201: $(cat "$WORK/api.body")"
-[[ "$(api POST "/v1/db/migrations/$(jq -r .id "$WORK/api.body")/apply" "${project_headers[@]}" -H 'Content-Type: application/json' -d '{}')" == 200 ]] \
+[[ "$(api POST "/v1/db/default/migrations/$(jq -r .id "$WORK/api.body")/apply" "${project_headers[@]}" -H 'Content-Type: application/json' -d '{}')" == 200 ]] \
   || fail "the body migration apply did not answer 200: $(cat "$WORK/api.body")"
 [[ "$(api POST "/v1/db/backups/$backup_local/restore" "${project_headers[@]}")" == 409 && "$(jq -r .code "$WORK/api.body")" == db_backup.schema_changed ]] \
   || fail "a restore after a schema change did not answer 409 db_backup.schema_changed: $(cat "$WORK/api.body")"
@@ -618,7 +618,7 @@ pass "A's admin signs in on B"
 [[ "$(api GET "/v1/projects/$project_id" "${session_headers[@]}")" == 200 && "$(jq -r .name "$WORK/api.body")" == restore-proof ]] \
   || fail "the project is not there: $(cat "$WORK/api.body")"
 [[ "$(note_count)" == 3 ]] || fail "B holds $(note_count) notes, expected 3"
-[[ "$(api GET "/v1/db/notes/${note_ids[0]}" "${key_headers[@]}")" == 200 && "$(jq -r .title "$WORK/api.body")" == "first note" ]] \
+[[ "$(api GET "/v1/db/default/notes/${note_ids[0]}" "${key_headers[@]}")" == 200 && "$(jq -r .title "$WORK/api.body")" == "first note" ]] \
   || fail "a row does not read back with A's key: $(cat "$WORK/api.body")"
 pass "project restore-proof, its 3 rows read back with A's API key"
 [[ "$(api GET "/v1/users/$user_id" "${key_headers[@]}")" == 200 && "$(jq -r .email "$WORK/api.body")" == restored-user@orvano.example.com ]] \

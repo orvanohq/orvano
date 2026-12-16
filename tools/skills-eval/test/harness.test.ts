@@ -368,12 +368,12 @@ function provisionRoutes(): Record<string, Route> {
         },
       };
     },
-    "POST /v1/db/migrations": () => ({
+    "POST /v1/db/default/migrations": () => ({
       status: 201,
       body: { id: "mig_1", confirm: ["drop notes.old"] },
     }),
-    "POST /v1/db/migrations/mig_1/apply": () => ({ status: 200, body: {} }),
-    "POST /v1/db/notes": () => ({ status: 201, body: {} }),
+    "POST /v1/db/default/migrations/mig_1/apply": () => ({ status: 200, body: {} }),
+    "POST /v1/db/default/notes": () => ({ status: 201, body: {} }),
     "POST /v1/storage/buckets": () => ({ status: 201, body: {} }),
     "POST /v1/agent_tokens": () => ({
       status: 201,
@@ -440,10 +440,10 @@ test("provision makes a fresh project with a key, users, setup and an agent toke
     ["db.read", "api_key.create"],
     "the server key holds every scope but the forwarding one",
   );
-  assert.deepEqual(byPath("/v1/db/migrations/mig_1/apply")[0]?.body, {
+  assert.deepEqual(byPath("/v1/db/default/migrations/mig_1/apply")[0]?.body, {
     confirm: ["drop notes.old"],
   });
-  const rows = byPath("/v1/db/notes");
+  const rows = byPath("/v1/db/default/notes");
   assert.equal(
     rows[0]?.headers.authorization,
     "Bearer eyJaccessToken1xxxx",

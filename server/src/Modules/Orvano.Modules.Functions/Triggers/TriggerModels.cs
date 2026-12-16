@@ -13,7 +13,7 @@ internal sealed class CreateTriggerRequest
     public string? Kind { get; init; }
 
     /// <summary>
-    /// For an event trigger: 1 to 20 event patterns, the same as a webhook's, such as <c>db.orders.created</c>, <c>db.orders.*</c>,
+    /// For an event trigger: 1 to 20 event patterns, the same as a webhook's, such as <c>db.default.orders.created</c>, <c>db.default.orders.*</c>,
     /// <c>user.created</c> or <c>*</c>. Not for a cron trigger.
     /// </summary>
     public IReadOnlyList<string?>? Events { get; init; }

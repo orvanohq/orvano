@@ -210,7 +210,7 @@ internal static class FunctionsErrors
 
     public static readonly ErrorDefinition TriggerEventPatternInvalid = new("function_trigger.event_pattern_invalid", 422, "Event pattern not valid",
         "An event pattern is not valid, is repeated, matches no event a trigger can receive, or there are more than 20. The detail names the first bad one.",
-        "Use an event type such as db.orders.created or user.created, a type with * for its last part such as db.orders.* or storage.file.*, or * for every event. List the event types with GET /v1/webhooks/event_types.",
+        "Use an event type such as db.default.orders.created or user.created, a type with * for its last part such as db.default.orders.* or storage.file.*, or * for every event. List the event types with GET /v1/webhooks/event_types.",
         TriggerDocs);
 
     public static readonly ErrorDefinition TriggerCronInvalid = new("function_trigger.cron_invalid", 422, "Cron line not valid",

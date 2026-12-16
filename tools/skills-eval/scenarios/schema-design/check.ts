@@ -25,7 +25,7 @@ async function table(
   t: CheckContext,
   name: string,
 ): Promise<{ columns: Column[]; indexes: Index[] } | null> {
-  const answer = await t.manage.send("GET", `/v1/db/tables/${name}`);
+  const answer = await t.manage.send("GET", `/v1/db/default/tables/${name}`);
   if (answer.status !== 200) {
     return null;
   }

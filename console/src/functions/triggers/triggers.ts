@@ -75,7 +75,7 @@ export const triggerSchema = z
         context.addIssue({
           code: "custom",
           path: ["patterns"],
-          message: `${bad} is not a pattern. Use *, a type such as user.created, or a prefix such as db.posts.*.`,
+          message: `${bad} is not a pattern. Use *, a type such as user.created, or a prefix such as db.default.posts.*.`,
         });
       }
     } else if (values.cron.trim() === "") {

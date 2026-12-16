@@ -416,7 +416,7 @@ test("inputs_used needs a skill load and an MCP call that answered (AC-9, AC-11)
 test("the spec's passing commands are no breach (AC-8)", () => {
   const out = { ...input, roots: ["/tmp/out"] };
   for (const command of [
-    'curl -s "$ORVANO_URL/v1/db/posts"',
+    'curl -s "$ORVANO_URL/v1/db/default/posts"',
     "curl http://localhost:3000",
     "cat > notes.md <<'EOF2'\nsee https://example.com/docs\nEOF2",
     "pnpm add orvano",

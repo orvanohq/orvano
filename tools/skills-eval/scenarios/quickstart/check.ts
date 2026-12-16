@@ -4,7 +4,7 @@ import type { CheckContext } from "../../src/checks.ts";
 
 export default async function check(t: CheckContext): Promise<void> {
   // A note added after the build proves the page reads at request time.
-  const added = await t.server.send("POST", "/v1/db/notes", {
+  const added = await t.server.send("POST", "/v1/db/default/notes", {
     title: "Third eval note",
   });
   t.expect(

@@ -7,7 +7,7 @@ import { useOrvano, useRealtime } from "orvano/next/client";
 export function LiveBoard() {
   const orvano = useOrvano();
   const router = useRouter();
-  const { status } = useRealtime(orvano.realtime, "db.posts", {
+  const { status } = useRealtime(orvano.realtime, "db.default.posts", {
     onEvent: () => router.refresh(),
     onResync: () => router.refresh(),
   });

@@ -265,7 +265,7 @@ export function deliveryText(delivery: WebhookDelivery | null): string {
   return `${status}${code}${reason}`;
 }
 
-/** One pattern (AC-8): `*`, a type, a type prefix with `.*`, or a topic such as `db.posts.*`. */
+/** One pattern (AC-8): `*`, a type, a type prefix with `.*`, or a topic such as `db.default.posts.*`. */
 export const patternShape = /^(\*|[a-z0-9_-]+(\.[a-z0-9_-]+){0,3}(\.\*)?)$/;
 
 /** The patterns of the free field: one per line or comma, trimmed, no blanks, no repeats, in order. */
@@ -317,7 +317,7 @@ export const webhookSchema = z
       context.addIssue({
         code: "custom",
         path: ["patterns"],
-        message: `${bad} is not a pattern. Use *, a type such as user.created, or a prefix such as db.posts.*.`,
+        message: `${bad} is not a pattern. Use *, a type such as user.created, or a prefix such as db.default.posts.*.`,
       });
     }
   });

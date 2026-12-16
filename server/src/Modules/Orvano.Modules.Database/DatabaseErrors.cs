@@ -9,12 +9,12 @@ internal static class DatabaseErrors
 
     public static readonly ErrorDefinition MigrationInvalid = new("db.migration_invalid", 422, "The operations do not fit the schema",
         "The operations are well formed, but at least one does not fit the project's current schema. errors lists each, with the operation and field.",
-        "Fix each listed operation, or read the schema with GET /v1/db/schema first, then plan again.",
+        "Fix each listed operation, or read the schema with GET /v1/db/{database}/schema first, then plan again.",
         Docs);
 
     public static readonly ErrorDefinition MigrationNotFound = new("db.migration_not_found", 404, "No such migration",
         "This project has no migration with that ID. It may have been discarded, or trimmed after it expired.",
-        "List the project's migrations with GET /v1/db/migrations.",
+        "List the database's migrations with GET /v1/db/{database}/migrations.",
         Docs);
 
     public static readonly ErrorDefinition MigrationNotPlanned = new("db.migration_not_planned", 409, "The migration was already applied",
@@ -49,7 +49,7 @@ internal static class DatabaseErrors
 
     public static readonly ErrorDefinition TableNotFound = new("db.table_not_found", 404, "No such table",
         "This project has no table with that name.",
-        "List the project's tables with GET /v1/db/schema.",
+        "List the database's tables with GET /v1/db/{database}/schema.",
         Docs);
 
     public static readonly ErrorDefinition LimitReached = new("db.limit_reached", 409, "A database limit was reached",
@@ -85,12 +85,12 @@ internal static class DatabaseErrors
 
     public static readonly ErrorDefinition RowNotFound = new("db.row_not_found", 404, "No such row",
         "The table has no row with that ID, or the table's rules do not let you read it. The two answer alike, so a hidden row stays hidden.",
-        "Check the ID, or list the rows you can read with GET /v1/db/{table}.",
+        "Check the ID, or list the rows you can read with GET /v1/db/{database}/{table}.",
         RowDocs);
 
     public static readonly ErrorDefinition ColumnNotFound = new("db.column_not_found", 400, "No such column",
         "filter, sort or select names a column the table does not have. errors lists each one; the hint names the closest column.",
-        "Fix the column names, or read the table's columns with GET /v1/db/tables/{table}.",
+        "Fix the column names, or read the table's columns with GET /v1/db/{database}/tables/{table}.",
         RowDocs);
 
     public static readonly ErrorDefinition PermissionDenied = new("db.permission_denied", 403, "The table's rules do not allow this",

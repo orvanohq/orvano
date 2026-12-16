@@ -69,6 +69,7 @@ export async function createPost(form: FormData): Promise<void> {
     imageId = stored.id;
   }
   await orvano.row.create(
+    "default",
     "posts",
     imageId === null ? { body } : { body, image: imageId },
   );

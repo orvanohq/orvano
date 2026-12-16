@@ -233,7 +233,7 @@ export function WebhookDialog({
                 errorId={`${id}-patterns-error`}
                 help={{
                   id: `${id}-patterns-help`,
-                  text: "One per line, such as db.posts.* for one table or storage.avatars.* for one bucket, or * for everything.",
+                  text: "One per line, such as db.default.posts.* for one table or storage.avatars.* for one bucket, or * for everything.",
                 }}
               >
                 <Textarea
