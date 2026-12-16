@@ -68,7 +68,7 @@ public sealed class RealtimeAuthTests(PostgresFixture postgres) : IClassFixture<
         (object First, string Code)[] cases =
         [
             (new { type = "ping" }, "realtime.auth_required"),
-            (new { type = "subscribe", id = "s1", channel = "db.notes" }, "realtime.auth_required"),
+            (new { type = "subscribe", id = "s1", channel = "db.default.notes" }, "realtime.auth_required"),
             (new { type = "auth", token = "a.b.c" }, "auth.token_invalid"),
             (new { type = "auth", token = "orl_" + new string('2', 48) }, "auth.token_invalid"),
             (new { type = "auth", token = "something else" }, "auth.token_invalid"),
@@ -105,7 +105,7 @@ public sealed class RealtimeAuthTests(PostgresFixture postgres) : IClassFixture<
         var (socket, _) = await host.SignedInAsync(project, a.AccessToken);
         await using (socket)
         {
-            await socket.SubscribeAsync("notes", "db.notes");
+            await socket.SubscribeAsync("notes", "db.default.notes");
             var refreshed = await JsonAsync(await client.SendAsync(Refresh(project, a.RefreshToken), Cancel), System.Net.HttpStatusCode.OK, Cancel);
             await socket.SendAsync(new { type = "auth", token = refreshed.GetProperty("access_token").GetString() });
             await socket.ExpectAsync("ready");

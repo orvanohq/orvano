@@ -21,7 +21,7 @@ public sealed class WebhookReplayTests(PostgresFixture postgres) : IClassFixture
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private static readonly string[] Posts = ["db.posts.*"];
+    private static readonly string[] Posts = ["db.default.posts.*"];
 
     private static readonly object[] PostsTable = Table("posts", ("title", "text"));
 

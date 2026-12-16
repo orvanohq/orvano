@@ -122,7 +122,7 @@ public sealed class RealtimeInspectorAccessTests(PostgresFixture postgres) : ICl
         var superuser = postgres.SuperuserFor(owner);
         const string Writes = "SELECT (SELECT count(*) FROM core.outbox_events) + (SELECT count(*) FROM core.audit_events) + (SELECT count(*) FROM core.idempotency_keys)";
         var before = await TenancyTestHelpers.ScalarAsync<long>(superuser, Writes, Cancel);
-        var (events, next) = await client.ReadAllAsync(admin, project, cursor, "channel=db.notes");
+        var (events, next) = await client.ReadAllAsync(admin, project, cursor, "channel=db.default.notes");
         Assert.Single(events);
         await client.ReadInspectorAsync(admin, project, next);
         await ApiTestHost.ProblemAsync(await client.SendAsync(ReadRequest(admin, project, "ins_nope"), Cancel), HttpStatusCode.BadRequest, "realtime.inspector_cursor_invalid");
@@ -132,12 +132,12 @@ public sealed class RealtimeInspectorAccessTests(PostgresFixture postgres) : ICl
         Assert.Contains("orvano.realtime.inspector.reads 1 outcome=ok", measured);
         Assert.Contains("orvano.realtime.inspector.reads 1 outcome=invalid", measured);
         Assert.Contains("orvano.realtime.inspector.events 1", measured);
-        Assert.DoesNotContain(measured, m => m.Contains("ins_", StringComparison.Ordinal) || m.Contains("metric-row-value", StringComparison.Ordinal) || m.Contains("db.notes", StringComparison.Ordinal));
+        Assert.DoesNotContain(measured, m => m.Contains("ins_", StringComparison.Ordinal) || m.Contains("metric-row-value", StringComparison.Ordinal) || m.Contains("db.default.notes", StringComparison.Ordinal));
         var logs = host.Logs.AllText;
         Assert.False(logs.Contains(cursor, StringComparison.Ordinal), "A log line holds a cursor.");
         Assert.False(logs.Contains(next, StringComparison.Ordinal), "A log line holds a cursor.");
         Assert.False(logs.Contains("metric-row-value", StringComparison.Ordinal), "A log line holds a row value.");
-        Assert.False(logs.Contains("channel=db.notes", StringComparison.Ordinal), "A log line holds a filter.");
+        Assert.False(logs.Contains("channel=db.default.notes", StringComparison.Ordinal), "A log line holds a filter.");
     }
 
     // covers: AC-10

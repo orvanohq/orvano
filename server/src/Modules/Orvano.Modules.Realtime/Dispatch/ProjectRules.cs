@@ -5,18 +5,17 @@ namespace Orvano.Modules.Realtime.Dispatch;
 
 /// <summary>
 /// One project's tables and buckets as realtime checks them (spec 0042, "Permission check" and "Storage channel"):
-/// each table's parsed read rules and columns from <see cref="ISchemaOverview"/>, and each bucket's read rules from
+/// each table of every database (spec 0094, AC-18) with its parsed read rules and columns from <see cref="ISchemaOverview"/>, and each bucket's read rules from
 /// <see cref="IBucketReadRules"/>, both read at one epoch of the project entry, so a migration and a bucket change share
 /// one cache and one fail closed load. A read list that does not parse leaves its table or bucket closed to every caller
 /// under rules.
 /// </summary>
 internal sealed class ProjectRules
 {
-    private ProjectRules(long epoch, int version, IReadOnlyDictionary<string, TableRules> tables, IReadOnlyDictionary<string, BucketRules> buckets,
+    private ProjectRules(long epoch, IReadOnlyDictionary<string, TableRules> tables, IReadOnlyDictionary<string, BucketRules> buckets,
         IReadOnlyList<string> unparsable)
     {
         Epoch = epoch;
-        Version = version;
         Tables = tables;
         Buckets = buckets;
         Unparsable = unparsable;
@@ -25,16 +24,13 @@ internal sealed class ProjectRules
     /// <summary>The project entry's epoch when the schema was read.</summary>
     public long Epoch { get; }
 
-    /// <summary>The schema version read.</summary>
-    public int Version { get; }
-
-    /// <summary>The tables by name.</summary>
+    /// <summary>The tables of every database, by <c>{database}.{table}</c> (<see cref="Channels.ChannelKeys.TableKey"/>).</summary>
     public IReadOnlyDictionary<string, TableRules> Tables { get; }
 
     /// <summary>The buckets by name.</summary>
     public IReadOnlyDictionary<string, BucketRules> Buckets { get; }
 
-    /// <summary>Tables (by name) and buckets (as <c>bucket name</c>) whose read list did not parse (logged once per load).</summary>
+    /// <summary>Tables (as <c>{database}.{table}</c>) and buckets (as <c>bucket name</c>) whose read list did not parse (logged once per load).</summary>
     public IReadOnlyList<string> Unparsable { get; }
 
     /// <summary>Reads the project's tables and buckets for <paramref name="epoch"/>.</summary>
@@ -43,26 +39,30 @@ internal sealed class ProjectRules
     {
         ArgumentNullException.ThrowIfNull(schemas);
         ArgumentNullException.ThrowIfNull(buckets);
-        var schema = await schemas.GetAsync(projectId, cancellationToken).ConfigureAwait(false);
+        var databases = await schemas.GetAsync(projectId, cancellationToken).ConfigureAwait(false);
         var bucketRules = await buckets.GetAsync(projectId, cancellationToken).ConfigureAwait(false);
-        return From(schema, bucketRules, epoch);
+        return From(databases, bucketRules, epoch);
     }
 
-    public static ProjectRules From(SchemaSummary schema, IReadOnlyList<BucketReadRule> buckets, long epoch)
+    public static ProjectRules From(IReadOnlyList<DatabaseSummary> databases, IReadOnlyList<BucketReadRule> buckets, long epoch)
     {
-        ArgumentNullException.ThrowIfNull(schema);
+        ArgumentNullException.ThrowIfNull(databases);
         ArgumentNullException.ThrowIfNull(buckets);
         var tables = new Dictionary<string, TableRules>(StringComparer.Ordinal);
         var unparsable = new List<string>();
-        foreach (var table in schema.Tables)
+        foreach (var database in databases)
         {
-            var rules = ParseRead(table.Read);
-            if (rules is null)
+            foreach (var table in database.Tables)
             {
-                unparsable.Add(table.Name);
-            }
+                var key = Channels.ChannelKeys.TableKey(database.Name, table.Name);
+                var rules = ParseRead(table.Read);
+                if (rules is null)
+                {
+                    unparsable.Add(key);
+                }
 
-            tables[table.Name] = new TableRules(table.Name, rules, table.Fields.ToDictionary(f => f.Name, StringComparer.Ordinal));
+                tables[key] = new TableRules(table.Name, rules, table.Fields.ToDictionary(f => f.Name, StringComparer.Ordinal), database.Name);
+            }
         }
 
         var bucketsByName = new Dictionary<string, BucketRules>(StringComparer.Ordinal);
@@ -77,7 +77,7 @@ internal sealed class ProjectRules
             bucketsByName[bucket.Name] = new BucketRules(bucket.Name, rules);
         }
 
-        return new ProjectRules(epoch, schema.Version, tables, bucketsByName, unparsable);
+        return new ProjectRules(epoch, tables, bucketsByName, unparsable);
     }
 
     private static PermissionRules? ParseRead(IReadOnlyList<string> read)
@@ -93,8 +93,18 @@ internal sealed class ProjectRules
     }
 }
 
-/// <summary>One table: its read rules (null when they did not parse) and its columns.</summary>
-internal sealed record TableRules(string Name, PermissionRules? Rules, IReadOnlyDictionary<string, ColumnSummary> Fields)
+/// <summary>
+/// The events that change a project's tables or their rules, after which <see cref="ProjectRules"/> loads again and a
+/// resume stops (spec 0042, spec 0046): an applied migration, and from spec 0094 (AC-18) a created or deleted database,
+/// so a replay never crosses into a new database that reuses a dropped one's name.
+/// </summary>
+internal static class SchemaEvents
+{
+    public static IReadOnlyList<string> Types { get; } = [Wire.Events.MigrationApplied.Type, Wire.Events.DatabaseCreated.Type, Wire.Events.DatabaseDeleted.Type];
+}
+
+/// <summary>One table: its read rules (null when they did not parse), its columns and its database's name (spec 0094).</summary>
+internal sealed record TableRules(string Name, PermissionRules? Rules, IReadOnlyDictionary<string, ColumnSummary> Fields, string Database)
 {
     /// <summary>Whether the caller may subscribe: a bypass caller always; under rules, only when the read list is not empty.</summary>
     public bool OpenTo(PermissionCaller caller) => caller.Bypass || Rules is { Read.Count: > 0 };

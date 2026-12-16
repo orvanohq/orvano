@@ -42,14 +42,14 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
 
         await using var read = await host.McpAsync(reader, Cancel);
         var listed = await read.ListToolsAsync(cancellationToken: Cancel);
-        Assert.Equal(["describe_schema", "generate_types", "get_doc", "get_project_overview", "get_project_usage", "get_skill", "list_database_backups", "list_pending_approvals", "query_rows", "search_docs"], listed.Select(t => t.Name));
+        Assert.Equal(["describe_schema", "generate_types", "get_doc", "get_project_overview", "get_project_usage", "get_skill", "list_database_backups", "list_databases", "list_pending_approvals", "query_rows", "search_docs"], listed.Select(t => t.Name));
         var apply = Assert.Single((await (await host.McpAsync(writer, Cancel)).ListToolsAsync(cancellationToken: Cancel)), t => t.Name == "apply_migration");
         Assert.True(apply.ProtocolTool.Annotations!.DestructiveHint);
         Assert.False(apply.ProtocolTool.Annotations.ReadOnlyHint);
         Assert.Null(apply.ProtocolTool.OutputSchema);
 
         // A tool outside the token's scopes is still dispatched, and refused by the pipeline.
-        Assert.Equal("auth.scope_required", CodeOf(await CallAsync(read, "insert_rows", new() { ["table"] = "todos", ["rows"] = new[] { new { title = "x" } } })));
+        Assert.Equal("auth.scope_required", CodeOf(await CallAsync(read, "insert_rows", new() { ["database"] = "default", ["table"] = "todos", ["rows"] = new[] { new { title = "x" } } })));
         var unknown = await Assert.ThrowsAsync<McpProtocolException>(() => CallAsync(read, "drop_everything"));
         Assert.Equal(McpErrorCode.InvalidParams, unknown.ErrorCode);
         Assert.Contains("Unknown tool: drop_everything", unknown.Message, StringComparison.Ordinal);
@@ -57,14 +57,14 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
         await using var write = await host.McpAsync(writer, Cancel);
         foreach (var (tool, arguments, field) in new (string, Dictionary<string, object?>, string)[]
         {
-            ("plan_migration", new() { ["operations"] = Todos, ["colour"] = "red" }, "colour"),
-            ("plan_migration", new() { ["description"] = "No operations" }, "operations"),
-            ("plan_migration", new() { ["operations"] = Todos, ["dry_run"] = "yes" }, "dry_run"),
-            ("plan_migration", new() { ["operations"] = Todos, ["idempotency_key"] = "" }, "idempotency_key"),
-            ("query_rows", new() { ["table"] = ".." }, "table"),
-            ("query_rows", new() { ["table"] = "%2e%2e" }, "table"),
-            ("query_rows", new() { ["table"] = "a/b" }, "table"),
-            ("query_rows", new() { ["table"] = "todos", ["limit"] = null }, "limit"),
+            ("plan_migration", new() { ["database"] = "default", ["operations"] = Todos, ["colour"] = "red" }, "colour"),
+            ("plan_migration", new() { ["database"] = "default", ["description"] = "No operations" }, "operations"),
+            ("plan_migration", new() { ["database"] = "default", ["operations"] = Todos, ["dry_run"] = "yes" }, "dry_run"),
+            ("plan_migration", new() { ["database"] = "default", ["operations"] = Todos, ["idempotency_key"] = "" }, "idempotency_key"),
+            ("query_rows", new() { ["database"] = "default", ["table"] = ".." }, "table"),
+            ("query_rows", new() { ["database"] = "default", ["table"] = "%2e%2e" }, "table"),
+            ("query_rows", new() { ["database"] = "default", ["table"] = "a/b" }, "table"),
+            ("query_rows", new() { ["database"] = "default", ["table"] = "todos", ["limit"] = null }, "limit"),
         })
         {
             var refused = await CallAsync(write, tool, arguments);
@@ -75,7 +75,7 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Empty(await ColumnAsync(owner, "SELECT id::text FROM db_meta.migrations", Cancel));
 
         // A field error of the operation comes back as one line per field.
-        var invalid = await CallAsync(write, "plan_migration", new() { ["operations"] = new[] { new { type = "add_column", table = "todos" } } });
+        var invalid = await CallAsync(write, "plan_migration", new() { ["database"] = "default", ["operations"] = new[] { new { type = "add_column", table = "todos" } } });
         Assert.Equal("request.validation_failed", CodeOf(invalid));
         Assert.Contains("\nbody.operations[0].", invalid.Text(), StringComparison.Ordinal);
         Assert.Contains("\nRequest ID: req_", invalid.Text(), StringComparison.Ordinal);
@@ -96,7 +96,7 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
         var audit = await ColumnAsync(owner, "SELECT id::text FROM core.audit_events", Cancel);
 
         await using var mcp = await host.McpAsync(token, Cancel);
-        var planned = await CallAsync(mcp, "plan_migration", new() { ["operations"] = Todos });
+        var planned = await CallAsync(mcp, "plan_migration", new() { ["database"] = "default", ["operations"] = Todos });
         var plannedId = planned.Structured().GetProperty("id").GetString()!;
         migrations = await ColumnAsync(owner, "SELECT id::text FROM db_meta.migrations", Cancel);
         audit = await ColumnAsync(owner, "SELECT id::text FROM core.audit_events", Cancel);
@@ -104,10 +104,10 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
         await using var dry = await host.McpAsync(dryOnly, Cancel);
         foreach (var (tool, arguments) in new (string, Dictionary<string, object?>)[]
         {
-            ("plan_migration", new() { ["operations"] = Todos }),
-            ("apply_migration", new() { ["migration_id"] = plannedId }),
-            ("insert_rows", new() { ["table"] = "notes", ["rows"] = new[] { new { body = "x" } } }),
-            ("set_table_permissions", new() { ["table"] = "notes", ["read"] = new[] { "guests" } }),
+            ("plan_migration", new() { ["database"] = "default", ["operations"] = Todos }),
+            ("apply_migration", new() { ["database"] = "default", ["migration_id"] = plannedId }),
+            ("insert_rows", new() { ["database"] = "default", ["table"] = "notes", ["rows"] = new[] { new { body = "x" } } }),
+            ("set_table_permissions", new() { ["database"] = "default", ["table"] = "notes", ["read"] = new[] { "guests" } }),
         })
         {
             var refused = await CallAsync(dry, tool, arguments);
@@ -127,13 +127,13 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Empty(await ColumnAsync(owner, $"SELECT 1::text FROM information_schema.tables WHERE table_name = 'todos'", Cancel));
         Assert.Empty(await ColumnAsync(owner, "SELECT 1::text FROM core.outbox_events WHERE type LIKE 'db.row.%'", Cancel));
 
-        var first = await CallAsync(mcp, "plan_migration", new() { ["idempotency_key"] = "plan-1", ["description"] = "Todos", ["operations"] = Todos });
-        var again = await CallAsync(mcp, "plan_migration", new() { ["operations"] = Todos, ["description"] = "Todos", ["idempotency_key"] = "plan-1" });
+        var first = await CallAsync(mcp, "plan_migration", new() { ["database"] = "default", ["idempotency_key"] = "plan-1", ["description"] = "Todos", ["operations"] = Todos });
+        var again = await CallAsync(mcp, "plan_migration", new() { ["database"] = "default", ["operations"] = Todos, ["description"] = "Todos", ["idempotency_key"] = "plan-1" });
         Assert.False(again.IsError, again.Text());
         Assert.Equal(first.Structured().GetProperty("id").GetString(), again.Structured().GetProperty("id").GetString());
         Assert.DoesNotContain("Replayed:", first.Text(), StringComparison.Ordinal);
         Assert.EndsWith("\nReplayed: this is the answer of an earlier call with the same idempotency_key.", again.Text(), StringComparison.Ordinal);
-        var reused = await CallAsync(mcp, "plan_migration", new() { ["idempotency_key"] = "plan-1", ["description"] = "Other", ["operations"] = Todos });
+        var reused = await CallAsync(mcp, "plan_migration", new() { ["database"] = "default", ["idempotency_key"] = "plan-1", ["description"] = "Other", ["operations"] = Todos });
         Assert.Equal("idempotency.key_reused", CodeOf(reused));
         Assert.Contains("Hint: This idempotency_key was used with other arguments.", reused.Text(), StringComparison.Ordinal);
     }
@@ -150,17 +150,18 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
         var (_, token) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.read", "database.write", "admin"]);
         await using var mcp = await host.McpAsync(token, Cancel);
 
-        var drop = await CallAsync(mcp, "plan_migration", new() { ["operations"] = new[] { Op("drop_column", "notes", new { column = "extra" }) } });
+        var drop = await CallAsync(mcp, "plan_migration", new() { ["database"] = "default", ["operations"] = new[] { Op("drop_column", "notes", new { column = "extra" }) } });
         var dropId = drop.Structured().GetProperty("id").GetString()!;
-        var waits = await CallAsync(mcp, "apply_migration", new() { ["migration_id"] = dropId, ["confirm"] = drop.Structured().GetProperty("confirm") });
+        var waits = await CallAsync(mcp, "apply_migration", new() { ["database"] = "default", ["migration_id"] = dropId, ["confirm"] = drop.Structured().GetProperty("confirm") });
         Assert.False(waits.IsError, waits.Text());
         Assert.Equal("pending", waits.Structured().GetProperty("pending_approval").GetProperty("status").GetString());
         Assert.Equal("planned", waits.Structured().GetProperty("status").GetString());
         Assert.Equal(["extra"], await ColumnAsync(owner, "SELECT a.attname::text FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relname = 'notes' AND a.attname = 'extra' AND NOT a.attisdropped", Cancel));
 
-        var rules = await CallAsync(mcp, "set_table_permissions", new() { ["table"] = "notes", ["read"] = new[] { "guests" } });
+        var rules = await CallAsync(mcp, "set_table_permissions", new() { ["database"] = "default", ["table"] = "notes", ["read"] = new[] { "guests" } });
         var applied = await CallAsync(mcp, "apply_migration", new()
         {
+            ["database"] = "default",
             ["migration_id"] = rules.Structured().GetProperty("id").GetString(),
             ["confirm"] = rules.Structured().GetProperty("confirm"),
         });
@@ -168,13 +169,13 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
 
         // 150 rows of 2,000 characters make a page well over the 256 KiB cap of a read tool; the write itself is never capped.
         var text = new string('n', 2_000);
-        var inserted = await CallAsync(mcp, "insert_rows", new() { ["table"] = "notes", ["rows"] = Enumerable.Range(0, 150).Select(_ => new { body = text }).ToArray() });
+        var inserted = await CallAsync(mcp, "insert_rows", new() { ["database"] = "default", ["table"] = "notes", ["rows"] = Enumerable.Range(0, 150).Select(_ => new { body = text }).ToArray() });
         Assert.False(inserted.IsError, inserted.Text());
-        var big = await CallAsync(mcp, "query_rows", new() { ["table"] = "notes", ["limit"] = 200 });
+        var big = await CallAsync(mcp, "query_rows", new() { ["database"] = "default", ["table"] = "notes", ["limit"] = 200 });
         Assert.Equal("mcp.result_too_large", CodeOf(big));
         Assert.Contains("Hint: Ask for less: use select, filter or a smaller limit.", big.Text(), StringComparison.Ordinal);
         Assert.DoesNotContain(text, big.Text(), StringComparison.Ordinal);
-        var small = await CallAsync(mcp, "query_rows", new() { ["table"] = "notes", ["limit"] = 5, ["select"] = "id" });
+        var small = await CallAsync(mcp, "query_rows", new() { ["database"] = "default", ["table"] = "notes", ["limit"] = 5, ["select"] = "id" });
         Assert.False(small.IsError, small.Text());
     }
 }

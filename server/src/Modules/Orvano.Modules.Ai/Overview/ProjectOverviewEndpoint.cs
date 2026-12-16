@@ -48,29 +48,31 @@ internal sealed record OverviewRules(IReadOnlyList<string> Read, IReadOnlyList<s
 /// <param name="Rules">Its permission rules.</param>
 internal sealed record OverviewTable(string Name, IReadOnlyList<string> Columns, OverviewRules Rules);
 
-/// <summary>The project's database in short.</summary>
-/// <param name="Version">The schema version, 0 before the first migration.</param>
-/// <param name="UpdatedAt">When the last migration applied, or null.</param>
-/// <param name="Tables">The tables.</param>
-internal sealed record OverviewDatabase(int Version, DateTimeOffset? UpdatedAt, IReadOnlyList<OverviewTable> Tables);
+/// <summary>One database of the project in short (spec 0094).</summary>
+/// <param name="Name">The database's name, <c>default</c> for the project's own.</param>
+/// <param name="Type">Its type, <c>postgres</c>.</param>
+/// <param name="Version">Its schema version, 0 before the first migration.</param>
+/// <param name="UpdatedAt">When its last migration applied, or null.</param>
+/// <param name="Tables">Its tables.</param>
+internal sealed record OverviewDatabase(string Name, string Type, int Version, DateTimeOffset? UpdatedAt, IReadOnlyList<OverviewTable> Tables);
 
 /// <summary>
-/// The answer of <c>project.get_overview</c> (spec 0035, AC-11): the project, the caller, the URLs, the database summary
-/// (null for an agent without <c>database.read</c>) and next step hints.
+/// The answer of <c>project.get_overview</c> (spec 0035, AC-11): the project, the caller, the URLs, every database in short
+/// (spec 0094; null for an agent without <c>database.read</c>) and next step hints.
 /// </summary>
 /// <param name="Project">The project.</param>
 /// <param name="Caller">The caller.</param>
 /// <param name="Urls">The URLs.</param>
-/// <param name="Database">The database summary, or null when the caller may not read it.</param>
+/// <param name="Databases">Every database, <c>default</c> first, or null when the caller may not read them.</param>
 /// <param name="NextSteps">Short hints on what to do next.</param>
-internal sealed record ProjectOverviewBody(OverviewProject Project, OverviewCaller Caller, OverviewUrls Urls, OverviewDatabase? Database, IReadOnlyList<string> NextSteps);
+internal sealed record ProjectOverviewBody(OverviewProject Project, OverviewCaller Caller, OverviewUrls Urls, IReadOnlyList<OverviewDatabase>? Databases, IReadOnlyList<string> NextSteps);
 
 /// <summary><c>GET /v1/project/overview</c> (spec 0035, AC-11), the MCP tool <c>get_project_overview</c>.</summary>
 internal static class ProjectOverviewEndpoint
 {
     // Spec 0035: the MCP tool's description, written for a model.
     private const string OverviewTool = """
-        Start here. Answers the project you work in, who you are (your token's name, scopes, whether it may only dry run, when it expires, and your issuer's role), the API, MCP and console URLs, a short list of the tables with their columns and permission rules (when your token may read the database), and next steps. Call it first, and again when you are unsure what you may do.
+        Start here. Answers the project you work in, who you are (your token's name, scopes, whether it may only dry run, when it expires, and your issuer's role), the API, MCP and console URLs, every database (default first) with its tables, their columns and permission rules (when your token may read the database), and next steps. Call it first, and again when you are unsure what you may do.
         """;
 
     public static void Map(RouteGroupBuilder project)
@@ -79,7 +81,7 @@ internal static class ProjectOverviewEndpoint
             .RequiresRole(ApiRole.Viewer)
             .AllowsAgents()
             .WithName("project.get_overview")
-            .WithSummary("Get an overview of the project for an agent or a person: the project, the caller, the URLs, the tables in short and next steps.")
+            .WithSummary("Get an overview of the project for an agent or a person: the project, the caller, the URLs, every database and its tables in short, and next steps.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound)
             .McpTool("get_project_overview", "Project overview", OverviewTool);
     }
@@ -109,19 +111,19 @@ internal static class ProjectOverviewEndpoint
             : new OverviewCaller("account", actor.Id is { } id ? AccountId.From(id).ToString() : "", actor.Name, role, null, null, null);
 
         // admin alone does not count: an agent must hold database.read itself (spec 0035, AC-6).
-        OverviewDatabase? database = null;
+        List<OverviewDatabase>? databases = null;
         if (agent is null || scopes!.Contains(ApiScopes.DatabaseRead))
         {
-            var summary = await schemas.GetAsync(projectId, cancellationToken).ConfigureAwait(false);
-            database = new OverviewDatabase(summary.Version, summary.UpdatedAt, [.. summary.Tables.Select(t =>
-                new OverviewTable(t.Name, t.Columns, new OverviewRules(t.Read, t.Create, t.Update, t.Delete)))]);
+            var summaries = await schemas.GetAsync(projectId, cancellationToken).ConfigureAwait(false);
+            databases = [.. summaries.Select(summary => new OverviewDatabase(summary.Name, summary.Type, summary.Version, summary.UpdatedAt, [.. summary.Tables.Select(t =>
+                new OverviewTable(t.Name, t.Columns, new OverviewRules(t.Read, t.Create, t.Update, t.Delete)))]))];
         }
 
         var origin = publicUrl.Origin;
         var urls = new OverviewUrls(origin + ApiPaths.V1, options.CurrentValue.Mcp.Enabled ? origin + ApiPaths.Mcp : null,
             publicUrl.Console($"/console/project/overview/?project={projectId}"));
-        return TypedResults.Ok(new ProjectOverviewBody(new OverviewProject(project.Id, project.Name), caller, urls, database,
-            OverviewHints.For(database, agent, scopes)));
+        return TypedResults.Ok(new ProjectOverviewBody(new OverviewProject(project.Id, project.Name), caller, urls, databases,
+            OverviewHints.For(databases, agent, scopes)));
     }
 }
 
@@ -135,15 +137,16 @@ internal static class OverviewHints
     public const string CannotWrite = "This token cannot change tables or rows.";
     public const string ExplainErrors = "When a call fails, call explain_error with its request ID.";
 
-    public static IReadOnlyList<string> For(OverviewDatabase? database, AgentCaller? agent, IReadOnlyList<string>? scopes)
+    public static IReadOnlyList<string> For(IReadOnlyList<OverviewDatabase>? databases, AgentCaller? agent, IReadOnlyList<string>? scopes)
     {
         var steps = new List<string>();
-        if (database is { Tables.Count: 0 })
+        var tables = databases?.Sum(d => d.Tables.Count);
+        if (tables == 0)
         {
             steps.Add(NoTables);
         }
 
-        if (database is { Tables.Count: > 0 })
+        if (tables > 0)
         {
             steps.Add(ReadTables);
         }

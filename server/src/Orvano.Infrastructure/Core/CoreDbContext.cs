@@ -53,7 +53,7 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
             {
                 table.HasCheckConstraint("ck_outbox_events_actor", ActorCheck);
                 table.HasCheckConstraint("ck_outbox_events_call", CallCheck);
-                table.HasCheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}$'");
+                table.HasCheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}(\\.[a-z0-9_-]{1,63})?$'");
             });
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Id).ValueGeneratedNever();

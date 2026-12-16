@@ -87,8 +87,9 @@ public static class EventBodies
     }
 
     /// <summary>
-    /// A row event: created <c>{table, row}</c>, updated <c>{table, row, changed}</c>, deleted <c>{table, row: {id}}</c>;
-    /// past <paramref name="maxBytes"/> the short form with <c>truncated</c>.
+    /// A row event: created <c>{table, row}</c>, updated <c>{table, row, changed}</c>, deleted <c>{table, row: {id}}</c>,
+    /// each with the payload's <c>database</c> and <c>database_id</c> (spec 0094, AC-15); past <paramref name="maxBytes"/>
+    /// the short form with <c>truncated</c>.
     /// </summary>
     public static BuiltEvent RowEvent(EventEnvelope envelope, string table, JsonElement row, string type, int maxBytes)
     {
@@ -96,12 +97,13 @@ public static class EventBodies
         var topic = EventTopic.Of(type, envelope.Resource);
         if (type == RowDeleted.Type)
         {
-            return Build(envelope, type, topic, ShortRow(table, row), truncated: null);
+            return Build(envelope, type, topic, ShortRow(table, row, envelope.Payload), truncated: null);
         }
 
         var data = WriteObject(writer =>
         {
             writer.WriteString("table", table);
+            WriteDatabase(writer, envelope.Payload);
             writer.WritePropertyName("row");
             row.WriteTo(writer);
             if (type == RowUpdated.Type && envelope.Payload.TryGetProperty("changed", out var changed))
@@ -111,7 +113,19 @@ public static class EventBodies
             }
         });
         var built = Build(envelope, type, topic, data, truncated: null);
-        return built.Bytes.Length <= maxBytes ? built : Build(envelope, type, topic, ShortRow(table, row), truncated: true);
+        return built.Bytes.Length <= maxBytes ? built : Build(envelope, type, topic, ShortRow(table, row, envelope.Payload), truncated: true);
+    }
+
+    // The row's database by name and ID (spec 0094, AC-15), copied from the event's payload.
+    private static void WriteDatabase(Utf8JsonWriter writer, JsonElement payload)
+    {
+        foreach (var name in (ReadOnlySpan<string>)["database", "database_id"])
+        {
+            if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
+            {
+                writer.WriteString(name, value.GetString());
+            }
+        }
     }
 
     /// <summary>
@@ -160,9 +174,10 @@ public static class EventBodies
     });
 
     /// <summary>A deleted or cut row event's data: the table and the row's <c>id</c> only.</summary>
-    public static JsonElement ShortRow(string table, JsonElement row) => WriteObject(writer =>
+    public static JsonElement ShortRow(string table, JsonElement row, JsonElement payload) => WriteObject(writer =>
     {
         writer.WriteString("table", table);
+        WriteDatabase(writer, payload);
         writer.WriteStartObject("row");
         if (row.TryGetProperty("id", out var id))
         {

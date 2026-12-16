@@ -28,11 +28,15 @@ public abstract partial class EventDefinition
     public string Description { get; }
 
     /// <summary>
-    /// The noun the event's resource names, such as <c>table</c> or <c>bucket</c>, matching <c>^[a-z][a-z0-9_]*$</c>; or
-    /// <see langword="null"/> when the event is about no resource. With a noun, the type has three parts and the outbox
-    /// writer requires a resource name (spec 0008, "Topic name").
+    /// The noun the event's resource names, such as <c>bucket</c>, or two nouns joined by a dot, such as
+    /// <c>database.table</c> (spec 0094), each matching <c>^[a-z][a-z0-9_]*$</c>; or <see langword="null"/> when the
+    /// event is about no resource. With a noun, the type has three parts and the outbox writer requires a resource with
+    /// one name per noun (spec 0008, "Topic name").
     /// </summary>
     public string? Resource { get; }
+
+    /// <summary>How many dot separated names the event's resource has: 0 with no noun, else 1 or 2.</summary>
+    public int ResourceParts => Resource is null ? 0 : Resource.Count(c => c == '.') + 1;
 
     /// <summary>The payload's type.</summary>
     public abstract Type PayloadType { get; }
@@ -43,7 +47,7 @@ public abstract partial class EventDefinition
     /// <summary>Whether a type follows the grammar <c>^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,2}$</c>.</summary>
     public static bool IsValidType(string? type) => type is not null && TypeGrammar().IsMatch(type);
 
-    /// <summary>Whether a resource noun follows the grammar <c>^[a-z][a-z0-9_]*$</c>.</summary>
+    /// <summary>Whether a resource noun follows the grammar <c>^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$</c>: one noun or two.</summary>
     public static bool IsValidResourceNoun(string? noun) => noun is not null && NounGrammar().IsMatch(noun);
 
     /// <inheritdoc />
@@ -52,7 +56,7 @@ public abstract partial class EventDefinition
     [GeneratedRegex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,2}$", RegexOptions.CultureInvariant)]
     private static partial Regex TypeGrammar();
 
-    [GeneratedRegex("^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$", RegexOptions.CultureInvariant)]
     private static partial Regex NounGrammar();
 }
 

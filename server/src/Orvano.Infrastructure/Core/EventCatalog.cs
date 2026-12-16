@@ -36,7 +36,7 @@ public sealed class EventCatalog
             {
                 if (!EventDefinition.IsValidResourceNoun(noun))
                 {
-                    throw new InvalidOperationException($"The event type '{definition.Type}' has the resource noun '{noun}', which breaks the grammar: lowercase snake_case, such as table.");
+                    throw new InvalidOperationException($"The event type '{definition.Type}' has the resource noun '{noun}', which breaks the grammar: one or two lowercase snake_case nouns joined by a dot, such as bucket or database.table.");
                 }
 
                 if (definition.Type.Count(c => c == '.') != 2)

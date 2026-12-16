@@ -29,7 +29,7 @@ internal static class WebhooksErrors
 
     public static readonly ErrorDefinition EventPatternInvalid = new("webhook.event_pattern_invalid", 422, "That event pattern matches nothing",
         "An event pattern is *, or 2 or 3 dot separated parts of lowercase letters, digits, _ and - or *, that matches a deliverable event type or topic. A webhook holds 1 to 50 patterns, none twice.",
-        "Use a type or topic such as db.posts.* or user.created; list the types with GET /v1/webhooks/event_types.",
+        "Use a type or topic such as db.default.posts.* or user.created; list the types with GET /v1/webhooks/event_types.",
         Docs);
 
     public static readonly ErrorDefinition MessageNotFound = new("webhook_message.not_found", 404, "No such webhook message",

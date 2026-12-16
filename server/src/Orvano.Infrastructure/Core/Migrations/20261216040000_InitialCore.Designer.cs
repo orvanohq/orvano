@@ -13,7 +13,7 @@ using Orvano.Infrastructure.Core;
 namespace Orvano.Infrastructure.Core.Migrations
 {
     [DbContext(typeof(CoreDbContext))]
-    [Migration("20261203071801_InitialCore")]
+    [Migration("20261216040000_InitialCore")]
     partial class InitialCore
     {
         /// <inheritdoc />
@@ -643,7 +643,7 @@ namespace Orvano.Infrastructure.Core.Migrations
 
                             t.HasCheckConstraint("ck_outbox_events_call", "(call_run_id IS NULL) = (call_depth IS NULL) AND (call_depth IS NULL OR (actor_type = 'function' AND call_depth BETWEEN 1 AND 10))");
 
-                            t.HasCheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}$'");
+                            t.HasCheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}(\\.[a-z0-9_-]{1,63})?$'");
                         });
                 });
 

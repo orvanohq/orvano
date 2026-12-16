@@ -28,17 +28,21 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
         {
             (object Message, string Code, string? Field)[] cases =
             [
-                (new { type = "subscribe", id = "bad id", channel = "db.notes" }, "realtime.message_invalid", null),
+                (new { type = "subscribe", id = "bad id", channel = "db.default.notes" }, "realtime.message_invalid", null),
                 (new { type = "subscribe", id = "s", channel = 42 }, "realtime.message_invalid", null),
                 (new { type = "subscribe", id = "s", channel = "db.Notes" }, "realtime.channel_invalid", null),
-                (new { type = "subscribe", id = "s", channel = "db.notes.42" }, "realtime.channel_invalid", null),
+                (new { type = "subscribe", id = "s", channel = "db.default.notes.42" }, "realtime.channel_invalid", null),
                 (new { type = "subscribe", id = "s", channel = "presence.lob..by" }, "realtime.channel_invalid", null),
-                (new { type = "subscribe", id = "s", channel = "db.nothing" }, "realtime.channel_not_found", null),
-                (new { type = "subscribe", id = "s", channel = "db.secrets" }, "realtime.channel_not_found", null),
+                // Spec 0094, AC-18: the old form names no database and is refused, never read as a database and table.
+                (new { type = "subscribe", id = "s", channel = "db.notes" }, "realtime.channel_invalid", null),
+                (new { type = "subscribe", id = "s", channel = "db.notes.0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b" }, "realtime.channel_invalid", null),
+                (new { type = "subscribe", id = "s", channel = "db.default.nothing" }, "realtime.channel_not_found", null),
+                (new { type = "subscribe", id = "s", channel = "db.nowhere.notes" }, "realtime.channel_not_found", null),
+                (new { type = "subscribe", id = "s", channel = "db.default.secrets" }, "realtime.channel_not_found", null),
                 (new { type = "subscribe", id = "s", channel = "storage.avatars" }, "realtime.channel_not_found", null),
                 (new { type = "subscribe", id = "s", channel = "account", filter = new { a = 1 } }, "realtime.filter_invalid", null),
-                (new { type = "subscribe", id = "s", channel = "db.notes", filter = new { nothing = 1 } }, "realtime.filter_invalid", "nothing"),
-                (new { type = "subscribe", id = "s", channel = "db.notes", filter = new { title = 1 } }, "realtime.filter_invalid", "title"),
+                (new { type = "subscribe", id = "s", channel = "db.default.notes", filter = new { nothing = 1 } }, "realtime.filter_invalid", "nothing"),
+                (new { type = "subscribe", id = "s", channel = "db.default.notes", filter = new { title = 1 } }, "realtime.filter_invalid", "title"),
                 (new { type = "unsubscribe", id = "nope" }, "realtime.subscription_not_found", null),
                 (new { type = "presence" }, "realtime.message_invalid", null),
                 (new { type = "anything" }, "realtime.message_invalid", null),
@@ -57,8 +61,8 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
             await socket.SendTextAsync("{not json");
             await socket.ExpectErrorAsync("realtime.message_invalid");
 
-            await socket.SubscribeAsync("s", "db.notes");
-            await socket.SendAsync(new { type = "subscribe", id = "s", channel = "db.notes" });
+            await socket.SubscribeAsync("s", "db.default.notes");
+            await socket.SendAsync(new { type = "subscribe", id = "s", channel = "db.default.notes" });
             Assert.Equal("s", (await socket.ExpectErrorAsync("realtime.subscription_exists")).GetProperty("id").GetString());
             await socket.SubscribeAsync("me", "account");
             await socket.SendAsync(new { type = "unsubscribe", id = "s" });
@@ -77,7 +81,7 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
         var (keyed, _) = await host.SignedInAsync(project, realtimeOnly);
         await using (keyed)
         {
-            await keyed.SendAsync(new { type = "subscribe", id = "s", channel = "db.notes" });
+            await keyed.SendAsync(new { type = "subscribe", id = "s", channel = "db.default.notes" });
             var error = await keyed.ExpectErrorAsync("realtime.channel_forbidden");
             Assert.Contains("database.read", error.GetProperty("hint").GetString(), StringComparison.Ordinal);
             await keyed.SendAsync(new { type = "subscribe", id = "me", channel = "account" });
@@ -103,8 +107,8 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
         var (limited, _) = await host.SignedInAsync(project, null);
         await using (limited)
         {
-            await limited.SubscribeAsync("one", "db.notes");
-            await limited.SendAsync(new { type = "subscribe", id = "two", channel = "db.notes" });
+            await limited.SubscribeAsync("one", "db.default.notes");
+            await limited.SendAsync(new { type = "subscribe", id = "two", channel = "db.default.notes" });
             await limited.ExpectErrorAsync("realtime.subscription_limit");
             // auth, two subscribes and seven pings make ten messages; the eleventh breaks the window.
             for (var i = 0; i < 7; i++)
@@ -133,7 +137,7 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
         }
 
         await using var silent = await host.ConnectAsync(project, protocol: "orvano.v1");
-        await silent.SendAsync(new { type = "subscribe", id = "s", channel = "db.notes" });
+        await silent.SendAsync(new { type = "subscribe", id = "s", channel = "db.default.notes" });
         await silent.ExpectErrorAsync("realtime.auth_required");
         Assert.Equal(4001, await silent.ExpectCloseAsync());
     }

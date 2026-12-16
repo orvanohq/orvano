@@ -16061,7 +16061,7 @@
         "x-mcp": {
           "tool": "list_database_backups",
           "title": "List database backups",
-          "description": "List the backups that hold this project's database rows, newest first: its own project backups and every instance backup. Each says whether the project's tables still match it (schema_matches) and whether a person could restore from it now (restorable). Restoring is for admin people in the console or CLI only; an agent cannot restore.",
+          "description": "List the backups that hold this project's database rows, newest first: its own project backups and every instance backup. A backup holds every database of the project. Each says whether the tables of every database still match it (schema_matches; creating or deleting a database changes that too) and whether a person could restore from it now (restorable). Restoring is for admin people in the console or CLI only; an agent cannot restore.",
           "read_only": true,
           "destructive": false,
           "idempotent": true
@@ -18058,7 +18058,7 @@
           "title": "Ask to delete a database",
           "description": "Ask a person to delete a database with every table and row in it, its migrations and its SQL console, for good. Nothing is deleted now: the answer is pending_approval (its id, status and expires_at), and a member approves or rejects it in the console within 24 hours. Inputs: database (its name; default can never be deleted) and reason (optional, at most 500 characters, shown to the person). If its schema changes before they approve, the request is voided and you ask again. Poll list_pending_approvals to see the decision. Asking twice for the same database answers the same approval. Try it with dry_run: true.",
           "read_only": false,
-          "destructive": true,
+          "destructive": false,
           "idempotent": false
         },
         "x-orvano-errors": [
@@ -44652,7 +44652,7 @@
         "x-mcp": {
           "tool": "create_function_trigger",
           "title": "Add a function trigger",
-          "description": "Add a trigger to a function, so it runs by itself. kind event: events is 1 to 20 event patterns, the same as a webhook's (db.<table>.created|updated|deleted, user.created, storage.file.*, * for every event); the function gets a POST / with the event as JSON (id, type, resource, project_id, actor, occurred_at, payload) and the headers Orvano-Trigger: event and Orvano-Event-Id, and fires only for events after the trigger was made. kind cron: cron is a 5 field cron line such as 0 9 * * * and time_zone an IANA zone (default UTC); the function gets a POST / with {trigger_id, cron, time_zone, fired_at}. A run is at least once, so a function should dedupe by Orvano-Event-Id. A function's own writes never fire its own triggers, and chains of functions stop at depth 5. A function holds at most 10 triggers and a project 20 cron triggers. Needs an agent token with the admin scope.",
+          "description": "Add a trigger to a function, so it runs by itself. kind event: events is 1 to 20 event patterns, the same as a webhook's (db.<database>.<table>.created|updated|deleted, user.created, storage.file.*, * for every event); the function gets a POST / with the event as JSON (id, type, resource, project_id, actor, occurred_at, payload) and the headers Orvano-Trigger: event and Orvano-Event-Id, and fires only for events after the trigger was made. kind cron: cron is a 5 field cron line such as 0 9 * * * and time_zone an IANA zone (default UTC); the function gets a POST / with {trigger_id, cron, time_zone, fired_at}. A run is at least once, so a function should dedupe by Orvano-Event-Id. A function's own writes never fire its own triggers, and chains of functions stop at depth 5. A function holds at most 10 triggers and a project 20 cron triggers. Needs an agent token with the admin scope.",
           "read_only": false,
           "destructive": false,
           "idempotent": false
@@ -50984,7 +50984,7 @@
         "tags": [
           "project"
         ],
-        "summary": "Get an overview of the project for an agent or a person: the project, the caller, the URLs, the tables in short and next steps.",
+        "summary": "Get an overview of the project for an agent or a person: the project, the caller, the URLs, every database and its tables in short, and next steps.",
         "operationId": "project.get_overview",
         "responses": {
           "200": {
@@ -51140,7 +51140,7 @@
         "x-mcp": {
           "tool": "get_project_overview",
           "title": "Project overview",
-          "description": "Start here. Answers the project you work in, who you are (your token's name, scopes, whether it may only dry run, when it expires, and your issuer's role), the API, MCP and console URLs, a short list of the tables with their columns and permission rules (when your token may read the database), and next steps. Call it first, and again when you are unsure what you may do.",
+          "description": "Start here. Answers the project you work in, who you are (your token's name, scopes, whether it may only dry run, when it expires, and your issuer's role), the API, MCP and console URLs, every database (default first) with its tables, their columns and permission rules (when your token may read the database), and next steps. Call it first, and again when you are unsure what you may do.",
           "read_only": true,
           "destructive": false,
           "idempotent": true
@@ -52541,7 +52541,7 @@
         "tags": [
           "realtime_inspector"
         ],
-        "summary": "Read the events after an inspector cursor, oldest first, with the cursor for the next read. caught_up false means read again at once; gap true means events were skipped because the cursor was too old or trimmed. Filter by one realtime channel (db.{table}, db.{table}.{row id}, storage.{bucket} or account) and by event types.",
+        "summary": "Read the events after an inspector cursor, oldest first, with the cursor for the next read. caught_up false means read again at once; gap true means events were skipped because the cursor was too old or trimmed. Filter by one realtime channel (db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account) and by event types.",
         "operationId": "realtime_inspector.read",
         "parameters": [
           {
@@ -52565,7 +52565,7 @@
           {
             "name": "channel",
             "in": "query",
-            "description": "Only events on this realtime channel: db.{table}, db.{table}.{row id}, storage.{bucket} or account.",
+            "description": "Only events on this realtime channel: db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account.",
             "schema": {
               "type": "string"
             }
@@ -87432,12 +87432,20 @@
       },
       "OverviewDatabase": {
         "required": [
+          "name",
+          "type",
           "version",
           "updated_at",
           "tables"
         ],
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
           "version": {
             "type": "integer",
             "format": "int32"
@@ -87943,7 +87951,7 @@
           "project",
           "caller",
           "urls",
-          "database",
+          "databases",
           "next_steps"
         ],
         "type": "object",
@@ -87957,15 +87965,14 @@
           "urls": {
             "$ref": "#/components/schemas/OverviewUrls"
           },
-          "database": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/OverviewDatabase"
-              }
-            ]
+          "databases": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OverviewDatabase"
+            }
           },
           "next_steps": {
             "type": "array",

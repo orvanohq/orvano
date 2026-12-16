@@ -111,7 +111,8 @@ public sealed record MigrationDiscarded(MigrationId MigrationId, DatabaseId Data
         OrvanoJsonContext.Default.MigrationDiscarded);
 }
 
-// The row events of spec 0032. Each names the table as its resource (topic db.<table>.<action>) and carries the row
+// The row events of spec 0032. Each names its database and table as its resource (spec 0094: <database>.<table>, topic
+// db.<database>.<table>.<action>) and carries the row
 // in the Rows API's wire format, every column, so a delivery needs no second read. Events live Events:Retention.
 
 /// <summary>A row was created through the Rows API (spec 0032).</summary>
@@ -124,13 +125,13 @@ public sealed record RowCreated(string Table, System.Text.Json.JsonElement Row, 
     /// <summary>The event type.</summary>
     public const string Type = "db.row.created";
 
-    /// <summary>The definition, with the resource noun <c>table</c>.</summary>
+    /// <summary>The definition, with the resource nouns <c>database.table</c> (spec 0094).</summary>
     public static EventDefinition<RowCreated> Definition { get; } = new(
         Type,
         "A row was created",
-        "Sent when the Rows API creates a row, once per row of a bulk insert. row holds every column of the new row in the Rows API's wire format; the resource is the table's name.",
+        "Sent when the Rows API creates a row, once per row of a bulk insert. row holds every column of the new row in the Rows API's wire format; the resource is the database's name and the table's, joined by a dot.",
         OrvanoJsonContext.Default.RowCreated,
-        resource: "table");
+        resource: "database.table");
 }
 
 /// <summary>A row was updated through the Rows API (spec 0032).</summary>
@@ -145,13 +146,13 @@ public sealed record RowUpdated(string Table, System.Text.Json.JsonElement Row, 
     /// <summary>The event type.</summary>
     public const string Type = "db.row.updated";
 
-    /// <summary>The definition, with the resource noun <c>table</c>.</summary>
+    /// <summary>The definition, with the resource nouns <c>database.table</c> (spec 0094).</summary>
     public static EventDefinition<RowUpdated> Definition { get; } = new(
         Type,
         "A row was updated",
-        "Sent when the Rows API updates a row, even when no value changed. row holds every column after the change, changed the columns the request sent, and old_owner_id the owner before it; the resource is the table's name.",
+        "Sent when the Rows API updates a row, even when no value changed. row holds every column after the change, changed the columns the request sent, and old_owner_id the owner before it; the resource is the database's name and the table's, joined by a dot.",
         OrvanoJsonContext.Default.RowUpdated,
-        resource: "table");
+        resource: "database.table");
 }
 
 /// <summary>A row was deleted through the Rows API (spec 0032).</summary>
@@ -164,11 +165,11 @@ public sealed record RowDeleted(string Table, System.Text.Json.JsonElement Row, 
     /// <summary>The event type.</summary>
     public const string Type = "db.row.deleted";
 
-    /// <summary>The definition, with the resource noun <c>table</c>.</summary>
+    /// <summary>The definition, with the resource nouns <c>database.table</c> (spec 0094).</summary>
     public static EventDefinition<RowDeleted> Definition { get; } = new(
         Type,
         "A row was deleted",
-        "Sent when the Rows API deletes a row. Rows a cascade deletes or sets to null send no event. row holds every column of the deleted row; the resource is the table's name.",
+        "Sent when the Rows API deletes a row. Rows a cascade deletes or sets to null send no event. row holds every column of the deleted row; the resource is the database's name and the table's, joined by a dot.",
         OrvanoJsonContext.Default.RowDeleted,
-        resource: "table");
+        resource: "database.table");
 }

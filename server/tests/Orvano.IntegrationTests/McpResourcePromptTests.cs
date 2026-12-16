@@ -80,13 +80,13 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
 
         // AC-2: the fixed resources, then one entry per docs page, and the docs template.
         var resources = await mcp.ListResourcesAsync(cancellationToken: Cancel);
-        Assert.Equal(["orvano://project/config", "orvano://schema", "orvano://events"], resources.Take(3).Select(r => r.Uri));
+        Assert.Equal(["orvano://project/config", "orvano://databases", "orvano://events"], resources.Take(3).Select(r => r.Uri));
         // Spec 0078, AC-21: the skills follow the docs pages.
         var pages = resources.Skip(3).Where(r => !r.Uri.StartsWith("orvano://skills/", StringComparison.Ordinal)).ToList();
         Assert.Contains(pages, r => r.Uri == "orvano://docs/start/mcp" && r.MimeType == "text/markdown" && !string.IsNullOrEmpty(r.Description));
         Assert.All(pages, r => Assert.StartsWith("orvano://docs/", r.Uri, StringComparison.Ordinal));
         Assert.Equal(11, resources.Skip(3 + pages.Count).Count(r => r.Uri.StartsWith("orvano://skills/orvano-", StringComparison.Ordinal)));
-        Assert.Equal(["orvano://docs/{slug}", "orvano://skills/{name}"], (await mcp.ListResourceTemplatesAsync(cancellationToken: Cancel)).Select(t => t.UriTemplate));
+        Assert.Equal(["orvano://databases/{database}/schema", "orvano://docs/{slug}", "orvano://skills/{name}"], (await mcp.ListResourceTemplatesAsync(cancellationToken: Cancel)).Select(t => t.UriTemplate));
 
         // AC-4, spec 0075 AC-27: the config in orvano.json's format, secrets by name only and the webhook by origin.
         using (var config = JsonDocument.Parse(await ReadAsync(mcp, "orvano://project/config")))
@@ -108,10 +108,22 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
                 root.GetProperty("omitted").EnumerateArray().Select(o => o.GetProperty("section").GetString()));
         }
 
-        // AC-3: the schema as schema.get answers it.
-        using (var schema = JsonDocument.Parse(await ReadAsync(mcp, "orvano://schema")))
+        // AC-3, spec 0094 AC-22: the databases as list_databases answers them, and one database's schema as schema.get answers it.
+        using (var databases = JsonDocument.Parse(await ReadAsync(mcp, "orvano://databases")))
+        {
+            Assert.Equal(["default"], databases.RootElement.GetProperty("data").EnumerateArray().Select(d => d.GetProperty("name").GetString()));
+        }
+
+        using (var schema = JsonDocument.Parse(await ReadAsync(mcp, "orvano://databases/default/schema")))
         {
             Assert.Contains(schema.RootElement.GetProperty("tables").EnumerateArray(), t => t.GetProperty("name").GetString() == "notes");
+        }
+
+        foreach (var missing in new[] { "orvano://databases/nowhere/schema", "orvano://databases/Not%20A%20Name/schema" })
+        {
+            var refused = await RefusedAsync(() => ReadAsync(mcp, missing));
+            Assert.Equal(McpErrorCode.ResourceNotFound, refused.ErrorCode);
+            Assert.StartsWith("No database ", Said(refused), StringComparison.Ordinal);
         }
 
         // AC-5: deliverable events only.
@@ -223,9 +235,9 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
         await using (var mcp = await host.McpAsync(narrow, Cancel))
         {
             var listed = (await mcp.ListResourcesAsync(cancellationToken: Cancel)).Select(r => r.Uri).ToList();
-            Assert.DoesNotContain("orvano://schema", listed);
+            Assert.DoesNotContain("orvano://databases", listed);
             Assert.Contains("orvano://docs/start/mcp", listed);
-            var refused = await RefusedAsync(() => ReadAsync(mcp, "orvano://schema"));
+            var refused = await RefusedAsync(() => ReadAsync(mcp, "orvano://databases/default/schema"));
             Assert.Equal(McpErrorCode.InvalidRequest, refused.ErrorCode);
             Assert.StartsWith("auth.scope_required:", Said(refused), StringComparison.Ordinal);
             Assert.Matches(@"\(request req_[0-9a-z]{26}\)$", Said(refused));
@@ -240,6 +252,7 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
                 ["auth.security"] = null,
                 ["auth.oauth_providers"] = null,
                 ["platforms"] = null,
+                ["databases"] = "database.read",
                 ["database"] = "database.read",
                 ["realtime.rooms"] = "realtime.read",
                 ["email.topics"] = "email.read",
@@ -264,12 +277,12 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
         await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, $"/v1/members/{member}", admin, project, new { role = "viewer" }), Cancel), HttpStatusCode.OK, Cancel);
         await using (var demoted = await host.McpAsync(issued, Cancel))
         {
-            Assert.Contains("\"notes\"", await ReadAsync(demoted, "orvano://schema"), StringComparison.Ordinal);
+            Assert.Contains("\"notes\"", await ReadAsync(demoted, "orvano://databases/default/schema"), StringComparison.Ordinal);
             Assert.Contains("PLANTED", await ReadAsync(demoted, "orvano://project/config"), StringComparison.Ordinal);
         }
 
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/members/{member}", admin, project), Cancel)).StatusCode);
-        using var gone = await client.SendAsync(McpRaw.Post(issued, """{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"orvano://schema"}}"""), Cancel);
+        using var gone = await client.SendAsync(McpRaw.Post(issued, """{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"orvano://databases"}}"""), Cancel);
         Assert.Equal(HttpStatusCode.Unauthorized, gone.StatusCode);
         Assert.Equal("agent_token.issuer_inactive", (await gone.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("code").GetString());
 
@@ -303,7 +316,7 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
         var (_, token) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: [ApiScopes.DatabaseRead, ApiScopes.LogsRead], name: "Errors");
         await using var mcp = await host.McpAsync(token, Cancel);
 
-        foreach (var uri in new[] { "orvano://nowhere_marker", "orvano://docs/start%zz", "orvano://schema?x=secret_query_marker", "https://example.com/" })
+        foreach (var uri in new[] { "orvano://nowhere_marker", "orvano://docs/start%zz", "orvano://databases?x=secret_query_marker", "https://example.com/" })
         {
             var refused = await RefusedAsync(() => ReadAsync(mcp, uri));
             Assert.Equal(McpErrorCode.ResourceNotFound, refused.ErrorCode);

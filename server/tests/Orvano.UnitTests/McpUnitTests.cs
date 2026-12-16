@@ -80,14 +80,14 @@ public sealed class McpUnitTests
     public void The_committed_contract_gives_the_pinned_tools_with_closed_inlined_input_schemas()
     {
         var tools = McpTools.FromContract(Committed());
-        Assert.Equal(["activate_function_deployment", "apply_migration", "configure_auth", "create_bucket", "create_database_backup", "create_email_template", "create_function", "create_function_trigger",
+        Assert.Equal(["activate_function_deployment", "apply_migration", "configure_auth", "create_bucket", "create_database", "create_database_backup", "create_email_template", "create_function", "create_function_trigger",
             "create_room_rule", "create_site", "create_test_user", "create_webhook", "delete_bucket", "delete_function", "delete_function_trigger", "delete_room_rule",
             "delete_site", "deploy_function", "deploy_function_github", "deploy_site", "describe_schema", "explain_error", "generate_types", "get_auth_config", "get_deployment_status",
             "get_doc", "get_function_build_logs", "get_function_github_link", "get_function_logs", "get_logs", "get_project_overview", "get_project_usage", "get_realtime_stats",
-            "get_site", "get_site_build_logs", "get_skill", "insert_rows", "invoke_function", "link_function_github", "list_buckets", "list_database_backups", "list_email_templates", "list_files",
+            "get_site", "get_site_build_logs", "get_skill", "insert_rows", "invoke_function", "link_function_github", "list_buckets", "list_database_backups", "list_databases", "list_email_templates", "list_files",
             "list_function_builds", "list_function_deployments", "list_function_runs", "list_function_runtimes", "list_function_triggers", "list_functions", "list_pending_approvals",
             "list_room_rules", "list_secrets", "list_site_deployments", "list_sites", "list_users", "list_webhook_messages", "list_webhooks", "plan_migration", "promote_site_deployment",
-            "query_rows", "replay_webhook_message", "rollback_site", "search_docs", "send_test_email", "send_test_webhook", "set_secret", "set_table_permissions", "update_function_trigger",
+            "query_rows", "replay_webhook_message", "request_database_delete", "rollback_site", "search_docs", "send_test_email", "send_test_webhook", "set_secret", "set_table_permissions", "update_function_trigger",
             "update_room_rule"],
             tools.Select(t => t.Name));
         foreach (var tool in tools)
@@ -102,17 +102,20 @@ public sealed class McpUnitTests
         Assert.True(tools.Single(t => t.Name == "set_secret").Destructive);
         Assert.False(tools.Single(t => t.Name == "deploy_function").Destructive);
 
+        // Spec 0094, AC-22: request_database_delete only asks for a person's approval, so it is not destructive.
+        Assert.False(tools.Single(t => t.Name == "request_database_delete").Destructive);
+
         // Spec 0062: invoke_function runs code that may change data; it is a client operation an agent reaches by scope.
         Assert.True(tools.Single(t => t.Name == "invoke_function").Destructive);
         Assert.Equal("functions.write", tools.Single(t => t.Name == "invoke_function").Scope);
 
         var apply = tools.Single(t => t.Name == "apply_migration");
         Assert.True(apply.Destructive);
-        Assert.Equal(["migration_id"], apply.PathArguments);
+        Assert.Equal(["database", "migration_id"], apply.PathArguments);
         var query = tools.Single(t => t.Name == "query_rows");
         Assert.Equal("database.read", query.Scope);
         Assert.Contains("filter", query.QueryArguments);
-        Assert.Equal(["table"], query.InputSchema["required"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal(["database", "table"], query.InputSchema["required"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Equal("none", tools.Single(t => t.Name == "get_project_overview").Scope);
         Assert.True(tools.Single(t => t.Name == "plan_migration").InputSchema["properties"]!.AsObject().ContainsKey("idempotency_key"));
     }

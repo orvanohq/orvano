@@ -31,7 +31,7 @@ public sealed class McpThreadTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Contains("get_project_overview", mcp.ServerInstructions ?? "", StringComparison.Ordinal);
 
         var tools = await mcp.ListToolsAsync(cancellationToken: Cancel);
-        Assert.Equal(["apply_migration", "create_database_backup", "describe_schema", "generate_types", "get_doc", "get_project_overview", "get_project_usage", "get_skill", "insert_rows", "list_database_backups", "list_pending_approvals", "plan_migration", "query_rows", "search_docs", "set_table_permissions"],
+        Assert.Equal(["apply_migration", "create_database", "create_database_backup", "describe_schema", "generate_types", "get_doc", "get_project_overview", "get_project_usage", "get_skill", "insert_rows", "list_database_backups", "list_databases", "list_pending_approvals", "plan_migration", "query_rows", "request_database_delete", "search_docs", "set_table_permissions"],
             tools.Select(t => t.Name).Order(StringComparer.Ordinal));
 
         var overview = await mcp.CallToolAsync("get_project_overview", cancellationToken: Cancel);
@@ -44,20 +44,21 @@ public sealed class McpThreadTests(PostgresFixture postgres) : IClassFixture<Pos
             new { type = "add_column", table = "todos", column = "title", column_type = "text", required = true },
             new { type = "add_column", table = "todos", column = "done", column_type = "boolean", required = true, @default = false },
         };
-        var dry = await mcp.CallToolAsync("plan_migration", new Dictionary<string, object?> { ["operations"] = operations, ["dry_run"] = true }, cancellationToken: Cancel);
+        var dry = await mcp.CallToolAsync("plan_migration", new Dictionary<string, object?> { ["database"] = "default", ["operations"] = operations, ["dry_run"] = true }, cancellationToken: Cancel);
         Assert.False(dry.IsError, dry.Text());
         Assert.Empty(await ColumnAsync(owner, "SELECT id::text FROM db_meta.migrations", Cancel));
 
-        var plan = await mcp.CallToolAsync("plan_migration", new Dictionary<string, object?> { ["description"] = "Add todos", ["operations"] = operations },
+        var plan = await mcp.CallToolAsync("plan_migration", new Dictionary<string, object?> { ["database"] = "default", ["description"] = "Add todos", ["operations"] = operations },
             cancellationToken: Cancel);
         Assert.False(plan.IsError, plan.Text());
-        var applied = await mcp.CallToolAsync("apply_migration", new Dictionary<string, object?> { ["migration_id"] = plan.Structured().GetProperty("id").GetString() },
+        var applied = await mcp.CallToolAsync("apply_migration", new Dictionary<string, object?> { ["database"] = "default", ["migration_id"] = plan.Structured().GetProperty("id").GetString() },
             cancellationToken: Cancel);
         Assert.False(applied.IsError, applied.Text());
 
         // A rules plan is the agent's to propose and a person's to apply.
         var rules = await mcp.CallToolAsync("set_table_permissions", new Dictionary<string, object?>
         {
+            ["database"] = "default",
             ["table"] = "todos",
             ["read"] = new[] { "guests" },
             ["create"] = new[] { "guests" },
@@ -65,7 +66,7 @@ public sealed class McpThreadTests(PostgresFixture postgres) : IClassFixture<Pos
         }, cancellationToken: Cancel);
         Assert.False(rules.IsError, rules.Text());
         var rulesId = rules.Structured().GetProperty("id").GetString()!;
-        var waits = await mcp.CallToolAsync("apply_migration", new Dictionary<string, object?> { ["migration_id"] = rulesId }, cancellationToken: Cancel);
+        var waits = await mcp.CallToolAsync("apply_migration", new Dictionary<string, object?> { ["database"] = "default", ["migration_id"] = rulesId }, cancellationToken: Cancel);
         Assert.False(waits.IsError, waits.Text());
         Assert.StartsWith("apr_", waits.Structured().GetProperty("pending_approval").GetProperty("id").GetString(), StringComparison.Ordinal);
         var confirm = rules.Structured().GetProperty("confirm").EnumerateArray().Select(c => c.GetString()!).ToArray();
@@ -73,21 +74,22 @@ public sealed class McpThreadTests(PostgresFixture postgres) : IClassFixture<Pos
 
         var inserted = await mcp.CallToolAsync("insert_rows", new Dictionary<string, object?>
         {
+            ["database"] = "default",
             ["table"] = "todos",
             ["rows"] = new[] { new { title = "Ship MCP" }, new { title = "Write docs" } },
         }, cancellationToken: Cancel);
         Assert.False(inserted.IsError, inserted.Text());
 
-        var rows = await mcp.CallToolAsync("query_rows", new Dictionary<string, object?> { ["table"] = "todos", ["filter"] = "done.eq.false", ["sort"] = "title" },
+        var rows = await mcp.CallToolAsync("query_rows", new Dictionary<string, object?> { ["database"] = "default", ["table"] = "todos", ["filter"] = "done.eq.false", ["sort"] = "title" },
             cancellationToken: Cancel);
         Assert.False(rows.IsError, rows.Text());
         Assert.Equal(["Ship MCP", "Write docs"], rows.Structured().GetProperty("data").EnumerateArray().Select(r => r.GetProperty("title").GetString()));
 
-        var schema = await mcp.CallToolAsync("describe_schema", cancellationToken: Cancel);
+        var schema = await mcp.CallToolAsync("describe_schema", new Dictionary<string, object?> { ["database"] = "default" }, cancellationToken: Cancel);
         Assert.Contains(schema.Structured().GetProperty("tables").EnumerateArray(), t => t.GetProperty("name").GetString() == "todos");
 
         // generate_types answers feature 37's file from the live schema (AC-13).
-        var types = await mcp.CallToolAsync("generate_types", new Dictionary<string, object?> { ["lang"] = "ts" }, cancellationToken: Cancel);
+        var types = await mcp.CallToolAsync("generate_types", new Dictionary<string, object?> { ["database"] = "default", ["lang"] = "ts" }, cancellationToken: Cancel);
         Assert.False(types.IsError, types.Text());
         Assert.Equal("orvano-types.ts", types.Structured().GetProperty("file_name").GetString());
         Assert.Contains("todos", types.Structured().GetProperty("content").GetString(), StringComparison.Ordinal);

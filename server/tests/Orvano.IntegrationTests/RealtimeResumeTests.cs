@@ -33,7 +33,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
 
         var (first, ready) = await host.SignedInAsync(project, a.AccessToken);
         ready.Cursor();
-        await first.SubscribeAsync("notes", "db.notes");
+        await first.SubscribeAsync("notes", "db.default.notes");
         await first.SubscribeAsync("me", "account");
         await client.InsertAsync(a.AccessToken, project, "notes", new { title = "seen" });
         await host.DeliverAsync();
@@ -56,7 +56,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
         var (second, _) = await host.SignedInAsync(project, refreshed.GetProperty("access_token").GetString());
         await using (second)
         {
-            await second.ResumeAsync(cursor, ("notes", "db.notes"), ("me", "account"));
+            await second.ResumeAsync(cursor, ("notes", "db.default.notes"), ("me", "account"));
             var replayed = new List<(string[] Subscriptions, JsonElement Event, string Cursor)>();
             for (var i = 0; i < 4; i++)
             {
@@ -97,7 +97,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
             a = await client.SignedInUserAsync(key, project, Cancel);
             await first.StartRealtimeAsync();
             var (socket, _) = await first.SignedInAsync(project, a.AccessToken);
-            await socket.SubscribeAsync("notes", "db.notes");
+            await socket.SubscribeAsync("notes", "db.default.notes");
             await client.InsertAsync(a.AccessToken, project, "notes", new { title = "on the first process" });
             await first.DeliverAsync();
             cursor = (await socket.ExpectAsync("event")).Cursor();
@@ -119,7 +119,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
         var (resumed, _) = await second.SignedInAsync(project, a.AccessToken);
         await using (resumed)
         {
-            await resumed.ResumeAsync(cursor, ("notes", "db.notes"));
+            await resumed.ResumeAsync(cursor, ("notes", "db.default.notes"));
             Assert.Equal("while no process held the socket", await resumed.ExpectTitleAsync());
             await resumed.ExpectResumedAsync(null, 1);
             await secondClient.InsertAsync(a.AccessToken, project, "notes", new { title = "live on the second process" });
@@ -148,14 +148,14 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
         var (fromReady, _) = await host.SignedInAsync(project, null);
         await using (fromReady)
         {
-            await fromReady.ResumeAsync(ready.Cursor(), ("notes", "db.notes"));
+            await fromReady.ResumeAsync(ready.Cursor(), ("notes", "db.default.notes"));
             Assert.Equal("after ready", await fromReady.ExpectTitleAsync());
             await fromReady.ExpectResumedAsync(null, 1);
         }
 
         // A quiet subscriber pings, drops, and resumes from the pong's cursor.
         var (pinger, _) = await host.SignedInAsync(project, null);
-        await pinger.SubscribeAsync("notes", "db.notes");
+        await pinger.SubscribeAsync("notes", "db.default.notes");
         await client.InsertAsync(key, project, "notes", new { title = "before the ping" });
         await host.DeliverAsync();
         var eventCursor = (await pinger.ExpectAsync("event")).Cursor();
@@ -169,7 +169,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
         var (fromPong, _) = await host.SignedInAsync(project, null);
         await using (fromPong)
         {
-            await fromPong.ResumeAsync(pongCursor, ("notes", "db.notes"));
+            await fromPong.ResumeAsync(pongCursor, ("notes", "db.default.notes"));
             Assert.Equal("after the pong", await fromPong.ExpectTitleAsync());
             await fromPong.ExpectResumedAsync(null, 1);
             await fromPong.ExpectNothingAsync();
@@ -192,7 +192,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
             // In the log, not yet dispatched: the replay sends them (at or below R) and the dispatcher must not again.
             await client.InsertAsync(key, project, "notes", new { title = "logged, not dispatched" });
             await host.RelayOnlyAsync();
-            await socket.ResumeAsync(ready.Cursor(), ("notes", "db.notes"));
+            await socket.ResumeAsync(ready.Cursor(), ("notes", "db.default.notes"));
             Assert.Equal("logged, not dispatched", await socket.ExpectTitleAsync());
             await socket.ExpectResumedAsync(null, 1);
 
@@ -222,13 +222,13 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
             var cursor = ready.Cursor();
             foreach (var (message, field) in new (object Message, string Field)[]
             {
-                (new { type = "resume", subscriptions = new[] { new { id = "a", channel = "db.notes" } } }, "cursor"),
-                (new { type = "resume", cursor = 7, subscriptions = new[] { new { id = "a", channel = "db.notes" } } }, "cursor"),
-                (new { type = "resume", cursor = "rsm_" + new string('A', 200), subscriptions = new[] { new { id = "a", channel = "db.notes" } } }, "cursor"),
+                (new { type = "resume", subscriptions = new[] { new { id = "a", channel = "db.default.notes" } } }, "cursor"),
+                (new { type = "resume", cursor = 7, subscriptions = new[] { new { id = "a", channel = "db.default.notes" } } }, "cursor"),
+                (new { type = "resume", cursor = "rsm_" + new string('A', 200), subscriptions = new[] { new { id = "a", channel = "db.default.notes" } } }, "cursor"),
                 (new { type = "resume", cursor }, "subscriptions"),
                 (new { type = "resume", cursor, subscriptions = Array.Empty<object>() }, "subscriptions"),
-                (new { type = "resume", cursor, subscriptions = new object[] { "db.notes" } }, "subscriptions"),
-                (new { type = "resume", cursor, subscriptions = new { id = "a", channel = "db.notes" } }, "subscriptions"),
+                (new { type = "resume", cursor, subscriptions = new object[] { "db.default.notes" } }, "subscriptions"),
+                (new { type = "resume", cursor, subscriptions = new { id = "a", channel = "db.default.notes" } }, "subscriptions"),
             })
             {
                 await socket.SendAsync(message);
@@ -236,7 +236,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
                 Assert.Equal(field, error.GetProperty("field").GetString());
             }
 
-            await socket.SendAsync(new { type = "resume", cursor, subscriptions = Enumerable.Range(0, 101).Select(i => new { id = $"s{i}", channel = "db.notes" }).ToArray() });
+            await socket.SendAsync(new { type = "resume", cursor, subscriptions = Enumerable.Range(0, 101).Select(i => new { id = $"s{i}", channel = "db.default.notes" }).ToArray() });
             Assert.Equal("subscriptions", (await socket.ExpectErrorAsync("realtime.message_invalid")).GetProperty("field").GetString());
 
             // Each entry answers like subscribe; a room is refused; a repeated id is refused; the cursor still verifies.
@@ -246,11 +246,11 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
                 cursor,
                 subscriptions = new object[]
                 {
-                    new { id = "notes", channel = "db.notes", filter = new { title = "kept" } },
+                    new { id = "notes", channel = "db.default.notes", filter = new { title = "kept" } },
                     new { id = "room", channel = "presence.lobby" },
-                    new { id = "notes", channel = "db.notes" },
-                    new { id = "missing", channel = "db.missing" },
-                    new { id = "bad id!", channel = "db.notes" },
+                    new { id = "notes", channel = "db.default.notes" },
+                    new { id = "missing", channel = "db.default.missing" },
+                    new { id = "bad id!", channel = "db.default.notes" },
                 },
             });
             Assert.Equal("notes", (await socket.ExpectAsync("subscribed")).GetProperty("id").GetString());
@@ -262,7 +262,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
             await socket.ExpectResumedAsync(null, 0);
 
             // Once only, and never after a subscribe.
-            await socket.SendAsync(new { type = "resume", cursor, subscriptions = new[] { new { id = "again", channel = "db.notes" } } });
+            await socket.SendAsync(new { type = "resume", cursor, subscriptions = new[] { new { id = "again", channel = "db.default.notes" } } });
             Assert.Equal("type", (await socket.ExpectErrorAsync("realtime.message_invalid")).GetProperty("field").GetString());
 
             // The filter narrows live events too.
@@ -276,8 +276,8 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
         var (subscribedFirst, _) = await host.SignedInAsync(project, null);
         await using (subscribedFirst)
         {
-            await subscribedFirst.SubscribeAsync("notes", "db.notes");
-            await subscribedFirst.SendAsync(new { type = "resume", cursor = ready.Cursor(), subscriptions = new[] { new { id = "more", channel = "db.notes" } } });
+            await subscribedFirst.SubscribeAsync("notes", "db.default.notes");
+            await subscribedFirst.SendAsync(new { type = "resume", cursor = ready.Cursor(), subscriptions = new[] { new { id = "more", channel = "db.default.notes" } } });
             Assert.Equal("type", (await subscribedFirst.ExpectErrorAsync("realtime.message_invalid")).GetProperty("field").GetString());
         }
 
@@ -294,7 +294,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
             {
                 await client.InsertAsync(key, project, "notes", new { title = "while the key was away" });
                 await host.DeliverAsync();
-                await again.SendAsync(new { type = "resume", cursor = keyReady.Cursor(), subscriptions = new[] { new { id = "notes", channel = "db.notes" } } });
+                await again.SendAsync(new { type = "resume", cursor = keyReady.Cursor(), subscriptions = new[] { new { id = "notes", channel = "db.default.notes" } } });
                 if (expected == 1)
                 {
                     await again.ExpectAsync("subscribed");
@@ -338,7 +338,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
             var (socket, _) = await host.SignedInAsync(project, null);
             await using (socket)
             {
-                await socket.ResumeAsync(cursor, ("notes", "db.notes"));
+                await socket.ResumeAsync(cursor, ("notes", "db.default.notes"));
                 await socket.ExpectResumedAsync(reason);
             }
         }
@@ -354,7 +354,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
         var (many, _) = await host.SignedInAsync(project, null);
         await using (many)
         {
-            await many.ResumeAsync(host.GuestCursor(project, start, DateTimeOffset.UtcNow), ("notes", "db.notes"));
+            await many.ResumeAsync(host.GuestCursor(project, start, DateTimeOffset.UtcNow), ("notes", "db.default.notes"));
             await many.ExpectResumedAsync("realtime.resume_expired");
             await client.InsertAsync(key, project, "notes", new { title = "live after expired" });
             await host.DeliverAsync();
@@ -369,7 +369,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
             var (waiting, _) = await host.SignedInAsync(project, null);
             await using (waiting)
             {
-                await waiting.ResumeAsync(host.GuestCursor(project, await host.HeadAsync(), DateTimeOffset.UtcNow), ("notes", "db.notes"));
+                await waiting.ResumeAsync(host.GuestCursor(project, await host.HeadAsync(), DateTimeOffset.UtcNow), ("notes", "db.default.notes"));
                 await waiting.ExpectResumedAsync("realtime.resume_unavailable");
             }
         }
@@ -412,7 +412,7 @@ public sealed class RealtimeResumeTests(PostgresFixture postgres) : IClassFixtur
         var (resumed, _) = await host.SignedInAsync(project, null);
         await using (resumed)
         {
-            await resumed.ResumeAsync(cursor, ("notes", "db.notes"));
+            await resumed.ResumeAsync(cursor, ("notes", "db.default.notes"));
             Assert.Equal("missed", await resumed.ExpectTitleAsync());
             var after = await resumed.ExpectResumedAsync(null, 1);
 

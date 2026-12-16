@@ -14,7 +14,8 @@ public sealed class PipelineUnitTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData("db.row.created", "posts", "db.posts.created")]
+    [InlineData("storage.file.created", "posts", "storage.posts.created")]
+    [InlineData("db.row.created", "shop.posts", "db.shop.posts.created")]
     [InlineData("db.row.created", "user-files_2", "db.user-files_2.created")]
     [InlineData("project.created", null, "project.created")]
     [InlineData("db.row.created", null, "db.row.created")]
@@ -25,7 +26,9 @@ public sealed class PipelineUnitTests
     [InlineData("project.created", "posts")]
     [InlineData("db.row.created", "Posts")]
     [InlineData("db.row.created", "")]
-    [InlineData("db.row.created", "a.b")]
+    [InlineData("db.row.created", "a.b.c")]
+    [InlineData("db.row.created", "a.")]
+    [InlineData("db.row.created", ".b")]
     [InlineData("Not.A.Type", "posts")]
     public void A_topic_refuses_a_resource_on_a_two_part_type_and_a_bad_name(string type, string resource) =>
         Assert.Throws<ArgumentException>(() => EventTopic.Of(type, resource));

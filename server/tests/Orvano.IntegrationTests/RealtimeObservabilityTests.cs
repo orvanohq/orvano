@@ -47,8 +47,8 @@ public sealed class RealtimeObservabilityTests(PostgresFixture postgres) : IClas
         await using (asUser)
         await using (asKey)
         {
-            await asUser.SubscribeAsync("mine", "db.notes", new Dictionary<string, object> { ["title"] = "metric-filter-value" });
-            await asKey.SubscribeAsync("all", "db.notes");
+            await asUser.SubscribeAsync("mine", "db.default.notes", new Dictionary<string, object> { ["title"] = "metric-filter-value" });
+            await asKey.SubscribeAsync("all", "db.default.notes");
             await client.InsertAsync(key, project, "notes", new { title = "metric-row-value" });
             await host.DeliverAsync();
             await asKey.ExpectEventAsync();
@@ -116,13 +116,13 @@ public sealed class RealtimeObservabilityTests(PostgresFixture postgres) : IClas
         await using (asAgent)
         await using (asGuest)
         {
-            await asUser.SubscribeAsync("mine", "db.notes", new Dictionary<string, object> { ["title"] = "x" });
+            await asUser.SubscribeAsync("mine", "db.default.notes", new Dictionary<string, object> { ["title"] = "x" });
             await asUser.SubscribeAsync("me", "account");
             await asUser.SendAsync(new { type = "auth", token = user.AccessToken });
             await asUser.ExpectAsync("ready");
-            await asKey.SubscribeAsync("all", "db.notes");
-            await asAgent.SubscribeAsync("all", "db.notes");
-            await asGuest.SubscribeAsync("all", "db.notes");
+            await asKey.SubscribeAsync("all", "db.default.notes");
+            await asAgent.SubscribeAsync("all", "db.default.notes");
+            await asGuest.SubscribeAsync("all", "db.default.notes");
             await asGuest.SendAsync(new { type = "ping" });
             await asGuest.ExpectAsync("pong");
             await asGuest.SendAsync(new { type = "unsubscribe", id = "all" });

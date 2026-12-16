@@ -51,7 +51,7 @@ public sealed class AgentOAuthClientTests(PostgresFixture postgres) : IClassFixt
     {
         var tools = await mcp.ListToolsAsync(cancellationToken: Cancel);
         Assert.Contains(tools, t => t.Name == "describe_schema");
-        var result = await mcp.CallToolAsync("describe_schema", new Dictionary<string, object?>(), cancellationToken: Cancel);
+        var result = await mcp.CallToolAsync("describe_schema", new Dictionary<string, object?> { ["database"] = "default" }, cancellationToken: Cancel);
         Assert.NotEqual(true, result.IsError);
     }
 

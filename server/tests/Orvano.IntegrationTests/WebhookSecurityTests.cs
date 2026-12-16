@@ -21,7 +21,7 @@ public sealed class WebhookSecurityTests(PostgresFixture postgres) : IClassFixtu
     private const string Hook = "https://hooks.example.com/orvano";
 
     private static readonly string[] All = ["*"];
-    private static readonly string[] Posts = ["db.posts.*"];
+    private static readonly string[] Posts = ["db.default.posts.*"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 

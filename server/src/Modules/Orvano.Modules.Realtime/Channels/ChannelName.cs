@@ -5,10 +5,10 @@ namespace Orvano.Modules.Realtime.Channels;
 /// <summary>The kinds of channel (spec 0042, "Channels").</summary>
 internal enum ChannelKind
 {
-    /// <summary><c>db.{table}</c>.</summary>
+    /// <summary><c>db.{database}.{table}</c> (spec 0094).</summary>
     Table,
 
-    /// <summary><c>db.{table}.{row id}</c>.</summary>
+    /// <summary><c>db.{database}.{table}.{row id}</c> (spec 0094).</summary>
     Row,
 
     /// <summary><c>storage.{bucket}</c>.</summary>
@@ -27,11 +27,15 @@ internal enum ChannelKind
 /// <summary>A parsed channel name.</summary>
 /// <param name="Kind">The kind.</param>
 /// <param name="Table">The table, for db channels.</param>
+/// <param name="Database">The database's name, for db channels (spec 0094).</param>
 /// <param name="RowId">The row's ID, for a row channel.</param>
 /// <param name="Bucket">The bucket, for a storage channel.</param>
 /// <param name="Room">The room, for a presence or broadcast channel.</param>
-internal sealed partial record ChannelName(ChannelKind Kind, string? Table, Guid? RowId, string? Bucket, Rooms.RoomName? Room = null)
+internal sealed partial record ChannelName(ChannelKind Kind, string? Table, Guid? RowId, string? Bucket, Rooms.RoomName? Room = null, string? Database = null)
 {
+    /// <summary>The key a db channel's table has in <see cref="Dispatch.ProjectRules.Tables"/>: <c>{database}.{table}</c>.</summary>
+    public string? TableKey => Table is null ? null : ChannelKeys.TableKey(Database!, Table);
+
     /// <summary>Whether this is a presence or broadcast channel.</summary>
     public bool IsRoom => Kind is ChannelKind.Presence or ChannelKind.Broadcast;
 
@@ -80,27 +84,30 @@ internal sealed partial record ChannelName(ChannelKind Kind, string? Table, Guid
             return null;
         }
 
-        var rest = text["db.".Length..];
-        var dot = rest.IndexOf('.', StringComparison.Ordinal);
-        var table = dot < 0 ? rest : rest[..dot];
-        if (!TableGrammar().IsMatch(table))
+        // Spec 0094, AC-18: db.{database}.{table} and db.{database}.{table}.{row id}. The old db.{table} and
+        // db.{table}.{row id} have one part fewer and break the grammar; they are never read as a database and a table.
+        var parts = text["db.".Length..].Split('.');
+        if (parts.Length is < 2 or > 3 || !DatabaseGrammar().IsMatch(parts[0]) || !TableGrammar().IsMatch(parts[1]))
         {
             return null;
         }
 
-        if (dot < 0)
+        if (parts.Length == 2)
         {
-            return new ChannelName(ChannelKind.Table, table, null, null);
+            return new ChannelName(ChannelKind.Table, parts[1], null, null, Database: parts[0]);
         }
 
-        var row = rest[(dot + 1)..];
-        return RowGrammar().IsMatch(row) && Guid.TryParseExact(row, "D", out var rowId)
-            ? new ChannelName(ChannelKind.Row, table, rowId, null)
+        return RowGrammar().IsMatch(parts[2]) && Guid.TryParseExact(parts[2], "D", out var rowId)
+            ? new ChannelName(ChannelKind.Row, parts[1], rowId, null, Database: parts[0])
             : null;
     }
 
     [GeneratedRegex("^[a-z][a-z0-9_]{0,62}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex TableGrammar();
+
+    // Spec 0094's database name grammar (AC-2).
+    [GeneratedRegex("^[a-z][a-z0-9_]{0,31}\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex DatabaseGrammar();
 
     [GeneratedRegex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex RowGrammar();
@@ -113,9 +120,14 @@ internal sealed partial record ChannelName(ChannelKind Kind, string? Table, Guid
 /// <summary>The keys of the subscription index (spec 0042, "Data model").</summary>
 internal static class ChannelKeys
 {
-    public static string Table(string table) => "db:" + table;
+    /// <summary>A table's key in a project's rules and in an event's resource: <c>{database}.{table}</c> (spec 0094).</summary>
+    public static string TableKey(string database, string table) => database + "." + table;
 
-    public static string Row(string table, Guid rowId) => "db:" + table + ":" + rowId.ToString("D");
+    /// <summary>A table channel's key, from its <see cref="TableKey"/>.</summary>
+    public static string Table(string tableKey) => "db:" + tableKey;
+
+    /// <summary>A row channel's key, from its table's <see cref="TableKey"/>.</summary>
+    public static string Row(string tableKey, Guid rowId) => "db:" + tableKey + ":" + rowId.ToString("D");
 
     public static string Storage(string bucket) => "storage:" + bucket;
 

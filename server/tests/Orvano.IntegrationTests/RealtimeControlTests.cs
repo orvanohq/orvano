@@ -95,7 +95,7 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
         })
         {
             var (socket, _) = await host.SignedInAsync(project, token);
-            await socket.SubscribeAsync("notes", "db.notes");
+            await socket.SubscribeAsync("notes", "db.default.notes");
             sockets[name] = socket;
         }
 
@@ -208,7 +208,7 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
         var (socket, _) = await host.SignedInAsync(project, a.AccessToken);
         await using (socket)
         {
-            await socket.SubscribeAsync("notes", "db.notes");
+            await socket.SubscribeAsync("notes", "db.default.notes");
             await client.InsertAsync(key, project, "notes", new { title = "before" });
             await JsonAsync(await client.UpdateUserAsync(key, project, a.UserId, new { labels = Pro }, Cancel), HttpStatusCode.OK, Cancel);
             await client.InsertAsync(key, project, "notes", new { title = "while pro" });
@@ -240,9 +240,9 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
         await using (socket)
         await using (guest)
         {
-            await socket.SubscribeAsync("notes", "db.notes");
-            await socket.SubscribeAsync("drafts", "db.drafts");
-            await guest.SubscribeAsync("drafts", "db.drafts");
+            await socket.SubscribeAsync("notes", "db.default.notes");
+            await socket.SubscribeAsync("drafts", "db.default.drafts");
+            await guest.SubscribeAsync("drafts", "db.default.drafts");
 
             await client.InsertAsync(b.AccessToken, project, "notes", new { title = "b's, under owner" });
             await client.MigrateAsync(admin, project, SetRules("notes", read: ["users"]));

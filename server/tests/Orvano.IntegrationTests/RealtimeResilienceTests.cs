@@ -29,12 +29,12 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
         var (reader, _) = await host.SignedInAsync(project, null);
         await using (reader)
         {
-            await reader.SubscribeAsync("notes", "db.notes");
+            await reader.SubscribeAsync("notes", "db.default.notes");
             var stuck = new ScriptedWebSocket();
             var run = await RunScriptedAsync(host, project, stuck);
             stuck.Send(new { type = "auth" });
             Assert.Equal("ready", (await stuck.NextAsync()).GetProperty("type").GetString());
-            stuck.Send(new { type = "subscribe", id = "notes", channel = "db.notes" });
+            stuck.Send(new { type = "subscribe", id = "notes", channel = "db.default.notes" });
             Assert.Equal("subscribed", (await stuck.NextAsync()).GetProperty("type").GetString());
             stuck.Stall();
 
@@ -75,7 +75,7 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
         var (first, _) = await host.SignedInAsync(project, null);
         await using (first)
         {
-            await first.SubscribeAsync("notes", "db.notes");
+            await first.SubscribeAsync("notes", "db.default.notes");
             var position = host.Dispatcher().Position;
             for (var i = 0; i < 3; i++)
             {
@@ -120,8 +120,8 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
         await using (asUser)
         await using (asKey)
         {
-            await asUser.SubscribeAsync("mine", "db.notes", new Dictionary<string, object> { ["title"] = "filter-secret-value" });
-            await asKey.SubscribeAsync("all", "db.notes");
+            await asUser.SubscribeAsync("mine", "db.default.notes", new Dictionary<string, object> { ["title"] = "filter-secret-value" });
+            await asKey.SubscribeAsync("all", "db.default.notes");
             await client.InsertAsync(key, project, "notes", new { title = "row-secret-value" });
             await host.DeliverAsync();
             await asKey.ExpectEventAsync();

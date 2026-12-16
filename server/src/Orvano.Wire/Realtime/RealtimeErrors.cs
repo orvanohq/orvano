@@ -43,13 +43,13 @@ public static class RealtimeErrors
 
     /// <summary>A channel name that breaks the grammar or names no known kind.</summary>
     public static readonly ErrorDefinition ChannelInvalid = new("realtime.channel_invalid", 400, "Channel name not valid",
-        "The channel breaks the grammar or names no known kind. Channels are db.{table}, db.{table}.{row id}, storage.{bucket}, account, presence.{room} and broadcast.{room}.",
-        "Check the table or bucket name, that a row ID is a lowercase UUID, and that a room is 1 to 8 segments of letters, digits, _ and - joined by dots, 128 characters at most.",
+        "The channel breaks the grammar or names no known kind. Channels are db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket}, account, presence.{room} and broadcast.{room}.",
+        "Check the database, table or bucket name, that a row ID is a lowercase UUID, and that a room is 1 to 8 segments of letters, digits, _ and - joined by dots, 128 characters at most. A db channel names its database first, such as db.default.posts.",
         Docs);
 
     /// <summary>A table or bucket that does not exist, or that the caller can never read.</summary>
     public static readonly ErrorDefinition ChannelNotFound = new("realtime.channel_not_found", 404, "Channel not found",
-        "The project has no such table or bucket, or its read rules let no caller like you read it. Both answer the same.",
+        "The project has no such database, table or bucket, or its read rules let no caller like you read it. All answer the same.",
         "Check the name, and the table's read rule: a table whose read rule is empty is open only to server keys.",
         Docs);
 
@@ -61,7 +61,7 @@ public static class RealtimeErrors
 
     /// <summary>A filter that is not an object of 1 to 8 allowed columns with values of their type.</summary>
     public static readonly ErrorDefinition FilterInvalid = new("realtime.filter_invalid", 400, "Filter not valid",
-        "A filter is an object of 1 to 8 column names and values, on db.{table} only. The column must be text, enum, integer, boolean, relation, file, id or owner_id, and the value of its type.",
+        "A filter is an object of 1 to 8 column names and values, on db.{database}.{table} only. The column must be text, enum, integer, boolean, relation, file, id or owner_id, and the value of its type.",
         "Fix the column the field names. decimal, datetime, json, created_at and updated_at cannot be filtered on.",
         Docs);
 

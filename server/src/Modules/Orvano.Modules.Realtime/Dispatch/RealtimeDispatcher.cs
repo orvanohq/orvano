@@ -38,7 +38,7 @@ internal sealed partial class RealtimeDispatcher(
     private static readonly string[] RoomRuleTypes = [RoomRuleCreated.Type, RoomRuleUpdated.Type, RoomRuleDeleted.Type];
 
     private static readonly string[] Types =
-        [.. ControlEvents.Types, MigrationApplied.Type, .. BucketEvents.Types, .. RowEvents.Types, .. FileEvents.Types, .. AccountEvents.Types, .. RoomRuleTypes];
+        [.. ControlEvents.Types, .. SchemaEvents.Types, .. BucketEvents.Types, .. RowEvents.Types, .. FileEvents.Types, .. AccountEvents.Types, .. RoomRuleTypes];
 
     private readonly EventDelivery _delivery = delivery;
     private long _position = -1;
@@ -180,7 +180,7 @@ internal sealed partial class RealtimeDispatcher(
         }
 
         var type = recorded.Event.Type;
-        if (type == MigrationApplied.Type || BucketEvents.Types.Contains(type))
+        if (SchemaEvents.Types.Contains(type) || BucketEvents.Types.Contains(type))
         {
             await OnRulesChangedAsync(entry, recorded, cancellationToken).ConfigureAwait(false);
             return;
@@ -282,7 +282,7 @@ internal sealed partial class RealtimeDispatcher(
                 }
 
                 bool gone;
-                if (subscription.Name.Table is { } table)
+                if (subscription.Name.TableKey is { } table)
                 {
                     gone = !rules.Tables.TryGetValue(table, out var tableRules)
                         || !tableRules.OpenTo(caller.Permission)

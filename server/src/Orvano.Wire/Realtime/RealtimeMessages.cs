@@ -16,8 +16,8 @@ public sealed record RealtimeAuth(string Type, string? Token);
 /// <summary>Subscribes to a channel (spec 0042, AC-3).</summary>
 /// <param name="Type">Always <c>subscribe</c>.</param>
 /// <param name="Id">The client's ID for the subscription, <c>^[A-Za-z0-9_-]{1,64}$</c>, unique on the connection.</param>
-/// <param name="Channel">The channel: <c>db.{table}</c>, <c>db.{table}.{row id}</c>, <c>storage.{bucket}</c>, <c>account</c>, <c>presence.{room}</c> or <c>broadcast.{room}</c>.</param>
-/// <param name="Filter">On <c>db.{table}</c> only: 1 to 8 column names and the values they must equal.</param>
+/// <param name="Channel">The channel: <c>db.{database}.{table}</c>, <c>db.{database}.{table}.{row id}</c>, <c>storage.{bucket}</c>, <c>account</c>, <c>presence.{room}</c> or <c>broadcast.{room}</c>.</param>
+/// <param name="Filter">On <c>db.{database}.{table}</c> only: 1 to 8 column names and the values they must equal.</param>
 public sealed record RealtimeSubscribe(string Type, string Id, string Channel, Dictionary<string, JsonElement>? Filter);
 
 /// <summary>Ends a subscription (spec 0042, AC-3).</summary>
@@ -115,8 +115,8 @@ public sealed record RealtimeResume(string Type, string Cursor, IReadOnlyList<Re
 
 /// <summary>One subscription of a <c>resume</c>.</summary>
 /// <param name="Id">The client's ID for the subscription, <c>^[A-Za-z0-9_-]{1,64}$</c>, unique on the connection.</param>
-/// <param name="Channel">The channel: <c>db.{table}</c>, <c>db.{table}.{row id}</c>, <c>storage.{bucket}</c> or <c>account</c>.</param>
-/// <param name="Filter">On <c>db.{table}</c> only: 1 to 8 column names and the values they must equal.</param>
+/// <param name="Channel">The channel: <c>db.{database}.{table}</c>, <c>db.{database}.{table}.{row id}</c>, <c>storage.{bucket}</c> or <c>account</c>.</param>
+/// <param name="Filter">On <c>db.{database}.{table}</c> only: 1 to 8 column names and the values they must equal.</param>
 public sealed record RealtimeResumeEntry(string Id, string Channel, Dictionary<string, JsonElement>? Filter);
 
 /// <summary>The end of a resume's replay (spec 0046, AC-3): after it, only live events.</summary>

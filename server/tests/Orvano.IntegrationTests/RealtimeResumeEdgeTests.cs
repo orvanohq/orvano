@@ -82,7 +82,7 @@ public sealed class RealtimeResumeEdgeTests(PostgresFixture postgres) : IClassFi
             var (socket, ready) = await host.SignedInAsync(project, null);
             await using (socket)
             {
-                await socket.ResumeAsync(ready.Cursor(), ("notes", "db.notes"));
+                await socket.ResumeAsync(ready.Cursor(), ("notes", "db.default.notes"));
                 await socket.ExpectResumedAsync(null);
             }
         }
@@ -100,7 +100,7 @@ public sealed class RealtimeResumeEdgeTests(PostgresFixture postgres) : IClassFi
         var (behind, _) = await host.SignedInAsync(project, null);
         await using (behind)
         {
-            await behind.ResumeAsync(farReady.Cursor(), ("notes", "db.notes"));
+            await behind.ResumeAsync(farReady.Cursor(), ("notes", "db.default.notes"));
             await behind.ExpectResumedAsync("realtime.resume_expired");
         }
 
@@ -114,7 +114,7 @@ public sealed class RealtimeResumeEdgeTests(PostgresFixture postgres) : IClassFi
         var (trimmed, _) = await host.SignedInAsync(project, null);
         await using (trimmed)
         {
-            await trimmed.ResumeAsync(cursor, ("notes", "db.notes"));
+            await trimmed.ResumeAsync(cursor, ("notes", "db.default.notes"));
             await trimmed.ExpectResumedAsync("realtime.resume_expired");
         }
     }

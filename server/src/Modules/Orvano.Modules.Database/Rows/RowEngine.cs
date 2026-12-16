@@ -540,7 +540,7 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit, IFileR
         await context.Transaction.RunAsPlatformAsync(async (connection, transaction) =>
         {
             await outbox.WriteManyAsync(connection, transaction, definition, context.Organization, context.Project,
-                [.. changes.Select(c => ((string?)table.Name, c.Payload))], context.Now, context.Anonymous, cancellationToken).ConfigureAwait(false);
+                [.. changes.Select(c => ((string?)$"{context.Database.Name}.{table.Name}", c.Payload))], context.Now, context.Anonymous, cancellationToken).ConfigureAwait(false);
             await audit.WriteManyAsync(connection, transaction,
                 [.. changes.Select(c => new AuditEntry(definition.Type, AuditTarget, c.Id.ToString("D"), c.Diff, context.Organization, context.Project, context.Now, context.Anonymous))],
                 cancellationToken).ConfigureAwait(false);
