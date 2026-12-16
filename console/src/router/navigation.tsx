@@ -81,6 +81,36 @@ function currentLocation(): Pick<Location, "pathname" | "search"> {
   };
 }
 
+const addressListeners = new Set<(address: string) => void>();
+let lastAddress: string | null = null;
+
+/**
+ * Calls `listener` with every new address (path and query without `/console`) the moment the router moves to it, before
+ * React renders the page (spec 0088, AC-13). A render can lag behind the address, or be dropped when a second move
+ * (Back) overtakes it, so code that must see every move listens here, not in an effect on `usePathname()`.
+ */
+export function onAddressChange(
+  listener: (address: string) => void,
+): () => void {
+  addressListeners.add(listener);
+  return () => addressListeners.delete(listener);
+}
+
+/** The router's location changed; called only by `ConsoleRouter`'s subscription. `pathname` carries `/console`. */
+export function publishAddress(
+  location: Pick<Location, "pathname" | "search">,
+) {
+  const path = location.pathname.startsWith(basePath)
+    ? location.pathname.slice(basePath.length) || "/"
+    : location.pathname;
+  const address = path + location.search;
+  if (address === lastAddress) {
+    return;
+  }
+  lastAddress = address;
+  addressListeners.forEach((listener) => listener(address));
+}
+
 /** Moves inside the console. `href` is written without `/console`. The object is stable across renders. */
 export function useRouter(): ConsoleRouter {
   const navigate = useNavigate();
