@@ -72,8 +72,9 @@ internal sealed class DbProjectsConsumer(IJobQueue queue) : IEventConsumer
 }
 
 /// <summary>
-/// <c>db.forget_project</c>: deletes a deleted project's <c>db_meta</c> rows in one transaction under its wall. No
-/// event. The schema itself was dropped by the Projects module. It does not hold the project: it is already gone.
+/// <c>db.forget_project</c>: deletes a deleted project's <c>db_meta</c> rows (its databases, schema documents and
+/// migrations, spec 0094) in one transaction under its wall. No event. The schemas themselves were dropped by the
+/// Projects module. It does not hold the project: it is already gone.
 /// </summary>
 internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogger<ForgetProjectJob> logger) : IJobHandler<DbProjectRef>
 {
@@ -86,11 +87,12 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogge
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         var migrations = await MigrationStore.DeleteProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         await SchemaStore.DeleteProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        await Databases.DatabaseStore.DeleteProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         LogForgot(logger, projectId, migrations);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Forgot project {ProjectId}: its schema document and {Migrations} migrations")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Forgot project {ProjectId}: its databases, schema documents and {Migrations} migrations")]
     private static partial void LogForgot(ILogger logger, ProjectId projectId, int migrations);
 }
 

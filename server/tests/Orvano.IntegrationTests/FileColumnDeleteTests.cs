@@ -95,7 +95,7 @@ public sealed class FileColumnDeleteTests(PostgresFixture postgres) : IClassFixt
         var byMember = (await client.InsertAsync(b.AccessToken, project, "shared", new { photo = bPhoto })).GetProperty("id").GetString()!;
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Rows(HttpMethod.Delete, $"shared/{byKey}", key, project), Cancel)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,
-            (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/tables/shared/rows/{byMember}", developer, project), Cancel)).StatusCode);
+            (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/default/tables/shared/rows/{byMember}", developer, project), Cancel)).StatusCode);
         await host.Jobs().RunJobsOnceAsync(Cancel);
         Assert.False(await FileExistsAsync(client, key, project, "private", aPhoto));
         Assert.False(await FileExistsAsync(client, key, project, "private", bPhoto));
@@ -168,7 +168,7 @@ public sealed class FileColumnDeleteTests(PostgresFixture postgres) : IClassFixt
         var post = (await client.InsertAsync(key, project, "posts", new { photo })).GetProperty("id").GetString()!;
 
         // The delete step runs, then a later step fails: the whole transaction rolls back with its queued job.
-        var failing = WithKey(HttpMethod.Post, "/v1/db/transactions", key, project, new
+        var failing = WithKey(HttpMethod.Post, "/v1/db/default/transactions", key, project, new
         {
             steps = new object[]
             {
@@ -179,7 +179,7 @@ public sealed class FileColumnDeleteTests(PostgresFixture postgres) : IClassFixt
         Assert.False((await client.SendAsync(failing, Cancel)).IsSuccessStatusCode);
         Assert.Equal(0L, await ScalarAsync<long>(owner, JobCount, Cancel));
 
-        var ok = WithKey(HttpMethod.Post, "/v1/db/transactions", key, project, new { steps = new object[] { new { op = "delete", table = "posts", row_id = post } } });
+        var ok = WithKey(HttpMethod.Post, "/v1/db/default/transactions", key, project, new { steps = new object[] { new { op = "delete", table = "posts", row_id = post } } });
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(ok, Cancel)).StatusCode);
         Assert.Equal(1L, await ScalarAsync<long>(owner, JobCount, Cancel));
         await host.Jobs().RunJobsOnceAsync(Cancel);

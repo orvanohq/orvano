@@ -16,12 +16,34 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                 name: "db_meta");
 
             migrationBuilder.CreateTable(
+                name: "databases",
+                schema: "db_meta",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    name = table.Column<string>(type: "text", nullable: false),
+                    type = table.Column<string>(type: "text", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    created_by_type = table.Column<string>(type: "text", nullable: false),
+                    created_by_id = table.Column<Guid>(type: "uuid", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_databases", x => x.id);
+                    table.CheckConstraint("ck_databases_name", "name ~ '^[a-z][a-z0-9_]{0,31}$' AND name !~ '^(orvano_|pg_)' AND name NOT IN ('default', 'databases', 'backups', 'restores', 'tables', 'migrations', 'schema', 'transactions', 'types', 'sql')");
+                    table.CheckConstraint("ck_databases_not_default", "id <> project_id");
+                    table.CheckConstraint("ck_databases_type", "type IN ('postgres')");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "migrations",
                 schema: "db_meta",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    database_id = table.Column<Guid>(type: "uuid", nullable: false),
                     status = table.Column<string>(type: "text", nullable: false),
                     description = table.Column<string>(type: "text", nullable: true),
                     operations = table.Column<string>(type: "json", nullable: false),
@@ -59,6 +81,7 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                 schema: "db_meta",
                 columns: table => new
                 {
+                    database_id = table.Column<Guid>(type: "uuid", nullable: false),
                     project_id = table.Column<Guid>(type: "uuid", nullable: false),
                     version = table.Column<int>(type: "integer", nullable: false),
                     document = table.Column<string>(type: "json", nullable: false),
@@ -66,9 +89,16 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("pk_schemas", x => x.project_id);
+                    table.PrimaryKey("pk_schemas", x => x.database_id);
                     table.CheckConstraint("ck_schemas_version", "version >= 0");
                 });
+
+            migrationBuilder.CreateIndex(
+                name: "ux_databases_project_id_name",
+                schema: "db_meta",
+                table: "databases",
+                columns: new[] { "project_id", "name" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_migrations_expires_at_planned",
@@ -78,21 +108,29 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                 filter: "status = 'planned'");
 
             migrationBuilder.CreateIndex(
-                name: "ix_migrations_project_id_created_at_id",
+                name: "ix_migrations_project_id_database_id_created_at_id",
                 schema: "db_meta",
                 table: "migrations",
-                columns: new[] { "project_id", "created_at", "id" },
-                descending: new[] { false, true, true });
+                columns: new[] { "project_id", "database_id", "created_at", "id" },
+                descending: new[] { false, false, true, true });
 
             migrationBuilder.CreateIndex(
-                name: "ix_migrations_project_id_planned",
+                name: "ix_migrations_project_id_database_id_planned",
                 schema: "db_meta",
                 table: "migrations",
-                column: "project_id",
+                columns: new[] { "project_id", "database_id" },
                 filter: "status = 'planned'");
 
-            // Spec 0028: a schema document and a migration belong to one project, so both tables take the project wall.
-            // Each has an index that leads with project_id (the schemas primary key, and the history index).
+            migrationBuilder.CreateIndex(
+                name: "ix_schemas_project_id",
+                schema: "db_meta",
+                table: "schemas",
+                column: "project_id");
+
+            // Spec 0028 and spec 0094: a database, a schema document and a migration belong to one project, so all three
+            // tables take the project wall. Each has an index that leads with project_id (the database name index, the
+            // schemas project index and the history index).
+            migrationBuilder.EnableProjectWall("db_meta", "databases");
             migrationBuilder.EnableProjectWall("db_meta", "schemas");
             migrationBuilder.EnableProjectWall("db_meta", "migrations");
         }
@@ -100,6 +138,10 @@ namespace Orvano.Modules.Database.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "databases",
+                schema: "db_meta");
+
             migrationBuilder.DropTable(
                 name: "migrations",
                 schema: "db_meta");

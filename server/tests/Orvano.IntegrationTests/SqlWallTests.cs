@@ -157,7 +157,7 @@ public sealed class SqlWallTests(PostgresFixture postgres) : IClassFixture<Postg
         using (var scope = host.Services.CreateScope())
         {
             var run = await scope.ServiceProvider.GetRequiredService<SqlRunner>()
-                .RunAsync(ProjectId.Parse(project, null), sql, 500, dryRun: false, Cancel, checkText: false);
+                .RunAsync(ProjectId.Parse(project, null), DatabaseId.DefaultOf(ProjectId.Parse(project, null)), sql, 500, dryRun: false, Cancel, checkText: false);
             Assert.NotEqual(SqlOutcome.Ok, run.Outcome);
         }
 
@@ -191,7 +191,7 @@ public sealed class SqlWallTests(PostgresFixture postgres) : IClassFixture<Postg
         using (var scope = host.Services.CreateScope())
         {
             var run = await scope.ServiceProvider.GetRequiredService<SqlRunner>()
-                .RunAsync(ProjectId.Parse(project, null), sql, 500, dryRun: false, Cancel, checkText: false);
+                .RunAsync(ProjectId.Parse(project, null), DatabaseId.DefaultOf(ProjectId.Parse(project, null)), sql, 500, dryRun: false, Cancel, checkText: false);
             Assert.NotEqual(SqlOutcome.Ok, run.Outcome);
         }
 

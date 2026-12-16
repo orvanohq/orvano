@@ -37,6 +37,7 @@ public abstract class OrvanoDbContext : DbContext
         configurationBuilder.Properties<UserSessionId>().HaveConversion<OrvanoIdValueConverter<UserSessionId>>();
         configurationBuilder.Properties<EmailId>().HaveConversion<OrvanoIdValueConverter<EmailId>>();
         configurationBuilder.Properties<UserIdentityId>().HaveConversion<OrvanoIdValueConverter<UserIdentityId>>();
+        configurationBuilder.Properties<DatabaseId>().HaveConversion<OrvanoIdValueConverter<DatabaseId>>();
         configurationBuilder.Properties<BucketId>().HaveConversion<OrvanoIdValueConverter<BucketId>>();
         configurationBuilder.Properties<FileId>().HaveConversion<OrvanoIdValueConverter<FileId>>();
         configurationBuilder.Properties<UploadId>().HaveConversion<OrvanoIdValueConverter<UploadId>>();

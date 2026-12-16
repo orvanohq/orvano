@@ -187,7 +187,7 @@ public sealed class EventConsumerTests(PostgresFixture postgres) : IClassFixture
         {
             await using var scope = factory.Services.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System, organization, project);
-            await using var tx = await scope.ServiceProvider.GetRequiredService<ITenantDatabase>().BeginAsync(project, TenantAccess.Bypass, null, Cancel);
+            await using var tx = await scope.ServiceProvider.GetRequiredService<ITenantDatabase>().BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Bypass, null, Cancel);
             await tx.RunAsPlatformAsync((c, t) => scope.ServiceProvider.GetRequiredService<IOutboxWriter>().WriteAsync(c, t, PipelineProbes.Noted, organization, project, null, new ProbeNote("tenant"), DateTimeOffset.UtcNow, Cancel), Cancel);
             await tx.CommitAsync(Cancel);
             return 0;

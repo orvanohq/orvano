@@ -84,7 +84,7 @@ public sealed class AgentTokenThreadTests(PostgresFixture postgres) : IClassFixt
         Assert.False(current.TryGetProperty("token", out _));
 
         // A management call open to agents runs within its scope, and one closed to them is refused.
-        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/schema", token), Cancel), HttpStatusCode.OK, Cancel);
+        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/schema", token), Cancel), HttpStatusCode.OK, Cancel);
         await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, $"/v1/projects/{project}", token), Cancel), HttpStatusCode.OK, Cancel);
         var refused = await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/agent_tokens", token), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
         Assert.Contains("agent token may not call", refused.GetProperty("detail").GetString(), StringComparison.Ordinal);
@@ -109,8 +109,8 @@ public sealed class AgentTokenThreadTests(PostgresFixture postgres) : IClassFixt
         var (first, token) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.write"], name: "First");
         var (_, other) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.write"], name: "Second");
 
-        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/migrations", token, json: new { operations = new[] { CreateTable("notes") } }), Cancel), HttpStatusCode.Created, Cancel);
-        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/migrations", other, json: new { operations = new[] { CreateTable("other") } }), Cancel), HttpStatusCode.Created, Cancel);
+        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/default/migrations", token, json: new { operations = new[] { CreateTable("notes") } }), Cancel), HttpStatusCode.Created, Cancel);
+        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/default/migrations", other, json: new { operations = new[] { CreateTable("other") } }), Cancel), HttpStatusCode.Created, Cancel);
 
         var events = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/agent_token/audit_events", token), Cancel), HttpStatusCode.OK, Cancel);
         var rows = events.GetProperty("data").EnumerateArray().ToList();

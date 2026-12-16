@@ -1,7 +1,7 @@
 # 0094. Multiple databases per project: named Postgres databases, each its own schema, named in every path, event and channel
 
 **Date**: 2026-12-15
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

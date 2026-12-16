@@ -17,7 +17,7 @@ internal sealed record DeleteRowFile(string Bucket, FileId FileId);
 
 /// <summary>
 /// The payload of <c>storage.delete_row_files</c> (spec 0051, AC-9): the deleted row, its files and the caller's facts
-/// as the delete had them.
+/// as the delete had them; spec 0094 adds the row's database by name, for the record only.
 /// </summary>
 internal sealed record DeleteRowFiles(
     ProjectId ProjectId,
@@ -27,7 +27,8 @@ internal sealed record DeleteRowFiles(
     string CallerKind,
     UserId? UserId,
     IReadOnlyList<string> Labels,
-    bool Bypass)
+    bool Bypass,
+    string? Database = null)
 {
     public static DeleteRowFiles From(RowFilesDeletion deletion)
     {
@@ -35,7 +36,7 @@ internal sealed record DeleteRowFiles(
         var caller = deletion.Caller;
         return new DeleteRowFiles(deletion.ProjectId, deletion.Table, deletion.RowId,
             [.. deletion.Files.Distinct().Select(f => new DeleteRowFile(f.Bucket, f.FileId))],
-            caller.Kind.ToString().ToLowerInvariant(), caller.UserId, [.. caller.Labels], caller.Bypass);
+            caller.Kind.ToString().ToLowerInvariant(), caller.UserId, [.. caller.Labels], caller.Bypass, deletion.Database);
     }
 
     public RulesCaller Caller() => new(

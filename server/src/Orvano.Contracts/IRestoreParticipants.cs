@@ -19,6 +19,17 @@ public interface IProjectRoles
 }
 
 /// <summary>
+/// The databases an instance restore repairs after the dump (spec 0094, AC-20), implemented by the Database module with
+/// the same code its startup repair runs; ordered after <see cref="IProjectRoles.RepairAllAsync"/>.
+/// </summary>
+public interface IDatabaseRepair
+{
+    /// <summary>Repairs every stored database's schema, grants, table owner, SQL login and console policy, as startup does.</summary>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    Task RepairAllAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// The file store check (spec 0047), run by an instance restore against the restored database (spec 0092, AC-15 step 7).
 /// Implemented by the Storage module.
 /// </summary>

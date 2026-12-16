@@ -28,7 +28,7 @@ public sealed class RowsThreadTests(PostgresFixture postgres) : IClassFixture<Po
         var response = await client.SendAsync(Rows(HttpMethod.Post, "notes", a.AccessToken, project, new { title = "hello" }), Cancel);
         var created = await JsonAsync(response, HttpStatusCode.Created, Cancel);
         var id = created.GetProperty("id").GetString()!;
-        Assert.Equal($"/v1/db/notes/{id}", response.Headers.Location?.OriginalString);
+        Assert.Equal($"/v1/db/default/notes/{id}", response.Headers.Location?.OriginalString);
         Assert.Equal("hello", created.GetProperty("title").GetString());
         Assert.Equal(a.UserId, created.GetProperty("owner_id").GetString());
         Assert.Equal(["id", "created_at", "updated_at", "owner_id", "title"], created.EnumerateObject().Select(p => p.Name));

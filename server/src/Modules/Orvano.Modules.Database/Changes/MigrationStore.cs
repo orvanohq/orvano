@@ -35,7 +35,8 @@ internal sealed record MigrationRecord(
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset? AppliedAt,
-    Guid? ApprovalId = null);
+    Guid? ApprovalId = null,
+    DatabaseId DatabaseId = default);
 
 /// <summary>The status filter of <c>migration.list</c>.</summary>
 internal enum MigrationFilter
@@ -46,7 +47,8 @@ internal enum MigrationFilter
 }
 
 /// <summary>
-/// <c>db_meta.migrations</c> (spec 0028, "Data model"): every query names the project and runs under its wall. Expiry
+/// <c>db_meta.migrations</c> (spec 0028, "Data model"): every query names the project and runs under its wall; a
+/// migration belongs to one database (spec 0094, AC-13), and its ID is global, so a read by ID answers its database. Expiry
 /// is judged against the clock the caller passes, so tests can move time.
 /// </summary>
 internal static class MigrationStore
@@ -56,13 +58,13 @@ internal static class MigrationStore
     private const string Columns = """
         id, status, description, operations::text, statements, warnings::text, confirm, tables, base_version, version,
         planned_by_type, planned_by_id, planned_by_name, applied_by_type, applied_by_id, applied_by_name,
-        created_at, expires_at, applied_at, approval_id
+        created_at, expires_at, applied_at, approval_id, database_id
         """;
 
     private const string Insert = """
         INSERT INTO db_meta.migrations (id, project_id, status, description, operations, statements, warnings, confirm, tables,
-            base_version, planned_by_type, planned_by_id, planned_by_name, created_at, expires_at, updated_at)
-        VALUES ($1, $2, 'planned', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13)
+            base_version, planned_by_type, planned_by_id, planned_by_name, created_at, expires_at, updated_at, database_id)
+        VALUES ($1, $2, 'planned', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $15)
         """;
 
     private const string MarkApplied = """
@@ -89,6 +91,7 @@ internal static class MigrationStore
         command.Parameters.Add(DbMetaSql.Text(record.PlannedBy.Name));
         command.Parameters.Add(DbMetaSql.Time(record.CreatedAt));
         command.Parameters.Add(DbMetaSql.Time(record.ExpiresAt));
+        command.Parameters.Add(DbMetaSql.Uuid(record.DatabaseId.Value));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -102,11 +105,12 @@ internal static class MigrationStore
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? Read(reader) : null;
     }
 
-    /// <summary>The project's migrations, newest first, after the keyset <paramref name="before"/>.</summary>
+    /// <summary>One database's migrations, newest first, after the keyset <paramref name="before"/>.</summary>
     public static async Task<IReadOnlyList<MigrationRecord>> ListAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         ProjectId projectId,
+        DatabaseId database,
         MigrationFilter? filter,
         DateTimeOffset now,
         (DateTimeOffset CreatedAt, Guid Id)? before,
@@ -120,12 +124,13 @@ internal static class MigrationStore
             MigrationFilter.Expired => " AND status = 'planned' AND expires_at <= $2",
             _ => "",
         };
-        var after = before is null ? "" : " AND (created_at, id) < ($3, $4)";
+        var after = before is null ? "" : " AND (created_at, id) < ($4, $5)";
         await using var command = new NpgsqlCommand(
-            $"SELECT {Columns} FROM db_meta.migrations WHERE project_id = $1{where}{after} ORDER BY created_at DESC, id DESC LIMIT {limit}",
+            $"SELECT {Columns} FROM db_meta.migrations WHERE project_id = $1 AND database_id = $3{where}{after} ORDER BY created_at DESC, id DESC LIMIT {limit}",
             connection, transaction);
         command.Parameters.Add(DbMetaSql.Uuid(projectId.Value));
         command.Parameters.Add(DbMetaSql.Time(now));
+        command.Parameters.Add(DbMetaSql.Uuid(database.Value));
         if (before is { } keys)
         {
             command.Parameters.Add(DbMetaSql.Time(keys.CreatedAt));
@@ -143,14 +148,15 @@ internal static class MigrationStore
     }
 
     /// <summary>Open plans: planned, not expired, and planned on the current version (spec 0028, AC-19).</summary>
-    public static async Task<long> CountOpenAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, int version, DateTimeOffset now, CancellationToken cancellationToken)
+    public static async Task<long> CountOpenAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, DatabaseId database, int version, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            "SELECT count(*) FROM db_meta.migrations WHERE project_id = $1 AND status = 'planned' AND expires_at > $2 AND base_version = $3",
+            "SELECT count(*) FROM db_meta.migrations WHERE project_id = $1 AND status = 'planned' AND expires_at > $2 AND base_version = $3 AND database_id = $4",
             connection, transaction);
         command.Parameters.Add(DbMetaSql.Uuid(projectId.Value));
         command.Parameters.Add(DbMetaSql.Time(now));
         command.Parameters.Add(DbMetaSql.Integer(version));
+        command.Parameters.Add(DbMetaSql.Uuid(database.Value));
         return (long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
     }
 
@@ -175,6 +181,15 @@ internal static class MigrationStore
         command.Parameters.Add(DbMetaSql.Uuid(projectId.Value));
         command.Parameters.Add(DbMetaSql.Uuid(id.Value));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Deletes one database's migrations, planned and applied (spec 0094, AC-7).</summary>
+    public static async Task<int> DeleteDatabaseAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, DatabaseId database, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("DELETE FROM db_meta.migrations WHERE project_id = $1 AND database_id = $2", connection, transaction);
+        command.Parameters.Add(DbMetaSql.Uuid(projectId.Value));
+        command.Parameters.Add(DbMetaSql.Uuid(database.Value));
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public static async Task<int> DeleteProjectAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, CancellationToken cancellationToken)
@@ -212,5 +227,6 @@ internal static class MigrationStore
         DbMetaSql.Timestamp(reader, 16),
         DbMetaSql.Timestamp(reader, 17),
         reader.IsDBNull(18) ? null : DbMetaSql.Timestamp(reader, 18),
-        reader.IsDBNull(19) ? null : reader.GetGuid(19));
+        reader.IsDBNull(19) ? null : reader.GetGuid(19),
+        DatabaseId.From(reader.GetGuid(20)));
 }

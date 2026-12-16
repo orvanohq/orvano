@@ -12,6 +12,7 @@ using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Scheduling;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Wire;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
@@ -78,7 +79,7 @@ public sealed class JobQueueTests(PostgresFixture postgres) : IClassFixture<Post
         // The tenant transaction.
         await using (var scope = Scope(factory, dryRun: true))
         {
-            await using var tx = await scope.ServiceProvider.GetRequiredService<ITenantDatabase>().BeginAsync(project, TenantAccess.Bypass, null, Cancel);
+            await using var tx = await scope.ServiceProvider.GetRequiredService<ITenantDatabase>().BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Bypass, null, Cancel);
             await tx.RunAsPlatformAsync((connection, transaction) => EnqueueAndScheduleAsync(scope, connection, transaction, "tenant"), Cancel);
             await tx.CommitAsync(Cancel);
         }

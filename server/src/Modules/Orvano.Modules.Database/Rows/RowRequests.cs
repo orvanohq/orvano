@@ -8,6 +8,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Permissions;
 using Orvano.Modules.Database.Changes;
+using Orvano.Modules.Database.Databases;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Ids;
 
@@ -29,7 +30,8 @@ internal sealed record RowOperation(string Name, IReadOnlyList<string> Query, Ro
 internal sealed record RowCall(RowContext Context, RowTable Table, HttpContext Http);
 
 /// <summary>
-/// Runs one Rows API request in the order of checks of spec 0032: the table name, the caller's transaction (spec 0030),
+/// Runs one Rows API request in the order of checks of spec 0032, after the database resolves (spec 0094, AC-11): the
+/// table name, the caller's transaction (spec 0030) on that database,
 /// the schema version, the table, the closed table and impossible write checks for a caller under rules, the query
 /// parameters, then the operation's own parsing and statements, the commit (a rollback in a dry run), the metrics, and
 /// Postgres refusals mapped to problems.
@@ -39,11 +41,12 @@ internal sealed partial class RowRequests(
     ITenantContext tenant,
     IHttpContextAccessor http,
     SchemaCache cache,
+    DatabaseDirectory databases,
     TimeProvider time,
     DatabaseMetrics metrics,
     ILogger<RowRequests> logger)
 {
-    public async Task<T> RunAsync<T>(RowOperation operation, string tableName, Func<RowCall, Task<T>> work, CancellationToken cancellationToken)
+    public async Task<T> RunAsync<T>(RowOperation operation, string databaseName, string tableName, Func<RowCall, Task<T>> work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(work);
@@ -53,6 +56,7 @@ internal sealed partial class RowRequests(
         var outcome = "error";
         try
         {
+            var target = await ResolveAsync(databaseName, cancellationToken).ConfigureAwait(false);
             if (!IsTableName(tableName))
             {
                 throw RowErrors.TableNotFound(tableName);
@@ -60,10 +64,10 @@ internal sealed partial class RowRequests(
 
             var caller = database.Caller;
             access = caller.Bypass ? "bypass" : "rules";
-            var (transaction, project, organization) = await BeginAsync(cancellationToken).ConfigureAwait(false);
+            var (transaction, organization) = await BeginAsync(target, cancellationToken).ConfigureAwait(false);
             await using (transaction)
             {
-                var schema = await cache.ReadAsync(transaction, project, cancellationToken).ConfigureAwait(false);
+                var schema = await cache.ReadAsync(transaction, target, cancellationToken).ConfigureAwait(false);
                 var table = TableFor(schema, tableName, caller);
                 if (operation.Action != RowAction.Read)
                 {
@@ -71,7 +75,7 @@ internal sealed partial class RowRequests(
                 }
 
                 CheckQuery(context.Request.Query, operation);
-                var rowContext = new RowContext(transaction, caller, project, organization, schema, time.GetUtcNow());
+                var rowContext = new RowContext(transaction, caller, target, organization, schema, time.GetUtcNow());
                 T result;
                 try
                 {
@@ -79,10 +83,10 @@ internal sealed partial class RowRequests(
                 }
                 catch (PostgresException exception)
                 {
-                    var mapped = RowErrors.Map(exception, schema, table, operation.Action == RowAction.Delete, logger);
+                    var mapped = RowErrors.MapIn(target, exception, schema, table, operation.Action == RowAction.Delete, logger);
                     if (mapped?.Definition == DatabaseErrors.QueryTimeout)
                     {
-                        TimedOut(logger, project.ToString(), table.Name, operation.Name);
+                        TimedOut(logger, target.Project.ToString(), table.Name, operation.Name);
                     }
 
                     throw mapped ?? throw new InvalidOperationException($"Postgres refused a rows statement with {exception.SqlState}.", exception);
@@ -121,19 +125,36 @@ internal sealed partial class RowRequests(
     /// <summary>Whether a table name can name a table at all: the name rule, and not a reserved name (spec 0028).</summary>
     public static bool IsTableName(string name) => SqlText.IsName(name) && !OperationValidator.IsReservedTable(name);
 
-    /// <summary>
-    /// Opens the request's one tenant transaction for its caller (spec 0030) and names its project and organization. A
-    /// project being deleted answers <c>404</c> <c>project.not_found</c>.
-    /// </summary>
-    public async Task<(TenantTransaction Transaction, ProjectId Project, OrganizationId? Organization)> BeginAsync(CancellationToken cancellationToken)
+    /// <summary>The request's project: the caller's, or a guest's (spec 0032).</summary>
+    public ProjectId Project
     {
+        get
+        {
+            var context = http.HttpContext ?? throw new InvalidOperationException("The Rows API runs only in a request.");
+            return tenant.ProjectId ?? context.Features.Get<AnonymousProject>()?.ProjectId ?? throw new InvalidOperationException("The request has no project.");
+        }
+    }
+
+    /// <summary>
+    /// The database a path names, in the request's project (spec 0094, AC-11): <c>default</c> with no read, another name
+    /// with one read under the project wall, or <c>404</c> <c>db.database_not_found</c>.
+    /// </summary>
+    public Task<TargetDatabase> ResolveAsync(string databaseName, CancellationToken cancellationToken) =>
+        databases.ResolveAsync(Project, databaseName, cancellationToken);
+
+    /// <summary>
+    /// Opens the request's one tenant transaction for its caller (spec 0030) on <paramref name="target"/> and names its
+    /// organization. A project being deleted answers <c>404</c> <c>project.not_found</c>.
+    /// </summary>
+    public async Task<(TenantTransaction Transaction, OrganizationId? Organization)> BeginAsync(TargetDatabase target, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
         var context = http.HttpContext ?? throw new InvalidOperationException("The Rows API runs only in a request.");
         var guest = context.Features.Get<AnonymousProject>();
-        var project = tenant.ProjectId ?? guest?.ProjectId ?? throw new InvalidOperationException("The request has no project.");
         var organization = tenant.OrganizationId ?? guest?.OrganizationId;
         try
         {
-            return (await database.BeginAsync(cancellationToken).ConfigureAwait(false), project, organization);
+            return (await database.BeginAsync(target.Id, cancellationToken).ConfigureAwait(false), organization);
         }
         catch (ProjectNotProvisionedException)
         {
@@ -141,9 +162,9 @@ internal sealed partial class RowRequests(
         }
     }
 
-    /// <summary>The project's schema document, read by version in the transaction (<see cref="SchemaCache"/>).</summary>
-    public Task<RowSchema> SchemaAsync(TenantTransaction transaction, ProjectId project, CancellationToken cancellationToken) =>
-        cache.ReadAsync(transaction, project, cancellationToken);
+    /// <summary>The database's schema document, read by version in the transaction (<see cref="SchemaCache"/>).</summary>
+    public Task<RowSchema> SchemaAsync(TenantTransaction transaction, TargetDatabase target, CancellationToken cancellationToken) =>
+        cache.ReadAsync(transaction, target, cancellationToken);
 
     /// <summary>The table, or <c>db.table_not_found</c> when it does not exist or is closed to a caller under rules (spec 0032, AC-25).</summary>
     public static RowTable TableFor(RowSchema schema, string name, PermissionCaller caller)

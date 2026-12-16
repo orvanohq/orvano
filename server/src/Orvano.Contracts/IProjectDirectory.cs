@@ -53,4 +53,5 @@ public interface IProjectDirectory
 /// <param name="Id">The project.</param>
 /// <param name="OrganizationId">The organization it belongs to.</param>
 /// <param name="Name">Its name.</param>
-public sealed record ProjectSummary(ProjectId Id, OrganizationId OrganizationId, string Name);
+/// <param name="CreatedAt">When it was created; also its <c>default</c> database's creation time (spec 0094).</param>
+public sealed record ProjectSummary(ProjectId Id, OrganizationId OrganizationId, string Name, DateTimeOffset CreatedAt = default);

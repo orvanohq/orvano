@@ -164,17 +164,17 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
 
         // Binding: another project by route or header.
         await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, $"/v1/projects/{other}", token), Cancel), HttpStatusCode.NotFound, "project.not_found");
-        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/schema", token, other), Cancel), HttpStatusCode.Forbidden, "project.mismatch");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/schema", token, other), Cancel), HttpStatusCode.Forbidden, "project.mismatch");
 
         // A developer's agent writes; the same agent after the demotion only reads.
         await client.CreatedRowAsync(token, project, "by agent");
         await JsonAsync(await client.SendAsync(Request(HttpMethod.Patch, $"/v1/members/{graceMember}", admin, new { role = "viewer" }), Cancel), HttpStatusCode.OK, Cancel);
         await ApiTestHost.ProblemAsync(await client.SendAsync(CreateRow(token, project, "no"), Cancel), HttpStatusCode.Forbidden, "auth.role_required");
-        var capped = await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/migrations", token, json: new { operations = new[] { CreateTable("tags") } }), Cancel),
+        var capped = await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/default/migrations", token, json: new { operations = new[] { CreateTable("tags") } }), Cancel),
             HttpStatusCode.Forbidden, "auth.role_required");
         Assert.Contains("issued this agent token is a viewer", capped.GetProperty("detail").GetString(), StringComparison.Ordinal);
         Assert.Equal(["by agent"], await client.TitlesAsync(token, project));
-        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/schema", token), Cancel), HttpStatusCode.OK, Cancel);
+        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/schema", token), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(AsAgent(HttpMethod.Delete, "/v1/agent_token", second), Cancel)).StatusCode);
 
         // Removing the issuer stops the token at once, and the ending job revokes it once.
@@ -248,8 +248,8 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
         var preview = CreateRow(dry, project, "preview");
         preview.Headers.Add("Orvano-Dry-Run", "TRUE");
         Assert.True((await JsonAsync(await client.SendAsync(preview, Cancel), HttpStatusCode.OK, Cancel)).GetProperty("dry_run").GetBoolean());
-        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/schema", dry), Cancel), HttpStatusCode.OK, Cancel);
-        var planned = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/migrations", dry, json: new { operations = new[] { CreateTable("tags") } }, dryRun: true), Cancel),
+        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/schema", dry), Cancel), HttpStatusCode.OK, Cancel);
+        var planned = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/default/migrations", dry, json: new { operations = new[] { CreateTable("tags") } }, dryRun: true), Cancel),
             HttpStatusCode.OK, Cancel);
         Assert.True(planned.GetProperty("dry_run").GetBoolean());
         Assert.Equal(["closed"], await client.TitlesAsync(key, project));
@@ -272,9 +272,9 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
         Assert.Empty(await TwinTitlesAsync(client, reader));
         Assert.Equal(["closed"], await TwinTitlesAsync(client, full));
 
-        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/tables/notes/rows", reader, json: new { title = "no" }), Cancel),
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/default/tables/notes/rows", reader, json: new { title = "no" }), Cancel),
             HttpStatusCode.Forbidden, "auth.scope_required");
-        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/tables/notes/rows", full, json: new { title = "made" }), Cancel), HttpStatusCode.Created, Cancel);
+        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/default/tables/notes/rows", full, json: new { title = "made" }), Cancel), HttpStatusCode.Created, Cancel);
         Assert.Equal(["closed", "made"], await TwinTitlesAsync(client, full));
     }
 
@@ -291,12 +291,12 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
 
         // Additive: applied by the agent.
         var add = await PlanAsAgentAsync(client, writer, AddColumn("notes", "body", "text"));
-        var applied = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{add}/apply", writer, json: new { }), Cancel), HttpStatusCode.OK, Cancel);
+        var applied = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{add}/apply", writer, json: new { }), Cancel), HttpStatusCode.OK, Cancel);
         Assert.StartsWith("agt_", applied.GetProperty("applied_by").GetProperty("id").GetString(), StringComparison.Ordinal);
 
         // Destructive: planned by the agent, waits for a person instead of running, applied by a person.
         var drop = await PlanAsAgentAsync(client, writer, Op("drop_column", "notes", new { column = "body" }));
-        var waits = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{drop}/apply", writer, json: new { confirm = new[] { "notes.body" } }), Cancel),
+        var waits = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{drop}/apply", writer, json: new { confirm = new[] { "notes.body" } }), Cancel),
             HttpStatusCode.OK, Cancel);
         Assert.Equal("planned", waits.GetProperty("status").GetString());
         Assert.Equal("pending", waits.GetProperty("pending_approval").GetProperty("status").GetString());
@@ -305,9 +305,9 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
 
         // Rules: waits without admin, applied with it.
         var rules = await PlanAsAgentAsync(client, writer, SetRules("notes", read: ["guests"]));
-        var rulesWait = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{rules}/apply", writer, json: new { }), Cancel), HttpStatusCode.OK, Cancel);
+        var rulesWait = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{rules}/apply", writer, json: new { }), Cancel), HttpStatusCode.OK, Cancel);
         Assert.StartsWith("apr_", rulesWait.GetProperty("pending_approval").GetProperty("id").GetString(), StringComparison.Ordinal);
-        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{rules}/apply", adminAgent, json: new { }), Cancel), HttpStatusCode.OK, Cancel);
+        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{rules}/apply", adminAgent, json: new { }), Cancel), HttpStatusCode.OK, Cancel);
     }
 
     // covers: AC-19, AC-21
@@ -396,10 +396,10 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
     }
 
     private static async Task<List<string>> TwinTitlesAsync(HttpClient client, string token) =>
-        [.. (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/tables/notes/rows", token), Cancel), HttpStatusCode.OK, Cancel))
+        [.. (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/tables/notes/rows", token), Cancel), HttpStatusCode.OK, Cancel))
             .GetProperty("data").EnumerateArray().Select(r => r.GetProperty("title").GetString()!).Order(StringComparer.Ordinal)];
 
     private static async Task<string> PlanAsAgentAsync(HttpClient client, string token, params object[] operations) =>
-        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/migrations", token, json: new { operations }), Cancel), HttpStatusCode.Created, Cancel))
+        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/default/migrations", token, json: new { operations }), Cancel), HttpStatusCode.Created, Cancel))
             .GetProperty("id").GetString()!;
 }

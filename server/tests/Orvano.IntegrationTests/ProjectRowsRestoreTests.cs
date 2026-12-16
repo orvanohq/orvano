@@ -36,14 +36,14 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
 
         await client.InsertAsync(otherKey, other, "notes", new { body = "other project" });
         var id = ProjectId.Parse(project, null);
-        var schema = ProjectSchema.SchemaName(id);
+        var schema = ProjectSchema.SchemaName(id, DatabaseId.DefaultOf(id));
         await AsOwnerAsync(owner, id, $"CREATE SEQUENCE \"{schema}\".counter; SELECT nextval('\"{schema}\".counter'); SELECT nextval('\"{schema}\".counter'); SELECT nextval('\"{schema}\".counter')");
 
         var restore = host.Services.GetRequiredService<IProjectRowsRestore>();
         Assert.Equal(["notes"], await restore.TableNamesAsync(id, Cancel));
         var fingerprint = await host.Services.GetRequiredService<ISchemaFingerprint>().ComputeAsync(id, Cancel);
         var dumped = await RowsAsync(owner, schema);
-        var otherRows = await RowsAsync(owner, ProjectSchema.SchemaName(ProjectId.Parse(other, null)));
+        var otherRows = await RowsAsync(owner, ProjectSchema.SchemaName(ProjectId.Parse(other, null), DatabaseId.DefaultOf(ProjectId.Parse(other, null))));
         var dump = await DumpAsync(host, schema);
 
         // What changes after the dump: a row changed, a row deleted, a row added, the sequence moved on.
@@ -59,7 +59,7 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(new ProjectRowsRestored(1, 3), restored);
         Assert.Equal(dumped, await RowsAsync(owner, schema));
         Assert.Equal(4L, await ScalarAsync<long>(owner, $"SELECT nextval('\"{schema}\".counter')", Cancel));
-        Assert.Equal(otherRows, await RowsAsync(owner, ProjectSchema.SchemaName(ProjectId.Parse(other, null))));
+        Assert.Equal(otherRows, await RowsAsync(owner, ProjectSchema.SchemaName(ProjectId.Parse(other, null), DatabaseId.DefaultOf(ProjectId.Parse(other, null)))));
         Assert.Equal(events, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events", Cancel));
 
         // The API writes to the restored rows afterwards.
@@ -76,7 +76,7 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
         var (project, key) = await client.RowsProjectAsync(admin, CreateTable("notes"), AddColumn("notes", "body", "text"));
         await client.InsertAsync(key, project, "notes", new { body = "kept" });
         var id = ProjectId.Parse(project, null);
-        var schema = ProjectSchema.SchemaName(id);
+        var schema = ProjectSchema.SchemaName(id, DatabaseId.DefaultOf(id));
         var restore = host.Services.GetRequiredService<IProjectRowsRestore>();
         var fingerprint = await host.Services.GetRequiredService<ISchemaFingerprint>().ComputeAsync(id, Cancel);
         var dump = await DumpAsync(host, schema);
@@ -109,7 +109,7 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
         await client.InsertAsync(key, project, "notes", new { body = Duplicate });
         await client.InsertAsync(key, project, "notes", new { body = Duplicate });
         var id = ProjectId.Parse(project, null);
-        var schema = ProjectSchema.SchemaName(id);
+        var schema = ProjectSchema.SchemaName(id, DatabaseId.DefaultOf(id));
         var restore = host.Services.GetRequiredService<IProjectRowsRestore>();
         var fingerprint = await host.Services.GetRequiredService<ISchemaFingerprint>().ComputeAsync(id, Cancel);
         var dump = await DumpAsync(host, schema);

@@ -23,7 +23,7 @@ internal static class SqlAudit
     /// Writes the row with <see cref="CancellationToken.None"/>, so a caller who went away does not skip it. Throws when
     /// the row cannot be written, which answers <c>500</c> and returns no rows (fail closed).
     /// </summary>
-    public static async Task WriteAsync(NpgsqlDataSource database, IAuditWriter audit, ITenantContext tenant, ProjectId project, string sql, SqlRun run, DateTimeOffset occurredAt)
+    public static async Task WriteAsync(NpgsqlDataSource database, IAuditWriter audit, ITenantContext tenant, ProjectId project, string databaseName, string sql, SqlRun run, DateTimeOffset occurredAt)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(audit);
@@ -34,6 +34,7 @@ internal static class SqlAudit
         var kept = SqlRunner.CodePointCut(sql, MaxSqlChars);
         var diff = AuditDiff.Of(null,
         [
+            ("database", databaseName),
             ("sql", sql[..kept]),
             ("sql_truncated", kept < sql.Length),
             ("outcome", run.OutcomeName),

@@ -125,7 +125,7 @@ internal sealed partial class ProjectProvisioner(
                 $"CREATE ROLE {ownerRole} {RoleAttributes}",
                 $"CREATE ROLE {api} {RoleAttributes}");
             await GrantAndCreateSchemaAsync(connection, transaction, project.Id, ifNotExists: false, cancellationToken).ConfigureAwait(false);
-            await sqlLogin.EnsureRoleAsync(connection, transaction, project.Id, cancellationToken).ConfigureAwait(false);
+            await sqlLogin.EnsureRoleAsync(connection, transaction, project.Id, DatabaseId.DefaultOf(project.Id), cancellationToken).ConfigureAwait(false);
 
             await outbox.WriteAsync(connection, transaction, ProjectCreated.Definition, organizationId, project.Id, resource: null,
                 new ProjectCreated(project.Id, organizationId, project.Name.Value), project.CreatedAt, cancellationToken).ConfigureAwait(false);
@@ -157,8 +157,7 @@ internal sealed partial class ProjectProvisioner(
     {
         readiness.ThrowIfNotReady();
         var now = time.GetUtcNow();
-        var schema = ProjectSchema.Quote(ProjectSchema.SchemaName(projectId));
-        string[] roles = [ProjectSchema.OwnerRole(projectId), ProjectSchema.ApiRole(projectId), ProjectSchema.SqlRole(projectId)];
+        string[] roles = [ProjectSchema.OwnerRole(projectId), ProjectSchema.ApiRole(projectId)];
 
         await using var connection = await owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -212,7 +211,19 @@ internal sealed partial class ProjectProvisioner(
                     await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                await ExecuteAsync(connection, transaction, cancellationToken, $"DROP SCHEMA IF EXISTS {schema} CASCADE").ConfigureAwait(false);
+                // Spec 0094, AC-20: every database of the project, found in the catalog after the project row lock, which
+                // a database create waits on (its project hold). The SQL logins go first, then the schemas, then the
+                // owner and api roles.
+                foreach (var login in await TenantSchemas.FindSqlLoginsAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false))
+                {
+                    await ProjectSqlLogin.DropRoleAsync(connection, transaction, login, cancellationToken).ConfigureAwait(false);
+                }
+
+                foreach (var found in await TenantSchemas.FindSchemasAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false))
+                {
+                    await ExecuteAsync(connection, transaction, cancellationToken, $"DROP SCHEMA IF EXISTS {ProjectSchema.Quote(found)} CASCADE").ConfigureAwait(false);
+                }
+
                 var existing = await ExistingRolesAsync(connection, transaction, roles, cancellationToken).ConfigureAwait(false);
                 foreach (var role in existing)
                 {
@@ -271,9 +282,15 @@ internal sealed partial class ProjectProvisioner(
         await EnsureRoleAsync(connection, transaction, ProjectSchema.OwnerRole(project), cancellationToken).ConfigureAwait(false);
         await EnsureRoleAsync(connection, transaction, ProjectSchema.ApiRole(project), cancellationToken).ConfigureAwait(false);
         await GrantAndCreateSchemaAsync(connection, transaction, project, ifNotExists: true, cancellationToken).ConfigureAwait(false);
-        await RepairOwnershipAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
-        await sqlLogin.EnsureRoleAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
-        await EnsureSqlTablesAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
+
+        // The default database only (spec 0094, AC-20): the Database module repairs every other one after this.
+        var database = DatabaseId.DefaultOf(project);
+        await TenantSchemas.RepairOwnershipAsync(connection, transaction, project, database, cancellationToken).ConfigureAwait(false);
+        await sqlLogin.EnsureRoleAsync(connection, transaction, project, database, cancellationToken).ConfigureAwait(false);
+        if (!await ProjectSqlLogin.EnsureTablesAsOwnerAsync(connection, transaction, project, database, cancellationToken).ConfigureAwait(false))
+        {
+            LogSqlTablesSkipped(logger, project);
+        }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -291,7 +308,7 @@ internal sealed partial class ProjectProvisioner(
         {
             await EnsureRoleAsync(connection, transaction, ProjectSchema.OwnerRole(project), cancellationToken).ConfigureAwait(false);
             await EnsureRoleAsync(connection, transaction, ProjectSchema.ApiRole(project), cancellationToken).ConfigureAwait(false);
-            await sqlLogin.EnsureRoleExistsAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
+            await sqlLogin.EnsureRoleExistsAsync(connection, transaction, project, DatabaseId.DefaultOf(project), cancellationToken).ConfigureAwait(false);
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -324,18 +341,12 @@ internal sealed partial class ProjectProvisioner(
     {
         var ownerRole = ProjectSchema.Quote(ProjectSchema.OwnerRole(project));
         var apiRole = ProjectSchema.Quote(ProjectSchema.ApiRole(project));
-        var schema = ProjectSchema.Quote(ProjectSchema.SchemaName(project));
         var app = "\"" + owner.Logins.AppUser + "\"";
 
-        // The owner login holds the owner role with INHERIT (spec 0092): pg_dump of the whole database reads every
-        // project's tables, which a plain (non superuser) owner login may do only through the role that owns them.
-        // The app login keeps INHERIT FALSE, so row level security stays its wall.
-        await ExecuteAsync(connection, transaction, cancellationToken,
-            $"GRANT {ownerRole}, {apiRole} TO {app} WITH INHERIT FALSE, SET TRUE",
-            $"GRANT {ownerRole} TO CURRENT_USER WITH INHERIT TRUE, SET TRUE",
-            ifNotExists ? $"CREATE SCHEMA IF NOT EXISTS {schema}" : $"CREATE SCHEMA {schema}",
-            $"GRANT USAGE, CREATE ON SCHEMA {schema} TO {ownerRole}",
-            $"GRANT USAGE ON SCHEMA {schema} TO {apiRole}");
+        // The app login keeps INHERIT FALSE, so row level security stays its wall. The default database's schema is
+        // made and granted like every other database's (TenantSchemas, spec 0094 AC-5).
+        await ExecuteAsync(connection, transaction, cancellationToken, $"GRANT {ownerRole}, {apiRole} TO {app} WITH INHERIT FALSE, SET TRUE").ConfigureAwait(false);
+        await TenantSchemas.CreateAsync(connection, transaction, project, DatabaseId.DefaultOf(project), ifNotExists, cancellationToken).ConfigureAwait(false);
     }
 
     // A missing role gets the full attribute list. A present one only ever gets NOLOGIN and NOINHERIT: Postgres 16
@@ -372,68 +383,6 @@ internal sealed partial class ProjectProvisioner(
         if (state[5] || state[6])
         {
             await ExecuteAsync(connection, transaction, cancellationToken, $"ALTER ROLE {quoted} NOLOGIN NOINHERIT").ConfigureAwait(false);
-        }
-    }
-
-    // The SQL login's grants and policy on every table (spec 0039, AC-2 and AC-5), as the owner role, inside a savepoint
-    // with a 5 second lock timeout: CREATE POLICY locks the table, and a table held longer is left for the next start
-    // or apply rather than holding startup.
-    private async Task EnsureSqlTablesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, CancellationToken cancellationToken)
-    {
-        await ExecuteAsync(connection, transaction, cancellationToken,
-            "SAVEPOINT orvano_sql_tables",
-            "SET LOCAL lock_timeout = '5s'",
-            $"SET LOCAL ROLE {ProjectSchema.Quote(ProjectSchema.OwnerRole(project))}").ConfigureAwait(false);
-        try
-        {
-            await ProjectSqlLogin.EnsureTablesAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
-            await ExecuteAsync(connection, transaction, cancellationToken,
-                "SET LOCAL ROLE NONE",
-                "SET LOCAL lock_timeout = DEFAULT",
-                "RELEASE SAVEPOINT orvano_sql_tables").ConfigureAwait(false);
-        }
-        catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected)
-        {
-            await ExecuteAsync(connection, transaction, cancellationToken, "ROLLBACK TO SAVEPOINT orvano_sql_tables", "RELEASE SAVEPOINT orvano_sql_tables").ConfigureAwait(false);
-            LogSqlTablesSkipped(logger, project);
-        }
-    }
-
-    private static async Task RepairOwnershipAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, CancellationToken cancellationToken)
-    {
-        // Tables first (their owned sequences follow them), then sequences that belong to no table.
-        const string Find = """
-            SELECT c.relname, c.relkind
-            FROM pg_catalog.pg_class c
-            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = $1
-              AND c.relowner <> (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = $2)
-              AND (c.relkind IN ('r', 'p')
-                   OR (c.relkind = 'S' AND NOT EXISTS (
-                         SELECT 1 FROM pg_catalog.pg_depend d
-                         WHERE d.objid = c.oid AND d.classid = 'pg_catalog.pg_class'::regclass AND d.deptype IN ('a', 'i'))))
-            ORDER BY c.relkind DESC, c.relname
-            """;
-
-        var schema = ProjectSchema.SchemaName(project);
-        var ownerRole = ProjectSchema.OwnerRole(project);
-        var targets = new List<(string Name, char Kind)>();
-        await using (var find = new NpgsqlCommand(Find, connection, transaction))
-        {
-            find.Parameters.Add(new NpgsqlParameter { Value = schema, NpgsqlDbType = NpgsqlDbType.Text });
-            find.Parameters.Add(new NpgsqlParameter { Value = ownerRole, NpgsqlDbType = NpgsqlDbType.Text });
-            await using var reader = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                targets.Add((reader.GetString(0), reader.GetChar(1)));
-            }
-        }
-
-        foreach (var (name, kind) in targets)
-        {
-            var target = $"{ProjectSchema.Quote(schema)}.\"{name.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
-            var statement = kind == 'S' ? "ALTER SEQUENCE" : "ALTER TABLE";
-            await ExecuteAsync(connection, transaction, cancellationToken, $"{statement} {target} OWNER TO {ProjectSchema.Quote(ownerRole)}").ConfigureAwait(false);
         }
     }
 

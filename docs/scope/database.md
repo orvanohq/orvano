@@ -108,8 +108,8 @@ A project can hold several databases next to the default one, each named and typ
 Spec [0094](../specs/0094-multiple-databases/index.md)
 - [x] Design it (spec): `/architect multiple databases`
 - [ ] Build it: `/develop multiple databases`
-  - [ ] The thread: `DatabaseId`, schema names, `db_meta.databases`, resolution, per database tenant transactions and paths, create, one row in `analytics` end to end (AC-1 to AC-3, AC-5, AC-10 to AC-13)
-  - [ ] The resource: list, get, cap, delete with confirm, `request_delete` and its approval, both twins' access (AC-4, AC-6 to AC-9, AC-28)
+  - [x] The thread: `DatabaseId`, schema names, `db_meta.databases`, resolution, per database tenant transactions and paths, create, one row in `analytics` end to end (AC-1 to AC-3, AC-5, AC-10 to AC-13)
+  - [x] The resource: list, get, cap, delete with confirm, `request_delete` and its approval, both twins' access (AC-4, AC-6 to AC-9, AC-28)
   - [ ] Per database depth, events and realtime: SQL logins, repair, project delete, two part resources, 4 part patterns, channels (AC-14 to AC-20)
   - [ ] Backups, MCP, contract, SDKs, CLI and config as code (AC-21 to AC-25)
   - [ ] Console, docs, samples, skills, templates and the pinned lists (AC-26, AC-27)

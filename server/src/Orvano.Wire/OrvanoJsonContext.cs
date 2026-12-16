@@ -61,6 +61,8 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(SecuritySettingsUpdated))]
 [JsonSerializable(typeof(MigrationPlanned))]
 [JsonSerializable(typeof(MigrationApplied))]
+[JsonSerializable(typeof(DatabaseCreated))]
+[JsonSerializable(typeof(DatabaseDeleted))]
 [JsonSerializable(typeof(MigrationDiscarded))]
 [JsonSerializable(typeof(RowCreated))]
 [JsonSerializable(typeof(RowUpdated))]

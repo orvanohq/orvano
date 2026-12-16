@@ -83,7 +83,7 @@ namespace Orvano.Modules.Ai.Persistence.Migrations
                     table.PrimaryKey("pk_approvals", x => x.id);
                     table.CheckConstraint("ck_approvals_decided", "(status = 'pending') = (decided_at IS NULL)");
                     table.CheckConstraint("ck_approvals_digest", "octet_length(digest) = 32");
-                    table.CheckConstraint("ck_approvals_kind", "kind IN ('migration', 'bucket_delete', 'function_delete', 'site_delete')");
+                    table.CheckConstraint("ck_approvals_kind", "kind IN ('migration', 'bucket_delete', 'function_delete', 'site_delete', 'database_delete')");
                     table.CheckConstraint("ck_approvals_note", "note IS NULL OR char_length(note) BETWEEN 1 AND 500");
                     table.CheckConstraint("ck_approvals_reason", "reason IS NULL OR char_length(reason) BETWEEN 1 AND 500");
                     table.CheckConstraint("ck_approvals_status", "status IN ('pending', 'approved', 'rejected', 'voided')");

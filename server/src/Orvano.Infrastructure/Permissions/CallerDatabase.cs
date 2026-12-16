@@ -30,12 +30,12 @@ public interface ICallerDatabase
     ProjectId Project { get; }
 
     /// <summary>
-    /// Opens a tenant transaction in the request's project for the caller: app users, guests and agents without
+    /// Opens a tenant transaction in one database of the request's project (spec 0094) for the caller: app users, guests and agents without
     /// <c>admin</c> under rules, keys, project members and agents with <c>admin</c> with bypass. Throws
     /// <see cref="InvalidOperationException"/> when the request has no resolved project or a caller that may not run
     /// tenant SQL, and lets <see cref="ProjectNotProvisionedException"/> through (answer it as <c>project.not_found</c>).
     /// </summary>
-    Task<TenantTransaction> BeginAsync(CancellationToken cancellationToken);
+    Task<TenantTransaction> BeginAsync(DatabaseId database, CancellationToken cancellationToken);
 }
 
 internal sealed class CallerDatabase(
@@ -51,10 +51,10 @@ internal sealed class CallerDatabase(
 
     public ProjectId Project => Resolve().Project;
 
-    public async Task<TenantTransaction> BeginAsync(CancellationToken cancellationToken)
+    public async Task<TenantTransaction> BeginAsync(DatabaseId target, CancellationToken cancellationToken)
     {
         var (caller, project) = Resolve();
-        var transaction = await database.BeginAsync(project, caller.Bypass ? TenantAccess.Bypass : TenantAccess.Rules, CallerClaims.Of(caller), cancellationToken)
+        var transaction = await database.BeginAsync(project, target, caller.Bypass ? TenantAccess.Bypass : TenantAccess.Rules, CallerClaims.Of(caller), cancellationToken)
             .ConfigureAwait(false);
         metrics.Began(caller.Bypass, caller.KindName);
         return transaction;

@@ -31,8 +31,8 @@ public sealed class TransactionsAccessTests(PostgresFixture postgres) : IClassFi
 
         await ProblemAsync(await client.SendAsync(Tx(null, project, OneNote), Cancel), HttpStatusCode.Unauthorized, "auth.required");
         await ProblemAsync(await client.SendAsync(Tx(user.AccessToken, project, OneNote), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
-        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/transactions", admin, project, OneNote), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
-        await ProblemAsync(await client.SendAsync(WithCli(HttpMethod.Post, "/v1/db/transactions", cli.Token, OneNote, project), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
+        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/default/transactions", admin, project, OneNote), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
+        await ProblemAsync(await client.SendAsync(WithCli(HttpMethod.Post, "/v1/db/default/transactions", cli.Token, OneNote, project), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
         await ProblemAsync(await client.SendAsync(Tx(readOnly, project, OneNote), Cancel), HttpStatusCode.Forbidden, "auth.scope_required");
 
         var (_, agentRead) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.read"]);
@@ -87,12 +87,12 @@ public sealed class TransactionsAccessTests(PostgresFixture postgres) : IClassFi
         await client.RowsProblemAsync(Rows(HttpMethod.Patch, "transactions/0190a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b", key, project, new { title = "x" }), HttpStatusCode.NotFound, "db.table_not_found");
         await client.RowsProblemAsync(Rows(HttpMethod.Delete, "transactions/0190a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b", key, project), HttpStatusCode.NotFound, "db.table_not_found");
         await client.RowsProblemAsync(Rows(HttpMethod.Post, "transactions/bulk", key, project, new { rows = new[] { new { title = "x" } } }), HttpStatusCode.NotFound, "db.table_not_found");
-        // The Rows API has no PATCH or DELETE on /v1/db/{table}, so the bare path answers 405 as it did before.
+        // The Rows API has no PATCH or DELETE on /v1/db/default/{table}, so the bare path answers 405 as it did before.
         await ProblemAsync(await client.SendAsync(ContractCheck.Skip(Rows(HttpMethod.Patch, "transactions", key, project, new { title = "x" })), Cancel), HttpStatusCode.MethodNotAllowed, "route.method_not_allowed");
         await ProblemAsync(await client.SendAsync(ContractCheck.Skip(Rows(HttpMethod.Delete, "transactions", key, project)), Cancel), HttpStatusCode.MethodNotAllowed, "route.method_not_allowed");
 
         // POST is the transaction: a user token is refused, no credential needs one, and no CORS header is sent.
-        var preflight = new HttpRequestMessage(HttpMethod.Options, "/v1/db/transactions");
+        var preflight = new HttpRequestMessage(HttpMethod.Options, "/v1/db/default/transactions");
         preflight.Headers.Add("Origin", "https://app.example.com");
         preflight.Headers.Add("Access-Control-Request-Method", "POST");
         var answer = await client.SendAsync(ContractCheck.Skip(preflight), Cancel);

@@ -13,7 +13,8 @@ using Orvano.Wire.Ids;
 namespace Orvano.Modules.Database.Transactions;
 
 /// <summary>
-/// Runs one server transaction (spec 0038): the body checked whole, then one tenant transaction from
+/// Runs one server transaction (spec 0038) on the one database its path names (spec 0094, AC-13): the database
+/// resolved, the body checked whole, then one tenant transaction from
 /// <c>ICallerDatabase</c> through the Rows API's shared front, the steps in order on <see cref="RowEngine"/>, and one
 /// commit, all under <c>Database:Transactions:Timeout</c>. A failure names its step and rolls everything back.
 /// </summary>
@@ -27,7 +28,7 @@ internal sealed partial class TransactionRunner(
     IOptions<DatabaseModuleOptions> options,
     ILogger<TransactionRunner> logger)
 {
-    public async Task<DbTransactionResult> RunAsync(CancellationToken requestAborted)
+    public async Task<DbTransactionResult> RunAsync(string databaseName, CancellationToken requestAborted)
     {
         var context = http.HttpContext ?? throw new InvalidOperationException("A server transaction runs only in a request.");
         var started = Stopwatch.GetTimestamp();
@@ -36,6 +37,7 @@ internal sealed partial class TransactionRunner(
         int? committed = null;
         try
         {
+            var target = await requests.ResolveAsync(databaseName, requestAborted).ConfigureAwait(false);
             var caller = requests.Caller;
             access = caller.Bypass ? "bypass" : "rules";
             CheckQuery(context.Request.Query);
@@ -51,15 +53,15 @@ internal sealed partial class TransactionRunner(
             ProjectId? opened = null;
             try
             {
-                var (transaction, project, organization) = await requests.BeginAsync(token).ConfigureAwait(false);
-                opened = project;
+                var (transaction, organization) = await requests.BeginAsync(target, token).ConfigureAwait(false);
+                opened = target.Project;
                 await using (transaction)
                 {
                     try
                     {
-                        var schema = await requests.SchemaAsync(transaction, project, token).ConfigureAwait(false);
+                        var schema = await requests.SchemaAsync(transaction, target, token).ConfigureAwait(false);
                         TransactionBody.Bind(steps, schema, caller);
-                        var rowContext = new RowContext(transaction, caller, project, organization, schema, time.GetUtcNow());
+                        var rowContext = new RowContext(transaction, caller, target, organization, schema, time.GetUtcNow());
                         var results = new List<DbTransactionStepResult>(steps.Count);
                         foreach (var step in steps)
                         {
@@ -70,7 +72,7 @@ internal sealed partial class TransactionRunner(
                             }
                             catch (PostgresException exception) when (!linked.IsCancellationRequested)
                             {
-                                throw RowErrors.Map(exception, schema, step.Table, step.Op == DbTransactionOp.Delete, logger)
+                                throw RowErrors.MapIn(target, exception, schema, step.Table, step.Op == DbTransactionOp.Delete, logger)
                                     ?? throw new InvalidOperationException($"Postgres refused a transaction statement with {exception.SqlState}.", exception);
                             }
                         }

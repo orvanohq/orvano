@@ -85,6 +85,7 @@ internal sealed partial class InstanceRestore(
             stage("restore_dump");
             await RestoreDumpAsync(source, verified, cancellationToken).ConfigureAwait(false);
             await InScopeAsync<IProjectRoles>(roles => roles.RepairAllAsync(cancellationToken)).ConfigureAwait(false);
+            await InScopeAsync<IDatabaseRepair>(databases => databases.RepairAllAsync(cancellationToken)).ConfigureAwait(false);
 
             stage("files");
             await RestoreFilesAsync(source, verified, cancellationToken).ConfigureAwait(false);

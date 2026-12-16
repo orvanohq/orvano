@@ -7,11 +7,23 @@ namespace Orvano.Modules.Database.Persistence;
 /// <summary>
 /// The <c>db_meta</c> schema (spec 0028, "Data model"). The module reads and writes it with plain Npgsql
 /// (<see cref="DbMetaSql"/>), mostly inside a tenant transaction's platform callback; this context describes the tables
-/// for the one baseline migration. Both tables have a <c>project_id</c> and take the project wall.
+/// for the one baseline migration. Every table has a <c>project_id</c> and takes the project wall. Spec 0094 adds
+/// <c>databases</c>, a project's databases other than <c>default</c>, and keys a schema document and a migration by
+/// database.
 /// </summary>
 internal sealed class DbMetaDbContext(DbContextOptions<DbMetaDbContext> options) : OrvanoDbContext(options)
 {
     public const string Schema = "db_meta";
+
+    /// <summary>The unique index on a project's database names (spec 0094, AC-4).</summary>
+    public const string DatabaseNameIndex = "ux_databases_project_id_name";
+
+    /// <summary>The names a database other than <c>default</c> may never take (spec 0094, AC-2), as the check writes them.</summary>
+    public const string NameCheck =
+        "name ~ '^[a-z][a-z0-9_]{0,31}$' AND name !~ '^(orvano_|pg_)' "
+        + "AND name NOT IN ('default', 'databases', 'backups', 'restores', 'tables', 'migrations', 'schema', 'transactions', 'types', 'sql')";
+
+    public DbSet<DatabaseRow> Databases => Set<DatabaseRow>();
 
     public DbSet<SchemaRow> Schemas => Set<SchemaRow>();
 
@@ -21,11 +33,28 @@ internal sealed class DbMetaDbContext(DbContextOptions<DbMetaDbContext> options)
     {
         modelBuilder.HasDefaultSchema(Schema);
 
+        modelBuilder.Entity<DatabaseRow>(entity =>
+        {
+            entity.ToTable("databases", table =>
+            {
+                table.HasCheckConstraint("ck_databases_name", NameCheck);
+                table.HasCheckConstraint("ck_databases_type", "type IN ('postgres')");
+                table.HasCheckConstraint("ck_databases_not_default", "id <> project_id");
+            });
+            entity.HasKey(d => d.Id);
+            entity.Property(d => d.Id).ValueGeneratedNever();
+            entity.Property(d => d.Name).IsRequired();
+            entity.Property(d => d.Type).IsRequired();
+            entity.Property(d => d.CreatedByType).IsRequired();
+            entity.HasIndex(d => new { d.ProjectId, d.Name }).IsUnique().HasDatabaseName(DatabaseNameIndex);
+        });
+
         modelBuilder.Entity<SchemaRow>(entity =>
         {
             entity.ToTable("schemas", table => table.HasCheckConstraint("ck_schemas_version", "version >= 0"));
-            entity.HasKey(s => s.ProjectId);
-            entity.Property(s => s.ProjectId).ValueGeneratedNever();
+            entity.HasKey(s => s.DatabaseId);
+            entity.Property(s => s.DatabaseId).ValueGeneratedNever();
+            entity.HasIndex(s => s.ProjectId).HasDatabaseName("ix_schemas_project_id");
             entity.Property(s => s.Document).HasColumnType("json").IsRequired();
         });
 
@@ -50,12 +79,12 @@ internal sealed class DbMetaDbContext(DbContextOptions<DbMetaDbContext> options)
             entity.Property(m => m.Confirm).IsRequired();
             entity.Property(m => m.Tables).IsRequired();
             entity.Property(m => m.PlannedByType).IsRequired();
-            entity.HasIndex(m => new { m.ProjectId, m.CreatedAt, m.Id })
-                .IsDescending(false, true, true)
-                .HasDatabaseName("ix_migrations_project_id_created_at_id");
-            entity.HasIndex(m => m.ProjectId)
+            entity.HasIndex(m => new { m.ProjectId, m.DatabaseId, m.CreatedAt, m.Id })
+                .IsDescending(false, false, true, true)
+                .HasDatabaseName("ix_migrations_project_id_database_id_created_at_id");
+            entity.HasIndex(m => new { m.ProjectId, m.DatabaseId })
                 .HasFilter("status = 'planned'")
-                .HasDatabaseName("ix_migrations_project_id_planned");
+                .HasDatabaseName("ix_migrations_project_id_database_id_planned");
             entity.HasIndex(m => m.ExpiresAt)
                 .HasFilter("status = 'planned'")
                 .HasDatabaseName("ix_migrations_expires_at_planned");
@@ -63,9 +92,29 @@ internal sealed class DbMetaDbContext(DbContextOptions<DbMetaDbContext> options)
     }
 }
 
-/// <summary>One project's schema document in <c>db_meta.schemas</c>.</summary>
+/// <summary>One database of a project other than <c>default</c>, in <c>db_meta.databases</c> (spec 0094).</summary>
+internal sealed class DatabaseRow
+{
+    public Guid Id { get; set; }
+
+    public Guid ProjectId { get; set; }
+
+    public required string Name { get; set; }
+
+    public required string Type { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public required string CreatedByType { get; set; }
+
+    public Guid? CreatedById { get; set; }
+}
+
+/// <summary>One database's schema document in <c>db_meta.schemas</c> (the default database's ID is its project's GUID).</summary>
 internal sealed class SchemaRow
 {
+    public Guid DatabaseId { get; set; }
+
     public Guid ProjectId { get; set; }
 
     public int Version { get; set; }
@@ -81,6 +130,8 @@ internal sealed class MigrationRow
     public Guid Id { get; set; }
 
     public Guid ProjectId { get; set; }
+
+    public Guid DatabaseId { get; set; }
 
     public required string Status { get; set; }
 

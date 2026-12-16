@@ -48,18 +48,18 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
     ];
 
     /// <summary>The settings <c>pg_db_role_setting</c> holds for the login when it is right, in any order.</summary>
-    public static IReadOnlyList<string> ExpectedSettings(ProjectId project) =>
-        [.. FixedSettings.Select(s => $"{s.Name}={s.Value}"), $"search_path={ProjectSchema.SchemaName(project)}"];
+    public static IReadOnlyList<string> ExpectedSettings(ProjectId project, DatabaseId database) =>
+        [.. FixedSettings.Select(s => $"{s.Name}={s.Value}"), $"search_path={ProjectSchema.SchemaName(project, database)}"];
 
     /// <summary>
     /// Creates the role, with the same attributes as <see cref="EnsureRoleAsync"/>, only when it is missing, and grants
     /// nothing (spec 0092, AC-15 step 3): an instance restore needs it before the dump whose policies name it, while the
     /// project's schema does not exist yet. The repair after the restore runs <see cref="EnsureRoleAsync"/>.
     /// </summary>
-    public async Task EnsureRoleExistsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, CancellationToken cancellationToken)
+    public async Task EnsureRoleExistsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, DatabaseId database, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        var role = ProjectSchema.SqlRole(project);
+        var role = ProjectSchema.SqlRole(project, database);
         await LockRoleAsync(connection, transaction, role, cancellationToken).ConfigureAwait(false);
         if (await ReadRoleAsync(connection, transaction, role, cancellationToken).ConfigureAwait(false) is null)
         {
@@ -75,13 +75,13 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
     /// owner login's, rewrites its settings when they differ, and sets its rights on the database and the project's
     /// schema. Runs on the owner connection inside the caller's transaction. Never sends a password.
     /// </summary>
-    public async Task EnsureRoleAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, CancellationToken cancellationToken)
+    public async Task EnsureRoleAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, DatabaseId database, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        var role = ProjectSchema.SqlRole(project);
+        var role = ProjectSchema.SqlRole(project, database);
         var quoted = ProjectSchema.Quote(role);
-        var schema = ProjectSchema.Quote(ProjectSchema.SchemaName(project));
-        var database = ProjectWall.QuoteIdentifier(owner.Logins.Database);
+        var schema = ProjectSchema.Quote(ProjectSchema.SchemaName(project, database));
+        var catalog = ProjectWall.QuoteIdentifier(owner.Logins.Database);
 
         await LockRoleAsync(connection, transaction, role, cancellationToken).ConfigureAwait(false);
         var state = await ReadRoleAsync(connection, transaction, role, cancellationToken).ConfigureAwait(false);
@@ -106,11 +106,11 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
         }
 
         await RevokeMembershipsAsync(connection, transaction, role, cancellationToken).ConfigureAwait(false);
-        await EnsureSettingsAsync(connection, transaction, project, role, cancellationToken).ConfigureAwait(false);
+        await EnsureSettingsAsync(connection, transaction, project, database, role, cancellationToken).ConfigureAwait(false);
 
         await ExecuteAsync(connection, transaction, cancellationToken,
-            $"REVOKE CREATE, TEMPORARY ON DATABASE {database} FROM {quoted}",
-            $"GRANT CONNECT ON DATABASE {database} TO {quoted}",
+            $"REVOKE CREATE, TEMPORARY ON DATABASE {catalog} FROM {quoted}",
+            $"GRANT CONNECT ON DATABASE {catalog} TO {quoted}",
             $"REVOKE ALL ON SCHEMA public FROM {quoted}",
             $"REVOKE CREATE ON SCHEMA {schema} FROM {quoted}",
             $"GRANT USAGE ON SCHEMA {schema} TO {quoted}").ConfigureAwait(false);
@@ -122,7 +122,7 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
     /// project's <c>owner</c> role, which owns the tables: the migration applier calls it in its bypass transaction, the
     /// provisioner after <c>SET LOCAL ROLE</c>. Set based: one catalog query finds the policies to fix.
     /// </summary>
-    public static async Task EnsureTablesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, CancellationToken cancellationToken)
+    public static async Task EnsureTablesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, DatabaseId database, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
         const string FindPolicies = """
@@ -141,9 +141,9 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
             ORDER BY c.relname
             """;
 
-        var schemaName = ProjectSchema.SchemaName(project);
+        var schemaName = ProjectSchema.SchemaName(project, database);
         var schema = ProjectSchema.Quote(schemaName);
-        var role = ProjectSchema.SqlRole(project);
+        var role = ProjectSchema.SqlRole(project, database);
         var quoted = ProjectSchema.Quote(role);
 
         await ExecuteAsync(connection, transaction, cancellationToken,
@@ -175,17 +175,76 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
     }
 
     /// <summary>
+    /// Runs <see cref="EnsureTablesAsync"/> as the project's <c>owner</c> role inside a savepoint with a 5 second lock
+    /// timeout, for the repairs (spec 0039, AC-5): <c>CREATE POLICY</c> locks the table, and a table held longer is left
+    /// for the next start or apply rather than holding startup. Answers false when it was skipped for a lock.
+    /// </summary>
+    public static async Task<bool> EnsureTablesAsOwnerAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, DatabaseId database, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        await ExecuteAsync(connection, transaction, cancellationToken,
+            "SAVEPOINT orvano_sql_tables",
+            "SET LOCAL lock_timeout = '5s'",
+            $"SET LOCAL ROLE {ProjectSchema.Quote(ProjectSchema.OwnerRole(project))}").ConfigureAwait(false);
+        try
+        {
+            await EnsureTablesAsync(connection, transaction, project, database, cancellationToken).ConfigureAwait(false);
+            await ExecuteAsync(connection, transaction, cancellationToken,
+                "SET LOCAL ROLE NONE",
+                "SET LOCAL lock_timeout = DEFAULT",
+                "RELEASE SAVEPOINT orvano_sql_tables").ConfigureAwait(false);
+            return true;
+        }
+        catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected)
+        {
+            await ExecuteAsync(connection, transaction, cancellationToken, "ROLLBACK TO SAVEPOINT orvano_sql_tables", "RELEASE SAVEPOINT orvano_sql_tables").ConfigureAwait(false);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Drops one database's SQL login (spec 0094, AC-7 and AC-20) inside the caller's owner transaction: the owner login
+    /// holds it for the rest of the transaction to drop what it owns and its grants, then drops it. A missing login is
+    /// skipped. Run before the database's schema goes, so its grants on that schema go with it.
+    /// </summary>
+    public static async Task DropRoleAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, DatabaseId database, CancellationToken cancellationToken) =>
+        await DropRoleAsync(connection, transaction, ProjectSchema.SqlRole(project, database), cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Drops a SQL login found by name, which must be one of <see cref="ProjectSchema"/>'s SQL login shapes.</summary>
+    public static async Task DropRoleAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string role, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        if (!role.EndsWith("_sql", StringComparison.Ordinal) || !ProjectSchema.IsProjectName(role))
+        {
+            throw new ArgumentException("Not a SQL console login.", nameof(role));
+        }
+
+        await LockRoleAsync(connection, transaction, role, cancellationToken).ConfigureAwait(false);
+        if (await ReadRoleAsync(connection, transaction, role, cancellationToken).ConfigureAwait(false) is null)
+        {
+            return;
+        }
+
+        var quoted = ProjectSchema.Quote(role);
+        await ExecuteAsync(connection, transaction, cancellationToken,
+            $"GRANT {quoted} TO CURRENT_USER WITH INHERIT TRUE, SET TRUE",
+            $"DROP OWNED BY {quoted}",
+            $"DROP ROLE {quoted}").ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Opens a fresh, unpooled connection as the project's SQL login (AC-7). The password is set lazily: when Postgres
     /// answers <c>28P01</c>, the password is set through the owner pool that has no logger and the open is tried once
     /// more (AC-14). Throws <see cref="ProjectSqlLoginUnavailableException"/> when the role is missing or the second try
     /// fails; any other <see cref="NpgsqlException"/> passes through.
     /// </summary>
     /// <param name="project">The project.</param>
+    /// <param name="database">The database whose login opens (spec 0094, AC-17).</param>
     /// <param name="commandTimeout">The connection's <c>Command Timeout</c>: the backstop of AC-11.</param>
     /// <param name="cancellationToken">Cancels the open.</param>
-    public async Task<ProjectSqlConnection> OpenAsync(ProjectId project, TimeSpan commandTimeout, CancellationToken cancellationToken)
+    public async Task<ProjectSqlConnection> OpenAsync(ProjectId project, DatabaseId database, TimeSpan commandTimeout, CancellationToken cancellationToken)
     {
-        var role = ProjectSchema.SqlRole(project);
+        var role = ProjectSchema.SqlRole(project, database);
         var password = DerivePassword(role);
         try
         {
@@ -202,7 +261,7 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.InvalidPassword)
         {
-            throw new ProjectSqlLoginUnavailableException($"The SQL login of {project} still refused its password after it was set.");
+            throw new ProjectSqlLoginUnavailableException($"The SQL login of {project} ({database}) still refused its password after it was set.");
         }
     }
 
@@ -354,7 +413,7 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
         }
     }
 
-    private static async Task EnsureSettingsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, string role, CancellationToken cancellationToken)
+    private static async Task EnsureSettingsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, DatabaseId database, string role, CancellationToken cancellationToken)
     {
         const string Read = """
             SELECT s.setdatabase = 0, s.setconfig
@@ -383,7 +442,7 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
             }
         }
 
-        var expected = ExpectedSettings(project);
+        var expected = ExpectedSettings(project, database);
         if (!inDatabase && global is not null && global.Length == expected.Count && global.ToHashSet(StringComparer.Ordinal).SetEquals(expected))
         {
             return;
@@ -394,7 +453,7 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
         {
             $"ALTER ROLE {quoted} RESET ALL",
             $"ALTER ROLE {quoted} IN DATABASE {ProjectWall.QuoteIdentifier(connection.Database)} RESET ALL",
-            $"ALTER ROLE {quoted} SET search_path = {ProjectSchema.Quote(ProjectSchema.SchemaName(project))}",
+            $"ALTER ROLE {quoted} SET search_path = {ProjectSchema.Quote(ProjectSchema.SchemaName(project, database))}",
         };
         statements.AddRange(FixedSettings.Select(s => $"ALTER ROLE {quoted} SET {s.Name} = '{s.Value}'"));
         await ExecuteAsync(connection, transaction, cancellationToken, [.. statements]).ConfigureAwait(false);

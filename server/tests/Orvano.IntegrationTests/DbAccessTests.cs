@@ -43,11 +43,11 @@ public sealed class DbAccessTests(PostgresFixture postgres) : IClassFixture<Post
         Assert.Equal([latest, planned], Ids(await ListAsync(client, admin, project, "status=planned")));
         Assert.Empty(Ids(await ListAsync(client, admin, project, "status=expired")));
 
-        var table = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/tables/posts", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        var table = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/tables/posts", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal("posts", table.GetProperty("name").GetString());
         Assert.True(table.GetProperty("columns").EnumerateArray().All(c => c.GetProperty("system").GetBoolean()));
-        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/tables/nope", admin, project), Cancel), HttpStatusCode.NotFound, "db.table_not_found");
-        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/tables/Bad-Name", admin, project), Cancel), HttpStatusCode.NotFound, "db.table_not_found");
+        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/tables/nope", admin, project), Cancel), HttpStatusCode.NotFound, "db.table_not_found");
+        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/tables/Bad-Name", admin, project), Cancel), HttpStatusCode.NotFound, "db.table_not_found");
 
         var empty = await client.SchemaAsync(admin, await client.CreateProjectIdAsync(admin, "Empty", Cancel));
         Assert.Equal(0, empty.GetProperty("version").GetInt32());
@@ -67,18 +67,18 @@ public sealed class DbAccessTests(PostgresFixture postgres) : IClassFixture<Post
         var id = plan.GetProperty("id").GetString()!;
         var (_, viewer) = await host.JoinAsync(admin, "viewer", Cancel);
 
-        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/migrations/{id}", viewer, project), Cancel), HttpStatusCode.OK, Cancel);
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/default/migrations/{id}", viewer, project), Cancel), HttpStatusCode.OK, Cancel);
         await client.SchemaAsync(viewer, project);
         await ProblemAsync(await client.PlanAsync(viewer, project, [CreateTable("tags")]), HttpStatusCode.Forbidden, "auth.role_required");
         await ProblemAsync(await client.ApplyAsync(viewer, project, id), HttpStatusCode.Forbidden, "auth.role_required");
-        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/migrations/{id}", viewer, project), Cancel), HttpStatusCode.Forbidden, "auth.role_required");
+        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/default/migrations/{id}", viewer, project), Cancel), HttpStatusCode.Forbidden, "auth.role_required");
 
         var (_, secret) = await client.CreateKeyAsync(admin, project, Cancel);
-        await ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/db/schema", secret), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
+        await ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/db/default/schema", secret), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
 
-        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/migrations/{id}", admin, other), Cancel), HttpStatusCode.NotFound, "db.migration_not_found");
+        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/default/migrations/{id}", admin, other), Cancel), HttpStatusCode.NotFound, "db.migration_not_found");
         await ProblemAsync(await client.ApplyAsync(admin, other, id), HttpStatusCode.NotFound, "db.migration_not_found");
-        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/migrations/{id}", admin, other), Cancel), HttpStatusCode.NotFound, "db.migration_not_found");
+        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/default/migrations/{id}", admin, other), Cancel), HttpStatusCode.NotFound, "db.migration_not_found");
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public sealed class DbAccessTests(PostgresFixture postgres) : IClassFixture<Post
         await AsRoleAsync(host, project, "owner", "INSERT INTO posts (title) VALUES ('same'), ('same')");
         var failing = (await client.PlannedAsync(admin, project, Op("create_index", "posts", new { columns = L("title"), unique = true }))).GetProperty("id").GetString()!;
         await ProblemAsync(await client.ApplyAsync(admin, project, failing), (HttpStatusCode)422, "db.migration_failed");
-        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/migrations/{failing}", admin, project), Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/default/migrations/{failing}", admin, project), Cancel)).StatusCode);
 
         Assert.Contains("orvano.db.migrations outcome=planned", measured);
         Assert.Contains("orvano.db.migrations outcome=applied", measured);
@@ -189,7 +189,7 @@ public sealed class DbAccessTests(PostgresFixture postgres) : IClassFixture<Post
     }
 
     private static async Task<JsonElement> ListAsync(HttpClient client, TestSession session, string project, string query) =>
-        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/migrations?{query}", session, project), Cancel), HttpStatusCode.OK, Cancel);
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/default/migrations?{query}", session, project), Cancel), HttpStatusCode.OK, Cancel);
 
     private static List<string?> Ids(JsonElement page) =>
         [.. page.GetProperty("data").EnumerateArray().Select(m => m.GetProperty("id").GetString())];

@@ -172,9 +172,10 @@ public sealed class FileColumnUnitTests
         var user = Wire.Ids.UserId.New();
         var file = Wire.Ids.FileId.New();
         var deletion = new RowFilesDeletion(Wire.Ids.ProjectId.New(), "posts", Guid.CreateVersion7(),
-            [new RowFile("photos", file), new RowFile("photos", file)], new RulesCaller(RulesCallerKind.User, user, ["vip"], Bypass: false));
+            [new RowFile("photos", file), new RowFile("photos", file)], new RulesCaller(RulesCallerKind.User, user, ["vip"], Bypass: false), "shop");
         var payload = DeleteRowFiles.From(deletion);
         Assert.Single(payload.Files);
+        Assert.Equal("shop", payload.Database);
         Assert.Equal("user", payload.CallerKind);
         Assert.Equal(deletion.Caller.Kind, payload.Caller().Kind);
         Assert.Equal(user, payload.Caller().UserId);

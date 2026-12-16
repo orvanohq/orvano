@@ -31,7 +31,7 @@ public sealed class ApprovalQueueTests(PostgresFixture postgres) : IClassFixture
         var (_, viewer) = await host.JoinAsync(admin, "viewer", Cancel, "ada@orvano.example.com");
 
         var drop = await PlanAsAgentAsync(client, agent, Op("drop_column", "notes", new { column = "body" }));
-        var waits = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{drop}/apply", agent,
+        var waits = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{drop}/apply", agent,
             json: new { confirm = new[] { "notes.body" }, reason = "  The body column is unused.  " }), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal("planned", waits.GetProperty("status").GetString());
         var approvalId = waits.GetProperty("pending_approval").GetProperty("id").GetString()!;
@@ -67,7 +67,7 @@ public sealed class ApprovalQueueTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal("Fine.", approved.GetProperty("note").GetString());
         Assert.Equal(developer.AccountId, approved.GetProperty("decided_by").GetProperty("id").GetString());
         Assert.Empty(await ColumnsAsync(owner, "body"));
-        var migration = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/migrations/{drop}", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        var migration = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/default/migrations/{drop}", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal("applied", migration.GetProperty("status").GetString());
         Assert.Equal(developer.AccountId, migration.GetProperty("applied_by").GetProperty("id").GetString());
 
@@ -128,13 +128,13 @@ public sealed class ApprovalQueueTests(PostgresFixture postgres) : IClassFixture
         var drop = await PlanAsAgentAsync(client, agent, Op("drop_column", "notes", new { column = "body" }));
 
         // The reason is checked first, for any caller; a wrong confirm is refused as it is to a person.
-        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{drop}/apply", agent,
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{drop}/apply", agent,
             json: new { confirm = new[] { "notes.body" }, reason = new string('r', 501) }), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
-        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{drop}/apply", agent, json: new { }), Cancel),
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{drop}/apply", agent, json: new { }), Cancel),
             HttpStatusCode.UnprocessableEntity, "db.confirmation_required");
 
         // A dry run says what would happen and stores nothing.
-        var dry = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{drop}/apply", agent, json: new { confirm = new[] { "notes.body" } }, dryRun: true), Cancel),
+        var dry = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{drop}/apply", agent, json: new { confirm = new[] { "notes.body" } }, dryRun: true), Cancel),
             HttpStatusCode.OK, Cancel);
         Assert.True(dry.GetProperty("dry_run").GetBoolean());
         Assert.Equal("pending", dry.GetProperty("result").GetProperty("pending_approval").GetProperty("status").GetString());
@@ -146,13 +146,13 @@ public sealed class ApprovalQueueTests(PostgresFixture postgres) : IClassFixture
 
         // The project's one pending slot is taken.
         var other = await PlanAsAgentAsync(client, agent, Op("drop_column", "notes", new { column = "extra" }));
-        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{other}/apply", agent, json: new { confirm = new[] { "notes.extra" } }), Cancel),
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{other}/apply", agent, json: new { confirm = new[] { "notes.extra" } }), Cancel),
             HttpStatusCode.Conflict, "approval.limit_reached");
 
         var rejected = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{first}/reject", admin, project, new { note = "Keep it." }), Cancel),
             HttpStatusCode.OK, Cancel);
         Assert.Equal("rejected", rejected.GetProperty("status").GetString());
-        var plan = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/migrations/{drop}", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        var plan = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/default/migrations/{drop}", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal("planned", plan.GetProperty("status").GetString());
         var seen = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, $"/v1/approvals/{first}", agent), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal("Keep it.", seen.GetProperty("note").GetString());
@@ -169,11 +169,11 @@ public sealed class ApprovalQueueTests(PostgresFixture postgres) : IClassFixture
     }
 
     private static async Task<string> WaitAsync(HttpClient client, string agent, string migration, string[] confirm) =>
-        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{migration}/apply", agent, json: new { confirm }), Cancel), HttpStatusCode.OK, Cancel))
+        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{migration}/apply", agent, json: new { confirm }), Cancel), HttpStatusCode.OK, Cancel))
             .GetProperty("pending_approval").GetProperty("id").GetString()!;
 
     private static async Task<string> PlanAsAgentAsync(HttpClient client, string token, params object[] operations) =>
-        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/migrations", token, json: new { operations }), Cancel), HttpStatusCode.Created, Cancel))
+        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/default/migrations", token, json: new { operations }), Cancel), HttpStatusCode.Created, Cancel))
             .GetProperty("id").GetString()!;
 
     private static Task<List<string>> ColumnsAsync(string owner, string column) =>

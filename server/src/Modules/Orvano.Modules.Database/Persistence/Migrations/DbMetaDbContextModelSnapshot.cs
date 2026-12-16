@@ -23,6 +23,56 @@ namespace Orvano.Modules.Database.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Orvano.Modules.Database.Persistence.DatabaseRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<string>("CreatedByType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by_type");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_databases");
+
+                    b.HasIndex("ProjectId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_databases_project_id_name");
+
+                    b.ToTable("databases", "db_meta", t =>
+                        {
+                            t.HasCheckConstraint("ck_databases_name", "name ~ '^[a-z][a-z0-9_]{0,31}$' AND name !~ '^(orvano_|pg_)' AND name NOT IN ('default', 'databases', 'backups', 'restores', 'tables', 'migrations', 'schema', 'transactions', 'types', 'sql')");
+
+                            t.HasCheckConstraint("ck_databases_not_default", "id <> project_id");
+
+                            t.HasCheckConstraint("ck_databases_type", "type IN ('postgres')");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Database.Persistence.MigrationRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -61,6 +111,10 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<Guid>("DatabaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("database_id");
 
                     b.Property<string>("Description")
                         .HasColumnType("text")
@@ -127,13 +181,13 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                         .HasDatabaseName("ix_migrations_expires_at_planned")
                         .HasFilter("status = 'planned'");
 
-                    b.HasIndex("ProjectId")
-                        .HasDatabaseName("ix_migrations_project_id_planned")
+                    b.HasIndex("ProjectId", "DatabaseId")
+                        .HasDatabaseName("ix_migrations_project_id_database_id_planned")
                         .HasFilter("status = 'planned'");
 
-                    b.HasIndex("ProjectId", "CreatedAt", "Id")
-                        .IsDescending(false, true, true)
-                        .HasDatabaseName("ix_migrations_project_id_created_at_id");
+                    b.HasIndex("ProjectId", "DatabaseId", "CreatedAt", "Id")
+                        .IsDescending(false, false, true, true)
+                        .HasDatabaseName("ix_migrations_project_id_database_id_created_at_id");
 
                     b.ToTable("migrations", "db_meta", t =>
                         {
@@ -153,14 +207,18 @@ namespace Orvano.Modules.Database.Persistence.Migrations
 
             modelBuilder.Entity("Orvano.Modules.Database.Persistence.SchemaRow", b =>
                 {
-                    b.Property<Guid>("ProjectId")
+                    b.Property<Guid>("DatabaseId")
                         .HasColumnType("uuid")
-                        .HasColumnName("project_id");
+                        .HasColumnName("database_id");
 
                     b.Property<string>("Document")
                         .IsRequired()
                         .HasColumnType("json")
                         .HasColumnName("document");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -170,8 +228,11 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("version");
 
-                    b.HasKey("ProjectId")
+                    b.HasKey("DatabaseId")
                         .HasName("pk_schemas");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_schemas_project_id");
 
                     b.ToTable("schemas", "db_meta", t =>
                         {

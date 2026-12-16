@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Orvano.Infrastructure.Database;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
@@ -57,7 +58,7 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
                 "core.audit_events:INSERT,SELECT", "core.data_keys:DELETE,INSERT,SELECT,UPDATE", "core.dead_events:DELETE,INSERT,SELECT,UPDATE", "core.event_cursors:DELETE,INSERT,SELECT,UPDATE",
                 "core.event_log_state:SELECT", "core.events:SELECT", "core.idempotency_keys:DELETE,INSERT,SELECT,UPDATE",
                 "core.jobs:DELETE,INSERT,SELECT,UPDATE", "core.outbox_events:INSERT", "core.schedules:DELETE,INSERT,SELECT,UPDATE",
-                "db_meta.migrations:DELETE,INSERT,SELECT,UPDATE", "db_meta.schemas:DELETE,INSERT,SELECT,UPDATE",
+                "db_meta.databases:DELETE,INSERT,SELECT,UPDATE", "db_meta.migrations:DELETE,INSERT,SELECT,UPDATE", "db_meta.schemas:DELETE,INSERT,SELECT,UPDATE",
                 "email.account_messages:DELETE,INSERT,SELECT,UPDATE", "email.auth_templates:DELETE,INSERT,SELECT,UPDATE", "email.messages:DELETE,INSERT,SELECT,UPDATE", "email.project_smtp_settings:DELETE,INSERT,SELECT,UPDATE", "email.sends:DELETE,INSERT,SELECT,UPDATE", "email.smtp_settings:DELETE,INSERT,SELECT,UPDATE", "email.templates:DELETE,INSERT,SELECT,UPDATE", "email.topic_subscriptions:DELETE,INSERT,SELECT,UPDATE", "email.topics:DELETE,INSERT,SELECT,UPDATE",
                 "functions.build_logs:DELETE,INSERT,SELECT,UPDATE", "functions.builds:DELETE,INSERT,SELECT,UPDATE", "functions.deployments:DELETE,INSERT,SELECT,UPDATE",
                 "functions.functions:DELETE,INSERT,SELECT,UPDATE", "functions.github_links:DELETE,INSERT,SELECT,UPDATE", "functions.runs:DELETE,INSERT,SELECT,UPDATE", "functions.secrets:DELETE,INSERT,SELECT,UPDATE", "functions.trigger_firings:DELETE,INSERT,SELECT,UPDATE", "functions.triggers:DELETE,INSERT,SELECT,UPDATE",
@@ -161,7 +162,7 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
             appUser = first.Services.GetRequiredService<DatabaseLogins>().AppUser;
             var organization = await SeedOrganizationAsync(owner, Cancel);
             project = await CreatedProjectAsync(first.Services, organization, "Restored", Cancel);
-            await using var tx = await TenantDatabaseOf(first.Services).BeginAsync(project, TenantAccess.Bypass, null, Cancel);
+            await using var tx = await TenantDatabaseOf(first.Services).BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Bypass, null, Cancel);
             await using (var create = new NpgsqlCommand("CREATE TABLE notes (body text); INSERT INTO notes VALUES ('kept')", tx.Connection, tx.Transaction))
             {
                 await create.ExecuteNonQueryAsync(Cancel);
@@ -175,7 +176,7 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
         // A dump carries no roles: what a restore with --no-owner onto a fresh Postgres leaves behind.
         NpgsqlConnection.ClearAllPools();
         var superuser = postgres.SuperuserFor(owner);
-        foreach (var role in new[] { ProjectSchema.OwnerRole(project), ProjectSchema.ApiRole(project), ProjectSchema.SqlRole(project), appUser })
+        foreach (var role in new[] { ProjectSchema.OwnerRole(project), ProjectSchema.ApiRole(project), ProjectSchema.SqlRole(project, DatabaseId.DefaultOf(project)), appUser })
         {
             await ExecuteAsync(superuser, $"REASSIGN OWNED BY {role} TO {ownerUser}", Cancel);
             await ExecuteAsync(superuser, $"DROP OWNED BY {role}", Cancel);
@@ -186,9 +187,9 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
 
         Assert.Equal(roles, await SnapshotRolesAsync(owner, project));
         Assert.Equal(ProjectSchema.OwnerRole(project), await ScalarAsync<string>(owner,
-            "SELECT tableowner FROM pg_tables WHERE schemaname = $1 AND tablename = 'notes'", Cancel, ProjectSchema.SchemaName(project)));
+            "SELECT tableowner FROM pg_tables WHERE schemaname = $1 AND tablename = 'notes'", Cancel, ProjectSchema.SchemaName(project, DatabaseId.DefaultOf(project))));
 
-        await using var check = await TenantDatabaseOf(second.Services).BeginAsync(project, TenantAccess.Bypass, null, Cancel);
+        await using var check = await TenantDatabaseOf(second.Services).BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Bypass, null, Cancel);
         await using var read = new NpgsqlCommand("SELECT body FROM notes", check.Connection, check.Transaction);
         Assert.Equal("kept", await read.ExecuteScalarAsync(Cancel));
     }
@@ -215,5 +216,5 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
             UNION ALL SELECT 'grants ' || table_schema || '.' || table_name || ' ' || string_agg(privilege_type, ',' ORDER BY privilege_type)
               FROM information_schema.role_table_grants WHERE grantee LIKE '%\_app' GROUP BY table_schema, table_name
             ORDER BY 1
-            """, Cancel, ProjectSchema.SchemaName(project)));
+            """, Cancel, ProjectSchema.SchemaName(project, DatabaseId.DefaultOf(project))));
 }

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -8,19 +9,20 @@ using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
+using Orvano.Modules.Database.Databases;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 
 namespace Orvano.Modules.Database.Types;
 
-/// <summary>A generated types file for the project's schema.</summary>
+/// <summary>A generated types file for one database's schema.</summary>
 /// <param name="Lang">The language: <c>ts</c>, <c>dart</c> or <c>cs</c>.</param>
 /// <param name="SchemaVersion">The schema version the file was generated from (0 before any migration).</param>
 /// <param name="FileName">The usual file name: <c>orvano-types.ts</c>, <c>orvano_types.dart</c> or <c>OrvanoTypes.cs</c>.</param>
 /// <param name="Content">The file's text, with <c>\n</c> line ends and one final newline. Its first line names the schema version.</param>
 internal sealed record DbTypes(string Lang, int SchemaVersion, string FileName, string Content);
 
-/// <summary><c>GET /v1/db/types</c> (spec 0036, AC-1): the project's row types in TypeScript, Dart or C#.</summary>
+/// <summary><c>GET /v1/db/{database}/types</c> (spec 0036, AC-1; spec 0094): a database's row types in TypeScript, Dart or C#.</summary>
 internal static class TypeEndpoints
 {
     private const string GenerateTypesTool = """
@@ -33,16 +35,18 @@ internal static class TypeEndpoints
             .RequiresRole(ApiRole.Viewer)
             .AllowsAgents(ApiScopes.DatabaseRead)
             .WithName("schema.types")
-            .WithSummary("Generate the project's row types from its live schema, as a TypeScript (lang=ts), Dart (lang=dart) or C# (lang=cs) file. This is what `orvano types` writes.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound)
+            .WithSummary("Generate a database's row types from its live schema, as a TypeScript (lang=ts), Dart (lang=dart) or C# (lang=cs) file. This is what `orvano types` writes.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.DatabaseNotFound)
             .McpTool("generate_types", "Generate row types", GenerateTypesTool);
     }
 
     private static async Task<Results<Ok<DbTypes>, ProblemResult>> GetTypesAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
         [FromQuery(Name = "lang"), Required] string? lang,
         HttpContext context,
         ITenantContext tenant,
         ISchemaTypes types,
+        DatabaseDirectory databases,
         CancellationToken cancellationToken)
     {
         var sent = context.Request.Query["lang"];
@@ -64,7 +68,8 @@ internal static class TypeEndpoints
         }
 
         var projectId = tenant.ProjectId ?? throw new InvalidOperationException("RequiresProject sets the project before the handler runs.");
-        var generated = await types.GenerateAsync(projectId, chosen, cancellationToken).ConfigureAwait(false);
+        var target = await databases.ResolveAsync(projectId, databaseName, cancellationToken).ConfigureAwait(false);
+        var generated = await types.GenerateAsync(projectId, target.Id, chosen, cancellationToken).ConfigureAwait(false);
         context.Response.Headers.CacheControl = "no-store";
         return TypedResults.Ok(new DbTypes(sent[0]!, generated.SchemaVersion, generated.FileName, generated.Content));
     }

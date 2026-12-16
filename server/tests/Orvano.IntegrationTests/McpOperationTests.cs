@@ -97,11 +97,11 @@ public sealed class McpOperationTests(PostgresFixture postgres) : IClassFixture<
         var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
         await client.MigrateAsync(admin, project, CreateTable("todos"), AddColumn("todos", "title", "text"));
 
-        using var created = await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/tables/todos/rules", admin, project,
+        using var created = await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/default/tables/todos/rules", admin, project,
             new { read = new[] { "users", "guests" }, create = new[] { "users" }, description = "Open todos" }), Cancel);
         var plan = await JsonAsync(created, HttpStatusCode.Created, Cancel);
         var id = plan.GetProperty("id").GetString();
-        Assert.Equal($"/v1/db/migrations/{id}", created.Headers.Location!.OriginalString);
+        Assert.Equal($"/v1/db/default/migrations/{id}", created.Headers.Location!.OriginalString);
         Assert.Equal("Open todos", plan.GetProperty("description").GetString());
         var operation = Assert.Single(plan.GetProperty("operations").EnumerateArray());
         Assert.Equal(("set_rules", "todos"), (operation.GetProperty("type").GetString(), operation.GetProperty("table").GetString()));
@@ -109,21 +109,21 @@ public sealed class McpOperationTests(PostgresFixture postgres) : IClassFixture<
         var schema = await client.SchemaAsync(admin, project);
         Assert.Equal(0, schema.GetProperty("tables")[0].GetProperty("rules").GetProperty("read").GetArrayLength());
 
-        var none = await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/tables/todos/rules", admin, project, new { description = "Nothing" }), Cancel),
+        var none = await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/default/tables/todos/rules", admin, project, new { description = "Nothing" }), Cancel),
             HttpStatusCode.BadRequest, "request.validation_failed");
         Assert.Equal("Send at least one of read, create, update or delete.", none.GetProperty("errors")[0].GetProperty("detail").GetString());
 
-        var missing = await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/tables/ghosts/rules", admin, project, new { read = new[] { "users" } }), Cancel),
+        var missing = await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/default/tables/ghosts/rules", admin, project, new { read = new[] { "users" } }), Cancel),
             HttpStatusCode.UnprocessableEntity, "db.migration_invalid");
         Assert.Contains("table_not_found", missing.GetRawText(), StringComparison.Ordinal);
         Assert.Contains("\"table\"", missing.GetRawText(), StringComparison.Ordinal);
 
         var (_, viewer) = await host.JoinAsync(admin, "viewer", Cancel);
-        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/tables/todos/rules", viewer, project, new { read = new[] { "users" } }), Cancel),
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/default/tables/todos/rules", viewer, project, new { read = new[] { "users" } }), Cancel),
             HttpStatusCode.Forbidden, "auth.role_required");
 
         var before = await ColumnAsync(owner, "SELECT id::text FROM db_meta.migrations", Cancel);
-        using var dry = InProject(HttpMethod.Post, "/v1/db/tables/todos/rules", admin, project, new { read = new[] { "users" } });
+        using var dry = InProject(HttpMethod.Post, "/v1/db/default/tables/todos/rules", admin, project, new { read = new[] { "users" } });
         dry.Headers.Add("Orvano-Dry-Run", "true");
         var envelope = await JsonAsync(await client.SendAsync(dry, Cancel), HttpStatusCode.OK, Cancel);
         Assert.True(envelope.GetProperty("dry_run").GetBoolean());

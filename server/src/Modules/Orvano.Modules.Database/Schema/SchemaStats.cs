@@ -1,6 +1,5 @@
 using Npgsql;
 using Orvano.Infrastructure.Database;
-using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Database.Schema;
 
@@ -26,7 +25,7 @@ internal static class SchemaStatsReader
     public static async Task<SchemaStats> ReadAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        ProjectId projectId,
+        Databases.TargetDatabase database,
         SchemaDocument document,
         CancellationToken cancellationToken)
     {
@@ -41,7 +40,7 @@ internal static class SchemaStatsReader
             connection,
             transaction))
         {
-            command.Parameters.Add(new NpgsqlParameter { Value = ProjectSchema.SchemaName(projectId) });
+            command.Parameters.Add(new NpgsqlParameter { Value = ProjectSchema.SchemaName(database.Project, database.Id) });
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {

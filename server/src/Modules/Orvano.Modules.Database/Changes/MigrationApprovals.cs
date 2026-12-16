@@ -1,6 +1,7 @@
 using System.Globalization;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Modules.Database.Databases;
 using Orvano.Modules.Database.Persistence;
 using Orvano.Modules.Database.Schema;
 using Orvano.Wire.Api;
@@ -51,7 +52,9 @@ internal sealed class MigrationApprovalTarget(NpgsqlDataSource database, Migrati
         {
             await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
             record = await MigrationStore.GetAsync(connection, transaction, projectId, migrationId, forUpdate: false, cancellationToken).ConfigureAwait(false);
-            schema = await SchemaStore.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+            schema = record is null
+                ? StoredSchema.Empty
+                : await SchemaStore.ReadAsync(connection, transaction, projectId, record.DatabaseId, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -77,11 +80,17 @@ internal sealed class MigrationApprovalTarget(NpgsqlDataSource database, Migrati
         ArgumentNullException.ThrowIfNull(run);
         var migrationId = MigrationId.From(run.TargetId);
         MigrationRecord? record;
+        string? databaseName = null;
         await using (var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
         await using (var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
             await DbMetaSql.UseProjectAsync(connection, transaction, run.ProjectId, cancellationToken).ConfigureAwait(false);
             record = await MigrationStore.GetAsync(connection, transaction, run.ProjectId, migrationId, forUpdate: false, cancellationToken).ConfigureAwait(false);
+            if (record is not null)
+            {
+                databaseName = await DatabaseDirectory.NameOfAsync(connection, transaction, run.ProjectId, record.DatabaseId, cancellationToken).ConfigureAwait(false);
+            }
+
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -91,11 +100,16 @@ internal sealed class MigrationApprovalTarget(NpgsqlDataSource database, Migrati
             return ApprovalRunResult.Done;
         }
 
+        // Spec 0094, AC-14: the migration row names its database; a migration gone with its database is a missing plan.
+        if (record is null || databaseName is null)
+        {
+            return ApprovalRunResult.Void(ApprovalVoidReasons.PlanMissing, $"The migration {migrationId} was discarded or trimmed, or its database was deleted.");
+        }
+
         // The applier reads the plan again under its locks; this read only names the buckets to ask Storage about first.
-        var buckets = record is null
-            ? null
-            : await MigrationEndpoints.FindBucketsAsync(files, run.ProjectId, MigrationBody.OperationsOf(record.OperationsJson), cancellationToken).ConfigureAwait(false);
-        var outcome = await applier.ApplyAsync(run.ProjectId, run.OrganizationId, migrationId, buckets, new ApprovalBinding(run.ApprovalId, run.Digest), cancellationToken)
+        var buckets = await MigrationEndpoints.FindBucketsAsync(files, run.ProjectId, MigrationBody.OperationsOf(record.OperationsJson), cancellationToken).ConfigureAwait(false);
+        var target = new TargetDatabase(run.ProjectId, record.DatabaseId, databaseName);
+        var outcome = await applier.ApplyAsync(target, run.OrganizationId, migrationId, buckets, new ApprovalBinding(run.ApprovalId, run.Digest), cancellationToken)
             .ConfigureAwait(false);
         if (outcome.Applied is not null)
         {

@@ -29,7 +29,7 @@ public static class RowsTestSupport
 
     /// <summary>A Rows API request with a bearer credential (a user token or a key), or none for a guest.</summary>
     public static HttpRequestMessage Rows(HttpMethod method, string path, string? bearer, string project, object? json = null) =>
-        bearer is null ? Anonymous(method, "/v1/db/" + path, project, json) : WithUser(method, "/v1/db/" + path, bearer, project, json);
+        bearer is null ? Anonymous(method, "/v1/db/default/" + path, project, json) : WithUser(method, "/v1/db/default/" + path, bearer, project, json);
 
     /// <summary>A request with a raw JSON body.</summary>
     public static HttpRequestMessage RawRows(HttpMethod method, string path, string? bearer, string project, string body)

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Npgsql;
 using Orvano.Infrastructure.Database;
+using Orvano.Modules.Database.Databases;
 using Orvano.Modules.Database.Persistence;
 using Orvano.Modules.Database.Schema;
 using Orvano.Wire.Ids;
@@ -8,28 +9,33 @@ using Orvano.Wire.Ids;
 namespace Orvano.Modules.Database.Rows;
 
 /// <summary>
-/// The parsed schema of each project the Rows API served lately (spec 0032, "Data model"). Every request reads the
+/// The parsed schema of each database the Rows API served lately (spec 0032, "Data model"; keyed by project and
+/// database, spec 0094, AC-13). Every request reads the
 /// schema version inside its own transaction and parses the document only when the version moved, so a column a
 /// migration added is usable on the very next request. At most <see cref="MaxProjects"/> entries; the least recently
-/// used goes first, which is safe because an entry never changes.
+/// used goes first, which is safe because an entry never changes. A read that finds no row (a database deleted here or
+/// in another process) drops the entry.
 /// </summary>
 internal sealed class SchemaCache
 {
     public const int MaxProjects = 1_000;
 
     // The document only when the version differs from the one the caller holds: one round trip either way.
-    private const string Sql = "SELECT version, CASE WHEN version <> $2 THEN document::text END FROM db_meta.schemas WHERE project_id = $1";
+    private const string Sql = "SELECT version, CASE WHEN version <> $2 THEN document::text END FROM db_meta.schemas WHERE project_id = $1 AND database_id = $3";
 
-    private readonly ConcurrentDictionary<ProjectId, Entry> _entries = new();
+    private readonly ConcurrentDictionary<(ProjectId, DatabaseId), Entry> _entries = new();
     private long _tick;
 
     public int Count => _entries.Count;
 
     /// <summary>Reads the version in <paramref name="transaction"/> (as the platform, under the project wall) and answers the schema of that version.</summary>
-    public async Task<RowSchema> ReadAsync(TenantTransaction transaction, ProjectId project, CancellationToken cancellationToken)
+    public async Task<RowSchema> ReadAsync(TenantTransaction transaction, TargetDatabase database, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transaction);
-        var cached = _entries.TryGetValue(project, out var entry) ? entry : null;
+        ArgumentNullException.ThrowIfNull(database);
+        var project = database.Project;
+        var key = (project, database.Id);
+        var cached = _entries.TryGetValue(key, out var entry) ? entry : null;
         var known = cached?.Schema.Version ?? -1;
 
         int? version = null;
@@ -39,6 +45,7 @@ internal sealed class SchemaCache
             await using var command = new NpgsqlCommand(Sql, connection, platform);
             command.Parameters.Add(DbMetaSql.Uuid(project.Value));
             command.Parameters.Add(DbMetaSql.Integer(known));
+            command.Parameters.Add(DbMetaSql.Uuid(database.Id.Value));
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -47,7 +54,13 @@ internal sealed class SchemaCache
             }
         }, cancellationToken).ConfigureAwait(false);
 
-        if (version is null or 0)
+        if (version is null)
+        {
+            _entries.TryRemove(key, out _);
+            return RowSchema.Empty;
+        }
+
+        if (version == 0)
         {
             return RowSchema.Empty;
         }
@@ -59,7 +72,7 @@ internal sealed class SchemaCache
         }
 
         var schema = new RowSchema(version.Value, SchemaDocument.FromJson(document ?? throw new InvalidOperationException("The schema document is missing.")));
-        _entries[project] = new Entry(schema) { Used = Interlocked.Increment(ref _tick) };
+        _entries[key] = new Entry(schema) { Used = Interlocked.Increment(ref _tick) };
         Trim();
         return schema;
     }

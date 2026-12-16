@@ -26,14 +26,14 @@ public sealed class DbSchemaStatsTests(PostgresFixture postgres) : IClassFixture
 
         for (var i = 0; i < 3; i++)
         {
-            await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/tables/notes/rows", admin, project, new { title = $"note {i}" }), Cancel), HttpStatusCode.Created, Cancel);
+            await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/default/tables/notes/rows", admin, project, new { title = $"note {i}" }), Cancel), HttpStatusCode.Created, Cancel);
         }
 
-        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/tables/notes/rows", admin, other, new { title = "elsewhere" }), Cancel), HttpStatusCode.Created, Cancel);
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/default/tables/notes/rows", admin, other, new { title = "elsewhere" }), Cancel), HttpStatusCode.Created, Cancel);
 
         var stats = await WaitForAsync(client, admin, project, s => Estimate(s, "notes") == 3);
         Assert.Equal(3, Estimate(stats, "notes"));
-        var schema = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/schema", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        var schema = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/schema", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal(
             schema.GetProperty("tables").EnumerateArray().Select(t => t.GetProperty("name").GetString()),
             stats.GetProperty("tables").EnumerateArray().Select(t => t.GetProperty("name").GetString()));
@@ -52,20 +52,20 @@ public sealed class DbSchemaStatsTests(PostgresFixture postgres) : IClassFixture
         using var client = host.Client();
         var empty = await client.CreateProjectIdAsync(admin, "Empty", Cancel);
 
-        var response = await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/schema/stats", admin, empty), Cancel);
+        var response = await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/schema/stats", admin, empty), Cancel);
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
         Assert.Equal(0, (await JsonAsync(response, HttpStatusCode.OK, Cancel)).GetProperty("tables").GetArrayLength());
 
         var (project, _) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["owner"]));
         var (_, viewer) = await host.JoinAsync(admin, "viewer", Cancel);
-        Assert.Equal(1, (await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/schema/stats", viewer, project), Cancel), HttpStatusCode.OK, Cancel))
+        Assert.Equal(1, (await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/schema/stats", viewer, project), Cancel), HttpStatusCode.OK, Cancel))
             .GetProperty("tables").GetArrayLength());
 
         var (_, reader) = await client.IssueAgentTokenAsync(admin, project, Cancel, ["database.read"]);
-        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/schema/stats", reader, project), Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/schema/stats", reader, project), Cancel)).StatusCode);
 
         var (_, authOnly) = await client.IssueAgentTokenAsync(admin, project, Cancel, ["auth.read"]);
-        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/schema/stats", authOnly, project), Cancel), HttpStatusCode.Forbidden, "auth.scope_required");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/schema/stats", authOnly, project), Cancel), HttpStatusCode.Forbidden, "auth.scope_required");
     }
 
     private static long Estimate(JsonElement stats, string table) =>
@@ -80,7 +80,7 @@ public sealed class DbSchemaStatsTests(PostgresFixture postgres) : IClassFixture
         var clock = Stopwatch.StartNew();
         while (true)
         {
-            var stats = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/schema/stats", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+            var stats = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/schema/stats", admin, project), Cancel), HttpStatusCode.OK, Cancel);
             if (done(stats) || clock.Elapsed > TimeSpan.FromSeconds(20))
             {
                 return stats;

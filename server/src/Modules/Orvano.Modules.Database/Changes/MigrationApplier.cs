@@ -8,6 +8,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
+using Orvano.Modules.Database.Databases;
 using Orvano.Modules.Database.Schema;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
@@ -56,17 +57,20 @@ internal sealed partial class MigrationApplier(
     /// (no void reason), or <c>db.migration_not_found</c> (<c>plan_missing</c>), <c>db.migration_not_planned</c>
     /// (<c>plan_applied</c>), <c>db.migration_expired</c> (<c>plan_expired</c>), <c>db.plan_stale</c> (<c>plan_stale</c>),
     /// <c>db.migration_invalid</c> (<c>plan_invalid</c>), or, for an approved run whose stored plan no longer hashes to
-    /// <paramref name="approval"/>'s digest under the locks, <c>db.plan_stale</c> (<c>plan_changed</c>). A failing statement
+    /// <paramref name="approval"/>'s digest under the locks, <c>db.plan_stale</c> (<c>plan_changed</c>). A migration of
+    /// another database answers <c>db.migration_not_found</c> (spec 0094, AC-13). A failing statement
     /// throws <see cref="ApiException"/> with <c>db.migration_failed</c> after the rollback. With an
     /// <paramref name="approval"/>, <c>migration.applied</c> names it.
     /// </summary>
-    public async Task<ApplyOutcome> ApplyAsync(ProjectId projectId, OrganizationId organizationId, MigrationId migrationId,
+    public async Task<ApplyOutcome> ApplyAsync(TargetDatabase database, OrganizationId organizationId, MigrationId migrationId,
         IReadOnlySet<string>? buckets, ApprovalBinding? approval, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(database);
+        var projectId = database.Project;
         TenantTransaction transaction;
         try
         {
-            transaction = await tenants.BeginAsync(projectId, TenantAccess.Bypass, null, cancellationToken).ConfigureAwait(false);
+            transaction = await tenants.BeginAsync(projectId, database.Id, TenantAccess.Bypass, null, cancellationToken).ConfigureAwait(false);
         }
         catch (ProjectNotProvisionedException)
         {
@@ -75,7 +79,7 @@ internal sealed partial class MigrationApplier(
 
         await using (transaction)
         {
-            var target = new PlanTarget(ProjectSchema.SchemaName(projectId), ProjectSchema.ApiRole(projectId), buckets);
+            var target = new PlanTarget(ProjectSchema.SchemaName(projectId, database.Id), ProjectSchema.ApiRole(projectId), buckets);
             var now = time.GetUtcNow();
             ProblemResult? refusal = null;
             StoredSchema? locked = null;
@@ -90,13 +94,17 @@ internal sealed partial class MigrationApplier(
                         return;
                     }
 
-                    locked = await SchemaStore.LockAsync(connection, platform, projectId, now, cancellationToken).ConfigureAwait(false);
+                    locked = await SchemaStore.LockAsync(connection, platform, projectId, database.Id, now, cancellationToken).ConfigureAwait(false);
                     record = await MigrationStore.GetAsync(connection, platform, projectId, migrationId, forUpdate: true, cancellationToken).ConfigureAwait(false);
+                    if (record is not null && record.DatabaseId != database.Id)
+                    {
+                        record = null;
+                    }
                 }, cancellationToken).ConfigureAwait(false);
             }
             catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected)
             {
-                return ApplyOutcome.Refused(DatabaseErrors.ApplyInProgress.Problem("Another migration or a project delete holds this project's schema.")
+                return ApplyOutcome.Refused(DatabaseErrors.ApplyInProgress.Problem("Another migration, a database delete or a project delete holds this database's schema.")
                     .WithHeader("Retry-After", "5"));
             }
 
@@ -144,18 +152,18 @@ internal sealed partial class MigrationApplier(
             }
 
             var started = Stopwatch.GetTimestamp();
-            await RunAsync(transaction, plan.Statements, migrationId, projectId, started, cancellationToken).ConfigureAwait(false);
+            await RunAsync(transaction, plan.Statements, migrationId, database, started, cancellationToken).ConfigureAwait(false);
 
             var version = locked.Version + 1;
             var actor = StoredActor.From(tenant.Actor);
             await transaction.RunAsPlatformAsync(async (connection, platform) =>
             {
-                await SchemaStore.SaveAsync(connection, platform, projectId, version, plan.Document, now, cancellationToken).ConfigureAwait(false);
+                await SchemaStore.SaveAsync(connection, platform, projectId, database.Id, version, plan.Document, now, cancellationToken).ConfigureAwait(false);
                 await MigrationStore.MarkAppliedAsync(connection, platform, projectId, migrationId, version, actor, now, approval?.Id.Value, cancellationToken).ConfigureAwait(false);
                 await outbox.WriteAsync(connection, platform, MigrationApplied.Definition, organizationId, projectId, null,
-                    new MigrationApplied(migrationId, version, record.Tables, approval?.Id), now, cancellationToken).ConfigureAwait(false);
+                    new MigrationApplied(migrationId, version, record.Tables, database.Id, database.Name, approval?.Id), now, cancellationToken).ConfigureAwait(false);
                 await audit.WriteAsync(connection, platform, new AuditEntry(MigrationApplied.Type, "migration", migrationId.ToString(),
-                    AuditDiff.Of([("status", MigrationBody.Planned), ("version", record.BaseVersion)], [("status", MigrationBody.Applied), ("version", version)]),
+                    AuditDiff.Of([("status", MigrationBody.Planned), ("version", record.BaseVersion)], [("status", MigrationBody.Applied), ("version", version), ("database", database.Name)]),
                     organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
             }, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -177,8 +185,9 @@ internal sealed partial class MigrationApplier(
     /// Runs each statement in order under <c>Database:Migrations:ApplyTimeout</c> for the whole loop, recording each in a
     /// dry run. A Postgres refusal, or the bound passing, rolls back and throws <c>db.migration_failed</c>.
     /// </summary>
-    private async Task RunAsync(TenantTransaction transaction, IReadOnlyList<string> statements, MigrationId migrationId, ProjectId projectId, long started, CancellationToken cancellationToken)
+    private async Task RunAsync(TenantTransaction transaction, IReadOnlyList<string> statements, MigrationId migrationId, TargetDatabase database, long started, CancellationToken cancellationToken)
     {
+        var projectId = database.Project;
         await using (var strings = new NpgsqlCommand("SELECT set_config('standard_conforming_strings', 'on', true)", transaction.Connection, transaction.Transaction))
         {
             await strings.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -213,7 +222,7 @@ internal sealed partial class MigrationApplier(
         // new table has them when the apply commits. Not part of the plan, so plans and their SQL are unchanged.
         try
         {
-            await ProjectSqlLogin.EnsureTablesAsync(transaction.Connection, transaction.Transaction, projectId, bound.Token).ConfigureAwait(false);
+            await ProjectSqlLogin.EnsureTablesAsync(transaction.Connection, transaction.Transaction, projectId, database.Id, bound.Token).ConfigureAwait(false);
         }
         catch (PostgresException exception)
         {

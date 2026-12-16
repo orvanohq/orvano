@@ -86,7 +86,7 @@ public sealed class CredentialCheckParityTests(PostgresFixture postgres) : IClas
 
     private static async Task<string> RestCodeAsync(HttpClient client, string token, string project)
     {
-        using var response = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/db/notes", token, project), Cancel);
+        using var response = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/db/default/notes", token, project), Cancel);
         if (response.IsSuccessStatusCode)
         {
             return "ok";

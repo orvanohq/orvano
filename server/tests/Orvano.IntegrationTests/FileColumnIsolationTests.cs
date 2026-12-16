@@ -53,17 +53,17 @@ public sealed class FileColumnIsolationTests(PostgresFixture postgres) : IClassF
 
         // An agent without admin reads as a guest; one with admin bypasses the rules.
         var (_, agent) = await client.IssueAgentTokenAsync(admin, project, Cancel, ["database.read"]);
-        var asAgent = (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/gallery", agent, project), Cancel), HttpStatusCode.OK, Cancel))
+        var asAgent = (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/gallery", agent, project), Cancel), HttpStatusCode.OK, Cancel))
             .GetProperty("data").EnumerateArray().Single();
         Assert.Equal((photo, null, null), LinkOf(asAgent, "photo"));
         var (_, adminAgent) = await client.IssueAgentTokenAsync(admin, project, Cancel, ["database.read", "admin"]);
-        var asAdminAgent = (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/gallery", adminAgent, project), Cancel), HttpStatusCode.OK, Cancel))
+        var asAdminAgent = (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/gallery", adminAgent, project), Cancel), HttpStatusCode.OK, Cancel))
             .GetProperty("data").EnumerateArray().Single();
         Assert.NotNull(LinkOf(asAdminAgent, "photo").Url);
 
         // An agent without admin writes as a guest: a guest may read no private file, so it may name none.
         var (_, writer) = await client.IssueAgentTokenAsync(admin, project, Cancel, ["database.read", "database.write"]);
-        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/gallery", writer, project, new { photo }), Cancel),
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/default/gallery", writer, project, new { photo }), Cancel),
             HttpStatusCode.UnprocessableEntity, "db.file_not_found");
     }
 
@@ -141,7 +141,7 @@ public sealed class FileColumnIsolationTests(PostgresFixture postgres) : IClassF
 
         // The column still names the bucket; a new bucket of that name answers for its own files only.
         await client.CreateBucketAsync(admin, project, PrivateBucket);
-        var schema = await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/schema", admin, project), Cancel);
+        var schema = await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/schema", admin, project), Cancel);
         Assert.Contains("\"bucket\":\"private\"", await schema.Content.ReadAsStringAsync(Cancel), StringComparison.Ordinal);
         Assert.Equal((old, null, null), LinkOf(await client.RowsJsonAsync(Rows(HttpMethod.Get, $"posts/{post}", a.AccessToken, project)), "photo"));
         await ApiTestHost.ProblemAsync(await client.SendAsync(Rows(HttpMethod.Post, "posts", a.AccessToken, project, new { photo = old }), Cancel),
@@ -176,7 +176,7 @@ public sealed class FileColumnIsolationTests(PostgresFixture postgres) : IClassF
         await socket.SubscribeAsync("mine", "db.posts", new Dictionary<string, object> { ["photo"] = photo });
 
         // A transaction step answers the link.
-        var steps = (await JsonAsync(await client.SendAsync(WithKey(HttpMethod.Post, "/v1/db/transactions", key, project, new
+        var steps = (await JsonAsync(await client.SendAsync(WithKey(HttpMethod.Post, "/v1/db/default/transactions", key, project, new
         {
             steps = new object[] { new { op = "create", table = "posts", data = new { photo, owner_id = a.UserId } } },
         }), Cancel), HttpStatusCode.OK, Cancel)).GetProperty("results").EnumerateArray().Single().GetProperty("row");

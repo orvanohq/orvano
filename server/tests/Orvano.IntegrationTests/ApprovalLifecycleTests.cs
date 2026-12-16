@@ -38,7 +38,7 @@ public sealed class ApprovalLifecycleTests(PostgresFixture postgres) : IClassFix
         var other = await PlanAsAgentAsync(client, secondToken, Op("drop_column", "notes", new { column = "extra" }));
         var revoked = await WaitAsync(client, secondToken, other, ["notes.extra"]);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/migrations/{drop}", admin, project), Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/default/migrations/{drop}", admin, project), Cancel)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/agent_tokens/{second.GetProperty("id").GetString()}", admin, project), Cancel)).StatusCode);
         await RecheckAsync(host);
 
@@ -144,10 +144,10 @@ public sealed class ApprovalLifecycleTests(PostgresFixture postgres) : IClassFix
     }
 
     private static async Task<string> WaitAsync(HttpClient client, string agent, string migration, string[] confirm) =>
-        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{migration}/apply", agent, json: new { confirm }), Cancel), HttpStatusCode.OK, Cancel))
+        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{migration}/apply", agent, json: new { confirm }), Cancel), HttpStatusCode.OK, Cancel))
             .GetProperty("pending_approval").GetProperty("id").GetString()!;
 
     private static async Task<string> PlanAsAgentAsync(HttpClient client, string token, params object[] operations) =>
-        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/migrations", token, json: new { operations }), Cancel), HttpStatusCode.Created, Cancel))
+        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/default/migrations", token, json: new { operations }), Cancel), HttpStatusCode.Created, Cancel))
             .GetProperty("id").GetString()!;
 }

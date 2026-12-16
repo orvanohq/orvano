@@ -153,7 +153,7 @@ public sealed class DbBackupTests(PostgresFixture postgres) : IClassFixture<Post
     }
 
     private static string ProjectSchemaName(string project) =>
-        Orvano.Infrastructure.Database.ProjectSchema.SchemaName(ProjectId.Parse(project, null));
+        Orvano.Infrastructure.Database.ProjectSchema.SchemaName(ProjectId.Parse(project, null), DatabaseId.DefaultOf(ProjectId.Parse(project, null)));
 
     private static async Task RunAsync<TJob, TPayload>(OrvanoAppFactory host, TPayload payload)
         where TJob : IJobHandler<TPayload>

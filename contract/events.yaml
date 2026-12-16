@@ -857,6 +857,51 @@ events:
         - "account_id"
         - "client_name"
       additionalProperties: false
+  - type: "database.created"
+    summary: "A database was created"
+    description: "Sent when a database is created in a project: its schema exists, empty, and a migration can add its first tables."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        database_id:
+          type: "string"
+          pattern: "^dbs_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        type:
+          type: "string"
+      required:
+        - "database_id"
+        - "name"
+        - "type"
+      additionalProperties: false
+  - type: "database.deleted"
+    summary: "A database was deleted"
+    description: "Sent when a database is deleted with every table and row in it, its migrations and its SQL console login. Files its file columns named stay in their buckets."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        database_id:
+          type: "string"
+          pattern: "^dbs_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        type:
+          type: "string"
+        tables:
+          type: "array"
+          items:
+            type: "string"
+        approval_id:
+          default: null
+      required:
+        - "database_id"
+        - "name"
+        - "type"
+        - "tables"
+      additionalProperties: false
   - type: "db.row.created"
     summary: "A row was created"
     description: "Sent when the Rows API creates a row, once per row of a bulk insert. row holds every column of the new row in the Rows API's wire format; the resource is the table's name."
@@ -867,9 +912,16 @@ events:
         table:
           type: "string"
         row: {}
+        database:
+          type: "string"
+        database_id:
+          type: "string"
+          pattern: "^dbs_[0-9a-hjkmnp-tv-z]{26}$"
       required:
         - "table"
         - "row"
+        - "database"
+        - "database_id"
       additionalProperties: false
   - type: "db.row.deleted"
     summary: "A row was deleted"
@@ -881,9 +933,16 @@ events:
         table:
           type: "string"
         row: {}
+        database:
+          type: "string"
+        database_id:
+          type: "string"
+          pattern: "^dbs_[0-9a-hjkmnp-tv-z]{26}$"
       required:
         - "table"
         - "row"
+        - "database"
+        - "database_id"
       additionalProperties: false
   - type: "db.row.updated"
     summary: "A row was updated"
@@ -904,11 +963,18 @@ events:
             - "string"
             - "null"
           pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        database:
+          type: "string"
+        database_id:
+          type: "string"
+          pattern: "^dbs_[0-9a-hjkmnp-tv-z]{26}$"
       required:
         - "table"
         - "row"
         - "changed"
         - "old_owner_id"
+        - "database"
+        - "database_id"
       additionalProperties: false
   - type: "db_restore.failed"
     summary: "A database restore failed"
@@ -2441,7 +2507,7 @@ events:
       additionalProperties: false
   - type: "migration.applied"
     summary: "A schema migration was applied"
-    description: "Sent when a planned migration ran: the project's tables changed and the schema version moved up by one. Anything that caches the schema reads it again."
+    description: "Sent when a planned migration ran: the database's tables changed and its schema version moved up by one. Anything that caches the schema reads it again."
     resource: null
     payload:
       type: "object"
@@ -2455,12 +2521,19 @@ events:
           type: "array"
           items:
             type: "string"
+        database_id:
+          type: "string"
+          pattern: "^dbs_[0-9a-hjkmnp-tv-z]{26}$"
+        database:
+          type: "string"
         approval_id:
           default: null
       required:
         - "migration_id"
         - "version"
         - "tables"
+        - "database_id"
+        - "database"
       additionalProperties: false
   - type: "migration.discarded"
     summary: "A planned migration was discarded"
@@ -2472,8 +2545,15 @@ events:
         migration_id:
           type: "string"
           pattern: "^mig_[0-9a-hjkmnp-tv-z]{26}$"
+        database_id:
+          type: "string"
+          pattern: "^dbs_[0-9a-hjkmnp-tv-z]{26}$"
+        database:
+          type: "string"
       required:
         - "migration_id"
+        - "database_id"
+        - "database"
       additionalProperties: false
   - type: "migration.planned"
     summary: "A schema migration was planned"
@@ -2491,11 +2571,18 @@ events:
           type: "boolean"
         operation_count:
           type: "integer"
+        database_id:
+          type: "string"
+          pattern: "^dbs_[0-9a-hjkmnp-tv-z]{26}$"
+        database:
+          type: "string"
       required:
         - "migration_id"
         - "base_version"
         - "destructive"
         - "operation_count"
+        - "database_id"
+        - "database"
       additionalProperties: false
   - type: "oauth_provider.deleted"
     summary: "A sign in provider was removed"

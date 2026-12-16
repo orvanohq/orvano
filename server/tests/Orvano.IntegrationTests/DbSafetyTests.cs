@@ -103,13 +103,13 @@ public sealed class DbSafetyTests(PostgresFixture postgres) : IClassFixture<Post
         Assert.True((await GetAsync(client, admin, project, secondId)).GetProperty("stale").GetBoolean());
         await ProblemAsync(await client.ApplyAsync(admin, project, secondId), HttpStatusCode.Conflict, "db.plan_stale");
         await ProblemAsync(await client.ApplyAsync(admin, project, first.GetProperty("id").GetString()!), HttpStatusCode.Conflict, "db.migration_not_planned");
-        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/migrations/{first.GetProperty("id").GetString()}", admin, project), Cancel),
+        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/default/migrations/{first.GetProperty("id").GetString()}", admin, project), Cancel),
             HttpStatusCode.Conflict, "db.migration_not_planned");
 
-        using var discarded = await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/migrations/{secondId}", admin, project), Cancel);
+        using var discarded = await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/default/migrations/{secondId}", admin, project), Cancel);
         Assert.Equal(HttpStatusCode.NoContent, discarded.StatusCode);
         await ProblemAsync(await client.ApplyAsync(admin, project, secondId), HttpStatusCode.NotFound, "db.migration_not_found");
-        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/migrations/{secondId}", admin, project), Cancel),
+        await ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/default/migrations/{secondId}", admin, project), Cancel),
             HttpStatusCode.NotFound, "db.migration_not_found");
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'migration.discarded'", Cancel));
         Assert.Equal(2, (await client.SchemaAsync(admin, project)).GetProperty("version").GetInt32());
@@ -154,7 +154,7 @@ public sealed class DbSafetyTests(PostgresFixture postgres) : IClassFixture<Post
 
         Assert.Equal("expired", (await GetAsync(client, admin, project, id)).GetProperty("status").GetString());
         await ProblemAsync(await client.ApplyAsync(admin, project, id), HttpStatusCode.Conflict, "db.migration_expired");
-        using var discarded = await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/migrations/{id}", admin, project), Cancel);
+        using var discarded = await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/db/default/migrations/{id}", admin, project), Cancel);
         Assert.Equal(HttpStatusCode.NoContent, discarded.StatusCode);
     }
 
@@ -273,7 +273,7 @@ public sealed class DbSafetyTests(PostgresFixture postgres) : IClassFixture<Post
 
         HttpRequestMessage Plan()
         {
-            var request = InProject(HttpMethod.Post, "/v1/db/migrations", admin, project, new { operations = new[] { CreateTable("posts") } });
+            var request = InProject(HttpMethod.Post, "/v1/db/default/migrations", admin, project, new { operations = new[] { CreateTable("posts") } });
             request.Headers.Add("Idempotency-Key", "plan-1");
             return request;
         }
@@ -286,7 +286,7 @@ public sealed class DbSafetyTests(PostgresFixture postgres) : IClassFixture<Post
         var id = first.GetProperty("id").GetString()!;
         HttpRequestMessage Apply()
         {
-            var request = InProject(HttpMethod.Post, $"/v1/db/migrations/{id}/apply", admin, project, new { });
+            var request = InProject(HttpMethod.Post, $"/v1/db/default/migrations/{id}/apply", admin, project, new { });
             request.Headers.Add("Idempotency-Key", "apply-1");
             return request;
         }
@@ -298,7 +298,7 @@ public sealed class DbSafetyTests(PostgresFixture postgres) : IClassFixture<Post
     }
 
     private static async Task<JsonElement> GetAsync(HttpClient client, TestSession session, string project, string id) =>
-        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/migrations/{id}", session, project), Cancel), HttpStatusCode.OK, Cancel);
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/db/default/migrations/{id}", session, project), Cancel), HttpStatusCode.OK, Cancel);
 
     private static List<(string Field, string Code)> Errors(JsonElement problem) =>
         [.. problem.GetProperty("errors").EnumerateArray().Select(e => (e.GetProperty("field").GetString()!, e.GetProperty("code").GetString()!))];

@@ -18,7 +18,7 @@ public static class SqlTestSupport
     public static HttpRequestMessage Sql(TestSession session, string project, string sql, int? maxRows = null, bool dryRun = false)
     {
         object body = maxRows is null ? new { sql } : new { sql, max_rows = maxRows };
-        var request = InProject(HttpMethod.Post, "/v1/db/sql", session, project, body);
+        var request = InProject(HttpMethod.Post, "/v1/db/default/sql", session, project, body);
         if (dryRun)
         {
             request.Headers.TryAddWithoutValidation("Orvano-Dry-Run", "true");
@@ -45,7 +45,7 @@ public static class SqlTestSupport
         var (project, _) = await client.NotesProjectAsync(admin, PermissionTestSupport.SetRules("notes", read: ["owner"]), $"Notes {Guid.NewGuid():N}"[..14]);
         foreach (var title in titles)
         {
-            await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/tables/notes/rows", admin, project, new { title }), Cancel), HttpStatusCode.Created, Cancel);
+            await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/db/default/tables/notes/rows", admin, project, new { title }), Cancel), HttpStatusCode.Created, Cancel);
         }
 
         return project;
@@ -60,7 +60,7 @@ public static class SqlTestSupport
 
     /// <summary>Opens a connection as the project's SQL login, the way the console does.</summary>
     public static async Task<ProjectSqlConnection> OpenSqlLoginAsync(OrvanoAppFactory host, string project) =>
-        await host.Services.GetRequiredService<ProjectSqlLogin>().OpenAsync(ProjectId.Parse(project, null), TimeSpan.FromSeconds(30), Cancel);
+        await host.Services.GetRequiredService<ProjectSqlLogin>().OpenAsync(ProjectId.Parse(project, null), DatabaseId.DefaultOf(ProjectId.Parse(project, null)), TimeSpan.FromSeconds(30), Cancel);
 
     /// <summary>Runs statements on a connection, one at a time.</summary>
     public static async Task ExecAsync(NpgsqlConnection connection, params string[] statements)

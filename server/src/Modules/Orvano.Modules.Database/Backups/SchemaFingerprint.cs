@@ -37,7 +37,7 @@ internal sealed class SchemaFingerprint(NpgsqlDataSource database) : ISchemaFing
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, DatabaseId.DefaultOf(projectId), cancellationToken).ConfigureAwait(false);
         var fingerprint = await ComputeAsync(connection, transaction, projectId, [.. schema.Document.Tables.Select(t => t.Name)], cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return fingerprint;
@@ -55,7 +55,7 @@ internal sealed class SchemaFingerprint(NpgsqlDataSource database) : ISchemaFing
         var lines = new List<string>();
         await using (var command = new NpgsqlCommand(Lines, connection, transaction))
         {
-            command.Parameters.Add(new NpgsqlParameter { Value = ProjectSchema.SchemaName(projectId), NpgsqlDbType = NpgsqlDbType.Text });
+            command.Parameters.Add(new NpgsqlParameter { Value = ProjectSchema.SchemaName(projectId, DatabaseId.DefaultOf(projectId)), NpgsqlDbType = NpgsqlDbType.Text });
             command.Parameters.Add(new NpgsqlParameter { Value = tables.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

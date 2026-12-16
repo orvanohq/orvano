@@ -368,7 +368,7 @@ public sealed partial class CliLoginTests(PostgresFixture postgres) : IClassFixt
 
         var project = await JsonAsync(await client.SendAsync(WithCli(HttpMethod.Post, "/v1/projects", cli.Token, new { name = "From the CLI" }), Cancel), HttpStatusCode.Created, Cancel);
         Assert.Equal([$"account:{admin.AccountId}"], await ColumnAsync(owner, "SELECT actor_type || ':' || core.typeid('acc', actor_id) FROM core.outbox_events WHERE type = 'project.created'", Cancel));
-        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithCli(HttpMethod.Get, "/v1/db/schema", cli.Token, project: project.GetProperty("id").GetString()), Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithCli(HttpMethod.Get, "/v1/db/default/schema", cli.Token, project: project.GetProperty("id").GetString()), Cancel)).StatusCode);
     }
 
     [Fact]

@@ -88,10 +88,11 @@ internal sealed partial class SqlRunner(
     private const string IdleInTransactionTimeout = "25P03";
 
     /// <summary>
-    /// Runs <paramref name="sql"/> in <paramref name="project"/>. <paramref name="checkText"/> is off only in tests that
+    /// Runs <paramref name="sql"/> in <paramref name="database"/> of <paramref name="project"/>, on that database's own
+    /// SQL login (spec 0094, AC-17). <paramref name="checkText"/> is off only in tests that
     /// prove the walls hold without the text checks (AC-10); the text is then sent as it came.
     /// </summary>
-    public async Task<SqlRun> RunAsync(ProjectId project, string sql, int maxRows, bool dryRun, CancellationToken aborted, bool checkText = true)
+    public async Task<SqlRun> RunAsync(ProjectId project, DatabaseId database, string sql, int maxRows, bool dryRun, CancellationToken aborted, bool checkText = true)
     {
         ArgumentNullException.ThrowIfNull(sql);
         string text;
@@ -127,7 +128,7 @@ internal sealed partial class SqlRunner(
         {
             try
             {
-                opened = await login.OpenAsync(project, timeout + Backstop, token).ConfigureAwait(false);
+                opened = await login.OpenAsync(project, database, timeout + Backstop, token).ConfigureAwait(false);
             }
             catch (ProjectSqlLoginUnavailableException exception)
             {
