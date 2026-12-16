@@ -24,14 +24,14 @@ POST /v1/functions/welcome/triggers
 Orvano-Project: prj_01jf...
 Content-Type: application/json
 
-{ "kind": "event", "events": ["user.created", "db.orders.*"] }
+{ "kind": "event", "events": ["user.created", "db.default.orders.*"] }
 ```
 
 `PATCH /v1/functions/{function}/triggers/{trigger}` changes `events` (event triggers), `cron` and `time_zone` (cron triggers), `description` and `enabled`; a trigger's `kind` never changes. Every change writes a `function_trigger.created`, `updated` or `deleted` event and its audit row. Turning a trigger off keeps it; deleting it also drops its queued calls and its schedule.
 
 ## Event triggers
 
-`events` holds 1 to 20 patterns, each matching an event's type or its topic, exactly as for [webhooks](/docs/webhooks/): `user.created`, `db.orders.*` for every row event of the `orders` table, or `storage.avatars.created` for new files in the `avatars` bucket. `GET /v1/webhooks/event_types` lists them. A pattern that matches nothing answers `422` `function_trigger.event_pattern_invalid`.
+`events` holds 1 to 20 patterns, each matching an event's type or its topic, exactly as for [webhooks](/docs/webhooks/): `user.created`, `db.default.orders.*` for every row event of the `orders` table, or `storage.avatars.created` for new files in the `avatars` bucket. `GET /v1/webhooks/event_types` lists them. A pattern that matches nothing answers `422` `function_trigger.event_pattern_invalid`.
 
 A trigger fires only for events that happen after it was made, after it was turned back on, or after its `events` last changed, so widening a trigger never replays older events. Only events of its own project ever reach it.
 

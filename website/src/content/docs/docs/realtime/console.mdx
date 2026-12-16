@@ -51,12 +51,12 @@ Choose **Start** to watch. **Pause** stops reading and keeps the list still so y
 
 **Channel** narrows the list to one channel, written as on the socket:
 
-| Channel           | Shows                      |
-| ----------------- | -------------------------- |
-| `db.posts`        | Row events of `posts`      |
-| `db.posts.<id>`   | Events of one row          |
-| `storage.avatars` | File events of `avatars`   |
-| `account`         | Account and session events |
+| Channel                 | Shows                      |
+| ----------------------- | -------------------------- |
+| `db.default.posts`      | Row events of `posts`      |
+| `db.default.posts.<id>` | Events of one row          |
+| `storage.avatars`       | File events of `avatars`   |
+| `account`               | Account and session events |
 
 **Events** picks created, updated, deleted or account events. Filters apply when you choose **Apply**: the list empties and new events that match come in from then on. Presence and broadcast rooms are not channels here, because nothing about them is stored.
 

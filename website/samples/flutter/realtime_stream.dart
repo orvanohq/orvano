@@ -26,7 +26,7 @@ class _LiveNotesState extends State<LiveNotes> {
       // written in between is missed.
       final notes = OrvanoProvider.of(
         context,
-      ).client.realtime.channel('db.notes');
+      ).client.realtime.channel('db.default.notes');
       notes.stream.listen((_) => _reload(), onError: (Object _) {});
       _notes = notes;
       _reload();

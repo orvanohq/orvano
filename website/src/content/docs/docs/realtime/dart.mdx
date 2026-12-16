@@ -11,7 +11,7 @@ import Sample from "@/components/Sample.astro";
 
 ## Channels
 
-`realtime.channel(name, filter: {...})` opens a data channel: `db.{table}` (the optional `filter` keeps rows whose 1 to 8 columns all equal their values), `db.{table}.{row_id}`, `storage.{bucket}` or `account`. `realtime.presence(room)` and `realtime.broadcast(room)` open rooms. A bad name, or a filter on any channel but `db.{table}`, throws an `ArgumentError` at once and sends nothing. Each event passes the same [read rules](/docs/database/permissions/) the REST API answers with, for this user.
+`realtime.channel(name, filter: {...})` opens a data channel: `db.{database}.{table}` (the optional `filter` keeps rows whose 1 to 8 columns all equal their values), `db.{database}.{table}.{row_id}`, `storage.{bucket}` or `account`. `realtime.presence(room)` and `realtime.broadcast(room)` open rooms. A bad name, or a filter on any channel but `db.{database}.{table}`, throws an `ArgumentError` at once and sends nothing. Each event passes the same [read rules](/docs/database/permissions/) the REST API answers with, for this user.
 
 A channel's `status` is `pending` until the server answers, then `subscribed`; `failed` when the server refused or ended it, and `closed` after `close()`. `statusChanges` streams each change. Close a channel in `dispose`.
 

@@ -13,19 +13,19 @@ With types generated from your tables, the SDKs also offer a chained builder tha
 
 ## Endpoints
 
-| Method and path                  | Does                                                    |
-| -------------------------------- | ------------------------------------------------------- |
-| `GET /v1/db/{table}`             | Lists the rows you may read, one page at a time         |
-| `GET /v1/db/{table}/count`       | Counts the rows matching a filter that you may read     |
-| `GET /v1/db/{table}/{row_id}`    | Gets one row                                            |
-| `POST /v1/db/{table}`            | Creates one row and answers `201` with its `Location`   |
-| `POST /v1/db/{table}/bulk`       | Creates 1 to 1,000 rows in one transaction, all or none |
-| `PATCH /v1/db/{table}/{row_id}`  | Updates the columns you send; the rest keep their value |
-| `DELETE /v1/db/{table}/{row_id}` | Deletes one row and answers `204`                       |
+| Method and path                             | Does                                                    |
+| ------------------------------------------- | ------------------------------------------------------- |
+| `GET /v1/db/{database}/{table}`             | Lists the rows you may read, one page at a time         |
+| `GET /v1/db/{database}/{table}/count`       | Counts the rows matching a filter that you may read     |
+| `GET /v1/db/{database}/{table}/{row_id}`    | Gets one row                                            |
+| `POST /v1/db/{database}/{table}`            | Creates one row and answers `201` with its `Location`   |
+| `POST /v1/db/{database}/{table}/bulk`       | Creates 1 to 1,000 rows in one transaction, all or none |
+| `PATCH /v1/db/{database}/{table}/{row_id}`  | Updates the columns you send; the rest keep their value |
+| `DELETE /v1/db/{database}/{table}/{row_id}` | Deletes one row and answers `204`                       |
 
 Every call names the project in `Orvano-Project`. Reads need the `database.read` scope on a key and changes `database.write`; an app user's access token passes both. A guest (no credential) may call them too, and gets only what the rules give `guests` or `any`. A table that no rule opens to you looks missing: `404` `db.table_not_found`, before anything else is read.
 
-Console members reach the same rows through `/v1/db/tables/{table}/rows` (the table editor and the CLI use these): viewers read, developers change, and rules do not apply to them.
+Console members reach the same rows through `/v1/db/{database}/tables/{table}/rows` (the table editor and the CLI use these): viewers read, developers change, and rules do not apply to them.
 
 ## Values
 

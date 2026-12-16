@@ -43,12 +43,12 @@ The actor is only a type and an ID, never a name or an email.
 
 You route on the topic. With no resource, the topic is the type. With a resource, the resource takes the middle part of the type:
 
-| `type`            | `resource` | Topic              |
-| ----------------- | ---------- | ------------------ |
-| `project.created` | null       | `project.created`  |
-| `db.row.created`  | `posts`    | `db.posts.created` |
+| `type`            | `resource`      | Topic                      |
+| ----------------- | --------------- | -------------------------- |
+| `project.created` | null            | `project.created`          |
+| `db.row.created`  | `default.posts` | `db.default.posts.created` |
 
-Only types with three parts take a resource. A resource name is 1 to 63 lowercase letters, digits, underscores or hyphens. This script reads one envelope and prints its topic. It needs only Node 26, no packages:
+Only types with three parts take a resource. A resource name is 1 to 63 lowercase letters, digits, underscores or hyphens. A row event's resource names its [database](/docs/database/databases/) and its table, joined by a dot (`default.posts`), so its topic has four parts. This script reads one envelope and prints its topic. It needs only Node 26, no packages:
 
 <Sample file="typescript/event-topic.ts" />
 

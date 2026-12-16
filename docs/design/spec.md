@@ -159,14 +159,16 @@ Status: **locked** for v1.
 
 Status: **locked** for v1.
 
+> Amended 2026-12-15 by [spec 0094](../specs/0094-multiple-databases/index.md): a project holds several databases, each a Postgres schema with a name, an ID (`dbs_`) and a type (only `postgres` for now); every project has `default`. Every per database path names its database (`/v1/db/{database}/...`), row events carry the resource `<database>.<table>` and the topic `db.<database>.<table>.<action>`, realtime channels are `db.<database>.<table>`, and `orvano.json` gains `databases`.
+
 - **Model:** a table is a real Postgres table in the project's schema, with automatic `id` (UUIDv7), `created_at`, `updated_at` and `owner_id`. Column types: text, integer (64 bit), decimal, boolean, datetime, json, enum (text with a check), file (storage reference), relation (one-to-many foreign key). No column type changes in v1 (spec 0028).
 - **Indexes:** single, composite and unique.
-- **API:** auto-generated REST per table: `GET /v1/db/{table}?filter=&sort=&select=&limit=&cursor=`, `GET /v1/db/{table}/{id}`, `POST`, `PATCH`, `DELETE`, plus bulk insert. Filters: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `contains` (case-insensitive), `is_null`. Sorting, cursor pagination and an optional total count. The filter grammar is a small typed AST parsed in .NET and turned into parameterized SQL, never string concatenation.
+- **API:** auto-generated REST per table: `GET /v1/db/{database}/{table}?filter=&sort=&select=&limit=&cursor=`, `GET /v1/db/{database}/{table}/{id}`, `POST`, `PATCH`, `DELETE`, plus bulk insert. Filters: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `contains` (case-insensitive), `is_null`. Sorting, cursor pagination and an optional total count. The filter grammar is a small typed AST parsed in .NET and turned into parameterized SQL, never string concatenation.
 - **Relations:** `select=*,author(name,avatar)` expands foreign keys one level deep. Many-to-many is modelled with a join table.
 - **Permissions:** table-level rules per action (`any`, `guests`, `users`, `owner`, `user:<id>`, `label:<label>`), where `owner` means "only the row's owner", via an `owner_id` column set on create. Stored in the schema document and set by the `set_rules` migration operation; compiled to Postgres RLS. Each request runs through `ICallerDatabase`, in a transaction with `SET LOCAL role` and `SET LOCAL orvano.claims` (spec 0030).
-- **Transactions:** server-side only (server API keys, agent tokens and later functions) through `POST /v1/db/transactions`: one request of up to 100 ordered `create`, `create_many`, `update` and `delete` steps, linked by refs, with a `filter` guard for compare and set, all committed or none (spec 0038). Client SDKs do single writes and bulk inserts.
+- **Transactions:** server-side only (server API keys, agent tokens and later functions) through `POST /v1/db/{database}/transactions`: one request of up to 100 ordered `create`, `create_many`, `update` and `delete` steps, linked by refs, with a `filter` guard for compare and set, all committed or none (spec 0038). Client SDKs do single writes and bulk inserts.
 - **Schema changes:** only through migrations (console, CLI or MCP each create one). Each has `plan` (SQL preview, destructive-change warning) and `apply`; a plan has an ID, expires after 24 hours, and goes stale when the schema moves on (spec 0028). Dropping a column or table always needs an explicit confirmation; for agents it goes to the approval queue.
-- **Typed clients:** `orvano types` generates Dart and TypeScript models from the schema document through `GET /v1/db/types`, the one generator the MCP tool shares (spec 0036).
+- **Typed clients:** `orvano types` generates Dart and TypeScript models from the schema document through `GET /v1/db/{database}/types`, the one generator the MCP tool shares (spec 0036).
 - **Backups:** nightly `pg_dump` to local disk or S3 with configurable retention; `orvano db backup` and `orvano db restore` in the CLI.
 - **Console:** spreadsheet-style table editor (rows edited in a side sheet; inline cell editing is deferred, spec 0037), schema editor, migration history with diffs, read-only SQL console (one query on a per project login that can only read, in a read-only transaction with a statement timeout, a row cap and an audit row per run, spec 0039).
 - **Later:** per-row permission lists, aggregations, many-to-many helpers, vector and full-text search, client-side transactions, read replicas, branching.
@@ -221,7 +223,7 @@ Status: **locked** for v1.
 
 Status: **locked** for v1.
 
-- Subscribe an HTTPS URL to event patterns (`db.posts.*`, `auth.user.created`, `storage.avatars.*`).
+- Subscribe an HTTPS URL to event patterns (`db.default.posts.*`, `auth.user.created`, `storage.avatars.*`).
 - Each delivery is signed in the Standard Webhooks format (`webhook-id`, `webhook-timestamp`, `webhook-signature`, HMAC-SHA256), and the id doubles as an idempotency key.
 - Retries with exponential backoff for up to 24h. After repeated failures the webhook auto-disables and the instance admin gets an email.
 - Delivery log keeps request, response and latency for 7 days, with replay and a "send test event" button in the console, CLI and MCP.
@@ -269,7 +271,7 @@ REST + JSON over HTTPS, versioned in the path (`/v1`), described by a single Ope
   "status": 400,
   "code": "db.column_not_found",
   "detail": "Table 'posts' has no column 'autor_id'.",
-  "hint": "Did you mean 'author_id'? List columns with GET /v1/db/tables/posts.",
+  "hint": "Did you mean 'author_id'? List columns with GET /v1/db/default/tables/posts.",
   "docs_url": "https://orvano.dev/docs/database/columns",
   "request_id": "req_01JF…"
 }
@@ -305,7 +307,7 @@ Status: **locked** for v1.
 | Webhooks and email | `create_webhook`, `replay_webhook_message`, `list_email_templates`, `create_email_template`, `send_test_email` |
 | Ops | `get_logs`, `explain_error` (takes a request id, returns cause and fix), `list_pending_approvals` |
 
-- **Resources:** `orvano://project/config` (the current `orvano.json`), `orvano://schema`, `orvano://docs/{slug}`, `orvano://skills/{name}`, `orvano://events`.
+- **Resources:** `orvano://project/config` (the current `orvano.json`), `orvano://databases`, `orvano://databases/{name}/schema`, `orvano://docs/{slug}`, `orvano://skills/{name}`, `orvano://events`.
 - **Prompts:** `scaffold_app`, `add_auth`, `design_schema`, `debug_request`.
 - **Safety model:** agent tokens are scoped to one project and expire (default 8h). Every mutating tool supports dry run. Destructive changes (drop column or table, delete bucket, delete function or site, rotate keys) go to an **approval queue**: the agent gets a `pending_approval` result with a plan id, the human approves or rejects in the dashboard or through the management API, and the agent can poll `list_pending_approvals` (spec 0061; the MCP client's confirm prompt is a follow up; v1 queues migrations and, since spec 0067, bucket and function deletes; site deletes join with M8, and key rotation, secret, deployment and build deletes stay with people). Every agent action is tagged in the audit log.
 
@@ -361,7 +363,7 @@ final posts = await orvano.db.from('posts')
     .order('created_at', desc: true)
     .limit(20)
     .get();
-final sub = orvano.realtime.channel('db.posts').listen((e) => ...);
+final sub = orvano.realtime.channel('db.default.posts').listen((e) => ...);
 ```
 
 ```ts

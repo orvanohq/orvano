@@ -364,6 +364,62 @@ orvano backups status
 
 Calls `backup.get_status` (`GET /v1/backups/status`).
 
+## databases
+
+### orvano databases create
+
+Create a database with its own tables, rules, migrations and SQL console. Only postgres exists in this version.
+
+```bash
+orvano databases create
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `--name <string>` | Required. |
+| `--type <enum>` | One of `postgres`. |
+
+Calls `project_database.create` (`POST /v1/db/databases`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
+
+### orvano databases delete
+
+Delete a database with every table and row in it, its migrations and its SQL console login, for good. confirm must repeat its name; default is never deleted.
+
+```bash
+orvano databases delete <database> --confirm <string>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
+| `--confirm <string>` | Required. The database's name again, so a delete never happens by a slip. |
+
+Calls `project_database.delete` (`DELETE /v1/db/databases/{database}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question. With an agent token it calls `project_database.request_delete` and waits for a person's approval; `--reason` explains why.
+
+### orvano databases get
+
+Get one of the project's databases by name.
+
+```bash
+orvano databases get <database>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
+
+Calls `project_database.get` (`GET /v1/db/databases/{database}`).
+
+### orvano databases list
+
+List the project's databases: default first, then by name.
+
+```bash
+orvano databases list
+```
+
+Calls `project_database.list` (`GET /v1/db/databases`). A list: `--limit`, `--cursor` and `--all`.
+
 ## db
 
 ### orvano db backups get
@@ -395,88 +451,101 @@ Calls `db_backup.list` (`GET /v1/db/backups`). A list: `--limit`, `--cursor` and
 Discard a planned or expired migration that was never applied.
 
 ```bash
-orvano db migrate discard <migration_id>
+orvano db migrate discard <database> <migration_id>
 ```
 
 | Argument or flag | What |
 | --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
 | `<migration_id>` | The migration id. |
 
-Calls `migration.discard` (`DELETE /v1/db/migrations/{migration_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
+Calls `migration.discard` (`DELETE /v1/db/{database}/migrations/{migration_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
 ### orvano db migrate get
 
 Get one migration: its operations, SQL, warnings, the names to confirm, and whether it is stale or expired.
 
 ```bash
-orvano db migrate get <migration_id>
+orvano db migrate get <database> <migration_id>
 ```
 
 | Argument or flag | What |
 | --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
 | `<migration_id>` | The migration id. |
 
-Calls `migration.get` (`GET /v1/db/migrations/{migration_id}`).
+Calls `migration.get` (`GET /v1/db/{database}/migrations/{migration_id}`).
 
 ### orvano db schema get
 
-Get the project's schema: its version and every table with its columns and indexes.
+Get a database's schema: its version and every table with its columns and indexes.
 
 ```bash
-orvano db schema get
+orvano db schema get <database>
 ```
 
-Calls `schema.get` (`GET /v1/db/schema`).
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
+
+Calls `schema.get` (`GET /v1/db/{database}/schema`).
 
 ### orvano db schema stats
 
-Get every table's estimated row count, from Postgres statistics.
+Get every table's estimated row count in a database, from Postgres statistics.
 
 ```bash
-orvano db schema stats
+orvano db schema stats <database>
 ```
 
-Calls `schema.stats` (`GET /v1/db/schema/stats`).
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
+
+Calls `schema.stats` (`GET /v1/db/{database}/schema/stats`).
 
 ### orvano db sql
 
-Run one read only query (SELECT, WITH, VALUES or TABLE) on the project's tables and get its rows as text. It runs on a login that can only read, in a read only transaction with a statement timeout, and every run is written to the audit log.
+Run one read only query (SELECT, WITH, VALUES or TABLE) on one database's tables and get its rows as text. It runs on a login that can only read, in a read only transaction with a statement timeout, and every run is written to the audit log.
 
 ```bash
-orvano db sql
+orvano db sql <database>
 ```
 
 | Argument or flag | What |
 | --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
 | `--sql <string>` | Required. |
 | `--max-rows <integer>` | - |
 
-Calls `sql_query.run` (`POST /v1/db/sql`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
+Calls `sql_query.run` (`POST /v1/db/{database}/sql`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
 ### orvano db tables get
 
-Get one table of the project with its columns and indexes.
+Get one table of a database with its columns and indexes.
 
 ```bash
-orvano db tables get <table>
+orvano db tables get <database> <table>
 ```
 
 | Argument or flag | What |
 | --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
 | `<table>` | The table. |
 
-Calls `table.get` (`GET /v1/db/tables/{table}`).
+Calls `table.get` (`GET /v1/db/{database}/tables/{table}`).
 
 ### orvano db tables plan-rules
 
 Plan new permission rules for one table: a migration with one set\_rules operation. Apply it with migration.apply.
 
 ```bash
-orvano db tables plan-rules <table>
+orvano db tables plan-rules <database> <table>
 ```
 
 | Argument or flag | What |
 | --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
 | `<table>` | The table. |
 | `--read <value>`, repeatable | - |
 | `--create <value>`, repeatable | - |
@@ -484,7 +553,7 @@ orvano db tables plan-rules <table>
 | `--delete <value>`, repeatable | - |
 | `--description <string>` | - |
 
-Calls `table.plan_rules` (`POST /v1/db/tables/{table}/rules`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
+Calls `table.plan_rules` (`POST /v1/db/{database}/tables/{table}/rules`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
 ## docs
 
@@ -1582,7 +1651,7 @@ Calls `project.list` (`GET /v1/projects`). A list: `--limit`, `--cursor` and `--
 
 ### orvano projects overview
 
-Get an overview of the project for an agent or a person: the project, the caller, the URLs, the tables in short and next steps.
+Get an overview of the project for an agent or a person: the project, the caller, the URLs, every database and its tables in short, and next steps.
 
 ```bash
 orvano projects overview
@@ -1619,7 +1688,7 @@ Calls `realtime_inspector.open` (`POST /v1/realtime/inspector`). `--dry-run` che
 
 ### orvano realtime inspector read
 
-Read the events after an inspector cursor, oldest first, with the cursor for the next read. caught\_up false means read again at once; gap true means events were skipped because the cursor was too old or trimmed. Filter by one realtime channel (db.{table}, db.{table}.{row id}, storage.{bucket} or account) and by event types.
+Read the events after an inspector cursor, oldest first, with the cursor for the next read. caught\_up false means read again at once; gap true means events were skipped because the cursor was too old or trimmed. Filter by one realtime channel (db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account) and by event types.
 
 ```bash
 orvano realtime inspector read --cursor <string>
@@ -1629,7 +1698,7 @@ orvano realtime inspector read --cursor <string>
 | --- | --- |
 | `--cursor <string>` | Required. The cursor realtime\_inspector.open or the last read answered (ins\_...). |
 | `--limit <integer>` | The most events to answer: 1 to Realtime:InspectorMaxEvents (100 by default), which is also the default. |
-| `--channel <string>` | Only events on this realtime channel: db.{table}, db.{table}.{row id}, storage.{bucket} or account. |
+| `--channel <string>` | Only events on this realtime channel: db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account. |
 | `--types <string>` | Only these event types, separated by commas, such as db.row.created,db.row.deleted. |
 
 Calls `realtime_inspector.read` (`GET /v1/realtime/inspector/events`).
@@ -2394,6 +2463,7 @@ These operations are called by commands written by hand, documented on their own
 | `invitation.accept` | It needs the invitation link's token and a browser session. |
 | `invitation.preview` | It needs the invitation link's token; the invited person opens the link. |
 | `mcp_setup.get` | the console's Connect your AI card; orvano mcp and the docs set an editor up |
+| `project_database.request_delete` | orvano databases delete calls it when an agent token runs it. |
 | `project_usage.list` | The console's Projects page reads it for its cards; orvano usage reads the project in use. |
 | `site.deploy` | The inline deploy is for agents through MCP; orvano sites deploy uploads the folder as an archive instead. |
 | `site.request_delete` | orvano sites delete calls it when an agent token runs it. |

@@ -11,14 +11,15 @@ Everything here reads as the [agent token](/docs/start/agent-tokens/), through t
 
 ## The resources
 
-| Resource                  | Needs           | What it holds                                                                                                             |
-| ------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `orvano://project/config` | any             | The project's setup in one JSON document: sign in methods, table names, buckets, functions, secret names, webhooks, email |
-| `orvano://schema`         | `database.read` | Every table with its columns, types, indexes and permission rules, as `describe_schema` answers                           |
-| `orvano://events`         | any             | Every event your app can receive over realtime, webhooks or function triggers, with its payload                           |
-| `orvano://docs/{slug}`    | any             | One docs page as plain Markdown, for this server's version, such as `orvano://docs/database/permissions`                  |
+| Resource                           | Needs           | What it holds                                                                                                             |
+| ---------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `orvano://project/config`          | any             | The project's setup in one JSON document: sign in methods, table names, buckets, functions, secret names, webhooks, email |
+| `orvano://databases`               | `database.read` | Every [database](/docs/database/databases/) of the project, `default` first, with its type and table count                |
+| `orvano://databases/{name}/schema` | `database.read` | One database's tables with their columns, types, indexes and permission rules, as `describe_schema` answers               |
+| `orvano://events`                  | any             | Every event your app can receive over realtime, webhooks or function triggers, with its payload                           |
+| `orvano://docs/{slug}`             | any             | One docs page as plain Markdown, for this server's version, such as `orvano://docs/database/permissions`                  |
 
-The resource list shows `orvano://schema` only when the token holds `database.read`, then one entry per docs page.
+The resource list shows `orvano://databases` only when the token holds `database.read`, then one entry per docs page. `orvano://databases/{name}/schema` is a template: a name the project does not have answers that the resource was not found.
 
 ### The project config
 
@@ -35,7 +36,7 @@ Each part of the config is its own key: `project`, `auth`, `database`, `storage`
   "database": {
     "version": 4,
     "tables": ["recipes", "photos"],
-    "details": "orvano://schema"
+    "details": "orvano://databases/default/schema"
   },
   "omitted": [
     {

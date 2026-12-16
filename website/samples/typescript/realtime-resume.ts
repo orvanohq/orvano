@@ -44,14 +44,14 @@ type ServerMessage =
   | { type: "error"; code: string; message: string; id: string | null };
 
 // Every subscription this client wants; a resume sends them all at once.
-const subscriptions = [{ id: "notes", channel: "db.notes" }];
+const subscriptions = [{ id: "notes", channel: "db.default.notes" }];
 const notes = new Map<string, string>();
 const applied = new Set<string>();
 let cursor: string | undefined;
 let attempt = 0;
 
 async function fetchNotes(): Promise<void> {
-  const page = await client.row.list("notes", {
+  const page = await client.row.list("default", "notes", {
     select: "id,title",
     limit: 100,
   });

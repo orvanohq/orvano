@@ -15,7 +15,7 @@ orvano types --lang dart --out lib/orvano_types.dart
 orvano types --lang cs --out Data/OrvanoTypes.cs
 ```
 
-Without `--out` the file goes to stdout. The first line names the schema version it was made from; run the command again after every [migration](/docs/database/tables-and-migrations/) and commit the result. Any project member can run it (viewers included), and so can an [agent token](/docs/start/agent-tokens/) with `database.read`: both call `GET /v1/db/types?lang=ts|dart|cs`, which answers `{ lang, schema_version, file_name, content }`. The MCP server's types tool calls the same generator.
+Without `--out` the file goes to stdout. The first line names the schema version it was made from; run the command again after every [migration](/docs/database/tables-and-migrations/) and commit the result. Any project member can run it (viewers included), and so can an [agent token](/docs/start/agent-tokens/) with `database.read`: both call `GET /v1/db/default/types?lang=ts|dart|cs`, which answers `{ lang, schema_version, file_name, content }`. The MCP server's types tool calls the same generator.
 
 The file names each table's row type by the singular of its name (`posts` gives `Post`, `PostInsert`, `PostUpdate`, `categories` gives `Category`). A name that would clash with something the SDK, the language or Flutter already uses gets a `Row` suffix instead (`events` gives `EventsRow`), and a name taken twice gets a number. Columns keep their names in TypeScript, become `lowerCamelCase` in Dart, where a Dart keyword gets a `$` (`class$`), and become `PascalCase` properties in C#, where a name the class already uses gets a `_` (`Value_`).
 

@@ -34,13 +34,13 @@ const stored = await client.file.upload("photos", {
 
 // A file column takes the file's fil_ ID. Orvano checks that the file is in the column's bucket and that you may read
 // it; otherwise the write answers 422 db.file_not_found and nothing is written.
-const recipe = await client.row.create("recipes", {
+const recipe = await client.row.create("default", "recipes", {
   title: "Pumpkin soup",
   photo: stored.id,
 });
 
 // Every row answers the file as { id, url, expires_at }: a link that needs no credential, ready for an <img>.
-const read = await client.row.get("recipes", String(recipe.id));
+const read = await client.row.get("default", "recipes", String(recipe.id));
 const photo = read.photo as OrvanoFileLink | null;
 if (photo?.url) {
   console.log(`<img src="${photo.url}" alt="Pumpkin soup">`);
@@ -51,7 +51,7 @@ if (photo?.url) {
 }
 
 try {
-  await client.row.create("recipes", {
+  await client.row.create("default", "recipes", {
     title: "Someone else's photo",
     photo: "fil_01jd8x3k9m2n4p5q6r7s8t9v0w",
   });

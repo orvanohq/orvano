@@ -55,7 +55,7 @@ async function post(path: string, body: unknown): Promise<Migration> {
 }
 
 // Planning changes nothing yet: it checks the operations against the schema and answers the SQL it would run.
-const plan = await post("/v1/db/migrations", {
+const plan = await post("/v1/db/default/migrations", {
   description: "Add authors and posts",
   operations: [
     { type: "create_table", table: "authors" },
@@ -106,5 +106,5 @@ if (plan.confirm.length > 0) {
   );
 }
 
-const applied = await post(`/v1/db/migrations/${plan.id}/apply`, {});
+const applied = await post(`/v1/db/default/migrations/${plan.id}/apply`, {});
 console.log(`The schema is now at version ${applied.version}`);

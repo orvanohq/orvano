@@ -9,7 +9,7 @@ export function LiveNotes({ userName }: { userName: string }) {
   const router = useRouter();
 
   // Opens db.notes in an effect and closes it on unmount. The callbacks may change on every render.
-  const { status, error } = useRealtime(orvano.realtime, "db.notes", {
+  const { status, error } = useRealtime(orvano.realtime, "db.default.notes", {
     filter: { done: false },
     // A note changed here or on another device: render the server list again.
     onEvent: () => router.refresh(),

@@ -59,7 +59,7 @@ socket.addEventListener("message", (message: MessageEvent<string>) => {
         JSON.stringify({
           type: "subscribe",
           id: "room",
-          channel: "db.messages",
+          channel: "db.default.messages",
           filter: { room_id: 42 },
         }),
       );

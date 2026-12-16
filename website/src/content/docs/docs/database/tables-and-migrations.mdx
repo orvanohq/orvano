@@ -134,11 +134,11 @@ Send `Orvano-Dry-Run: true` on the plan to see the plan without storing it. On a
 ## Read the schema and the history
 
 ```http
-GET /v1/db/schema
-GET /v1/db/tables/posts
-GET /v1/db/migrations?status=planned
-GET /v1/db/migrations/mig_01jf8k2m4q0000000000000000
-DELETE /v1/db/migrations/mig_01jf8k2m4q0000000000000000
+GET /v1/db/default/schema
+GET /v1/db/default/tables/posts
+GET /v1/db/default/migrations?status=planned
+GET /v1/db/default/migrations/mig_01jf8k2m4q0000000000000000
+DELETE /v1/db/default/migrations/mig_01jf8k2m4q0000000000000000
 ```
 
 The schema has a `version`, which goes up by one with each applied migration, and every table with its columns and indexes (system ones marked `system`). The migration list is newest first and [paged](/docs/api/pagination/); `status` is `planned`, `applied` or `expired`. Applied migrations stay in the history for good. Planned ones you no longer need can be discarded, and those expired for over a week are removed for you.

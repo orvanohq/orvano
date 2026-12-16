@@ -153,7 +153,7 @@ async function post(path: string, body: unknown): Promise<Migration> {
 
 // Anyone may read posts, signed in users may write them, and only the author
 // (or a user labelled admin) may change or delete one.
-const plan = await post("/v1/db/migrations", {
+const plan = await post("/v1/db/default/migrations", {
   description: "Open posts for reading",
   operations: [
     {
@@ -174,7 +174,7 @@ for (const warning of plan.warnings) {
   console.log(`${warning.kind} on ${warning.target}: ${warning.message}`);
 }
 
-const applied = await post(`/v1/db/migrations/${plan.id}/apply`, {});
+const applied = await post(`/v1/db/default/migrations/${plan.id}/apply`, {});
 console.log(`The rules are live at schema version ${applied.version}`);
 ```
 

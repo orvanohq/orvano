@@ -21,11 +21,11 @@ A request made in the project:
   "at": "2026-12-12T09:41:47.123456Z",
   "service": "api",
   "level": "warn",
-  "message": "GET /v1/db/{table} 404 in 4 ms (db.table_not_found)",
+  "message": "GET /v1/db/{database}/{table} 404 in 4 ms (db.table_not_found)",
   "request_id": "req_01jf8k2m4q0000000000000000",
   "fields": null,
   "method": "GET",
-  "route": "/v1/db/{table}",
+  "route": "/v1/db/{database}/{table}",
   "operation": "row.list",
   "status": 404,
   "duration_ms": 4,
@@ -42,7 +42,7 @@ A request made in the project:
 - **`service`** is `api` (a request), `functions` (a line a function printed, or a run's end), `sites` (a line a [Next.js site](/docs/sites/nextjs/) printed, an instance's start or stop, or a build's end) or `logs` (a notice from the log stream itself, such as entries it dropped).
 - **`id`** is the entry's place in the stream: compare it only for equality.
 - **`level`** is `debug`, `info`, `warn` or `error`. A request is `info` below 400, `warn` from 400 and `error` from 500.
-- **`route`** is the route's pattern, never the path that was sent: `/v1/db/{table}`, not `/v1/db/orders`. A request entry never holds the query string, the body or a header.
+- **`route`** is the route's pattern, never the path that was sent: `/v1/db/{database}/{table}`, not `/v1/db/default/orders`. A request entry never holds the query string, the body or a header.
 - **`actor_type`** and **`actor_id`** say who called: a user, an API key, an agent, a member's account, or `anonymous` for a guest.
 - **`request_id`** matches the `Orvano-Request-Id` header of the answer, and the `request_id` of any audit event the request wrote.
 
