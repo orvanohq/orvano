@@ -44,7 +44,7 @@ public sealed class TransactionsGuardTests(PostgresFixture postgres) : IClassFix
 
         Assert.Empty(await client.ListAsync(key, project, "orders"));
         Assert.Equal(4, Assert.Single(await client.ListAsync(key, project, "products")).GetProperty("stock").GetInt32());
-        Assert.Equal(["db.row.updated api_key products", "db.row.deleted api_key products"], (await OutboxAsync(owner, project)).Skip(2));
+        Assert.Equal(["db.row.updated api_key default.products", "db.row.deleted api_key default.products"], (await OutboxAsync(owner, project)).Skip(2));
     }
 
     // covers: AC-7

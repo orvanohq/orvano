@@ -50,7 +50,7 @@ public sealed class TransactionsIsolationTests(PostgresFixture postgres) : IClas
         var notes = await client.ListAsync(key, project, "notes");
         Assert.Equal("mine", Assert.Single(notes).GetProperty("title").GetString());
         Assert.Equal(user.UserId, notes[0].GetProperty("owner_id").GetString());
-        Assert.Equal(["db.row.created user notes"], await OutboxAsync(owner, project));
+        Assert.Equal(["db.row.created user default.notes"], await OutboxAsync(owner, project));
     }
 
     // covers: AC-5, AC-11

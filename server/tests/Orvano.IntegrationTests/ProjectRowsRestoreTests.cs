@@ -40,7 +40,7 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
         await AsOwnerAsync(owner, id, $"CREATE SEQUENCE \"{schema}\".counter; SELECT nextval('\"{schema}\".counter'); SELECT nextval('\"{schema}\".counter'); SELECT nextval('\"{schema}\".counter')");
 
         var restore = host.Services.GetRequiredService<IProjectRowsRestore>();
-        Assert.Equal(["notes"], await restore.TableNamesAsync(id, Cancel));
+        Assert.Equal(["default.notes"], await restore.TableNamesAsync(id, Cancel));
         var fingerprint = await host.Services.GetRequiredService<ISchemaFingerprint>().ComputeAsync(id, Cancel);
         var dumped = await RowsAsync(owner, schema);
         var otherRows = await RowsAsync(owner, ProjectSchema.SchemaName(ProjectId.Parse(other, null), DatabaseId.DefaultOf(ProjectId.Parse(other, null))));
@@ -95,7 +95,7 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
             restore.RestoreAsync(id, fingerprint, OrvanoAppFactory.TestPgToolsPath, Writer(dump), Cancel));
         Assert.Equal("schema_changed", refused.Reason);
         Assert.Equal(before, await RowsAsync(owner, schema));
-        Assert.Equal(["later", "notes"], await restore.TableNamesAsync(id, Cancel));
+        Assert.Equal(["default.later", "default.notes"], await restore.TableNamesAsync(id, Cancel));
     }
 
     [Fact]
