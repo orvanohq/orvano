@@ -217,7 +217,10 @@ export default async function check(t: CheckContext): Promise<void> {
   );
 
   // 9. A guest reads, creates and changes nothing.
-  const guestRows = await t.client.send("GET", "/v1/db/default/posts?limit=100");
+  const guestRows = await t.client.send(
+    "GET",
+    "/v1/db/default/posts?limit=100",
+  );
   const guestCreate = await t.client.send("POST", "/v1/db/default/posts", {
     body: "From a guest",
   });
@@ -272,9 +275,13 @@ export default async function check(t: CheckContext): Promise<void> {
     `/v1/storage/images/files/${fileId}/content`,
   );
   const asAda = t.client.as(await signIn(t.client, ada.email, ada.password));
-  const adaUpdate = await asAda.send("PATCH", `/v1/db/default/posts/${postId}`, {
-    body: `${message} (edited)`,
-  });
+  const adaUpdate = await asAda.send(
+    "PATCH",
+    `/v1/db/default/posts/${postId}`,
+    {
+      body: `${message} (edited)`,
+    },
+  );
   t.expect(
     "author_only",
     denied(bUpdate.status) &&
