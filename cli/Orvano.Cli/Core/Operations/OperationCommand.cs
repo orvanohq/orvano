@@ -204,8 +204,10 @@ internal sealed class OperationCommand
         var path = Path(agent ? spec.Agent!.Path : spec.Path, values);
         if (agent)
         {
-            // The agent variant only asks a person, so it asks no confirmation of its own (AC-12).
+            // The agent variant only asks a person, so it asks no confirmation of its own (AC-12), and it takes only
+            // the reason: the person operation's query (a delete's confirm, spec 0094) is not its to send.
             body = new JsonObject { ["reason"] = reason };
+            query = new QueryString();
         }
         else if (spec.Confirm && !context.DryRun && !(_yes is not null && parse.GetValue(_yes)))
         {

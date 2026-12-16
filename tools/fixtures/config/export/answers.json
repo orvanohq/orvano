@@ -43,13 +43,13 @@
       "triggers": [] },
     { "id": "fn_01jf0000000000000000000001", "name": "hello", "runtime": "node22", "timeout_ms": 10000, "memory_mb": 256, "concurrency": 5, "invoke": ["users", "any"], "active_deployment": "dep_1",
       "triggers": [
-        { "id": "ftr_01jf0000000000000000000002", "kind": "event", "events": ["user.created", "db.notes.*"], "description": "Rows", "enabled": false },
+        { "id": "ftr_01jf0000000000000000000002", "kind": "event", "events": ["user.created", "db.default.notes.*"], "description": "Rows", "enabled": false },
         { "id": "ftr_01jf0000000000000000000001", "kind": "cron", "cron": "0 * * * *", "time_zone": "Europe/Berlin", "description": null, "enabled": true }
       ] }
   ],
   "secrets": [ { "name": "STRIPE_KEY", "created_at": "x" }, { "name": "OPENAI_KEY", "created_at": "x" } ],
   "webhooks": [
     { "id": "whk_01jf0000000000000000000002", "url": "https://hooks.example.com/orvano", "events": ["user.created"], "description": null, "enabled": true },
-    { "id": "whk_01jf0000000000000000000001", "url": "https://hooks.example.com/x?token=abc123", "events": ["storage.file.*", "db.notes.*"], "description": "Signed", "enabled": false }
+    { "id": "whk_01jf0000000000000000000001", "url": "https://hooks.example.com/x?token=abc123", "events": ["storage.file.*", "db.default.notes.*"], "description": "Signed", "enabled": false }
   ]
 }

@@ -293,6 +293,8 @@ test("database(name) queries that database and refuses a bad name", async () => 
     2,
   );
   assert.equal(transport.calls[1]!.call.path, "/v1/db/default/events/count");
+  assert.equal(orvano.name, "default");
+  assert.equal(orvano.database("analytics").name, "analytics");
   assert.throws(() => orvano.database("Analytics"), TypeError);
   assert.throws(() => orvano.database("a".repeat(33)), TypeError);
 });
