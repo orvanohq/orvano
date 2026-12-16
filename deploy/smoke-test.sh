@@ -285,15 +285,22 @@ pass "$OTEL_IMAGE listens on smoke-otel:4318 on the edge and executor networks"
 
 # ---------------------------------------------------------------------------------------------------------
 step "Spec 0009, AC-14: only orvano gets the master key, and a stack with no key never becomes healthy"
+# A grep -q in this script reads text captured first, never a pipe: grep -q stops at its first match, and under
+# pipefail a writer still piping into it dies of SIGPIPE (exit 141) and fails the check (GNU grep stops early when
+# its output is /dev/null too, so >/dev/null is no fix).
+orvano_env="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(container_id orvano)")" \
+  || fail "could not read orvano's environment"
+executor_env="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(container_id orvano-executor)")" \
+  || fail "could not read the executor's environment"
 for name in Secrets__MasterKey Secrets__MasterKeyFile Secrets__PreviousMasterKeys; do
-  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(container_id orvano)" | grep -q "^${name}=" || fail "orvano does not get $name"
-  if docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(container_id orvano-executor)" | grep -q "^${name}="; then
+  grep -q "^${name}=" <<<"$orvano_env" || fail "orvano does not get $name"
+  if grep -q "^${name}=" <<<"$executor_env"; then
     fail "the executor gets $name"
   fi
 done
 pass "orvano gets the three settings, the executor none"
-docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(container_id orvano)" | grep -q "^Auth__SetupToken=" || fail "orvano does not get Auth__SetupToken"
-if docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(container_id orvano-executor)" | grep -q "^Auth__SetupToken="; then
+grep -q "^Auth__SetupToken=" <<<"$orvano_env" || fail "orvano does not get Auth__SetupToken"
+if grep -q "^Auth__SetupToken=" <<<"$executor_env"; then
   fail "the executor gets Auth__SetupToken"
 fi
 pass "only orvano gets the setup token setting (spec 0010, AC-17)"
@@ -306,7 +313,7 @@ nokey_state() { docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$noke
 nokey_exited() { [[ "$(nokey_state)" == exited\ * ]]; }
 poll_until 60000 "orvano with no master key to exit" nokey_exited
 [[ "$(nokey_state)" == "exited 1" ]] || fail "orvano with no master key ended '$(nokey_state)', expected 'exited 1'"
-docker logs "$nokey_container" 2>&1 | grep -q 'Secrets:MasterKey' || fail "orvano with no master key does not log Secrets:MasterKey"
+grep -q 'Secrets:MasterKey' <<<"$(docker logs "$nokey_container" 2>&1)" || fail "orvano with no master key does not log Secrets:MasterKey"
 pass "orvano with no master key exits with code 1 (${ELAPSED}ms), never healthy, and logs Secrets:MasterKey"
 docker rm -f "$nokey_container" >/dev/null 2>&1
 nokey down -v --remove-orphans >/dev/null 2>&1
@@ -433,7 +440,7 @@ api() { # method, path, extra curl arguments... Prints the status code; headers 
   curl -sS --max-time 20 --cacert "$ROOT_CERT" --connect-to "localhost:443:127.0.0.1:$HTTPS_PORT" -X "$method" \
     -D "$WORK/api.headers" -o "$WORK/api.body" -w '%{http_code}' "$@" "https://localhost$path" || true
 }
-token_logged() { compose logs --no-color orvano 2>/dev/null | grep -q 'The setup token is'; }
+token_logged() { grep -q 'The setup token is' <<<"$(compose logs --no-color orvano 2>/dev/null)"; }
 poll_until 30000 "the setup token line" token_logged
 token="$(compose logs --no-color --no-log-prefix orvano | grep 'The setup token is' | tail -n1 | grep -oE '[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){7}' | head -n1)"
 [[ -n "$token" ]] || fail "no setup token in the logs"
@@ -1241,7 +1248,7 @@ template_user="$(jq -r .id "$WORK/api.body")"
 [[ "$(jq -r .template "$WORK/api.body")" == order-shipped ]] || fail "the send does not name its template: $(cat "$WORK/api.body")"
 template_arrived() { [[ -n "$(mail_text_to "$template_email")" ]]; }
 poll_until 30000 "the template email in Mailpit" template_arrived
-mail_text_to "$template_email" | grep -qF "Order A-1042 left with <b>DHL</b>." \
+grep -qF "Order A-1042 left with <b>DHL</b>." <<<"$(mail_text_to "$template_email")" \
   || fail "the template email is not rendered with its values: $(mail_text_to "$template_email")"
 pass "POST /v1/templates and a template send with variables -> 201, and the email in Mailpit is rendered with the values"
 
@@ -1255,7 +1262,7 @@ emailed_link="$(jq -r .accept_url "$WORK/api.body")"
   || fail "the emailed invite is not queued with a link on the public URL: $(cat "$WORK/api.body")"
 invite_arrived() { [[ -n "$(mail_text_to "$emailed_invite")" ]]; }
 poll_until 15000 "the invite email in Mailpit" invite_arrived
-mail_text_to "$emailed_invite" | grep -qF "$emailed_link" || fail "the invite email does not hold the link $emailed_link"
+grep -qF "$emailed_link" <<<"$(mail_text_to "$emailed_invite")" || fail "the invite email does not hold the link $emailed_link"
 pass "POST /v1/invitations with send_email -> 201, and the email in Mailpit holds the link on https://localhost"
 
 # Spec 0022, AC-18: save a Google provider and read its callback URL back through Caddy; a malformed state at the
@@ -1288,7 +1295,7 @@ pass "GET /v1/audit_events?limit=1 with the admin session -> 200 and one event"
 # The reset ends every session, so the sign out below uses the new one.
 [[ "$(api POST /v1/account/password/recovery -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
   -d '{"email":"smoke@orvano.example.com"}')" == 202 ]] || fail "the console recovery did not answer 202: $(cat "$WORK/api.body")"
-console_reset_arrived() { mail_text_to smoke@orvano.example.com | grep -q 'https://localhost/console/reset-password/#orc_'; }
+console_reset_arrived() { grep -q 'https://localhost/console/reset-password/#orc_' <<<"$(mail_text_to smoke@orvano.example.com)"; }
 poll_until 15000 "the console reset email in Mailpit" console_reset_arrived
 console_token="$(mail_text_to smoke@orvano.example.com | grep -oE 'https://localhost/console/reset-password/#orc_[0-9a-z]{48}' | head -n1 | cut -d'#' -f2)"
 [[ "$console_token" =~ ^orc_[0-9a-z]{48}$ ]] || fail "the console reset email holds no link with a token"
