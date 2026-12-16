@@ -89,6 +89,8 @@ while IFS= read -r path; do
     # The CLI embeds the AGENTS.md block's parts and checks them, and the release mirrors the templates (spec 0079).
     case "$path" in
       templates/agent/*) dotnet=true sdk_integration=true release=true ;;
+      # release-test.sh checks this page's verify commands against the workflow (spec 0096, AC-13).
+      website/src/content/docs/docs/operate/verify-a-release.mdx) release=true ;;
     esac
     continue
   fi

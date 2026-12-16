@@ -4,7 +4,7 @@
 # Spec 0002, "Images". The final stage has no RUN step, so arm64 builds without emulation.
 
 # Build stage. Always runs on the builder's own processor and cross publishes for the target.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS build
 ARG TARGETARCH
 ARG VERSION
 WORKDIR /src
@@ -21,7 +21,7 @@ COPY server/src ./server/src
 RUN dotnet publish server/src/Orvano.Executor/Orvano.Executor.csproj -c Release -a $TARGETARCH --no-restore -o /app -p:UseAppHost=false ${VERSION:+-p:Version=$VERSION}
 
 # Final stage. Ubuntu chiseled (no shell, no package manager), extra variant (culture and time zone data).
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra@sha256:34effe1dcde0312696c4d45bcb8782f8b3f8dbc7b05510e4c80b3d7ba23252b6 AS final
 ARG VERSION
 LABEL org.opencontainers.image.source="https://github.com/orvanohq/orvano" \
       org.opencontainers.image.licenses="Apache-2.0" \

@@ -4,7 +4,7 @@
 # The final stage has no RUN step, so arm64 builds without emulation; xcaddy cross compiles on the builder's platform.
 
 # Build stage. Each plugin is pinned by module version (the Go module proxy's version list).
-FROM --platform=$BUILDPLATFORM caddy:2.11-builder AS build
+FROM --platform=$BUILDPLATFORM caddy:2.11-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb AS build
 ARG TARGETOS
 ARG TARGETARCH
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH xcaddy build \
@@ -16,7 +16,7 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH xcaddy build \
     --with github.com/caddy-dns/porkbun@v0.3.1
 
 # Final stage: the official image with only the built binary swapped in.
-FROM caddy:2.11 AS final
+FROM caddy:2.11@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 AS final
 ARG VERSION
 LABEL org.opencontainers.image.source="https://github.com/orvanohq/orvano" \
       org.opencontainers.image.licenses="Apache-2.0" \

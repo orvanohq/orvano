@@ -5,7 +5,7 @@
 
 # Console stage (spec 0003, "Docker image"; Vite since spec 0074). The static build is the same for every processor, so it builds
 # once on the builder's own platform. Keep the Node version in step with .nvmrc and pnpm with package.json.
-FROM --platform=$BUILDPLATFORM node:26.13.0-slim AS console
+FROM --platform=$BUILDPLATFORM node:26.13.0-slim@sha256:5adad64f9a1fca2d51972caa65983634c8a774eb300d72b20f7f2a0f60368072 AS console
 RUN npm install -g pnpm@12.23.0
 WORKDIR /src
 # Every workspace manifest and the dependency patches (spec 0085), so the frozen lockfile matches. --ignore-scripts: the root prepare script
@@ -26,7 +26,7 @@ COPY console ./console
 RUN pnpm --filter @orvano/console build
 
 # Build stage. Always runs on the builder's own processor and cross publishes for the target.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS build
 ARG TARGETARCH
 ARG VERSION
 WORKDIR /src
@@ -75,7 +75,7 @@ RUN mkdir -p /storage /functions /sites /backups
 FROM postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7 AS pgtools
 
 # Final stage. Ubuntu chiseled (no shell, no package manager), extra variant (culture and time zone data).
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra@sha256:34effe1dcde0312696c4d45bcb8782f8b3f8dbc7b05510e4c80b3d7ba23252b6 AS final
 ARG VERSION
 LABEL org.opencontainers.image.source="https://github.com/orvanohq/orvano" \
       org.opencontainers.image.licenses="Apache-2.0" \

@@ -1,0 +1,124 @@
+# Dependency updates (spec 0096, AC-11). Every ecosystem is checked on Monday; minor and patch updates of one
+# ecosystem come as one grouped pull request, a major update comes on its own. The cooldown keeps a release out until
+# it is a week old (two for a major), so a hijacked release has time to be found first. Security updates follow the
+# repository setting, which only a maintainer can turn on (RELEASING.md).
+#
+# Not covered, on purpose: templates/, runtimes/*/template/ and tools/skills-eval/ (starter and fixture apps whose
+# versions are part of the product and its tests), website/samples/ (they follow the SDKs), cli/npm (no
+# dependencies), and the images in .github/workflows/release.yml (the registry service and the SBOM scanner, bumped by
+# hand). release-test.sh checks every directory named here exists.
+version: 2
+
+updates:
+  # Actions are pinned to a full commit SHA with the version in a comment; Dependabot moves both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7, semver-major-days: 14 }
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message: { prefix: ci, include: scope }
+    groups:
+      github-actions-minor-patch:
+        update-types: [minor, patch]
+
+  # Central versions in Directory.Packages.props.
+  - package-ecosystem: nuget
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7, semver-major-days: 14 }
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message: { prefix: build, include: scope }
+    groups:
+      nuget-minor-patch:
+        update-types: [minor, patch]
+
+  # The SDK in global.json.
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7, semver-major-days: 14 }
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message: { prefix: build, include: scope }
+    groups:
+      dotnet-sdk-minor-patch:
+        update-types: [minor, patch]
+
+  # The pnpm workspace (pnpm-workspace.yaml) with its one lockfile.
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7, semver-major-days: 14 }
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message: { prefix: build, include: scope }
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Carries a pnpm patch keyed by its exact version (patches/); bump it by hand (website/AGENTS.md).
+      - dependency-name: starlight-llms-txt
+      # Node stays on 26 (engines in package.json and .nvmrc).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+
+  # Base images, every one pinned by tag and digest; Dependabot moves both.
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7, semver-major-days: 14 }
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message: { prefix: build, include: scope }
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # A PostgreSQL major is a data upgrade; the function runtimes name their language's major on purpose.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+      - dependency-name: dart
+        update-types: [version-update:semver-major]
+
+  # The images the Compose files run (deploy/compose.yaml ships in every release bundle).
+  - package-ecosystem: docker-compose
+    directories: [/deploy, /deploy/dev]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7, semver-major-days: 14 }
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message: { prefix: build, include: scope }
+    groups:
+      docker-compose-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+
+  # The Dart and Flutter packages and the Flutter sample.
+  - package-ecosystem: pub
+    directories: [/sdks/dart/orvano, /sdks/dart/orvano_flutter, /examples/flutter]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7, semver-major-days: 14 }
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message: { prefix: build, include: scope }
+    groups:
+      pub-minor-patch:
+        update-types: [minor, patch]
+
+  # The Flutter sample's Android build.
+  - package-ecosystem: gradle
+    directory: /examples/flutter/android
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7, semver-major-days: 14 }
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message: { prefix: build, include: scope }
+    groups:
+      gradle-minor-patch:
+        update-types: [minor, patch]
