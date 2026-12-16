@@ -400,7 +400,8 @@ test.describe("AC-6: the docs home", () => {
   // spec 0089 adds Install on a server before Install a release, and Coolify and Dokploy after it.
   // spec 0093 adds Monitoring after Check your server; spec 0092 adds the Operate group with Backups and restore.
   // spec 0094 adds Databases at the head of Database.
-  test("the sidebar starts with Start here, holding Overview, Install on a server, Install a release, Coolify and Dokploy, Known gaps in the alpha, Check your server, Monitoring, Function sandbox, First run, Setup check, Members and roles, Projects and platforms, The project overview, The command palette, API keys, Agent tokens, MCP server, MCP sign in with OAuth, MCP resources and prompts, Local MCP server, Skills for coding agents, Docs for agents, Approvals, The AI area, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Operate (Backups and restore), then Database (Databases first), then Storage, then Realtime, then Functions, then Sites, then Webhooks, then CLI (quickstart, start a project, config as code, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
+  // spec 0096 adds Verify a release after Backups and restore.
+  test("the sidebar starts with Start here, holding Overview, Install on a server, Install a release, Coolify and Dokploy, Known gaps in the alpha, Check your server, Monitoring, Function sandbox, First run, Setup check, Members and roles, Projects and platforms, The project overview, The command palette, API keys, Agent tokens, MCP server, MCP sign in with OAuth, MCP resources and prompts, Local MCP server, Skills for coding agents, Docs for agents, Approvals, The AI area, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Operate (Backups and restore, Verify a release), then Database (Databases first), then Storage, then Realtime, then Functions, then Sites, then Webhooks, then CLI (quickstart, start a project, config as code, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -459,6 +460,7 @@ test.describe("AC-6: the docs home", () => {
       "Email templates",
       "Scheduling and the log",
       "Backups and restore",
+      "Verify a release",
       "Databases",
       "Tables and migrations",
       "Permissions",

@@ -1,0 +1,116 @@
+---
+title: Verify a release
+description: Check that an Orvano image, CLI archive, install script or npm package was built by Orvano's release workflow from a tagged commit, and read what each image holds.
+---
+
+Every Orvano release is built and published by one GitHub Actions workflow, `release.yml` in `orvanohq/orvano`, from a version tag, after a maintainer approves it. This page shows how you check that what you downloaded is exactly what that workflow built, with public tools and no key from us to trust.
+
+- **Images** are signed with [Sigstore](https://www.sigstore.dev/) `cosign`, keyless: the signature comes with a short lived certificate that names the workflow and the tag, recorded in Sigstore's public transparency log. Each image also carries an SBOM (a list of every package inside it) and build provenance (a record of how and from what it was built).
+- **Release files** (the CLI archives, the deploy bundle, `install.sh` and `SHA256SUMS`) carry a GitHub artifact attestation, a signed statement of which workflow run built them.
+- **npm packages** (`orvano` and `@orvano/cli`) carry npm provenance.
+
+The commands use `0.3.0-alpha.3`; put the version you run in its place. Versions released before signing started have no signature or attestation.
+
+## What you need
+
+- [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/) 3.0 or newer, for the images (it finds the signatures cosign 3 stores).
+- The GitHub CLI [`gh`](https://cli.github.com/), for the release files. Sign in once with `gh auth login` (any account), or use the bundle file described below.
+- Docker with Buildx, to read an image's SBOM and provenance.
+- npm 9.5 or newer, for the npm packages.
+
+You can run all of this on your laptop. Your server needs none of it: once you have checked a version, pin it in `.env` (`ORVANO_VERSION`) and the server pulls exactly that.
+
+## Verify an image
+
+Each image is signed by digest, and the certificate must name the release workflow at exactly the tag of the version you run:
+
+```bash
+VERSION=0.3.0-alpha.3
+cosign verify "ghcr.io/orvanohq/orvano:$VERSION" \
+  --certificate-identity "https://github.com/orvanohq/orvano/.github/workflows/release.yml@refs/tags/v$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+`cosign` prints `The cosign claims were validated` and the signature's details, and exits with an error for an image that is not signed by that workflow at that tag. To check every image a server pulls, including the three function runtimes the executor pulls on a project's first build:
+
+```bash
+VERSION=0.3.0-alpha.3
+for image in orvano orvano-executor orvano-caddy orvano-runtime-node22 orvano-runtime-dart3 orvano-runtime-dotnet10; do
+  cosign verify "ghcr.io/orvanohq/$image:$VERSION" \
+    --certificate-identity "https://github.com/orvanohq/orvano/.github/workflows/release.yml@refs/tags/v$VERSION" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null && echo "$image: signed"
+done
+```
+
+The identity names one tag on purpose. A looser check, such as `--certificate-identity-regexp` over every `v` tag, also accepts any other release, which is fine for "built by Orvano" but not for "this is the version I meant". Only an admin can create a `v` tag in `orvanohq/orvano`, and nothing is published until a maintainer approves the run.
+
+The signature covers the image index, so it also covers both processors' images and their attestations: a tampered SBOM or provenance would change the digest the signature names.
+
+## Read what an image holds
+
+Each image carries an SPDX SBOM and SLSA provenance for `linux/amd64` and `linux/arm64`. Read them with Buildx:
+
+```bash
+VERSION=0.3.0-alpha.3
+docker buildx imagetools inspect "ghcr.io/orvanohq/orvano:$VERSION" --format '{{ json .SBOM }}' > orvano-sbom.json
+docker buildx imagetools inspect "ghcr.io/orvanohq/orvano:$VERSION" --format '{{ json .Provenance }}' > orvano-provenance.json
+```
+
+Each file holds one entry per processor. Feed the SBOM to a scanner you trust to see whether a published vulnerability affects you. The provenance names the workflow run, the source commit and the build's only argument, the version. On GHCR the attestations show up as `unknown/unknown` platform entries, and the signatures as `sha256-…` tags beside each version; both are expected.
+
+## Verify the CLI, the install script and the bundle
+
+Download the file and check it was built by the release workflow for that tag:
+
+```bash
+VERSION=0.3.0-alpha.3
+curl -fsSLO "https://github.com/orvanohq/orvano/releases/download/v$VERSION/orvano-cli-$VERSION-linux-x64.tar.gz"
+gh attestation verify "orvano-cli-$VERSION-linux-x64.tar.gz" --repo orvanohq/orvano \
+  --signer-workflow orvanohq/orvano/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
+```
+
+The same works for every release file: the CLI archive for your platform, `orvano-deploy-$VERSION.tar.gz`, `install.sh` and `SHA256SUMS`. A good way to run the install script is to download it, verify it, then run it:
+
+```bash
+VERSION=0.3.0-alpha.3
+curl -fsSLO "https://github.com/orvanohq/orvano/releases/download/v$VERSION/install.sh"
+gh attestation verify install.sh --repo orvanohq/orvano \
+  --signer-workflow orvanohq/orvano/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
+sudo sh install.sh
+```
+
+`install.sh` itself checks the CLI archive it downloads against the release's `SHA256SUMS`, so a verified script installs a matching CLI.
+
+Without a GitHub sign in, use the bundle file each release carries, `orvano-$VERSION.sigstore.json`. `gh` then checks the file against the bundle and asks GitHub's attestation store nothing (it still fetches Sigstore's public trust root):
+
+```bash
+VERSION=0.3.0-alpha.3
+curl -fsSLO "https://github.com/orvanohq/orvano/releases/download/v$VERSION/orvano-$VERSION.sigstore.json"
+gh attestation verify install.sh --repo orvanohq/orvano --bundle "orvano-$VERSION.sigstore.json" \
+  --signer-workflow orvanohq/orvano/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
+```
+
+Homebrew, Scoop and winget install the very same archives: their formula and manifests carry each archive's SHA-256, which matches `SHA256SUMS`.
+
+## Verify the npm packages
+
+In a project that installed them, `npm audit signatures` checks the registry signature and the provenance of every package in the tree:
+
+```bash
+npm audit signatures
+```
+
+To see one package's provenance, or check it before you install:
+
+```bash
+npm view orvano@0.3.0-alpha.3 dist.attestations.provenance
+```
+
+npm's package page shows the same as a "Provenance" badge that links to the workflow run.
+
+## What has no provenance yet
+
+- **pub.dev** (`orvano`, `orvano_flutter`) offers no provenance. The packages are published only by the release workflow, through pub.dev's automated publishing, which trusts this repository's workflow at a `v` tag and nothing else; the package page lists the publisher `orvano.dev`.
+- **NuGet** (`Orvano.Sdk`) offers no provenance either. The package is published only through nuget.org's trusted publishing, tied to this repository's workflow, and nuget.org signs every package with its own repository signature, which `dotnet nuget verify --all Orvano.Sdk.0.3.0-alpha.3.nupkg` checks. That signature changes the file, so an attestation over the file the workflow built would never match your download, and we make none.
+- **The CLI binaries carry no Apple or Windows code signature.** macOS may say it cannot check the developer, and Windows SmartScreen may warn, the first time you run a binary from an archive. The attestation above is how you check the archive instead; Homebrew, Scoop and npm do not show those warnings.
+- **The skills pack and the templates mirror** (`orvanohq/skills`, `orvanohq/templates`) are copies. The CLI you verified embeds the same skills and templates, and `orvano skills install` and `orvano init` use those embedded copies, never a download.

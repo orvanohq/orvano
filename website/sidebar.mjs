@@ -49,7 +49,10 @@ export const sidebar = [
   },
   {
     label: "Operate",
-    items: [{ slug: "docs/operate/backups" }],
+    items: [
+      { slug: "docs/operate/backups" },
+      { slug: "docs/operate/verify-a-release" },
+    ],
   },
   {
     label: "Database",
