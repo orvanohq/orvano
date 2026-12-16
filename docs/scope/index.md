@@ -124,7 +124,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 101 | Gate: v1.0 release | M11 | planned |
 | 102 | Console account emails | M2 | done |
 | 103 | Console on Vite | M9 | done |
-| 104 | Multiple databases | M9 | in-progress |
+| 104 | Multiple databases | M9 | done |
 
 ## Areas
 
@@ -133,7 +133,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Foundation](foundation.md): features 1 to 4 · 4 of 4 done
 - [Platform core](platform.md): features 7 to 16, 29, 59 · 11 of 12 done
 - [Auth](auth.md): features 18, 20, 23, 24, 27, 28 · 6 of 6 done
-- [Database](database.md): features 30 to 35, 37, 104 · 7 of 8 done
+- [Database](database.md): features 30 to 35, 37, 104 · 8 of 8 done
 - [Storage](storage.md): features 42 to 48 · 7 of 7 done
 - [Realtime](realtime.md): features 49 to 53 · 5 of 5 done
 - [Functions](functions.md): features 54 to 58, 60, 61 · 7 of 7 done

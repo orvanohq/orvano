@@ -47,6 +47,7 @@ console.log(JSON.stringify(overview["next_steps"], null, 2));
 
 // Plan first, read the warnings, then apply. dry_run: true would show the plan without storing it.
 const plan = await call("plan_migration", {
+  database: "default",
   description: "Add todos",
   operations: [
     { type: "create_table", table: "todos" },
@@ -70,13 +71,18 @@ const plan = await call("plan_migration", {
 console.log(
   `Planned ${String(plan["id"])} with warnings ${JSON.stringify(plan["warnings"])}`,
 );
-await call("apply_migration", { migration_id: plan["id"] });
+await call("apply_migration", {
+  database: "default",
+  migration_id: plan["id"],
+});
 
 await call("insert_rows", {
+  database: "default",
   table: "todos",
   rows: [{ title: "Ship the MCP server" }, { title: "Write the docs" }],
 });
 const page = await call("query_rows", {
+  database: "default",
   table: "todos",
   filter: "done.eq.false",
   sort: "title",

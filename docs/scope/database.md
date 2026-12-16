@@ -102,19 +102,19 @@ Spec [0036](../specs/0036-typed-models-sdk-queries/index.md)
 
 ## M9 (Phase 3: Launch)
 
-### 104. Multiple databases · Beta · in-progress
+### 104. Multiple databases · Beta · done
 A project can hold several databases next to the default one, each named and typed, so apps can split their data and other engines can arrive later without breaking the API. It lands before the public beta because the database paths must settle before outside apps depend on them.
 **Done when:** a member, a server key or an agent creates, lists and deletes databases in a project (each its own Postgres schema with its own tables, rules and SQL console login, `type: postgres` only for now); every project has a `default` database holding today's tables; every database surface (schema and migrations, rows, transactions, the SQL console, typed models, file columns, realtime, events, webhooks and triggers, MCP tools, `orvano.json`, the console, SDKs, CLI and backups) names its database; deleting a database is guarded, and an agent's delete waits for a person's approval.
 Spec [0094](../specs/0094-multiple-databases/index.md)
 - [x] Design it (spec): `/architect multiple databases`
-- [ ] Build it: `/develop multiple databases`
+- [x] Build it: `/develop multiple databases`
   - [x] The thread: `DatabaseId`, schema names, `db_meta.databases`, resolution, per database tenant transactions and paths, create, one row in `analytics` end to end (AC-1 to AC-3, AC-5, AC-10 to AC-13)
   - [x] The resource: list, get, cap, delete with confirm, `request_delete` and its approval, both twins' access (AC-4, AC-6 to AC-9, AC-28)
   - [x] Per database depth, events and realtime: SQL logins, repair, project delete, two part resources, 4 part patterns, channels (AC-14 to AC-20)
   - [x] Backups, MCP, contract, SDKs, CLI and config as code (AC-21 to AC-25)
   - [x] Console, docs, samples, skills, templates and the pinned lists (AC-26, AC-27)
-- [ ] Verify it: `/check verify multiple databases`
-- [ ] Test it: `/test multiple databases`
+- [x] Verify it: `/check verify multiple databases` ([verify.md](../specs/0094-multiple-databases/verify.md))
+- [x] Test it: `/test multiple databases`
 
 ## Deferred
 - **Per row permission lists**: rules stored on each row
