@@ -787,7 +787,9 @@ jobs:
         working-directory: ${{ runner.temp }}/release
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
-        run: .github/scripts/release-attest.sh "$VERSION" "$BUNDLE" .
+        # The step runs in the release folder, so the script is named from the checkout.
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/release-attest.sh" "$VERSION" "$BUNDLE" .
       - name: Create the GitHub Release
         id: release
         working-directory: ${{ runner.temp }}/release
@@ -890,9 +892,11 @@ jobs:
           for file in "orvano-deploy-$VERSION.tar.gz" install.sh SHA256SUMS "orvano-cli-$VERSION-linux-x64.tar.gz"; do
             gh attestation verify "$file" --repo "$REPOSITORY" \
               --signer-workflow "$REPOSITORY/.github/workflows/release.yml" --source-ref "refs/tags/v$VERSION" >/dev/null
-            gh attestation verify "$file" --repo "$REPOSITORY" --bundle "orvano-$VERSION.sigstore.json" \
+            # The bundle path as the docs page gives it to someone with no GitHub sign in: no token, no gh config.
+            env -u GH_TOKEN -u GITHUB_TOKEN GH_CONFIG_DIR="$RUNNER_TEMP/gh-signed-out" \
+              gh attestation verify "$file" --repo "$REPOSITORY" --bundle "orvano-$VERSION.sigstore.json" \
               --signer-workflow "$REPOSITORY/.github/workflows/release.yml" --source-ref "refs/tags/v$VERSION" >/dev/null
-            echo "- $file: attested by the release workflow at v$VERSION (store and bundle)" >>"$GITHUB_STEP_SUMMARY"
+            echo "- $file: attested by the release workflow at v$VERSION (store, and bundle signed out)" >>"$GITHUB_STEP_SUMMARY"
           done
       - name: Pull with no registry login
         working-directory: orvano
