@@ -17,11 +17,12 @@ class TransactionServerService {
   /// The same changes as a dry run: nothing is changed, each answers a `DryRunResult`.
   TransactionServerDryRun get dryRun => _dryRun;
 
-  /// Run up to 100 row changes on any of the project's tables in one transaction: all of them happen, or none.
+  /// Run up to 100 row changes on any of a database's tables in one transaction: all of them happen, or none.
   ///
   /// Needs the scope database.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
-  Future<DbTransactionResult> run({
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+  Future<DbTransactionResult> run(
+    String database, {
     required List<DbTransactionStep> steps,
     String? idempotencyKey,
     Future<void>? abortTrigger,
@@ -30,7 +31,7 @@ class TransactionServerService {
       ApiCall(
         operation: 'transaction.run',
         method: 'POST',
-        path: '/v1/db/transactions',
+        path: '/v1/db/${Uri.encodeComponent(database)}/transactions',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: <String, Object?>{
@@ -55,11 +56,12 @@ class TransactionServerDryRun {
 
   final Transport _transport;
 
-  /// Run up to 100 row changes on any of the project's tables in one transaction: all of them happen, or none.
+  /// Run up to 100 row changes on any of a database's tables in one transaction: all of them happen, or none.
   ///
   /// Needs the scope database.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
-  Future<DryRunResult<DbTransactionResult>> run({
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+  Future<DryRunResult<DbTransactionResult>> run(
+    String database, {
     required List<DbTransactionStep> steps,
     Future<void>? abortTrigger,
   }) async {
@@ -67,7 +69,7 @@ class TransactionServerDryRun {
       ApiCall(
         operation: 'transaction.run',
         method: 'POST',
-        path: '/v1/db/transactions',
+        path: '/v1/db/${Uri.encodeComponent(database)}/transactions',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: <String, Object?>{

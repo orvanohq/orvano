@@ -26,6 +26,12 @@ public sealed class ConfigAnswers
     /// <summary>Every <c>bucket.list</c> entry.</summary>
     public IReadOnlyList<JsonObject>? Buckets { get; init; }
 
+    /// <summary>
+    /// Every <c>project_database.list</c> entry, <c>default</c> included (spec 0094, AC-23); the export leaves
+    /// <c>default</c> out.
+    /// </summary>
+    public IReadOnlyList<JsonObject>? Databases { get; init; }
+
     /// <summary>Whether the migration history was read (the files themselves are <c>orvano db pull</c>'s).</summary>
     public bool Database { get; init; }
 
@@ -68,6 +74,9 @@ public static class ConfigExport
 
     /// <summary>The prefix of the variables webhook URLs with user info or a query are written as.</summary>
     public const string WebhookUrlEnv = "WEBHOOK_URL_";
+
+    /// <summary>The name of the database every project has, which <c>databases</c> never lists in an export.</summary>
+    public const string DefaultDatabase = "default";
 
     /// <summary>The <c>database</c> section's only value.</summary>
     public const string MigrationsFolder = "orvano/migrations";
@@ -136,6 +145,12 @@ public static class ConfigExport
         if (answers.Buckets is { } buckets)
         {
             document["storage"] = new JsonObject { ["buckets"] = Map(buckets, "name", Bucket) };
+        }
+
+        if (answers.Databases is { } databases)
+        {
+            document["databases"] = new JsonArray([.. databases.Where(d => Text(d, "name") is { } name && name != DefaultDatabase)
+                .OrderBy(d => Text(d, "name"), StringComparer.Ordinal).Select(d => (JsonNode)Database(d))]);
         }
 
         if (answers.Database)
@@ -261,6 +276,9 @@ public static class ConfigExport
 
         return shaped;
     }
+
+    /// <summary>A database in file shape: <c>{name, type}</c> (spec 0094, AC-23).</summary>
+    public static JsonObject Database(JsonObject body) => Pick(body, "name", "type");
 
     /// <summary>A room rule in file shape.</summary>
     public static JsonObject Room(JsonObject body) => Sorted(Pick(body, "join", "send"), "join", "send");

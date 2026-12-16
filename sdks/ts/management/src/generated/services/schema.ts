@@ -18,17 +18,20 @@ export class SchemaService {
   }
 
   /**
-   * Get the project's schema: its version and every table with its columns and indexes.
+   * Get a database's schema: its version and every table with its columns and indexes.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
-  get(options: CallOptions & { project: ProjectId }): Promise<Schema> {
+  get(
+    database: string,
+    options: CallOptions & { project: ProjectId },
+  ): Promise<Schema> {
     return this.#transport.request<Schema>(
       {
         operation: "schema.get",
         method: "GET",
-        path: "/v1/db/schema",
+        path: `/v1/db/${encodeURIComponent(database)}/schema`,
         authenticated: true,
         projectScope: "required",
         project: options.project,
@@ -41,17 +44,20 @@ export class SchemaService {
   }
 
   /**
-   * Get every table's estimated row count, from Postgres statistics.
+   * Get every table's estimated row count in a database, from Postgres statistics.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
-  stats(options: CallOptions & { project: ProjectId }): Promise<SchemaStats> {
+  stats(
+    database: string,
+    options: CallOptions & { project: ProjectId },
+  ): Promise<SchemaStats> {
     return this.#transport.request<SchemaStats>(
       {
         operation: "schema.stats",
         method: "GET",
-        path: "/v1/db/schema/stats",
+        path: `/v1/db/${encodeURIComponent(database)}/schema/stats`,
         authenticated: true,
         projectScope: "required",
         project: options.project,
@@ -64,12 +70,13 @@ export class SchemaService {
   }
 
   /**
-   * Generate the project's row types from its live schema, as a TypeScript (lang=ts), Dart (lang=dart) or C# (lang=cs) file. This is what `orvano types` writes.
+   * Generate a database's row types from its live schema, as a TypeScript (lang=ts), Dart (lang=dart) or C# (lang=cs) file. This is what `orvano types` writes.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   types(
+    database: string,
     params: SchemaTypesParams,
     options: CallOptions & { project: ProjectId },
   ): Promise<DbTypes> {
@@ -77,7 +84,7 @@ export class SchemaService {
       {
         operation: "schema.types",
         method: "GET",
-        path: "/v1/db/types",
+        path: `/v1/db/${encodeURIComponent(database)}/types`,
         query: {
           lang: params.lang,
         },

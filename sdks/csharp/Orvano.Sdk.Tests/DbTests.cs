@@ -37,7 +37,7 @@ public sealed class DbTests
             "?filter=title.eq.\"a \\\"quoted\\\" \\\\ title\",views.gt.10,created_at.lte.\"2026-01-02T02:04:05.000000Z\",status.in.(\"draft\",\"live\"),body.contains.\"hi\",deleted_at.is_null.true,published_at.is_null.false,pinned.neq.true"
             + "&sort=-views,title&select=id,title,author(name)&limit=20&cursor=cur_1",
             query);
-        Assert.Equal("/v1/db/posts", handler.Seen[0].Uri.AbsolutePath);
+        Assert.Equal("/v1/db/default/posts", handler.Seen[0].Uri.AbsolutePath);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class DbTests
         Assert.Equal("""{"rows":[{"title":"A"},{"title":"B"}]}""", handler.Seen[1].Text);
         Assert.Contains("select=id", handler.Seen[2].Uri.Query, StringComparison.Ordinal);
         Assert.Equal(HttpMethod.Patch, handler.Seen[3].Method);
-        Assert.Equal("/v1/db/posts/row_1", handler.Seen[4].Uri.AbsolutePath);
+        Assert.Equal("/v1/db/default/posts/row_1", handler.Seen[4].Uri.AbsolutePath);
         Assert.NotNull(handler.Seen[0].Header("Idempotency-Key"));
     }
 
@@ -172,5 +172,20 @@ public sealed class DbTests
         Assert.Equal("""{"id":"fil_1","url":"https://x/secret-sig","expires_at":"2026-12-01T10:00:00.000000Z"}""", link.ToJson().ToJsonString());
         Assert.DoesNotContain("secret-sig", link.ToString(), StringComparison.Ordinal);
         Assert.Throws<FormatException>(() => OrvanoFileLink.FromJson(new JsonObject { ["id"] = 1 }));
+    }
+
+    // Spec 0094, AC-25: Db is the default database; Database(name) picks another one.
+    [Fact]
+    public async Task Database_queries_that_database_and_refuses_a_bad_name()
+    {
+        var handler = new FakeHandler().Json(200, Rows).Json(200, """{"count":2}""");
+        using var server = Fakes.Server(handler);
+        await server.Db.Database("analytics").From("events").Limit(5).PageAsync(Token);
+        Assert.Equal("/v1/db/analytics/events", handler.Seen[0].Uri.AbsolutePath);
+        Assert.Equal(2, await server.Db.Database("default").From("events").CountAsync(Token));
+        Assert.Equal("/v1/db/default/events/count", handler.Seen[1].Uri.AbsolutePath);
+        Assert.Equal("analytics", server.Db.Database("analytics").Name);
+        Assert.Throws<ArgumentException>(() => server.Db.Database("Analytics"));
+        Assert.Throws<ArgumentException>(() => server.Db.Database(new string('a', 33)));
     }
 }

@@ -125,23 +125,18 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
             await ExpectAsync(smtp, HttpStatusCode.OK, "PATCH /v1/email/smtp");
         }
 
-        // Spec 0032: a table notes the SDK suites read and write rows of, as a signed in user.
-        await MigrateAsync(project, new JsonArray(
-            new JsonObject { ["type"] = "create_table", ["table"] = "notes" },
-            new JsonObject { ["type"] = "add_column", ["table"] = "notes", ["column"] = "title", ["column_type"] = "text", ["required"] = true },
-            new JsonObject { ["type"] = "add_column", ["table"] = "notes", ["column"] = "done", ["column_type"] = "boolean", ["default"] = false },
-            new JsonObject
-            {
-                ["type"] = "set_rules",
-                ["table"] = "notes",
-                ["rules"] = new JsonObject
-                {
-                    ["read"] = new JsonArray("owner"),
-                    ["create"] = new JsonArray("users"),
-                    ["update"] = new JsonArray("owner"),
-                    ["delete"] = new JsonArray("owner"),
-                },
-            }), cancellationToken);
+        // Spec 0032: a table notes the SDK suites read and write rows of, as a signed in user. Spec 0094, AC-25: the
+        // same table in a second database, analytics, made through the management API with the member session (never
+        // the SDK under test), so every suite reads and writes rows of a database other than default.
+        using (var database = await SendAsync(HttpMethod.Post, "/v1/db/databases", new JsonObject { ["name"] = AnalyticsDatabase }, project, cancellationToken))
+        {
+            await ExpectAsync(database, HttpStatusCode.Created, "POST /v1/db/databases");
+        }
+
+        foreach (var name in (string[])["default", AnalyticsDatabase])
+        {
+            await MigrateAsync(project, name, NotesOperations(), cancellationToken);
+        }
 
         // Spec 0026: the forwarding scope stands alone, so it gets its own key.
         var scopes = ReadScopes().Where(s => s != ForwardScope).ToArray();
@@ -180,14 +175,36 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
             ?? throw new InvalidOperationException("The exchange answered no token.");
     }
 
-    private async Task MigrateAsync(string project, JsonArray operations, CancellationToken cancellationToken)
+    /// <summary>The second database every SDK suite uses beside <c>default</c> (spec 0094, AC-25).</summary>
+    public const string AnalyticsDatabase = "analytics";
+
+    // The table notes: owner read, update and delete, any signed in user creates.
+    private static JsonArray NotesOperations() => new(
+            new JsonObject { ["type"] = "create_table", ["table"] = "notes" },
+            new JsonObject { ["type"] = "add_column", ["table"] = "notes", ["column"] = "title", ["column_type"] = "text", ["required"] = true },
+            new JsonObject { ["type"] = "add_column", ["table"] = "notes", ["column"] = "done", ["column_type"] = "boolean", ["default"] = false },
+            new JsonObject
+            {
+                ["type"] = "set_rules",
+                ["table"] = "notes",
+                ["rules"] = new JsonObject
+                {
+                    ["read"] = new JsonArray("owner"),
+                    ["create"] = new JsonArray("users"),
+                    ["update"] = new JsonArray("owner"),
+                    ["delete"] = new JsonArray("owner"),
+                },
+            });
+
+    private async Task MigrateAsync(string project, string database, JsonArray operations, CancellationToken cancellationToken)
     {
-        using var planned = await SendAsync(HttpMethod.Post, "/v1/db/migrations", new JsonObject { ["description"] = "sdk_tests_notes", ["operations"] = operations }, project, cancellationToken);
-        await ExpectAsync(planned, HttpStatusCode.Created, "POST /v1/db/migrations");
+        var path = $"/v1/db/{database}/migrations";
+        using var planned = await SendAsync(HttpMethod.Post, path, new JsonObject { ["description"] = "sdk_tests_notes", ["operations"] = operations }, project, cancellationToken);
+        await ExpectAsync(planned, HttpStatusCode.Created, "POST " + path);
         var id = (string?)(await planned.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))?["id"]
-            ?? throw new InvalidOperationException("POST /v1/db/migrations answered no id.");
-        using var applied = await SendAsync(HttpMethod.Post, $"/v1/db/migrations/{id}/apply", new JsonObject(), project, cancellationToken);
-        await ExpectAsync(applied, HttpStatusCode.OK, $"POST /v1/db/migrations/{id}/apply");
+            ?? throw new InvalidOperationException($"POST {path} answered no id.");
+        using var applied = await SendAsync(HttpMethod.Post, $"{path}/{id}/apply", new JsonObject(), project, cancellationToken);
+        await ExpectAsync(applied, HttpStatusCode.OK, $"POST {path}/{id}/apply");
     }
 
     /// <summary>

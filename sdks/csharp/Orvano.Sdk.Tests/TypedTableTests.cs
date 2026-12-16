@@ -46,7 +46,7 @@ public sealed class TypedTableTests
         Assert.Equal(
             "?filter=title.contains.\"he\",views.gte.3,status.in.(\"draft\",\"in review\"),published_at.is_null.true&sort=-created_at&select=*,author:author_id(*)&limit=5",
             query);
-        Assert.Equal("/v1/db/posts", handler.Seen[0].Uri.AbsolutePath);
+        Assert.Equal("/v1/db/default/posts", handler.Seen[0].Uri.AbsolutePath);
         var post = Assert.Single(page.Data);
         Assert.Equal("Hello", post.Title);
         Assert.Equal("Ada", post.Author!.Name);
@@ -186,7 +186,7 @@ public sealed class TypedTableTests
         var post = await server.Db.Table(Tables.Posts).UpdateAsync("row_1", new PostUpdate { Body = null, Views = 4 }, cancellationToken: Token);
 
         Assert.Equal(HttpMethod.Patch, handler.Seen[0].Method);
-        Assert.Equal("/v1/db/posts/row_1", handler.Seen[0].Uri.AbsolutePath);
+        Assert.Equal("/v1/db/default/posts/row_1", handler.Seen[0].Uri.AbsolutePath);
         Assert.Equal("""{"body":null,"views":4}""", handler.Seen[0].Text);
         Assert.Equal("Hello", post.Title);
     }

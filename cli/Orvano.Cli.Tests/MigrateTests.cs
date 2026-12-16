@@ -6,8 +6,8 @@ namespace Orvano.Cli.Tests;
 /// <summary><c>orvano db migrate new|status|up</c> (AC-15 to AC-17).</summary>
 public sealed class MigrateTests : IDisposable
 {
-    private const string Applied = "/v1/db/migrations?status=applied&limit=200";
-    private const string Plan = "/v1/db/migrations";
+    private const string Applied = "/v1/db/default/migrations?status=applied&limit=200";
+    private const string Plan = "/v1/db/default/migrations";
     private const string CreatePosts = """{"operations":[{"type":"create_table","table":"posts","columns":[{"name":"title","type":"text"}]}]}""";
     private const string DropOld = """{"operations":[{"type":"drop_table","table":"old"},{"type":"drop_column","table":"users","column":"nickname"}]}""";
 
@@ -17,7 +17,7 @@ public sealed class MigrateTests : IDisposable
     {
         _cli.SignIn();
         _cli.Link();
-        _cli.Api.On(HttpMethod.Get, "/v1/db/schema", 200, """{"version":7,"tables":[]}""");
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/schema", 200, """{"version":7,"tables":[]}""");
     }
 
     public void Dispose() => _cli.Dispose();
@@ -125,7 +125,7 @@ public sealed class MigrateTests : IDisposable
         _cli.Api.On(HttpMethod.Post, Plan,
             _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", "orvano db migrate up check")), ("Orvano-Dry-Run", "true")),
             _ => Json(201, Answers.Migration("mig_b", "planned", "20261202000000_b")));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_b/apply", 200, Answers.Migration("mig_b", "applied", "20261202000000_b", 2));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_b/apply", 200, Answers.Migration("mig_b", "applied", "20261202000000_b", 2));
 
         Assert.Equal(0, await _cli.RunAsync("db", "migrate", "up", "--json"));
 
@@ -137,7 +137,7 @@ public sealed class MigrateTests : IDisposable
         Assert.NotNull(plans[1].Header("Idempotency-Key"));
         Assert.Equal("20261202000000_b", plans[1].Json!["description"]!.GetValue<string>());
         Assert.Equal("create_table", plans[1].Json!["operations"]![0]!["type"]!.GetValue<string>());
-        var apply = Assert.Single(_cli.Api.To(HttpMethod.Post, "/v1/db/migrations/mig_b/apply"));
+        var apply = Assert.Single(_cli.Api.To(HttpMethod.Post, "/v1/db/default/migrations/mig_b/apply"));
         Assert.Empty(apply.Json!["confirm"]!.AsArray());
         Assert.All(_cli.Api.Requests, r => Assert.Equal(TestCli.ProjectId, r.Header("Orvano-Project")));
 
@@ -229,11 +229,11 @@ public sealed class MigrateTests : IDisposable
             _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", null, confirm: """["old","users.nickname"]"""))),
             _ => Json(201, Answers.Migration("mig_d", "planned", "20261201000000_drop", confirm: """["old","users.nickname"]""",
                 warnings: """[{"operation":0,"kind":"destructive","target":"old","message":"Drops the table old and every row in it."}]""")));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_d/apply", 200, Answers.Migration("mig_d", "applied", "20261201000000_drop", 8));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_d/apply", 200, Answers.Migration("mig_d", "applied", "20261201000000_drop", 8));
 
         Assert.Equal(0, await _cli.RunAsync("db", "migrate", "up", "--confirm", "old", "--confirm", "users.nickname"));
 
-        var apply = Assert.Single(_cli.Api.To(HttpMethod.Post, "/v1/db/migrations/mig_d/apply"));
+        var apply = Assert.Single(_cli.Api.To(HttpMethod.Post, "/v1/db/default/migrations/mig_d/apply"));
         Assert.Equal(["old", "users.nickname"], apply.Json!["confirm"]!.AsArray().Select(c => c!.GetValue<string>()));
         Assert.Contains("Applied 20261201000000_drop.json as mig_d, version 8.", _cli.Out, StringComparison.Ordinal);
         Assert.Contains("Applying 20261201000000_drop.json...", _cli.Error, StringComparison.Ordinal);
@@ -251,7 +251,7 @@ public sealed class MigrateTests : IDisposable
         _cli.Api.On(HttpMethod.Post, Plan,
             _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", null, confirm: """["old","users.nickname"]"""))),
             _ => Json(201, Answers.Migration("mig_d", "planned", "20261201000000_drop", confirm: """["old","users.nickname"]""")));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_d/apply", 200, Answers.Migration("mig_d", "applied", "20261201000000_drop", 8));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_d/apply", 200, Answers.Migration("mig_d", "applied", "20261201000000_drop", 8));
 
         Assert.Equal(0, await _cli.RunAsync("db", "migrate", "up"));
 
@@ -283,13 +283,13 @@ public sealed class MigrateTests : IDisposable
             _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", null))),
             _ => Json(201, Answers.Migration("mig_a", "planned", "20261201000000_a")),
             _ => Json(201, Answers.Migration("mig_b", "planned", "20261202000000_b")));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_a/apply", 200, Answers.Migration("mig_a", "applied", "20261201000000_a", 1));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_b/apply", _ => Problem(422, "db.migration_failed", "The database refused the migration."));
-        _cli.Api.On(HttpMethod.Delete, "/v1/db/migrations/mig_b", _ => Empty(204));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_a/apply", 200, Answers.Migration("mig_a", "applied", "20261201000000_a", 1));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_b/apply", _ => Problem(422, "db.migration_failed", "The database refused the migration."));
+        _cli.Api.On(HttpMethod.Delete, "/v1/db/default/migrations/mig_b", _ => Empty(204));
 
         Assert.Equal(1, await _cli.RunAsync("db", "migrate", "up"));
 
-        Assert.Single(_cli.Api.To(HttpMethod.Delete, "/v1/db/migrations/mig_b"));
+        Assert.Single(_cli.Api.To(HttpMethod.Delete, "/v1/db/default/migrations/mig_b"));
         Assert.Contains("Applied before this failure, and still applied: 20261201000000_a.json.", _cli.Error, StringComparison.Ordinal);
         Assert.Contains("(db.migration_failed)", _cli.Error, StringComparison.Ordinal);
         Assert.Contains("Discarded the plan for 20261202000000_b.json.", _cli.Error, StringComparison.Ordinal);
@@ -307,14 +307,14 @@ public sealed class MigrateTests : IDisposable
             _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", null, confirm: """["old","users.nickname"]"""))),
             _ => Json(201, Answers.Migration("mig_a", "planned", "20261201000000_a")),
             _ => Json(201, Answers.Migration("mig_d", "planned", "20261202000000_drop", confirm: """["old","users.nickname"]""")));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_a/apply", 200, Answers.Migration("mig_a", "applied", "20261201000000_a", 1));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_d/apply", 200, PendingAnswer("mig_d"));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_a/apply", 200, Answers.Migration("mig_a", "applied", "20261201000000_a", 1));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_d/apply", 200, PendingAnswer("mig_d"));
 
         Assert.Equal(10, await _cli.RunAsync("db", "migrate", "up", "--confirm", "old", "--confirm", "users.nickname", "--reason", "  Drop the old table.  ", "--json"));
 
-        Assert.Empty(_cli.Api.To(HttpMethod.Delete, "/v1/db/migrations/mig_d"));
+        Assert.Empty(_cli.Api.To(HttpMethod.Delete, "/v1/db/default/migrations/mig_d"));
         Assert.Equal(3, _cli.Api.To(HttpMethod.Post, Plan).Count);
-        Assert.Equal("Drop the old table.", _cli.Api.To(HttpMethod.Post, "/v1/db/migrations/mig_d/apply")[0].Json!["reason"]!.GetValue<string>());
+        Assert.Equal("Drop the old table.", _cli.Api.To(HttpMethod.Post, "/v1/db/default/migrations/mig_d/apply")[0].Json!["reason"]!.GetValue<string>());
         var error = _cli.ErrorJson;
         Assert.Equal(10, error["exit_code"]!.GetValue<int>());
         Assert.Equal("cli.approval_pending", error["error"]!["code"]!.GetValue<string>());
@@ -335,14 +335,14 @@ public sealed class MigrateTests : IDisposable
         _cli.Api.On(HttpMethod.Post, Plan,
             _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", null, confirm: """["old","users.nickname"]"""))),
             _ => Json(201, Answers.Migration("mig_d", "planned", "20261202000000_drop", confirm: """["old","users.nickname"]""")));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_d/apply", 200, PendingAnswer("mig_d"));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_d/apply", 200, PendingAnswer("mig_d"));
 
         Assert.Equal(10, await _cli.RunAsync("db", "migrate", "up", "--confirm", "old", "--confirm", "users.nickname"));
 
         Assert.Contains("pending_approval: apr_01jf8k2m4q0000000000000001", _cli.Error, StringComparison.Ordinal);
         Assert.Contains("A person must approve this in the console (AI, Approvals). Files after it were not applied.", _cli.Error, StringComparison.Ordinal);
         Assert.Contains("(cli.approval_pending)", _cli.Error, StringComparison.Ordinal);
-        Assert.Null(_cli.Api.To(HttpMethod.Post, "/v1/db/migrations/mig_d/apply")[0].Json!["reason"]);
+        Assert.Null(_cli.Api.To(HttpMethod.Post, "/v1/db/default/migrations/mig_d/apply")[0].Json!["reason"]);
     }
 
     [Fact]
@@ -369,7 +369,7 @@ public sealed class MigrateTests : IDisposable
         _cli.Api.On(HttpMethod.Post, Plan,
             _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", null))),
             _ => Json(201, Answers.Migration("mig_a", "planned", "20261201000000_a")));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_a/apply", 200, Answers.Migration("mig_a", "applied", "20261201000000_a", 2));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_a/apply", 200, Answers.Migration("mig_a", "applied", "20261201000000_a", 2));
 
         Assert.Equal(0, await _cli.RunAsync("db", "migrate", "up", "--json"));
 
@@ -419,13 +419,13 @@ public sealed class MigrateTests : IDisposable
         _cli.Api.On(HttpMethod.Post, Plan,
             _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", null))),
             _ => Json(201, Answers.Migration("mig_a", "planned", "20261201000000_a")));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_a/apply",
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_a/apply",
             _ => Problem(409, "db.apply_in_progress", retryAfter: 3),
             _ => Json(200, Answers.Migration("mig_a", "applied", "20261201000000_a", 1)));
 
         Assert.Equal(0, await _cli.RunAsync("db", "migrate", "up"));
 
-        var applies = _cli.Api.To(HttpMethod.Post, "/v1/db/migrations/mig_a/apply");
+        var applies = _cli.Api.To(HttpMethod.Post, "/v1/db/default/migrations/mig_a/apply");
         Assert.Equal(2, applies.Count);
         Assert.Equal(applies[0].Header("Idempotency-Key"), applies[1].Header("Idempotency-Key"));
         Assert.Contains(TimeSpan.FromSeconds(3), _cli.Waits);

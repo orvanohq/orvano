@@ -259,7 +259,7 @@ test(
   async () => {
     const server = admin();
     const title = `tx ${crypto.randomUUID()}`;
-    const { results } = await server.transaction.run({
+    const { results } = await server.transaction.run("default", {
       steps: [
         { op: "create", table: "notes", ref: "note", data: { title } },
         {
@@ -282,7 +282,7 @@ test(
     assert.equal(update.row.title, title);
     assert.equal(update.row.done, true);
     assert.equal(update.rows, null);
-    await server.row.delete("notes", String(create.row.id));
+    await server.row.delete("default", "notes", String(create.row.id));
   },
 );
 
@@ -378,10 +378,10 @@ test(
       email: newEmail(),
       password,
     });
-    const one = await client.row.create("notes", { title: "one" });
+    const one = await client.row.create("default", "notes", { title: "one" });
     assert.equal(one.owner_id, me.user.id);
     assert.equal(one.done, false);
-    const bulk = await client.row.createMany("notes", {
+    const bulk = await client.row.createMany("default", "notes", {
       rows: [{ title: "two", done: true }, { title: "three" }],
     });
     assert.deepEqual(
@@ -389,35 +389,37 @@ test(
       ["two", "three"],
     );
 
-    const done = await client.row.list("notes", {
+    const done = await client.row.list("default", "notes", {
       filter: "done.eq.true",
       select: "title",
     });
     assert.deepEqual(done.data, [{ title: "two" }]);
     const titles: unknown[] = [];
-    for await (const row of client.row.listAll("notes", {
+    for await (const row of client.row.listAll("default", "notes", {
       sort: "title",
       limit: 1,
     })) {
       titles.push(row.title);
     }
     assert.deepEqual(titles, ["one", "three", "two"]);
-    assert.equal((await client.row.count("notes")).count, 3);
+    assert.equal((await client.row.count("default", "notes")).count, 3);
 
     const id = String(one.id);
     assert.equal(
-      (await client.row.update("notes", id, { done: true })).done,
+      (await client.row.update("default", "notes", id, { done: true })).done,
       true,
     );
-    await client.row.delete("notes", id);
-    const missing = await client.row.get("notes", id).catch((e: unknown) => e);
+    await client.row.delete("default", "notes", id);
+    const missing = await client.row
+      .get("default", "notes", id)
+      .catch((e: unknown) => e);
     assert.ok(missing instanceof OrvanoApiError);
     assert.equal(missing.code, "db.row_not_found");
 
     // Another user sees none of them: notes are read by their owner only.
     const other = userClient();
     await other.auth.signUpWithPassword({ email: newEmail(), password });
-    assert.equal((await other.row.count("notes")).count, 0);
+    assert.equal((await other.row.count("default", "notes")).count, 0);
   },
 );
 
@@ -522,6 +524,31 @@ test(
     const other = createClient<Database>({ url, project, storage: null });
     await other.auth.signUpWithPassword({ email: newEmail(), password });
     assert.equal(await other.db.from("notes").count(), 0);
+  },
+);
+
+test(
+  "db.database picks another database, whose rows stay apart (spec 0094)",
+  { skip },
+  async () => {
+    const { url, project } = config();
+    const client = createClient<Database>({ url, project, storage: null });
+    await client.auth.signUpWithPassword({ email: newEmail(), password });
+    const analytics = client.db.database<Database>("analytics").from("notes");
+
+    const row = await analytics.insert({ title: "in analytics" });
+    assert.equal(await analytics.count(), 1);
+    assert.equal(await client.db.from("notes").count(), 0);
+    assert.equal((await analytics.find(row.id))?.title, "in analytics");
+
+    // A database the project lacks answers db.database_not_found.
+    const missing = await client.db
+      .database("nowhere")
+      .from("notes")
+      .count()
+      .catch((e: unknown) => e);
+    assert.ok(missing instanceof OrvanoApiError);
+    assert.equal(missing.code, "db.database_not_found");
   },
 );
 

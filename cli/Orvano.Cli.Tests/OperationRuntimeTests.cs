@@ -275,9 +275,9 @@ public sealed class OperationRuntimeTests : IDisposable
         Assert.Equal(2, sent.Count);
         Assert.Equal(sent[0].Header("Idempotency-Key"), sent[1].Header("Idempotency-Key"));
 
-        _cli.Api.On(HttpMethod.Post, "/v1/db/sql", _ => Problem(503, "platform.unavailable"));
-        Assert.Equal(9, await _cli.RunAsync("db", "sql", "--sql", "select 1"));
-        var sql = _cli.Api.To(HttpMethod.Post, "/v1/db/sql").Single();
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/sql", _ => Problem(503, "platform.unavailable"));
+        Assert.Equal(9, await _cli.RunAsync("db", "sql", "default", "--sql", "select 1"));
+        var sql = _cli.Api.To(HttpMethod.Post, "/v1/db/default/sql").Single();
         Assert.Null(sql.Header("Idempotency-Key"));
     }
 

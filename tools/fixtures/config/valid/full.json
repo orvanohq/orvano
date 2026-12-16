@@ -25,6 +25,7 @@
       "docs": {}
     }
   },
+  "databases": [ { "name": "default", "type": "postgres" }, { "name": "analytics", "type": "postgres" }, { "name": "search" } ],
   "database": { "migrations": "orvano/migrations" },
   "realtime": { "rooms": { "*": { "join": ["users"], "send": ["users"] }, "chat.team": { "join": ["label:staff"], "send": ["label:staff"] } } },
   "email": {

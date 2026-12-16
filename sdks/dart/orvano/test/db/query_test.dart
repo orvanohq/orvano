@@ -32,7 +32,7 @@ void main() {
 
       final call = transport.only;
       expect(call.operation, 'row.list');
-      expect(call.path, '/v1/db/posts');
+      expect(call.path, '/v1/db/default/posts');
       expect(call.query, {
         'filter':
             'published.eq.true,views.gt.10,status.in.("draft","in review"),'
@@ -111,7 +111,7 @@ void main() {
     ).from('posts').eq('done', true).order('title').select('id').count();
 
     expect(count, 7);
-    expect(transport.only.path, '/v1/db/posts/count');
+    expect(transport.only.path, '/v1/db/default/posts/count');
     expect(transport.only.query, {'filter': 'done.eq.true'});
   });
 
@@ -148,7 +148,7 @@ void main() {
     expect(create.query, {'select': 'id,title'});
     expect(create.idempotencyKey, 'k1');
     expect(update.operation, 'row.update');
-    expect(update.path, '/v1/db/posts/r1');
+    expect(update.path, '/v1/db/default/posts/r1');
     expect(remove.operation, 'row.delete');
   });
 
@@ -214,4 +214,21 @@ void main() {
       expect(transport.calls, isEmpty);
     },
   );
+
+  // Spec 0094, AC-25: from() is the default database; database(name) picks another one.
+  test('database(name) queries that database and refuses a bad name', () async {
+    final transport = FakeTransport([
+      {'data': <Object?>[], 'next_cursor': null},
+      {'count': 2},
+    ]);
+    final db = dbOn(transport);
+
+    await db.database('analytics').from('events').limit(5).page();
+    expect(transport.calls[0].path, '/v1/db/analytics/events');
+    expect(await db.database('default').from('events').count(), 2);
+    expect(transport.calls[1].path, '/v1/db/default/events/count');
+    expect(db.database('analytics').name, 'analytics');
+    expect(() => db.database('Analytics'), throwsArgumentError);
+    expect(() => db.database('a' * 33), throwsArgumentError);
+  });
 }

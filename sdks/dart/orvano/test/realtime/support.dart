@@ -306,7 +306,7 @@ Map<String, Object?> event(
   String id,
   List<String> subscriptions, {
   String cursor = 'c1',
-  String topic = 'db.notes.created',
+  String topic = 'db.default.notes.created',
 }) => {
   'type': 'event',
   'subscriptions': subscriptions,

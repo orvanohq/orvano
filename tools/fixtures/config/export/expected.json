@@ -95,6 +95,16 @@
       }
     }
   },
+  "databases": [
+    {
+      "name": "analytics",
+      "type": "postgres"
+    },
+    {
+      "name": "search",
+      "type": "postgres"
+    }
+  ],
   "database": {
     "migrations": "orvano/migrations"
   },

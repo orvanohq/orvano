@@ -74,7 +74,8 @@ final class RealtimeLimits {
   final int maxBroadcastBytes;
 }
 
-const String _table = '[a-z][a-z0-9_]{0,62}';
+// Spec 0094: a db channel names its database first (`default` for the project's own).
+const String _table = '[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,62}';
 final List<RegExp> _dataChannels = [
   RegExp('^db\\.$_table\$'),
   RegExp(
@@ -89,10 +90,10 @@ final RegExp _roomName = RegExp(
 );
 final RegExp _eventName = RegExp(r'^[A-Za-z0-9_.:-]{1,64}$');
 
-/// Whether [name] is a data channel: `db.{table}`, `db.{table}.{row_id}`, `storage.{bucket}` or `account`.
+/// Whether [name] is a data channel: `db.{database}.{table}`, `db.{database}.{table}.{row_id}`, `storage.{bucket}` or `account`.
 bool isDataChannel(String name) => _dataChannels.any((p) => p.hasMatch(name));
 
-/// Whether [name] is `db.{table}`, the one channel that takes a filter.
+/// Whether [name] is `db.{database}.{table}`, the one channel that takes a filter.
 bool takesFilter(String name) => _tableChannel.hasMatch(name);
 
 /// Whether [room] is a room name: 1 to 8 segments joined by `.`, at most 128 characters.

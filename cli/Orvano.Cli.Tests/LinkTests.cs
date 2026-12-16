@@ -100,8 +100,8 @@ public sealed class LinkTests : IDisposable
     {
         _cli.Link();
         Directory.CreateDirectory(Path.Combine(_cli.Work, "src", "deep"));
-        _cli.Api.On(HttpMethod.Get, "/v1/db/migrations?status=applied&limit=200", 200, Answers.Page());
-        _cli.Api.On(HttpMethod.Get, "/v1/db/schema", 200, """{"version":4,"tables":[]}""");
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/migrations?status=applied&limit=200", 200, Answers.Page());
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/schema", 200, """{"version":4,"tables":[]}""");
 
         using var nested = new NestedCli(_cli, Path.Combine(_cli.Work, "src", "deep"));
         Assert.Equal(0, await nested.RunAsync("db", "migrate", "status", "--json"));
@@ -123,8 +123,8 @@ public sealed class LinkTests : IDisposable
     {
         _cli.Link();
         _cli.Env["ORVANO_PROJECT"] = Second;
-        _cli.Api.On(HttpMethod.Get, "/v1/db/migrations?status=applied&limit=200", 200, Answers.Page());
-        _cli.Api.On(HttpMethod.Get, "/v1/db/schema", 200, """{"version":4}""");
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/migrations?status=applied&limit=200", 200, Answers.Page());
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/schema", 200, """{"version":4}""");
 
         Assert.Equal(0, await _cli.RunAsync("db", "migrate", "status", "--json"));
         Assert.Equal(Second, _cli.Api.Requests[^1].Header("Orvano-Project"));
@@ -136,7 +136,7 @@ public sealed class LinkTests : IDisposable
     [Fact]
     public async Task An_unknown_project_id_becomes_cli_project_not_found()
     {
-        _cli.Api.On(HttpMethod.Get, "/v1/db/migrations?status=applied&limit=200", _ => Problem(404, "project.not_found"));
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/migrations?status=applied&limit=200", _ => Problem(404, "project.not_found"));
 
         Assert.Equal(5, await _cli.RunAsync("db", "migrate", "status", "--project", Second, "--json"));
 

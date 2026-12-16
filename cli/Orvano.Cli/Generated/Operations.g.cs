@@ -856,13 +856,114 @@ internal static class GeneratedOperations
         },
         new()
         {
+            Id = "project_database.list",
+            Method = "GET",
+            Path = "/v1/db/databases",
+            Command = ["databases", "list"],
+            Summary = "List the project's databases: default first, then by name.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = true,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = "data",
+            Columns = ["id", "name", "type", "default", "table_count", "created_at"],
+        },
+        new()
+        {
+            Id = "project_database.create",
+            Method = "POST",
+            Path = "/v1/db/databases",
+            Command = ["databases", "create"],
+            Summary = "Create a database with its own tables, rules, migrations and SQL console. Only postgres exists in this version.",
+            Arguments =
+            [
+            ],
+            Query =
+            [
+            ],
+            Body =
+            [
+                new("name", "name", FieldKind.String, [], true, ""),
+                new("type", "type", FieldKind.Enum, ["postgres"], false, ""),
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "project_database.get",
+            Method = "GET",
+            Path = "/v1/db/databases/{database}",
+            Command = ["databases", "get"],
+            Summary = "Get one of the project's databases by name.",
+            Arguments =
+            [
+                new("database", false, "The database's name. Every project has the database default; other names come from creating a database."),
+            ],
+            Query =
+            [
+            ],
+            NeedsProject = true,
+            DryRun = false,
+            IdempotencyKey = false,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = false,
+            Agent = null,
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
+            Id = "project_database.delete",
+            Method = "DELETE",
+            Path = "/v1/db/databases/{database}",
+            Command = ["databases", "delete"],
+            Summary = "Delete a database with every table and row in it, its migrations and its SQL console login, for good. confirm must repeat its name; default is never deleted.",
+            Arguments =
+            [
+                new("database", false, "The database's name. Every project has the database default; other names come from creating a database."),
+            ],
+            Query =
+            [
+                new("confirm", "confirm", FieldKind.String, [], true, "The database's name again, so a delete never happens by a slip."),
+            ],
+            NeedsProject = true,
+            DryRun = true,
+            IdempotencyKey = true,
+            Paged = false,
+            SecretResponse = false,
+            Confirm = true,
+            Agent = new("project_database.request_delete", "POST", "/v1/db/databases/{database}/request_delete"),
+            Table = null,
+            Columns = [],
+        },
+        new()
+        {
             Id = "migration.get",
             Method = "GET",
-            Path = "/v1/db/migrations/{migration_id}",
+            Path = "/v1/db/{database}/migrations/{migration_id}",
             Command = ["db", "migrate", "get"],
             Summary = "Get one migration: its operations, SQL, warnings, the names to confirm, and whether it is stale or expired.",
             Arguments =
             [
+                new("database", false, "The database's name. Every project has the database default; other names come from creating a database."),
                 new("migration_id", false, ""),
             ],
             Query =
@@ -882,11 +983,12 @@ internal static class GeneratedOperations
         {
             Id = "migration.discard",
             Method = "DELETE",
-            Path = "/v1/db/migrations/{migration_id}",
+            Path = "/v1/db/{database}/migrations/{migration_id}",
             Command = ["db", "migrate", "discard"],
             Summary = "Discard a planned or expired migration that was never applied.",
             Arguments =
             [
+                new("database", false, "The database's name. Every project has the database default; other names come from creating a database."),
                 new("migration_id", false, ""),
             ],
             Query =
@@ -906,11 +1008,12 @@ internal static class GeneratedOperations
         {
             Id = "schema.get",
             Method = "GET",
-            Path = "/v1/db/schema",
+            Path = "/v1/db/{database}/schema",
             Command = ["db", "schema", "get"],
-            Summary = "Get the project's schema: its version and every table with its columns and indexes.",
+            Summary = "Get a database's schema: its version and every table with its columns and indexes.",
             Arguments =
             [
+                new("database", false, "The database's name. Every project has the database default; other names come from creating a database."),
             ],
             Query =
             [
@@ -929,11 +1032,12 @@ internal static class GeneratedOperations
         {
             Id = "schema.stats",
             Method = "GET",
-            Path = "/v1/db/schema/stats",
+            Path = "/v1/db/{database}/schema/stats",
             Command = ["db", "schema", "stats"],
-            Summary = "Get every table's estimated row count, from Postgres statistics.",
+            Summary = "Get every table's estimated row count in a database, from Postgres statistics.",
             Arguments =
             [
+                new("database", false, "The database's name. Every project has the database default; other names come from creating a database."),
             ],
             Query =
             [
@@ -952,11 +1056,12 @@ internal static class GeneratedOperations
         {
             Id = "sql_query.run",
             Method = "POST",
-            Path = "/v1/db/sql",
+            Path = "/v1/db/{database}/sql",
             Command = ["db", "sql"],
-            Summary = "Run one read only query (SELECT, WITH, VALUES or TABLE) on the project's tables and get its rows as text. It runs on a login that can only read, in a read only transaction with a statement timeout, and every run is written to the audit log.",
+            Summary = "Run one read only query (SELECT, WITH, VALUES or TABLE) on one database's tables and get its rows as text. It runs on a login that can only read, in a read only transaction with a statement timeout, and every run is written to the audit log.",
             Arguments =
             [
+                new("database", false, "The database's name. Every project has the database default; other names come from creating a database."),
             ],
             Query =
             [
@@ -980,11 +1085,12 @@ internal static class GeneratedOperations
         {
             Id = "table.get",
             Method = "GET",
-            Path = "/v1/db/tables/{table}",
+            Path = "/v1/db/{database}/tables/{table}",
             Command = ["db", "tables", "get"],
-            Summary = "Get one table of the project with its columns and indexes.",
+            Summary = "Get one table of a database with its columns and indexes.",
             Arguments =
             [
+                new("database", false, "The database's name. Every project has the database default; other names come from creating a database."),
                 new("table", false, ""),
             ],
             Query =
@@ -1004,11 +1110,12 @@ internal static class GeneratedOperations
         {
             Id = "table.plan_rules",
             Method = "POST",
-            Path = "/v1/db/tables/{table}/rules",
+            Path = "/v1/db/{database}/tables/{table}/rules",
             Command = ["db", "tables", "plan-rules"],
             Summary = "Plan new permission rules for one table: a migration with one set_rules operation. Apply it with migration.apply.",
             Arguments =
             [
+                new("database", false, "The database's name. Every project has the database default; other names come from creating a database."),
                 new("table", false, ""),
             ],
             Query =
@@ -2856,7 +2963,7 @@ internal static class GeneratedOperations
             Method = "GET",
             Path = "/v1/project/overview",
             Command = ["projects", "overview"],
-            Summary = "Get an overview of the project for an agent or a person: the project, the caller, the URLs, the tables in short and next steps.",
+            Summary = "Get an overview of the project for an agent or a person: the project, the caller, the URLs, every database and its tables in short, and next steps.",
             Arguments =
             [
             ],
@@ -3028,7 +3135,7 @@ internal static class GeneratedOperations
             Method = "GET",
             Path = "/v1/realtime/inspector/events",
             Command = ["realtime", "inspector", "read"],
-            Summary = "Read the events after an inspector cursor, oldest first, with the cursor for the next read. caught_up false means read again at once; gap true means events were skipped because the cursor was too old or trimmed. Filter by one realtime channel (db.{table}, db.{table}.{row id}, storage.{bucket} or account) and by event types.",
+            Summary = "Read the events after an inspector cursor, oldest first, with the cursor for the next read. caught_up false means read again at once; gap true means events were skipped because the cursor was too old or trimmed. Filter by one realtime channel (db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account) and by event types.",
             Arguments =
             [
             ],
@@ -3036,7 +3143,7 @@ internal static class GeneratedOperations
             [
                 new("cursor", "cursor", FieldKind.String, [], true, "The cursor realtime_inspector.open or the last read answered (ins_...)."),
                 new("limit", "limit", FieldKind.Integer, [], false, "The most events to answer: 1 to Realtime:InspectorMaxEvents (100 by default), which is also the default."),
-                new("channel", "channel", FieldKind.String, [], false, "Only events on this realtime channel: db.{table}, db.{table}.{row id}, storage.{bucket} or account."),
+                new("channel", "channel", FieldKind.String, [], false, "Only events on this realtime channel: db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account."),
                 new("types", "types", FieldKind.String, [], false, "Only these event types, separated by commas, such as db.row.created,db.row.deleted."),
             ],
             NeedsProject = true,
@@ -4181,6 +4288,7 @@ internal static class GeneratedOperations
         new("auth security", "Sign in security settings of the project in use."),
         new("auth signing-keys", "The keys that sign the project's user tokens."),
         new("backups", "Backups of the whole instance, made by the server. orvano server backup and restore act on the machine itself."),
+        new("databases", "Databases of the project in use: default and the ones you create. Deleting one drops all its tables and rows."),
         new("db backups", "Backups that hold the rows of the project in use. orvano db backup and orvano db restore make and use them."),
         new("db schema", "The project's tables as the server sees them."),
         new("db tables", "One table of the project in use."),

@@ -154,14 +154,35 @@ public static class OrvanoErrorCodes
     /// <summary>Console not built (503)</summary>
     public const string ConsoleNotBuilt = "console.not_built";
 
+    /// <summary>Another change holds the schema (409)</summary>
+    public const string DbApplyInProgress = "db.apply_in_progress";
+
     /// <summary>No such column (400)</summary>
     public const string DbColumnNotFound = "db.column_not_found";
 
     /// <summary>The row no longer matches the filter (409)</summary>
     public const string DbConditionFailed = "db.condition_failed";
 
+    /// <summary>Confirm what this change drops (422)</summary>
+    public const string DbConfirmationRequired = "db.confirmation_required";
+
+    /// <summary>The database is in use (409)</summary>
+    public const string DbDatabaseBusy = "db.database_busy";
+
+    /// <summary>The name is taken (409)</summary>
+    public const string DbDatabaseExists = "db.database_exists";
+
+    /// <summary>No such database (404)</summary>
+    public const string DbDatabaseNotFound = "db.database_not_found";
+
+    /// <summary>The default database cannot be deleted (409)</summary>
+    public const string DbDatabaseProtected = "db.database_protected";
+
     /// <summary>The file does not exist (422)</summary>
     public const string DbFileNotFound = "db.file_not_found";
+
+    /// <summary>A database limit was reached (409)</summary>
+    public const string DbLimitReached = "db.limit_reached";
 
     /// <summary>The table's rules do not allow this (403)</summary>
     public const string DbPermissionDenied = "db.permission_denied";

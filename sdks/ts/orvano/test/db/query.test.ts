@@ -46,7 +46,7 @@ test("a chained query sends one filter, sort, select, limit and cursor", async (
 
   const { call } = transport.only;
   assert.equal(call.operation, "row.list");
-  assert.equal(call.path, "/v1/db/posts");
+  assert.equal(call.path, "/v1/db/default/posts");
   assert.deepEqual(call.query, {
     filter:
       'published.eq.true,views.gt.10,status.in.("draft","in review"),title.contains."say \\"hi\\", (now)",body.is_null.false',
@@ -144,7 +144,7 @@ test("count sends only the filter and answers the number", async () => {
     .count();
 
   assert.equal(count, 7);
-  assert.equal(transport.only.call.path, "/v1/db/posts/count");
+  assert.equal(transport.only.call.path, "/v1/db/default/posts/count");
   assert.deepEqual(transport.only.call.query, { filter: "published.eq.true" });
 });
 
@@ -154,7 +154,7 @@ test("find answers the row, or null for db.row_not_found", async () => {
 
   assert.deepEqual(await posts.find("r1"), { id: "r1", title: "Hi" });
   assert.equal(await posts.find("r2"), null);
-  assert.equal(transport.calls[0]!.call.path, "/v1/db/posts/r1");
+  assert.equal(transport.calls[0]!.call.path, "/v1/db/default/posts/r1");
   assert.deepEqual(transport.calls[0]!.call.query, { select: "id,title" });
 });
 
@@ -180,7 +180,7 @@ test("insert, update and delete call the row service with the select and options
   assert.deepEqual(create.call.query, { select: "id,title" });
   assert.deepEqual(create.options, { idempotencyKey: "k1" });
   assert.equal(update.call.operation, "row.update");
-  assert.equal(update.call.path, "/v1/db/posts/r1");
+  assert.equal(update.call.path, "/v1/db/default/posts/r1");
   assert.equal(remove.call.operation, "row.delete");
 });
 
@@ -277,4 +277,22 @@ test("a loose client queries any table", async () => {
     limit: undefined,
     cursor: undefined,
   });
+});
+
+// Spec 0094, AC-25: from() is the default database; database(name) picks another one.
+test("database(name) queries that database and refuses a bad name", async () => {
+  const { transport, db: orvano } = db(
+    { data: [], next_cursor: null },
+    { count: 2 },
+  );
+
+  await orvano.database("analytics").from<{ id: string }>("events").limit(5);
+  assert.equal(transport.calls[0]!.call.path, "/v1/db/analytics/events");
+  assert.equal(
+    await orvano.database("default").from<{ id: string }>("events").count(),
+    2,
+  );
+  assert.equal(transport.calls[1]!.call.path, "/v1/db/default/events/count");
+  assert.throws(() => orvano.database("Analytics"), TypeError);
+  assert.throws(() => orvano.database("a".repeat(33)), TypeError);
 });

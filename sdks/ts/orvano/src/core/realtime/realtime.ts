@@ -76,8 +76,8 @@ export interface OrvanoRealtime {
   /** The last error that stopped or dropped the connection, or `null`. */
   readonly error: OrvanoRealtimeError | null;
   /**
-   * Opens a data channel: `db.{table}` (with an optional `filter` of 1 to 8 columns that must all equal their
-   * value), `db.{table}.{row_id}`, `storage.{bucket}` or `account`. Throws `TypeError` for any other name.
+   * Opens a data channel: `db.{database}.{table}` (with an optional `filter` of 1 to 8 columns that must all equal their
+   * value), `db.{database}.{table}.{row_id}`, `storage.{bucket}` or `account`. Throws `TypeError` for any other name.
    */
   channel(name: string, options?: { filter?: ChannelFilter }): RealtimeChannel;
   /** Opens a handle on the presence room `presence.{room}`. */
@@ -205,7 +205,7 @@ function checkFilter(name: string, filter: unknown): ChannelFilter | null {
   }
   if (!takesFilter(name)) {
     throw new TypeError(
-      `Only a db.{table} channel takes a filter; "${name}" does not.`,
+      `Only a db.{database}.{table} channel takes a filter; "${name}" does not.`,
     );
   }
   if (typeof filter !== "object" || Array.isArray(filter)) {
@@ -307,7 +307,7 @@ class Realtime implements OrvanoRealtime, ChannelHost {
     this.#checkUsable();
     if (typeof name !== "string" || !isDataChannel(name)) {
       throw new TypeError(
-        `${JSON.stringify(name)} is not a data channel: use db.{table}, db.{table}.{row_id}, storage.{bucket} or account.`,
+        `${JSON.stringify(name)} is not a data channel: use db.{database}.{table}, db.{database}.{table}.{row_id}, storage.{bucket} or account.`,
       );
     }
     const core = new DataCore(

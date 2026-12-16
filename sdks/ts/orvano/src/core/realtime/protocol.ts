@@ -53,7 +53,8 @@ export type RealtimeLimits = {
   readonly maxBroadcastBytes: number;
 };
 
-const tableName = "[a-z][a-z0-9_]{0,62}";
+// Spec 0094: a db channel names its database first (`default` for the project's own).
+const tableName = "[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,62}";
 const dataChannels: readonly RegExp[] = [
   new RegExp(`^db\\.${tableName}$`),
   new RegExp(
@@ -66,12 +67,12 @@ const tableChannel = new RegExp(`^db\\.${tableName}$`);
 const roomName = /^[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9_-]{1,64}){0,7}$/;
 const eventName = /^[A-Za-z0-9_.:-]{1,64}$/;
 
-/** Whether `name` is a data channel: `db.{table}`, `db.{table}.{row_id}`, `storage.{bucket}` or `account`. */
+/** Whether `name` is a data channel: `db.{database}.{table}`, `db.{database}.{table}.{row_id}`, `storage.{bucket}` or `account`. */
 export function isDataChannel(name: string): boolean {
   return dataChannels.some((pattern) => pattern.test(name));
 }
 
-/** Whether `name` is `db.{table}`, the one channel that takes a filter. */
+/** Whether `name` is `db.{database}.{table}`, the one channel that takes a filter. */
 export function takesFilter(name: string): boolean {
   return tableChannel.test(name);
 }

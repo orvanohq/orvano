@@ -112,7 +112,7 @@ const pending: ChannelState = { status: "pending", error: null };
 
 /** What `useRealtime` takes. */
 export type UseRealtimeOptions = {
-  /** For `db.{table}`: 1 to 8 columns that must all equal their value. Compared by value, not identity. */
+  /** For `db.{database}.{table}`: 1 to 8 columns that must all equal their value. Compared by value, not identity. */
   readonly filter?: ChannelFilter;
   /** Called with each event. May change on every render. */
   readonly onEvent?: (event: RealtimeEvent) => void;
@@ -123,7 +123,7 @@ export type UseRealtimeOptions = {
 };
 
 /**
- * Opens the data channel `channel` (`db.{table}`, `db.{table}.{row_id}`, `storage.{bucket}` or `account`) while the
+ * Opens the data channel `channel` (`db.{database}.{table}`, `db.{database}.{table}.{row_id}`, `storage.{bucket}` or `account`) while the
  * component is mounted, and answers its status. Fetch the data it shows once `status` is `subscribed`, and again
  * on `onResync`.
  */

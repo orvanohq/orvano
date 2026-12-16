@@ -29,7 +29,7 @@ export class ProjectService {
   }
 
   /**
-   * Get an overview of the project for an agent or a person: the project, the caller, the URLs, the tables in short and next steps.
+   * Get an overview of the project for an agent or a person: the project, the caller, the URLs, every database and its tables in short, and next steps.
    *
    * Needs the role viewer.
    * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.

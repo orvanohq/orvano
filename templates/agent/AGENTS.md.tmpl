@@ -5,7 +5,7 @@ This app's backend is [Orvano](https://orvano.dev), a self hosted backend: auth,
 ### Where the backend's setup lives
 
 - `orvano.json`: the project's setup as code (auth, buckets, functions, webhooks and more). Secrets appear only as `env:` references.
-- `orvano/migrations/`: the database schema, one JSON migration per change, applied in order.
+- `orvano/migrations/`: the `default` database's schema, one JSON migration per change, applied in order. Another database's migrations live in `orvano/migrations/<name>/`, listed under `databases` in `orvano.json`.
 - `.orvano/link.json`: which instance and project this folder uses. It stays out of Git; run `orvano link` to change it.
 
 ### Changing the backend

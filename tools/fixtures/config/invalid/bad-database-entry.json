@@ -1,0 +1,1 @@
+{ "version": 1, "databases": [ { "name": "Analytics" }, { "name": "1st" }, { "name": "a_name_that_is_longer_than_thirty_two" }, { "name": "logs", "type": "mysql" }, { "type": "postgres" }, { "name": "x", "size": 1 } ] }

@@ -101,12 +101,26 @@ export type OrvanoErrorCode =
   | "auth.user_blocked"
   /** Console not built */
   | "console.not_built"
+  /** Another change holds the schema */
+  | "db.apply_in_progress"
   /** No such column */
   | "db.column_not_found"
   /** The row no longer matches the filter */
   | "db.condition_failed"
+  /** Confirm what this change drops */
+  | "db.confirmation_required"
+  /** The database is in use */
+  | "db.database_busy"
+  /** The name is taken */
+  | "db.database_exists"
+  /** No such database */
+  | "db.database_not_found"
+  /** The default database cannot be deleted */
+  | "db.database_protected"
   /** The file does not exist */
   | "db.file_not_found"
+  /** A database limit was reached */
+  | "db.limit_reached"
   /** The table's rules do not allow this */
   | "db.permission_denied"
   /** The query took too long */

@@ -27,19 +27,21 @@ public sealed class TransactionService
     public TransactionDryRun DryRun { get; }
 
     /// <summary>
-    /// Run up to 100 row changes on any of the project's tables in one transaction: all of them happen, or none.
+    /// Run up to 100 row changes on any of a database's tables in one transaction: all of them happen, or none.
     /// <para/>
     /// Needs the scope database.write.
-    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="body">The request body.</param>
     /// <param name="idempotencyKey">Your idempotency key; the SDK makes one when you leave it out, the same for every retry.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<DbTransactionResult> RunAsync(DbTransactionRequest body, string? idempotencyKey = null, CancellationToken cancellationToken = default)
+    public async Task<DbTransactionResult> RunAsync(string database, DbTransactionRequest body, string? idempotencyKey = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(body);
         var answer = await _transport.SendAsync(
-            new ApiCall("transaction.run", HttpMethod.Post, "/v1/db/transactions")
+            new ApiCall("transaction.run", HttpMethod.Post, $"/v1/db/{Uri.EscapeDataString(database)}/transactions")
             {
                 Body = OrvanoSdkJson.Encode(body),
                 Authenticated = true,
@@ -65,20 +67,22 @@ public sealed class TransactionDryRun
     }
 
     /// <summary>
-    /// Run up to 100 row changes on any of the project's tables in one transaction: all of them happen, or none.
+    /// Run up to 100 row changes on any of a database's tables in one transaction: all of them happen, or none.
     /// <para/>
     /// Needs the scope database.write.
-    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
     /// <para/>
     /// A dry run: nothing is changed.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="body">The request body.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<DryRunResult<DbTransactionResult>> RunAsync(DbTransactionRequest body, CancellationToken cancellationToken = default)
+    public async Task<DryRunResult<DbTransactionResult>> RunAsync(string database, DbTransactionRequest body, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(body);
         var answer = await _transport.SendAsync(
-            new ApiCall("transaction.run", HttpMethod.Post, "/v1/db/transactions")
+            new ApiCall("transaction.run", HttpMethod.Post, $"/v1/db/{Uri.EscapeDataString(database)}/transactions")
             {
                 Body = OrvanoSdkJson.Encode(body),
                 Authenticated = true,

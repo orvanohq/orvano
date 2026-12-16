@@ -19,7 +19,7 @@ import { FakeSocket, rig } from "../realtime/support.ts";
 test("the hooks open nothing while rendering on the server and answer pending and idle (AC-17)", () => {
   const { realtime } = rig();
   function Live() {
-    const notes = useRealtime(realtime, "db.notes", {
+    const notes = useRealtime(realtime, "db.default.notes", {
       filter: { done: false },
       onEvent: () => undefined,
     });
@@ -40,7 +40,7 @@ test("the hooks open nothing while rendering on the server and answer pending an
 
 test("the hooks take no realtime client and answer pending", () => {
   function Off() {
-    const notes = useRealtime(null, "db.notes");
+    const notes = useRealtime(null, "db.default.notes");
     return createElement(
       "p",
       null,

@@ -131,11 +131,19 @@ export type OrvanoErrorCode =
   | "db.apply_in_progress"
   /** No such column */
   | "db.column_not_found"
-  /** Confirm what this migration drops */
+  /** Confirm what this change drops */
   | "db.confirmation_required"
+  /** The database is in use */
+  | "db.database_busy"
+  /** The name is taken */
+  | "db.database_exists"
+  /** No such database */
+  | "db.database_not_found"
+  /** The default database cannot be deleted */
+  | "db.database_protected"
   /** The file does not exist */
   | "db.file_not_found"
-  /** Too many open plans */
+  /** A database limit was reached */
   | "db.limit_reached"
   /** The plan expired */
   | "db.migration_expired"

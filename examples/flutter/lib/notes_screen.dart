@@ -33,7 +33,7 @@ class _NotesScreenState extends State<NotesScreen> {
       // Listen before the first read; a change written in between then still arrives.
       final live = OrvanoProvider.of(
         context,
-      ).client.realtime.channel('db.notes');
+      ).client.realtime.channel('db.default.notes');
       live.stream.listen((_) => _reload(), onError: (Object _) {});
       live.statusChanges.listen((status) {
         // Subscribed (again): read once, so nothing written while it opened is missed.

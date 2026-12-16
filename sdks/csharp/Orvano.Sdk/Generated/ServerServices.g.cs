@@ -15,6 +15,7 @@ public abstract class ServerServices
         this.ApiKey = new ApiKeyService(transport);
         this.Auth = new AuthService(transport);
         this.Contract = new ContractService(transport);
+        this.Database = new DatabaseService(transport);
         this.Transaction = new TransactionService(transport);
         this.Row = new RowService(transport);
         this.EmailSubscription = new EmailSubscriptionService(transport);
@@ -39,6 +40,9 @@ public abstract class ServerServices
 
     /// <summary>The <c>contract</c> operations.</summary>
     public ContractService Contract { get; }
+
+    /// <summary>The <c>database</c> operations.</summary>
+    public DatabaseService Database { get; }
 
     /// <summary>The <c>transaction</c> operations.</summary>
     public TransactionService Transaction { get; }

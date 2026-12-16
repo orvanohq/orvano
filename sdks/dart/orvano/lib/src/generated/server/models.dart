@@ -397,6 +397,36 @@ final class AuditTarget {
       ]);
 }
 
+/// The values of `type` in `CreateDatabaseRequest`.
+enum CreateDatabaseType {
+  postgres('postgres'),
+
+  /// A value this version of the SDK does not know. It cannot be sent.
+  unknown('');
+
+  const CreateDatabaseType(this._value);
+
+  /// Reads a wire value. A value this version of the SDK does not know reads as [unknown].
+  factory CreateDatabaseType.fromJson(String value) {
+    for (final member in values) {
+      if (member != unknown && member._value == value) {
+        return member;
+      }
+    }
+    return unknown;
+  }
+
+  final String _value;
+
+  /// The wire value. Throws [StateError] for [unknown], which cannot be sent.
+  String get value {
+    if (this == unknown) {
+      throw StateError('CreateDatabaseType.unknown cannot be sent.');
+    }
+    return _value;
+  }
+}
+
 final class CurrentAgentToken {
   const CurrentAgentToken({
     required this.id,
@@ -507,6 +537,59 @@ final class CurrentAgentToken {
         updatedAt.microsecondsSinceEpoch,
         oauthClient,
         project,
+      ]);
+}
+
+final class DatabaseInfo {
+  const DatabaseInfo({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.defaultValue,
+    required this.tableCount,
+    required this.createdAt,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory DatabaseInfo.fromJson(Map<String, Object?> json) => DatabaseInfo(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        type: json['type'] as String,
+        defaultValue: json['default'] as bool,
+        tableCount: json['table_count'] as int,
+        createdAt: DateTime.parse(json['created_at'] as String),
+      );
+
+  final String id;
+
+  final String name;
+
+  final String type;
+
+  final bool defaultValue;
+
+  final int tableCount;
+
+  final DateTime createdAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DatabaseInfo &&
+      id == other.id &&
+      name == other.name &&
+      type == other.type &&
+      defaultValue == other.defaultValue &&
+      tableCount == other.tableCount &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        name,
+        type,
+        defaultValue,
+        tableCount,
+        createdAt.microsecondsSinceEpoch,
       ]);
 }
 

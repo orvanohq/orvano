@@ -42,6 +42,7 @@ import { MemberService } from "./services/member.ts";
 import { MigrationService } from "./services/migration.ts";
 import { OauthProviderService } from "./services/oauth-provider.ts";
 import { PlatformService } from "./services/platform.ts";
+import { ProjectDatabaseService } from "./services/project-database.ts";
 import { ProjectSmtpSettingsService } from "./services/project-smtp-settings.ts";
 import { ProjectUsageService } from "./services/project-usage.ts";
 import { ProjectService } from "./services/project.ts";
@@ -107,6 +108,7 @@ export * from "./services/member.ts";
 export * from "./services/migration.ts";
 export * from "./services/oauth-provider.ts";
 export * from "./services/platform.ts";
+export * from "./services/project-database.ts";
 export * from "./services/project-smtp-settings.ts";
 export * from "./services/project-usage.ts";
 export * from "./services/project.ts";
@@ -149,8 +151,9 @@ export type ManagementServices = {
   readonly authUser: AuthUserService;
   readonly backup: BackupService;
   readonly dbBackup: DbBackupService;
-  readonly migration: MigrationService;
+  readonly projectDatabase: ProjectDatabaseService;
   readonly dbRestore: DbRestoreService;
+  readonly migration: MigrationService;
   readonly schema: SchemaService;
   readonly sqlQuery: SqlQueryService;
   readonly table: TableService;
@@ -218,8 +221,9 @@ export function createManagementServices(transport: Transport): ManagementServic
     authUser: new AuthUserService(transport),
     backup: new BackupService(transport),
     dbBackup: new DbBackupService(transport),
-    migration: new MigrationService(transport),
+    projectDatabase: new ProjectDatabaseService(transport),
     dbRestore: new DbRestoreService(transport),
+    migration: new MigrationService(transport),
     schema: new SchemaService(transport),
     sqlQuery: new SqlQueryService(transport),
     table: new TableService(transport),

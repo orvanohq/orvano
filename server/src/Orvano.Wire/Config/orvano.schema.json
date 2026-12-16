@@ -145,8 +145,22 @@
         }
       }
     },
+    "databases": {
+      "description": "The project's databases besides default, matched by name. A database this list names and the project lacks is created; one the project has and this list leaves out is deleted, with every table in it. Listing default is allowed and changes nothing. With the database section, a database's migration files are in orvano/migrations/<name>/; default's stay in orvano/migrations/.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "description": "The database's name: 1 to 32 lowercase letters, digits and underscores, starting with a letter, such as analytics.", "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+          "type": { "description": "The database's kind. Only postgres, which is also what a create uses when this is left out.", "enum": ["postgres"] }
+        }
+      }
+    },
     "database": {
-      "description": "The tables, as the migration files in orvano/migrations/. With this section, plan and apply run the pending files and refuse migrations the files do not hold.",
+      "description": "The tables, as the migration files in orvano/migrations/ (the default database) and orvano/migrations/<name>/ (each other database). With this section, plan and apply run the pending files and refuse migrations the files do not hold.",
       "type": "object",
       "required": ["migrations"],
       "additionalProperties": false,

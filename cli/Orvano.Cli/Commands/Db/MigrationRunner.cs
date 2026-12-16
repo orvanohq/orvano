@@ -18,7 +18,7 @@ internal static partial class MigrationRunner
     [GeneratedRegex(@"^operations\[(\d+)\]\.?(.*)$")]
     private static partial Regex OperationField();
 
-    internal static async Task<MigrateUpCheckResult> CheckAsync(ApiClient api, ProjectRef project, IReadOnlyList<FileState> pending, CancellationToken cancellationToken)
+    internal static async Task<MigrateUpCheckResult> CheckAsync(ApiClient api, ProjectRef project, string database, IReadOnlyList<FileState> pending, CancellationToken cancellationToken)
     {
         var listed = pending.Select(f => new PendingFile(f.File.File, f.File.Operations.Count)).ToList();
         var operations = pending.SelectMany(f => f.File.Operations).ToList();
@@ -33,7 +33,7 @@ internal static partial class MigrationRunner
         try
         {
             // No Idempotency-Key: a dry run writes nothing, and a key could replay an older answer.
-            plan = await api.DryRunAsync(HttpMethod.Post, "/v1/db/migrations", new PlanMigrationRequest(CheckDescription, operations),
+            plan = await api.DryRunAsync(HttpMethod.Post, DbCommands.Base(database) + "/migrations", new PlanMigrationRequest(CheckDescription, operations),
                 CliJsonContext.Default.PlanMigrationRequest, CliJsonContext.Default.MigrationBody,
                 new CallOptions { Project = project.Id, Idempotent = false }, cancellationToken).ConfigureAwait(false);
         }
@@ -70,14 +70,14 @@ internal static partial class MigrationRunner
     }
 
     internal static async Task<(AppliedFile? Applied, PendingFileApproval? Waits)> ApplyAsync(
-        CliContext context, ApiClient api, ProjectRef project, FileState file, HashSet<string> confirmed, string? reason, CancellationToken cancellationToken,
+        CliContext context, ApiClient api, ProjectRef project, string database, FileState file, HashSet<string> confirmed, string? reason, CancellationToken cancellationToken,
         string command = "orvano db migrate up")
     {
         var starts = new List<(string File, int Start, int Count)> { (file.File.File, 0, file.File.Operations.Count) };
         MigrationBody plan;
         try
         {
-            plan = await api.PostAsync("/v1/db/migrations", new PlanMigrationRequest(file.File.Description, file.File.Operations),
+            plan = await api.PostAsync(DbCommands.Base(database) + "/migrations", new PlanMigrationRequest(file.File.Description, file.File.Operations),
                 CliJsonContext.Default.PlanMigrationRequest, CliJsonContext.Default.MigrationBody,
                 new CallOptions { Project = project.Id }, cancellationToken).ConfigureAwait(false);
         }
@@ -96,13 +96,13 @@ internal static partial class MigrationRunner
                 throw CliErrors.ConfirmationRequired(missing, RerunCommand(context, [.. confirmed, .. missing], command));
             }
 
-            result = await api.PostAsync($"/v1/db/migrations/{Uri.EscapeDataString(plan.Id)}/apply", new ApplyMigrationRequest(plan.Confirm, reason),
+            result = await api.PostAsync($"{DbCommands.Base(database)}/migrations/{Uri.EscapeDataString(plan.Id)}/apply", new ApplyMigrationRequest(plan.Confirm, reason),
                 CliJsonContext.Default.ApplyMigrationRequest, CliJsonContext.Default.MigrationBody,
                 new CallOptions { Project = project.Id, Timeout = ApiClient.ApplyTimeout }, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
-            var discarded = await DiscardAsync(api, project, plan.Id).ConfigureAwait(false);
+            var discarded = await DiscardAsync(api, project, database, plan.Id).ConfigureAwait(false);
             if (e is CliException { Code: "db.migration_failed" })
             {
                 // The server's hint offers to apply the same plan again; the CLI plans each file afresh instead.
@@ -121,11 +121,11 @@ internal static partial class MigrationRunner
     }
 
     // Best effort: a plan that is not discarded expires on its own (spec 0028).
-    internal static async Task<bool> DiscardAsync(ApiClient api, ProjectRef project, string id)
+    internal static async Task<bool> DiscardAsync(ApiClient api, ProjectRef project, string database, string id)
     {
         try
         {
-            await api.DeleteAsync($"/v1/db/migrations/{Uri.EscapeDataString(id)}", new CallOptions { Project = project.Id, Retry = false }, CancellationToken.None).ConfigureAwait(false);
+            await api.DeleteAsync($"{DbCommands.Base(database)}/migrations/{Uri.EscapeDataString(id)}", new CallOptions { Project = project.Id, Retry = false }, CancellationToken.None).ConfigureAwait(false);
             return true;
         }
         catch (CliException)

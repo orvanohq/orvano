@@ -30,8 +30,9 @@ public sealed class RowService
     /// List the rows of a table that you may read: filter, sort, select fields and related rows, page by cursor.
     /// <para/>
     /// Needs the scope database.read.
-    /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="filter">Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or " in double quotes.</param>
     /// <param name="sort">Up to 3 columns separated by commas, each with a leading - for descending, such as -created_at,title. Rows tie break on id.</param>
@@ -39,11 +40,12 @@ public sealed class RowService
     /// <param name="limit">How many items the page holds at most.</param>
     /// <param name="cursor">The next_cursor of the previous page. Leave it out for the first page.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<Page<JsonObject>> ListAsync(string table, string? filter = null, string? sort = null, string? select = null, long? limit = null, string? cursor = null, CancellationToken cancellationToken = default)
+    public async Task<Page<JsonObject>> ListAsync(string database, string table, string? filter = null, string? sort = null, string? select = null, long? limit = null, string? cursor = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(table);
         var answer = await _transport.SendAsync(
-            new ApiCall("row.list", HttpMethod.Get, $"/v1/db/{Uri.EscapeDataString(table)}")
+            new ApiCall("row.list", HttpMethod.Get, $"/v1/db/{Uri.EscapeDataString(database)}/{Uri.EscapeDataString(table)}")
             {
                 Query = OrvanoQuery.Of(("filter", OrvanoQuery.Format(filter)), ("sort", OrvanoQuery.Format(sort)), ("select", OrvanoQuery.Format(select)), ("limit", OrvanoQuery.Format(limit)), ("cursor", OrvanoQuery.Format(cursor))),
                 Authenticated = true,
@@ -57,32 +59,35 @@ public sealed class RowService
     }
 
     /// <summary>Every item of <see cref="ListAsync"/>, page after page.</summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="filter">Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or " in double quotes.</param>
     /// <param name="sort">Up to 3 columns separated by commas, each with a leading - for descending, such as -created_at,title. Rows tie break on id.</param>
     /// <param name="select">The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).</param>
     /// <param name="limit">How many items the page holds at most.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public IAsyncEnumerable<JsonObject> ListAllAsync(string table, string? filter = null, string? sort = null, string? select = null, long? limit = null, CancellationToken cancellationToken = default) =>
-        Pages.WalkAsync((pageCursor, pageToken) => ListAsync(table: table, filter: filter, sort: sort, select: select, limit: limit, cursor: pageCursor, cancellationToken: pageToken), null, cancellationToken);
+    public IAsyncEnumerable<JsonObject> ListAllAsync(string database, string table, string? filter = null, string? sort = null, string? select = null, long? limit = null, CancellationToken cancellationToken = default) =>
+        Pages.WalkAsync((pageCursor, pageToken) => ListAsync(database: database, table: table, filter: filter, sort: sort, select: select, limit: limit, cursor: pageCursor, cancellationToken: pageToken), null, cancellationToken);
 
     /// <summary>
     /// Create a row. Orvano sets id, created_at, updated_at and owner_id; omitted columns take their defaults.
     /// <para/>
     /// Needs the scope database.write.
-    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="body">The request body.</param>
     /// <param name="select">The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).</param>
     /// <param name="idempotencyKey">Your idempotency key; the SDK makes one when you leave it out, the same for every retry.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<JsonObject> CreateAsync(string table, JsonObject body, string? select = null, string? idempotencyKey = null, CancellationToken cancellationToken = default)
+    public async Task<JsonObject> CreateAsync(string database, string table, JsonObject body, string? select = null, string? idempotencyKey = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(body);
         var answer = await _transport.SendAsync(
-            new ApiCall("row.create", HttpMethod.Post, $"/v1/db/{Uri.EscapeDataString(table)}")
+            new ApiCall("row.create", HttpMethod.Post, $"/v1/db/{Uri.EscapeDataString(database)}/{Uri.EscapeDataString(table)}")
             {
                 Query = OrvanoQuery.Of(("select", OrvanoQuery.Format(select))),
                 Body = OrvanoSdkJson.Encode(body),
@@ -101,19 +106,21 @@ public sealed class RowService
     /// Create 1 to 1,000 rows in one transaction: every row is checked first, then all are inserted or none.
     /// <para/>
     /// Needs the scope database.write.
-    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="body">The request body.</param>
     /// <param name="select">The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).</param>
     /// <param name="idempotencyKey">Your idempotency key; the SDK makes one when you leave it out, the same for every retry.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<DbRowBulkResult> CreateManyAsync(string table, DbRowBulkInsert body, string? select = null, string? idempotencyKey = null, CancellationToken cancellationToken = default)
+    public async Task<DbRowBulkResult> CreateManyAsync(string database, string table, DbRowBulkInsert body, string? select = null, string? idempotencyKey = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(body);
         var answer = await _transport.SendAsync(
-            new ApiCall("row.create_many", HttpMethod.Post, $"/v1/db/{Uri.EscapeDataString(table)}/bulk")
+            new ApiCall("row.create_many", HttpMethod.Post, $"/v1/db/{Uri.EscapeDataString(database)}/{Uri.EscapeDataString(table)}/bulk")
             {
                 Query = OrvanoQuery.Of(("select", OrvanoQuery.Format(select))),
                 Body = OrvanoSdkJson.Encode(body),
@@ -132,16 +139,18 @@ public sealed class RowService
     /// Count the rows of a table matching a filter that you may read.
     /// <para/>
     /// Needs the scope database.read.
-    /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="filter">Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or " in double quotes.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<DbRowCount> CountAsync(string table, string? filter = null, CancellationToken cancellationToken = default)
+    public async Task<DbRowCount> CountAsync(string database, string table, string? filter = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(table);
         var answer = await _transport.SendAsync(
-            new ApiCall("row.count", HttpMethod.Get, $"/v1/db/{Uri.EscapeDataString(table)}/count")
+            new ApiCall("row.count", HttpMethod.Get, $"/v1/db/{Uri.EscapeDataString(database)}/{Uri.EscapeDataString(table)}/count")
             {
                 Query = OrvanoQuery.Of(("filter", OrvanoQuery.Format(filter))),
                 Authenticated = true,
@@ -158,18 +167,20 @@ public sealed class RowService
     /// Get one row by its ID, shaped by select.
     /// <para/>
     /// Needs the scope database.read.
-    /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="rowId">The <c>row_id</c> parameter.</param>
     /// <param name="select">The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<JsonObject> GetAsync(string table, string rowId, string? select = null, CancellationToken cancellationToken = default)
+    public async Task<JsonObject> GetAsync(string database, string table, string rowId, string? select = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(rowId);
         var answer = await _transport.SendAsync(
-            new ApiCall("row.get", HttpMethod.Get, $"/v1/db/{Uri.EscapeDataString(table)}/{Uri.EscapeDataString(rowId)}")
+            new ApiCall("row.get", HttpMethod.Get, $"/v1/db/{Uri.EscapeDataString(database)}/{Uri.EscapeDataString(table)}/{Uri.EscapeDataString(rowId)}")
             {
                 Query = OrvanoQuery.Of(("select", OrvanoQuery.Format(select))),
                 Authenticated = true,
@@ -186,21 +197,23 @@ public sealed class RowService
     /// Update a row: columns left out stay, columns sent as null are cleared.
     /// <para/>
     /// Needs the scope database.write.
-    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="rowId">The <c>row_id</c> parameter.</param>
     /// <param name="body">The request body.</param>
     /// <param name="select">The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).</param>
     /// <param name="idempotencyKey">Your idempotency key; the SDK makes one when you leave it out, the same for every retry.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<JsonObject> UpdateAsync(string table, string rowId, JsonObject body, string? select = null, string? idempotencyKey = null, CancellationToken cancellationToken = default)
+    public async Task<JsonObject> UpdateAsync(string database, string table, string rowId, JsonObject body, string? select = null, string? idempotencyKey = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(rowId);
         ArgumentNullException.ThrowIfNull(body);
         var answer = await _transport.SendAsync(
-            new ApiCall("row.update", HttpMethod.Patch, $"/v1/db/{Uri.EscapeDataString(table)}/{Uri.EscapeDataString(rowId)}")
+            new ApiCall("row.update", HttpMethod.Patch, $"/v1/db/{Uri.EscapeDataString(database)}/{Uri.EscapeDataString(table)}/{Uri.EscapeDataString(rowId)}")
             {
                 Query = OrvanoQuery.Of(("select", OrvanoQuery.Format(select))),
                 Body = OrvanoSdkJson.Encode(body),
@@ -219,18 +232,20 @@ public sealed class RowService
     /// Delete a row. A row a restrict relation still points at cannot be deleted.
     /// <para/>
     /// Needs the scope database.write.
-    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="rowId">The <c>row_id</c> parameter.</param>
     /// <param name="idempotencyKey">Your idempotency key; the SDK makes one when you leave it out, the same for every retry.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task DeleteAsync(string table, string rowId, string? idempotencyKey = null, CancellationToken cancellationToken = default)
+    public async Task DeleteAsync(string database, string table, string rowId, string? idempotencyKey = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(rowId);
         var answer = await _transport.SendAsync(
-            new ApiCall("row.delete", HttpMethod.Delete, $"/v1/db/{Uri.EscapeDataString(table)}/{Uri.EscapeDataString(rowId)}")
+            new ApiCall("row.delete", HttpMethod.Delete, $"/v1/db/{Uri.EscapeDataString(database)}/{Uri.EscapeDataString(table)}/{Uri.EscapeDataString(rowId)}")
             {
                 Authenticated = true,
                 ProjectScope = ProjectScope.Required,
@@ -258,20 +273,22 @@ public sealed class RowDryRun
     /// Create a row. Orvano sets id, created_at, updated_at and owner_id; omitted columns take their defaults.
     /// <para/>
     /// Needs the scope database.write.
-    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
     /// <para/>
     /// A dry run: nothing is changed.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="body">The request body.</param>
     /// <param name="select">The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<DryRunResult<JsonObject>> CreateAsync(string table, JsonObject body, string? select = null, CancellationToken cancellationToken = default)
+    public async Task<DryRunResult<JsonObject>> CreateAsync(string database, string table, JsonObject body, string? select = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(body);
         var answer = await _transport.SendAsync(
-            new ApiCall("row.create", HttpMethod.Post, $"/v1/db/{Uri.EscapeDataString(table)}")
+            new ApiCall("row.create", HttpMethod.Post, $"/v1/db/{Uri.EscapeDataString(database)}/{Uri.EscapeDataString(table)}")
             {
                 Query = OrvanoQuery.Of(("select", OrvanoQuery.Format(select))),
                 Body = OrvanoSdkJson.Encode(body),
@@ -289,20 +306,22 @@ public sealed class RowDryRun
     /// Create 1 to 1,000 rows in one transaction: every row is checked first, then all are inserted or none.
     /// <para/>
     /// Needs the scope database.write.
-    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
     /// <para/>
     /// A dry run: nothing is changed.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="body">The request body.</param>
     /// <param name="select">The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<DryRunResult<DbRowBulkResult>> CreateManyAsync(string table, DbRowBulkInsert body, string? select = null, CancellationToken cancellationToken = default)
+    public async Task<DryRunResult<DbRowBulkResult>> CreateManyAsync(string database, string table, DbRowBulkInsert body, string? select = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(body);
         var answer = await _transport.SendAsync(
-            new ApiCall("row.create_many", HttpMethod.Post, $"/v1/db/{Uri.EscapeDataString(table)}/bulk")
+            new ApiCall("row.create_many", HttpMethod.Post, $"/v1/db/{Uri.EscapeDataString(database)}/{Uri.EscapeDataString(table)}/bulk")
             {
                 Query = OrvanoQuery.Of(("select", OrvanoQuery.Format(select))),
                 Body = OrvanoSdkJson.Encode(body),
@@ -320,22 +339,24 @@ public sealed class RowDryRun
     /// Update a row: columns left out stay, columns sent as null are cleared.
     /// <para/>
     /// Needs the scope database.write.
-    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
     /// <para/>
     /// A dry run: nothing is changed.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="rowId">The <c>row_id</c> parameter.</param>
     /// <param name="body">The request body.</param>
     /// <param name="select">The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<DryRunResult<JsonObject>> UpdateAsync(string table, string rowId, JsonObject body, string? select = null, CancellationToken cancellationToken = default)
+    public async Task<DryRunResult<JsonObject>> UpdateAsync(string database, string table, string rowId, JsonObject body, string? select = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(rowId);
         ArgumentNullException.ThrowIfNull(body);
         var answer = await _transport.SendAsync(
-            new ApiCall("row.update", HttpMethod.Patch, $"/v1/db/{Uri.EscapeDataString(table)}/{Uri.EscapeDataString(rowId)}")
+            new ApiCall("row.update", HttpMethod.Patch, $"/v1/db/{Uri.EscapeDataString(database)}/{Uri.EscapeDataString(table)}/{Uri.EscapeDataString(rowId)}")
             {
                 Query = OrvanoQuery.Of(("select", OrvanoQuery.Format(select))),
                 Body = OrvanoSdkJson.Encode(body),
@@ -353,19 +374,21 @@ public sealed class RowDryRun
     /// Delete a row. A row a restrict relation still points at cannot be deleted.
     /// <para/>
     /// Needs the scope database.write.
-    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+    /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
     /// <para/>
     /// A dry run: nothing is changed.
     /// </summary>
+    /// <param name="database">The database's name. Every project has the database default; other names come from creating a database.</param>
     /// <param name="table">The <c>table</c> parameter.</param>
     /// <param name="rowId">The <c>row_id</c> parameter.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task<DryRunResult<JsonNode?>> DeleteAsync(string table, string rowId, CancellationToken cancellationToken = default)
+    public async Task<DryRunResult<JsonNode?>> DeleteAsync(string database, string table, string rowId, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(rowId);
         var answer = await _transport.SendAsync(
-            new ApiCall("row.delete", HttpMethod.Delete, $"/v1/db/{Uri.EscapeDataString(table)}/{Uri.EscapeDataString(rowId)}")
+            new ApiCall("row.delete", HttpMethod.Delete, $"/v1/db/{Uri.EscapeDataString(database)}/{Uri.EscapeDataString(table)}/{Uri.EscapeDataString(rowId)}")
             {
                 Authenticated = true,
                 ProjectScope = ProjectScope.Required,

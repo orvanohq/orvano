@@ -21,6 +21,9 @@ public static class ConfigSections
     /// <summary><c>storage.buckets</c>.</summary>
     public const string Buckets = "storage.buckets";
 
+    /// <summary><c>databases</c>: the project's databases besides <c>default</c> (spec 0094, AC-23).</summary>
+    public const string Databases = "databases";
+
     /// <summary><c>database</c>: the migration files.</summary>
     public const string Database = "database";
 
@@ -44,7 +47,7 @@ public static class ConfigSections
 
     /// <summary>Every part, in the format's order.</summary>
     public static IReadOnlyList<string> All { get; } =
-        [SignInMethods, Security, OAuthProviders, Platforms, Buckets, Database, Rooms, Topics, Templates, Functions, Secrets, Webhooks];
+        [SignInMethods, Security, OAuthProviders, Platforms, Buckets, Databases, Database, Rooms, Topics, Templates, Functions, Secrets, Webhooks];
 
     /// <summary>The part's place in <see cref="All"/>.</summary>
     public static int Rank(string section) => All.ToList().IndexOf(section) is var i and >= 0

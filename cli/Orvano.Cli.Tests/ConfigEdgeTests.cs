@@ -15,7 +15,7 @@ namespace Orvano.Cli.Tests;
 /// </summary>
 public sealed class ConfigEdgeTests : IDisposable
 {
-    private const string Applied = "/v1/db/migrations?status=applied&limit=200";
+    private const string Applied = "/v1/db/default/migrations?status=applied&limit=200";
 
     private readonly TestCli _cli = new();
 
@@ -115,6 +115,7 @@ public sealed class ConfigEdgeTests : IDisposable
         _cli.SignIn();
         _cli.Link();
         _cli.WriteMigration("20261208100000_tags.json", """{"description":"Old","operations":[{"type":"create_table","table":"old"}]}""");
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
         _cli.Api.On(HttpMethod.Get, Applied, 200, Answers.Page(
             Answers.Migration("mig_1", "applied", "Old", 1, appliedAt: "2026-12-08T09:00:00Z"),
             Answers.Migration("mig_2", "applied", "Tags", 2, appliedAt: "2026-12-08T10:00:00.100Z"),
@@ -137,7 +138,7 @@ public sealed class ConfigEdgeTests : IDisposable
         Assert.False(Read("20261208120000_posts.json").AsObject().ContainsKey("description"));
 
         // Every applied migration now pairs with a file, so status shows none remote only and a second pull writes nothing.
-        _cli.Api.On(HttpMethod.Get, "/v1/db/schema", 200, """{"version":5,"tables":[]}""");
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/schema", 200, """{"version":5,"tables":[]}""");
         Assert.Equal(0, await _cli.RunAsync("db", "migrate", "status", "--json"));
         Assert.Empty(_cli.OutJson["remote_only"]!.AsArray());
         Assert.Equal(0, await _cli.RunAsync("db", "pull", "--json"));
@@ -152,17 +153,18 @@ public sealed class ConfigEdgeTests : IDisposable
         Start("""{ "version": 1, "database": { "migrations": "orvano/migrations" } }""");
         _cli.WriteMigration("20261201000000_make.json", """{"operations":[{"type":"create_table","table":"scratch"}]}""");
         _cli.WriteMigration("20261202000000_drop.json", """{"operations":[{"type":"drop_table","table":"scratch"}]}""");
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
         _cli.Api.On(HttpMethod.Get, Applied, 200, Answers.Page());
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations",
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations",
             _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", "check")), ("Orvano-Dry-Run", "true")),
             _ => Json(201, Answers.Migration("mig_1", "planned", "20261201000000_make")),
             _ => Json(201, Answers.Migration("mig_2", "planned", "20261202000000_drop", confirm: """["scratch"]""")));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_1/apply", 200, Answers.Migration("mig_1", "applied", "20261201000000_make", 1));
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_2/apply", 200, Answers.Migration("mig_2", "applied", "20261202000000_drop", 2));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_1/apply", 200, Answers.Migration("mig_1", "applied", "20261201000000_make", 1));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_2/apply", 200, Answers.Migration("mig_2", "applied", "20261202000000_drop", 2));
 
         Assert.Equal(0, await _cli.RunAsync("apply", "--json"));
 
-        Assert.Equal(["scratch"], _cli.Api.To(HttpMethod.Post, "/v1/db/migrations/mig_2/apply")[0].Json!["confirm"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal(["scratch"], _cli.Api.To(HttpMethod.Post, "/v1/db/default/migrations/mig_2/apply")[0].Json!["confirm"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Equal(2, _cli.OutJson["migrations"]!.AsArray().Count);
     }
 
@@ -171,8 +173,9 @@ public sealed class ConfigEdgeTests : IDisposable
     {
         Start("""{ "version": 1, "database": { "migrations": "orvano/migrations" } }""");
         _cli.WriteMigration("20261202000000_drop.json", """{"operations":[{"type":"drop_table","table":"posts"}]}""");
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
         _cli.Api.On(HttpMethod.Get, Applied, 200, Answers.Page());
-        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations",
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations",
             _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", "check", confirm: """["posts"]""")), ("Orvano-Dry-Run", "true")));
 
         Assert.Equal(8, await _cli.RunAsync("apply", "--yes", "--json"));
@@ -244,6 +247,7 @@ public sealed class ConfigEdgeTests : IDisposable
             _cli.Api.On(HttpMethod.Get, path + "?limit=100", 200, None);
         }
 
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
         _cli.Api.On(HttpMethod.Get, Applied, 200, Answers.Page());
         _cli.Api.On(HttpMethod.Get, "/v1/storage/buckets?limit=100", 200,
             """{"data":[{"id":"bkt_01jf0000000000000000000001","name":"docs","public":false,"max_file_size":1,"allowed_mime_types":[],"rules":{"read":[],"create":[],"update":[],"delete":[]}}],"next_cursor":null}""");

@@ -22,6 +22,10 @@ public sealed class ContextTests : IDisposable
           "indexes":[],"rules":{"read":["anyone"],"create":["users"],"update":["owner"],"delete":[]}}]}
         """;
 
+    private const string Databases = """
+        {"data":[{"id":"prj_01jf0000000000000000000000","name":"default","type":"postgres","default":true,"table_count":1,"created_at":"2026-12-08T12:00:00Z"}],"next_cursor":null}
+        """;
+
     private readonly TestCli _cli = new();
 
     public ContextTests()
@@ -35,7 +39,8 @@ public sealed class ContextTests : IDisposable
     private void Everything(bool functionsRefused = false)
     {
         _cli.Api.On(HttpMethod.Get, "/v1/project/overview", 200, Overview);
-        _cli.Api.On(HttpMethod.Get, "/v1/db/schema", 200, Schema);
+        _cli.Api.On(HttpMethod.Get, "/v1/db/databases?limit=200", 200, Databases);
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/schema", 200, Schema);
         _cli.Api.On(HttpMethod.Get, "/v1/storage/buckets?limit=200", 200, """
             {"data":[{"id":"bkt_1","name":"covers","public":true,"max_file_size":5242880,"allowed_mime_types":["image/png"],"rules":{"read":["anyone"]},"secret_note":"x"}],
              "next_cursor":"b2"}
@@ -69,7 +74,7 @@ public sealed class ContextTests : IDisposable
 
         Assert.Equal(0, await _cli.RunAsync("context"));
         var text = _cli.Out;
-        Assert.StartsWith("# Orvano project blog (prj_01jf0000000000000000000000)\n\nInstance: https://orvano.example.com\n\n## Tables\n\n### posts\n", text, StringComparison.Ordinal);
+        Assert.StartsWith("# Orvano project blog (prj_01jf0000000000000000000000)\n\nInstance: https://orvano.example.com\n\n## Databases\n\n### Database default (postgres)\n\n#### posts\n", text, StringComparison.Ordinal);
         Assert.Contains("- title: text\n", text, StringComparison.Ordinal);
         Assert.Contains("- author_id: uuid? -> users\n", text, StringComparison.Ordinal);
         Assert.Contains("- state: enum (one of draft, live)\n", text, StringComparison.Ordinal);
@@ -94,9 +99,10 @@ public sealed class ContextTests : IDisposable
 
         Assert.Equal(0, await _cli.RunAsync("context", "--json"));
         var json = _cli.OutJson.AsObject();
-        Assert.Equal(["url", "project", "tables", "buckets", "functions", "auth"], json.Select(p => p.Key));
+        Assert.Equal(["url", "project", "databases", "buckets", "functions", "auth"], json.Select(p => p.Key));
+        Assert.Equal(["name", "type", "tables"], json["databases"]![0]!.AsObject().Select(p => p.Key));
         Assert.Equal(["id", "name"], json["project"]!.AsObject().Select(p => p.Key));
-        Assert.Equal(["name", "columns", "rules"], json["tables"]![0]!.AsObject().Select(p => p.Key));
+        Assert.Equal(["name", "columns", "rules"], json["databases"]![0]!["tables"]![0]!.AsObject().Select(p => p.Key));
         Assert.Equal(["name", "public", "max_file_size", "allowed_mime_types"], json["buckets"]![0]!.AsObject().Select(p => p.Key));
         Assert.Equal(2, json["buckets"]!.AsArray().Count);
         Assert.Equal(["name", "runtime", "active"], json["functions"]![0]!.AsObject().Select(p => p.Key));
@@ -122,7 +128,7 @@ public sealed class ContextTests : IDisposable
     [Fact]
     public async Task Any_other_failure_ends_the_command()
     {
-        _cli.Api.On(HttpMethod.Get, "/v1/db/schema", _ => Problem(404, "project.not_found"));
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/schema", _ => Problem(404, "project.not_found"));
         Everything();
         Assert.Equal(5, await _cli.RunAsync("context"));
     }
@@ -131,14 +137,15 @@ public sealed class ContextTests : IDisposable
     public async Task An_empty_project_says_none_yet()
     {
         _cli.Api.On(HttpMethod.Get, "/v1/project/overview", 200, Overview);
-        _cli.Api.On(HttpMethod.Get, "/v1/db/schema", 200, """{"version":0,"updated_at":null,"tables":[]}""");
+        _cli.Api.On(HttpMethod.Get, "/v1/db/databases?limit=200", 200, Databases);
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/schema", 200, """{"version":0,"updated_at":null,"tables":[]}""");
         _cli.Api.On(HttpMethod.Get, "/v1/storage/buckets?limit=200", 200, """{"data":[],"next_cursor":null}""");
         _cli.Api.On(HttpMethod.Get, "/v1/functions?limit=200", 200, """{"data":[],"next_cursor":null}""");
         _cli.Api.On(HttpMethod.Get, "/v1/auth/sign_in_methods", _ => Problem(403, "auth.scope_required"));
         _cli.Api.On(HttpMethod.Get, "/v1/oauth_providers?limit=200", 200, """{"data":[],"next_cursor":null}""");
 
         Assert.Equal(0, await _cli.RunAsync("context"));
-        Assert.Contains("## Tables\n\nNone yet.\n", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains("## Databases\n\n### Database default (postgres)\n\nNo tables yet.\n", _cli.Out, StringComparison.Ordinal);
         Assert.Contains("- methods: " + ContextCommand.NotShown, _cli.Out, StringComparison.Ordinal);
         Assert.Contains("- OAuth providers: none", _cli.Out, StringComparison.Ordinal);
     }

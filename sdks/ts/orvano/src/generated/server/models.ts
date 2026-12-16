@@ -84,6 +84,11 @@ export type AuditTarget = {
   id: string | null;
 };
 
+export type CreateDatabaseRequest = {
+  name: string;
+  type?: "postgres" | null;
+};
+
 export type CreateTemplateRequest = {
   key: string;
   name: string;
@@ -127,6 +132,17 @@ export type CurrentAgentToken = {
   updated_at: string;
   oauth_client: AgentTokenOAuthClient | null;
   project: AgentTokenProject;
+};
+
+export type DatabaseId = `dbs_${string}`;
+
+export type DatabaseInfo = {
+  id: DatabaseId;
+  name: string;
+  type: string;
+  default: boolean;
+  table_count: number;
+  created_at: string;
 };
 
 export type DbTransactionOp =

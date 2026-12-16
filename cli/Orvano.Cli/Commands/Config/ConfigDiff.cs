@@ -90,6 +90,11 @@ internal static class ConfigDiff
             diff.Buckets(buckets, bucketsNow);
         }
 
+        if (SectionOf(file, ConfigSections.Databases) is JsonArray databases && answers.Databases is { } databasesNow)
+        {
+            diff.Databases(databases, databasesNow);
+        }
+
         if (SectionOf(file, ConfigSections.Rooms) is JsonObject rooms && answers.Rooms is { } roomsNow)
         {
             diff.Rooms(rooms, roomsNow);
@@ -539,6 +544,71 @@ internal static class ConfigDiff
                         Confirm = $"bucket:{name}",
                         Method = HttpMethod.Delete,
                         Path = $"/v1/storage/buckets/{Escape(name)}",
+                    });
+            }
+        }
+
+        // ---- databases (spec 0094, AC-23) ------------------------------------------------------------------------
+
+        // Created before the migrations run (step 6), deleted after every other delete (ConfigChange.OrderKey).
+        // default is never created or deleted; a database has no field to update (no rename, one type).
+        public void Databases(JsonArray want, IReadOnlyList<JsonObject> now)
+        {
+            var have = now.Select(d => d["name"]?.GetValue<string>() ?? "").Where(n => n.Length > 0).ToHashSet(StringComparer.Ordinal);
+            var listed = new HashSet<string>(StringComparer.Ordinal) { ConfigExport.DefaultDatabase };
+            foreach (var entry in want.OfType<JsonObject>().OrderBy(e => e["name"]!.GetValue<string>(), StringComparer.Ordinal))
+            {
+                var name = entry["name"]!.GetValue<string>();
+                if (!listed.Add(name) || have.Contains(name))
+                {
+                    continue;
+                }
+
+                var body = new JsonObject { ["name"] = name };
+                var fields = new JsonObject { ["name"] = FromTo(null, name) };
+                if (entry["type"] is JsonNode type)
+                {
+                    body["type"] = type.DeepClone();
+                    fields["type"] = FromTo(null, type);
+                }
+
+                Add(new ConfigChange
+                {
+                    Section = ConfigSections.Databases,
+                    Key = name,
+                    Action = ChangeAction.Create,
+                    Step = 6,
+                    Fields = fields,
+                    Method = HttpMethod.Post,
+                    Path = "/v1/db/databases",
+                    Body = body,
+                });
+            }
+
+            foreach (var name in have.Where(n => !listed.Contains(n)).Order(StringComparer.Ordinal))
+            {
+                Add(Agent
+                    ? new ConfigChange
+                    {
+                        Section = ConfigSections.Databases,
+                        Key = name,
+                        Action = ChangeAction.RequestDelete,
+                        Step = 6,
+                        Who = Who.Approval,
+                        Confirm = $"database:{name}",
+                        Method = HttpMethod.Post,
+                        Path = $"/v1/db/databases/{Escape(name)}/request_delete",
+                        Body = [],
+                    }
+                    : new ConfigChange
+                    {
+                        Section = ConfigSections.Databases,
+                        Key = name,
+                        Action = ChangeAction.Delete,
+                        Step = 6,
+                        Confirm = $"database:{name}",
+                        Method = HttpMethod.Delete,
+                        Path = $"/v1/db/databases/{Escape(name)}?confirm={Escape(name)}",
                     });
             }
         }

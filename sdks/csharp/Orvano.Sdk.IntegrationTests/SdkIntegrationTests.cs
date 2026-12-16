@@ -97,6 +97,28 @@ public sealed class SdkIntegrationTests
         }
     }
 
+    // Spec 0094, AC-25: Db.Database picks another database, whose rows stay apart from default's.
+    [Fact]
+    public async Task Rows_of_another_database_stay_apart()
+    {
+        using var orvano = Connect(TestServer.Read());
+        var title = $"cs-analytics-{Unique}";
+        var analytics = orvano.Db.Database("analytics").Table(Tables.Notes);
+
+        var id = await orvano.Db.Database("analytics").From("notes").InsertIdAsync(new JsonObject { ["title"] = title }, cancellationToken: Token);
+        try
+        {
+            Assert.Equal(title, (await analytics.FindAsync(id, Token))?.Title);
+            Assert.Empty((await orvano.Db.From("notes").Eq("title", title).PageAsync(Token)).Data);
+            var missing = await Assert.ThrowsAsync<OrvanoApiException>(() => orvano.Db.Database("nowhere").From("notes").CountAsync(Token));
+            Assert.Equal("db.database_not_found", missing.Code);
+        }
+        finally
+        {
+            await analytics.DeleteAsync(id, cancellationToken: Token);
+        }
+    }
+
     [Fact]
     public async Task A_file_uploads_downloads_byte_equal_and_deletes()
     {
@@ -162,7 +184,7 @@ public sealed class SdkIntegrationTests
     {
         var server = TestServer.Read();
         using var http = new HttpClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(server.Url, "/v1/db/types?lang=cs"));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(server.Url, "/v1/db/default/types?lang=cs"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", server.CliToken);
         request.Headers.Add("Orvano-Project", server.Project);
         using var response = await http.SendAsync(request, Token);

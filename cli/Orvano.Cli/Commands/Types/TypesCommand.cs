@@ -24,6 +24,7 @@ internal static class TypesCommand
         {
             Lang,
             Out,
+            DbCommands.Database,
         };
         command.SetAction(Cli.Action(host, RunAsync));
         return command;
@@ -39,6 +40,7 @@ internal static class TypesCommand
     private static async Task RunAsync(CliContext context, ParseResult parse, CancellationToken cancellationToken)
     {
         var lang = parse.GetValue(Lang)!;
+        var database = DbCommands.DatabaseOf(parse);
         var outFlag = parse.GetValue(Out);
         var path = outFlag is null ? null : Path.GetFullPath(outFlag, context.Host.WorkingDirectory);
         if (path is not null && Directory.Exists(path))
@@ -54,7 +56,7 @@ internal static class TypesCommand
         DbTypes types = null!;
         await DbCommands.InProjectAsync(project, async () =>
         {
-            types = await api.GetAsync($"/v1/db/types?lang={lang}", CliJsonContext.Default.DbTypes, cancellationToken, DbCommands.InProject(project)).ConfigureAwait(false);
+            types = await api.GetAsync($"{DbCommands.Base(database)}/types?lang={lang}", CliJsonContext.Default.DbTypes, cancellationToken, DbCommands.InProject(project)).ConfigureAwait(false);
         }).ConfigureAwait(false);
 
         if (path is null)

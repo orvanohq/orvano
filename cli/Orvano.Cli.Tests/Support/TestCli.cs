@@ -275,6 +275,17 @@ internal static class Answers
 
     public static string Page(params string[] migrations) => $$"""{"data":[{{string.Join(",", migrations)}}],"next_cursor":null}""";
 
+    /// <summary>The path of the database list orvano plan, apply and pull read (spec 0094, AC-23).</summary>
+    public const string DatabaseList = "/v1/db/databases?limit=100";
+
+    /// <summary>A database list page (spec 0094): <c>default</c>, then each of <paramref name="names"/>.</summary>
+    public static string Databases(params string[] names) =>
+        Page([Database("default", isDefault: true), .. names.Select(n => Database(n))]);
+
+    /// <summary>One database as the list answers it.</summary>
+    public static string Database(string name, bool isDefault = false) =>
+        $$"""{"id":"dbs_01jf00000000000000000000{{name.Length:00}}","name":"{{name}}","type":"postgres","default":{{(isDefault ? "true" : "false")}},"table_count":0,"created_at":"2026-12-08T12:00:00Z"}""";
+
     public static string DryRun(string result, int status = 201) => $$"""{"dry_run":true,"status":{{status}},"result":{{result}},"effects":[]}""";
 }
 

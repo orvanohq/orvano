@@ -55,7 +55,7 @@ public sealed class ConfigCommandTests : IDisposable
         Assert.Equal("bucket:old", plan["changes"]![2]!["confirm"]!.GetValue<string>());
         Assert.True(plan["changes"]![2]!["destructive"]!.GetValue<bool>());
         Assert.Matches("^sha256:[0-9a-f]{64}$", plan["digest"]!.GetValue<string>());
-        Assert.Equal(["auth.sign_in_methods", "auth.security", "auth.oauth_providers", "platforms", "database", "realtime.rooms", "email.topics",
+        Assert.Equal(["auth.sign_in_methods", "auth.security", "auth.oauth_providers", "platforms", "databases", "database", "realtime.rooms", "email.topics",
             "email.templates", "functions", "secrets", "webhooks"], plan["unmanaged"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Empty(Changes());
     }
@@ -248,7 +248,8 @@ public sealed class ConfigCommandTests : IDisposable
             Page("""{"provider":"google","configured":true,"enabled":true,"client_id":"web.apps.example.com","native_client_ids":[],"has_secret":true}"""));
         _cli.Api.On(HttpMethod.Get, "/v1/platforms?limit=100", 200, Page());
         _cli.Api.On(HttpMethod.Get, Buckets, 200, Page(Bucket("docs")));
-        _cli.Api.On(HttpMethod.Get, "/v1/db/migrations?status=applied&limit=200", 200, Answers.Page());
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/migrations?status=applied&limit=200", 200, Answers.Page());
         _cli.Api.On(HttpMethod.Get, "/v1/realtime/room_rules?limit=100", 200, Page());
         _cli.Api.On(HttpMethod.Get, "/v1/email/topics?limit=100", 200, Page());
         _cli.Api.On(HttpMethod.Get, "/v1/email/templates?limit=100", 200, Page());
@@ -277,7 +278,8 @@ public sealed class ConfigCommandTests : IDisposable
     public async Task A_migration_with_no_file_stops_apply_until_db_pull_writes_it()
     {
         Start("""{ "version": 1, "database": { "migrations": "orvano/migrations" } }""");
-        _cli.Api.On(HttpMethod.Get, "/v1/db/migrations?status=applied&limit=200", 200,
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/migrations?status=applied&limit=200", 200,
             Answers.Page(Answers.Migration("mig_01jf8k2m4q0000000000000001", "applied", "Add tags from the console!", version: 1)));
 
         Assert.Equal(7, await _cli.RunAsync("apply", "--json"));

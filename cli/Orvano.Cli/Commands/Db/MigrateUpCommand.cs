@@ -25,7 +25,7 @@ internal static class MigrateUpCommand
 
     public static Command Create(CliHost host)
     {
-        var command = new Command("up", "Apply every pending migration file to the project, in name order.") { Confirm, Yes, Reason };
+        var command = new Command("up", "Apply every pending migration file to the project, in name order.") { Confirm, Yes, Reason, DbCommands.Database };
         command.SetAction(Cli.Action(host, RunAsync));
         return command;
     }
@@ -33,17 +33,18 @@ internal static class MigrateUpCommand
     private static async Task RunAsync(CliContext context, ParseResult parse, CancellationToken cancellationToken)
     {
         _ = MigrationRunner.CheckReason(parse.GetValue(Reason));
-        var files = MigrationFiles.Read(context.Root.MigrationsFolder);
+        var database = DbCommands.DatabaseOf(parse);
+        var files = MigrationFiles.Read(DbCommands.FolderOf(context.Root, database));
         var instance = context.ResolveInstance();
         var credential = context.ResolveCredential(instance);
         using var api = context.Api(instance, credential);
         var project = await context.ResolveProjectAsync(api, instance, cancellationToken, credential).ConfigureAwait(false);
-        await DbCommands.InProjectAsync(project, () => UpAsync(context, parse, api, project, files, cancellationToken)).ConfigureAwait(false);
+        await DbCommands.InProjectAsync(project, () => UpAsync(context, parse, api, project, database, files, cancellationToken)).ConfigureAwait(false);
     }
 
-    private static async Task UpAsync(CliContext context, ParseResult parse, ApiClient api, ProjectRef project, IReadOnlyList<MigrationFile> files, CancellationToken cancellationToken)
+    private static async Task UpAsync(CliContext context, ParseResult parse, ApiClient api, ProjectRef project, string database, IReadOnlyList<MigrationFile> files, CancellationToken cancellationToken)
     {
-        var applied = await DbCommands.ListAppliedAsync(api, project, cancellationToken).ConfigureAwait(false);
+        var applied = await DbCommands.ListAppliedAsync(api, project, database, cancellationToken).ConfigureAwait(false);
         var pending = MigrationFiles.Match(files, applied).Files.Where(f => f.Applied is null).ToList();
         if (pending.FirstOrDefault(f => f.File.Operations.Count == 0) is { } empty)
         {
@@ -52,7 +53,7 @@ internal static class MigrateUpCommand
 
         if (pending.Count == 0)
         {
-            var version = await DbCommands.SchemaVersionAsync(api, project, cancellationToken).ConfigureAwait(false);
+            var version = await DbCommands.SchemaVersionAsync(api, project, database, cancellationToken).ConfigureAwait(false);
             if (context.DryRun)
             {
                 PrintCheck(context, new MigrateUpCheckResult(true, project, [], [], [], []));
@@ -66,7 +67,7 @@ internal static class MigrateUpCommand
         }
 
         // The check: one dry run plan of every pending operation in order, when they fit in one plan.
-        var check = await MigrationRunner.CheckAsync(api, project, pending, cancellationToken).ConfigureAwait(false);
+        var check = await MigrationRunner.CheckAsync(api, project, database, pending, cancellationToken).ConfigureAwait(false);
         var needed = check.Confirm
             .Concat(pending.SelectMany(f => MigrationFiles.LocalConfirm(f.File.Operations)))
             .Distinct(StringComparer.Ordinal)
@@ -105,7 +106,7 @@ internal static class MigrateUpCommand
             context.Output.Notice($"Applying {file.File.File}...");
             try
             {
-                var (ran, waits) = await MigrationRunner.ApplyAsync(context, api, project, file, confirmed, reason, cancellationToken).ConfigureAwait(false);
+                var (ran, waits) = await MigrationRunner.ApplyAsync(context, api, project, database, file, confirmed, reason, cancellationToken).ConfigureAwait(false);
                 if (waits is not null)
                 {
                     // Spec 0061, AC-20: the plan stays planned for a person; nothing after it may run first.
@@ -124,7 +125,7 @@ internal static class MigrateUpCommand
             }
         }
 
-        var schemaVersion = await DbCommands.SchemaVersionAsync(api, project, cancellationToken).ConfigureAwait(false);
+        var schemaVersion = await DbCommands.SchemaVersionAsync(api, project, database, cancellationToken).ConfigureAwait(false);
         PrintApplied(context, new MigrateUpResult(project, done, schemaVersion));
     }
 

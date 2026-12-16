@@ -147,14 +147,35 @@ abstract final class OrvanoErrorCodes {
   /// Console not built
   static const String consoleNotBuilt = 'console.not_built';
 
+  /// Another change holds the schema
+  static const String dbApplyInProgress = 'db.apply_in_progress';
+
   /// No such column
   static const String dbColumnNotFound = 'db.column_not_found';
 
   /// The row no longer matches the filter
   static const String dbConditionFailed = 'db.condition_failed';
 
+  /// Confirm what this change drops
+  static const String dbConfirmationRequired = 'db.confirmation_required';
+
+  /// The database is in use
+  static const String dbDatabaseBusy = 'db.database_busy';
+
+  /// The name is taken
+  static const String dbDatabaseExists = 'db.database_exists';
+
+  /// No such database
+  static const String dbDatabaseNotFound = 'db.database_not_found';
+
+  /// The default database cannot be deleted
+  static const String dbDatabaseProtected = 'db.database_protected';
+
   /// The file does not exist
   static const String dbFileNotFound = 'db.file_not_found';
+
+  /// A database limit was reached
+  static const String dbLimitReached = 'db.limit_reached';
 
   /// The table's rules do not allow this
   static const String dbPermissionDenied = 'db.permission_denied';
