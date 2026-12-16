@@ -25,7 +25,10 @@ Future<void> main() async {
   );
 
   // One socket for every channel. A filter keeps only rows whose columns all equal these values.
-  final notes = orvano.realtime.channel('db.default.notes', filter: {'done': false});
+  final notes = orvano.realtime.channel(
+    'db.default.notes',
+    filter: {'done': false},
+  );
 
   // A broadcast stream: listen before you fetch, so nothing written in between is missed.
   notes.stream.listen(

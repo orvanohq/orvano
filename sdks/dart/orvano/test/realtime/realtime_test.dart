@@ -51,7 +51,8 @@ void main() {
           () => rig.realtime.channel('db.Notes'),
           () => rig.realtime.channel('account', filter: {'a': 1}),
           () => rig.realtime.channel('db.default.notes', filter: {}),
-          () => rig.realtime.channel('db.default.notes', filter: {'a': <int>[]}),
+          () =>
+              rig.realtime.channel('db.default.notes', filter: {'a': <int>[]}),
           () => rig.realtime.presence('a..b'),
           () => rig.realtime.broadcast(''),
         ]) {
@@ -66,7 +67,10 @@ void main() {
       'subscribes after ready and delivers each event once, also when one frame names it twice (AC-3, AC-11)',
       () async {
         final rig = Rig();
-        final notes = rig.realtime.channel('db.default.notes', filter: {'done': false});
+        final notes = rig.realtime.channel(
+          'db.default.notes',
+          filter: {'done': false},
+        );
         final got = <RealtimeMessage>[];
         notes.stream.listen(got.add);
         final s = await rig.connect();
