@@ -372,7 +372,10 @@ function provisionRoutes(): Record<string, Route> {
       status: 201,
       body: { id: "mig_1", confirm: ["drop notes.old"] },
     }),
-    "POST /v1/db/default/migrations/mig_1/apply": () => ({ status: 200, body: {} }),
+    "POST /v1/db/default/migrations/mig_1/apply": () => ({
+      status: 200,
+      body: {},
+    }),
     "POST /v1/db/default/notes": () => ({ status: 201, body: {} }),
     "POST /v1/storage/buckets": () => ({ status: 201, body: {} }),
     "POST /v1/agent_tokens": () => ({
