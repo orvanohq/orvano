@@ -66,7 +66,9 @@ client.realtime.on("status", (status) => {
 });
 
 // One socket for every channel. A filter keeps only rows whose columns all equal these values.
-const notes = client.realtime.channel("db.notes", { filter: { done: false } });
+const notes = client.realtime.channel("db.default.notes", {
+  filter: { done: false },
+});
 
 // Callbacks: each `on` answers a function that removes the listener.
 notes.on("event", (event) => {
@@ -96,7 +98,7 @@ notes.on("status", (status) => {
 // Or a loop: breaking out of it closes the channel.
 async function firstTwo(): Promise<RealtimeMessage[]> {
   const seen: RealtimeMessage[] = [];
-  for await (const message of client.realtime.channel("db.notes")) {
+  for await (const message of client.realtime.channel("db.default.notes")) {
     seen.push(message);
     if (seen.length === 2) {
       break;
@@ -154,7 +156,7 @@ export function LiveNotes({ userName }: { userName: string }) {
   const router = useRouter();
 
   // Opens db.notes in an effect and closes it on unmount. The callbacks may change on every render.
-  const { status, error } = useRealtime(orvano.realtime, "db.notes", {
+  const { status, error } = useRealtime(orvano.realtime, "db.default.notes", {
     filter: { done: false },
     // A note changed here or on another device: render the server list again.
     onEvent: () => router.refresh(),
@@ -214,7 +216,7 @@ class _LiveNotesState extends State<LiveNotes> {
       // written in between is missed.
       final notes = OrvanoProvider.of(
         context,
-      ).client.realtime.channel('db.notes');
+      ).client.realtime.channel('db.default.notes');
       notes.stream.listen((_) => _reload(), onError: (Object _) {});
       _notes = notes;
       _reload();

@@ -62,27 +62,27 @@ An access token lives 15 minutes. Before `expires_at`, refresh the session as us
 {
   "type": "subscribe",
   "id": "room",
-  "channel": "db.messages",
+  "channel": "db.default.messages",
   "filter": { "room_id": 42 }
 }
 ```
 
 The `id` is yours (up to 64 letters, digits, `_` or `-`), unique on the connection. The answer is `subscribed` with the same `id`, or an `error` with that `id`. `{"type": "unsubscribe", "id": "room"}` ends it.
 
-| Channel               | What it carries                                                                      | Who may subscribe                                                                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `db.{table}`          | Row events of one table, with an optional filter                                     | Anyone; a key or agent token also needs `database.read`                                                                                                     |
-| `db.{table}.{row_id}` | Row events of one row (its ID a lowercase UUID)                                      | The same as `db.{table}`                                                                                                                                    |
-| `storage.{bucket}`    | File events of one bucket                                                            | A key or an agent token holding `storage.read`, or a user or guest the bucket's `read` rule can let read some file; others get `realtime.channel_not_found` |
-| `account`             | The signed in user's own account and session events                                  | End users only                                                                                                                                              |
-| `presence.{room}`     | Who is in a room, with a state each ([presence](/docs/realtime/presence-broadcast/)) | Whoever the room's [rules](/docs/realtime/room-rules/) let join; signed in users by default                                                                 |
-| `broadcast.{room}`    | Short messages to everyone else in a room, never stored                              | The same as `presence.{room}`                                                                                                                               |
+| Channel                          | What it carries                                                                      | Who may subscribe                                                                                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db.{database}.{table}`          | Row events of one table, with an optional filter                                     | Anyone; a key or agent token also needs `database.read`                                                                                                     |
+| `db.{database}.{table}.{row_id}` | Row events of one row (its ID a lowercase UUID)                                      | The same as `db.{database}.{table}`                                                                                                                         |
+| `storage.{bucket}`               | File events of one bucket                                                            | A key or an agent token holding `storage.read`, or a user or guest the bucket's `read` rule can let read some file; others get `realtime.channel_not_found` |
+| `account`                        | The signed in user's own account and session events                                  | End users only                                                                                                                                              |
+| `presence.{room}`                | Who is in a room, with a state each ([presence](/docs/realtime/presence-broadcast/)) | Whoever the room's [rules](/docs/realtime/room-rules/) let join; signed in users by default                                                                 |
+| `broadcast.{room}`               | Short messages to everyone else in a room, never stored                              | The same as `presence.{room}`                                                                                                                               |
 
 A table that does not exist and a table whose read rules are empty for you answer the same, `realtime.channel_not_found`. Whether a row with an ID exists is never checked.
 
 ### Filters
 
-A filter on `db.{table}` is an object of 1 to 8 columns, joined with AND, each compared for equality. A filter only narrows what the read rules already let you see; it can never widen them.
+A filter on `db.{database}.{table}` is an object of 1 to 8 columns, joined with AND, each compared for equality. A filter only narrows what the read rules already let you see; it can never widen them.
 
 | Column type              | Value                         |
 | ------------------------ | ----------------------------- |
@@ -104,7 +104,7 @@ A filter on `db.{table}` is an object of 1 to 8 columns, joined with AND, each c
   "event": {
     "id": "evt_01jf8k2m4q0000000000000000",
     "type": "db.row.created",
-    "topic": "db.messages.created",
+    "topic": "db.default.messages.created",
     "occurred_at": "2026-12-09T10:01:02Z",
     "data": {
       "table": "messages",

@@ -60,7 +60,7 @@ Rules change through a migration, so you see the SQL and the warnings before any
 }
 ```
 
-Each action is optional. Leaving one out (or sending `null`) keeps its current list, and `[]` empties it. The plan answers the operation with all four lists filled in, so you see the rules exactly as they will be. `GET /v1/db/schema` and `GET /v1/db/tables/{table}` answer every table's `rules`.
+Each action is optional. Leaving one out (or sending `null`) keeps its current list, and `[]` empties it. The plan answers the operation with all four lists filled in, so you see the rules exactly as they will be. `GET /v1/db/default/schema` and `GET /v1/db/default/tables/{table}` answer every table's `rules`.
 
 Lists are stored in one order (`any`, `guests`, `users`, `owner`, then `user:` and `label:` entries sorted), without repeats.
 

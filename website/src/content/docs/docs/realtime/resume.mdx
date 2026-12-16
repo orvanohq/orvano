@@ -30,7 +30,11 @@ After the new connection's `ready`, send one `resume` with the cursor and every 
   "type": "resume",
   "cursor": "rsm_AUr0x8...",
   "subscriptions": [
-    { "id": "notes", "channel": "db.notes", "filter": { "done": false } },
+    {
+      "id": "notes",
+      "channel": "db.default.notes",
+      "filter": { "done": false }
+    },
     { "id": "me", "channel": "account" }
   ]
 }

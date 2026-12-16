@@ -32,7 +32,7 @@ async function csrfToken(): Promise<string> {
 }
 
 async function runSql(sql: string, maxRows = 500): Promise<SqlResult> {
-  const response = await fetch("/v1/db/sql", {
+  const response = await fetch("/v1/db/default/sql", {
     method: "POST",
     credentials: "same-origin",
     headers: {

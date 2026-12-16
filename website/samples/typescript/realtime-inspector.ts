@@ -66,7 +66,7 @@ async function open(): Promise<InspectorSession> {
 async function read(cursor: string): Promise<InspectorPage | "busy"> {
   const query = new URLSearchParams({
     cursor,
-    channel: "db.posts",
+    channel: "db.default.posts",
     types: "db.row.created,db.row.deleted",
   });
   const response = await fetch(`/v1/realtime/inspector/events?${query}`, {

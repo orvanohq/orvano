@@ -82,7 +82,7 @@
   "webhooks": [
     {
       "url": "https://hooks.example.com/orvano",
-      "events": ["db.notes.*"],
+      "events": ["db.default.notes.*"],
       "description": null,
       "enabled": true
     }

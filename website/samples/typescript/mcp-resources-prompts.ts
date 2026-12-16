@@ -1,7 +1,7 @@
 // Reads Orvano's MCP resources and prompts the way a coding agent does, with the official TypeScript MCP client:
-// the project's config, its schema, a docs page found by search_docs, and the design_schema prompt. Run it with Node 26:
+// the project's config, its databases and one database's schema, a docs page found by search_docs, and the design_schema prompt. Run it with Node 26:
 // ORVANO_URL=https://orvano.example.com ORVANO_TOKEN=ora_... node mcp-resources-prompts.ts
-// The token needs database.read for orvano://schema; the docs and the config need no scope of their own.
+// The token needs database.read for orvano://databases and orvano://databases/<name>/schema; the docs and the config need no scope of their own.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
@@ -42,6 +42,18 @@ const config = JSON.parse(await read("orvano://project/config")) as Record<
 >;
 console.log(JSON.stringify(config["database"], null, 2));
 console.log(JSON.stringify(config["omitted"] ?? [], null, 2));
+
+// Every database of the project, default first, then one database's tables, rules and indexes.
+const databases = JSON.parse(await read("orvano://databases")) as {
+  data: { name: string; table_count: number }[];
+};
+for (const database of databases.data) {
+  console.log(`${database.name}: ${database.table_count} tables`);
+}
+const schema = JSON.parse(await read("orvano://databases/default/schema")) as {
+  tables: { name: string }[];
+};
+console.log(schema.tables.map((table) => table.name).join(", "));
 
 // search_docs is a tool: it answers the best pages with a snippet, and each hit's uri is a resource.
 const search = await client.callTool({

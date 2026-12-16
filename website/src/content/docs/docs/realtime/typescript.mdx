@@ -11,16 +11,16 @@ Every TypeScript client has `realtime`: `createClient`, `createAdminClient` and 
 
 ## Channels
 
-| Call                                       | Channel               | What it delivers                                                                                      |
-| ------------------------------------------ | --------------------- | ----------------------------------------------------------------------------------------------------- |
-| `realtime.channel("db.notes", { filter })` | `db.{table}`          | Row events of one table; the optional `filter` keeps rows whose 1 to 8 columns all equal their values |
-| `realtime.channel("db.notes.<row id>")`    | `db.{table}.{row_id}` | Events of one row                                                                                     |
-| `realtime.channel("storage.avatars")`      | `storage.{bucket}`    | File events of one bucket                                                                             |
-| `realtime.channel("account")`              | `account`             | The signed in user's own account and session events                                                   |
-| `realtime.presence("doc.42")`              | `presence.{room}`     | Who is in the room, see [presence](#presence)                                                         |
-| `realtime.broadcast("doc.42")`             | `broadcast.{room}`    | Messages to everyone else in the room                                                                 |
+| Call                                               | Channel                          | What it delivers                                                                                      |
+| -------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `realtime.channel("db.default.notes", { filter })` | `db.{database}.{table}`          | Row events of one table; the optional `filter` keeps rows whose 1 to 8 columns all equal their values |
+| `realtime.channel("db.default.notes.<row id>")`    | `db.{database}.{table}.{row_id}` | Events of one row                                                                                     |
+| `realtime.channel("storage.avatars")`              | `storage.{bucket}`               | File events of one bucket                                                                             |
+| `realtime.channel("account")`                      | `account`                        | The signed in user's own account and session events                                                   |
+| `realtime.presence("doc.42")`                      | `presence.{room}`                | Who is in the room, see [presence](#presence)                                                         |
+| `realtime.broadcast("doc.42")`                     | `broadcast.{room}`               | Messages to everyone else in the room                                                                 |
 
-A name that breaks the grammar, or a filter on any channel but `db.{table}`, throws a `TypeError` at once and sends nothing. Each event passes the same [read rules](/docs/database/permissions/) the REST API answers with, for this user, so a user only hears rows they may read.
+A name that breaks the grammar, or a filter on any channel but `db.{database}.{table}`, throws a `TypeError` at once and sends nothing. Each event passes the same [read rules](/docs/database/permissions/) the REST API answers with, for this user, so a user only hears rows they may read.
 
 A channel is `pending` until the server answers, then `subscribed`; `failed` when the server refused or ended it (its `error` says why, such as `realtime.channel_forbidden`), and `closed` after `close()`. Call `close()` when the screen goes away.
 

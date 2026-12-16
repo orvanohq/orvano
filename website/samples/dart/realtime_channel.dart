@@ -25,7 +25,7 @@ Future<void> main() async {
   );
 
   // One socket for every channel. A filter keeps only rows whose columns all equal these values.
-  final notes = orvano.realtime.channel('db.notes', filter: {'done': false});
+  final notes = orvano.realtime.channel('db.default.notes', filter: {'done': false});
 
   // A broadcast stream: listen before you fetch, so nothing written in between is missed.
   notes.stream.listen(
@@ -46,7 +46,7 @@ Future<void> main() async {
   await notes.statusChanges.firstWhere((s) => s == ChannelStatus.subscribed);
   final rows = await orvano.db.from('notes').get();
   print('${rows.length} notes on screen');
-  await orvano.row.create('notes', values: {'title': 'Buy milk'});
+  await orvano.row.create('default', 'notes', values: {'title': 'Buy milk'});
 
   // Presence: who is here, each with a small state, sent again after every reconnect.
   final room = orvano.realtime.presence('doc.42');

@@ -125,7 +125,7 @@ export default async function handler(request: Request): Promise<Response> {
   }
 
   const orvano = createAdminClient({ url, project, apiKey: key });
-  const profile = await orvano.row.get("profiles", userId);
+  const profile = await orvano.row.get("default", "profiles", userId);
 
   // One JSON object per line becomes a structured log line with its level and fields.
   console.log(

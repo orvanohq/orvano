@@ -24,7 +24,9 @@ client.realtime.on("status", (status) => {
 });
 
 // One socket for every channel. A filter keeps only rows whose columns all equal these values.
-const notes = client.realtime.channel("db.notes", { filter: { done: false } });
+const notes = client.realtime.channel("db.default.notes", {
+  filter: { done: false },
+});
 
 // Callbacks: each `on` answers a function that removes the listener.
 notes.on("event", (event) => {
@@ -54,7 +56,7 @@ notes.on("status", (status) => {
 // Or a loop: breaking out of it closes the channel.
 async function firstTwo(): Promise<RealtimeMessage[]> {
   const seen: RealtimeMessage[] = [];
-  for await (const message of client.realtime.channel("db.notes")) {
+  for await (const message of client.realtime.channel("db.default.notes")) {
     seen.push(message);
     if (seen.length === 2) {
       break;

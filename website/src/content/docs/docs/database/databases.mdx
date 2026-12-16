@@ -1,0 +1,72 @@
+---
+title: Databases
+description: Keep separate sets of tables in one project. Every project has a default database, and you can add more, each with its own tables, rules, migrations and SQL console.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A project starts with one database, `default`. You can add more when a set of tables belongs apart: analytics next to your app's data, or a staging copy of a schema. Each database is its own Postgres schema inside your project, with its own tables, rules, migrations, row events and SQL console. Rows of one database never mix with another's.
+
+Every database has a name, an ID (`dbs_…`) and a type. Today the only type is `postgres`; other engines may come later, and the type is there so your code already names it.
+
+<Sample file="typescript/databases.ts" />
+
+## Names
+
+A name starts with a lowercase letter and holds up to 32 lowercase letters, digits and underscores, like `analytics` or `shop_eu`. Names are unique in a project. `default` is every project's first database: it is never created, renamed or deleted, and it does not count toward the limit.
+
+## Create and delete
+
+You can create a database in the console (the Databases page), with the CLI, from your server or as an agent:
+
+```bash
+orvano databases create --name analytics
+orvano databases list
+```
+
+From your server, `POST /v1/databases` with a key holding `database.write`, or `admin.database.create({ name })` in the SDK. Members call `POST /v1/db/databases` (developer and up).
+
+Deleting a database drops all its tables and rows, its rules, its migration history and its SQL console login, for good. Files in storage stay. You repeat the name to confirm:
+
+```bash
+orvano databases delete analytics --confirm analytics
+```
+
+An agent never deletes a database itself. Its request waits for a person to approve it in the console, like a destructive migration.
+
+## Paths name their database
+
+Every per database path carries the database's name after `/v1/db/`:
+
+| What                | Path                             |
+| ------------------- | -------------------------------- |
+| Rows from an app    | `/v1/db/{database}/{table}`      |
+| Migrations          | `/v1/db/{database}/migrations`   |
+| Schema              | `/v1/db/{database}/schema`       |
+| Server transactions | `/v1/db/{database}/transactions` |
+| SQL console         | `/v1/db/{database}/sql`          |
+| Types               | `/v1/db/{database}/types`        |
+
+A name the project does not have answers `404` `db.database_not_found`. A transaction runs in one database.
+
+## In the SDKs
+
+`db` is `default`. Pick another with `database(name)`: `orvano.db.database("analytics").from("page_views")` in TypeScript (the sample above does this from a server), `orvano.db.database('analytics')` in Dart and `orvano.Db.Database("analytics")` in C#. A name that breaks the rules throws before any request.
+
+## Events and realtime
+
+Row events name their database. The event's `resource` is `<database>.<table>` and its topic `db.<database>.<table>.<action>`, so a webhook or trigger pattern names the database too: `db.default.posts.*` or `db.analytics.*`. Realtime channels are `db.<database>.<table>` and `db.<database>.<table>.<row_id>`. Creating and deleting a database send `database.created` and `database.deleted`.
+
+## Migrations as code
+
+In a project folder, `default`'s migrations stay in `orvano/migrations/`, and another database's live in `orvano/migrations/<name>/`. The `db` commands take `--database <name>`:
+
+```bash
+orvano db migrate new add_page_views --database analytics
+orvano db migrate up --database analytics
+orvano types --database analytics --lang ts
+```
+
+## Backups
+
+A project backup holds every database of the project. A restore needs the same set of databases and tables as when the backup was made; after you add or delete a database, take a new backup.

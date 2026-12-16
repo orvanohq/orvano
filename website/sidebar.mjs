@@ -54,6 +54,7 @@ export const sidebar = [
   {
     label: "Database",
     items: [
+      { slug: "docs/database/databases" },
       { slug: "docs/database/tables-and-migrations" },
       { slug: "docs/database/permissions" },
       { slug: "docs/database/sql-console" },

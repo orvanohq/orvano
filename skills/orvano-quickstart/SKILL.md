@@ -18,7 +18,7 @@ Orvano is a self hosted backend: auth, a Postgres database with permission rules
 ## Before you write code
 
 1. Find the server URL and the project ID. Ask the person if `orvano.json`, `.orvano/link.json` or the app's environment do not hold them. Never guess a URL.
-2. If the Orvano MCP server is connected, call `get_project_overview` first: it says who you are, what your token may do and which tables exist. Read `orvano://project/config` and `orvano://schema` for the rest.
+2. If the Orvano MCP server is connected, call `get_project_overview` first: it says who you are, what your token may do and which tables exist. Read `orvano://project/config` and `orvano://databases` for the rest, then `orvano://databases/<name>/schema` for the tables of the database you work in (`default` unless the project uses others).
 3. If you work through the CLI, check `orvano whoami`. When you are not signed in, ask the person to run `orvano login` (it opens their browser to approve), then link the folder:
 
 ```bash

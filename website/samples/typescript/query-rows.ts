@@ -20,14 +20,14 @@ await client.auth.signUpWithPassword({
 });
 
 // Orvano sets id, created_at, updated_at and owner_id (you, the signed in user).
-const post = await client.row.create("posts", {
+const post = await client.row.create("default", "posts", {
   title: "Hello, rows",
   published: false,
 });
 console.log(`Created ${String(post.id)}, owned by ${String(post.owner_id)}`);
 
 // Many rows at once: all are checked first, then all are inserted or none.
-await client.row.createMany("posts", {
+await client.row.createMany("default", "posts", {
   rows: [
     { title: "Second", published: true },
     { title: "Third", published: true },
@@ -35,7 +35,7 @@ await client.row.createMany("posts", {
 });
 
 // Filter, sort and pick fields; author_id(name) pulls each post's author in as `author`.
-const page = await client.row.list("posts", {
+const page = await client.row.list("default", "posts", {
   filter: "published.eq.true,title.contains.ir",
   sort: "-created_at",
   select: "id,title,author_id(name)",
@@ -46,26 +46,28 @@ for (const row of page.data) {
 }
 
 // listAll follows next_cursor for you, page after page.
-for await (const row of client.row.listAll("posts", { select: "title" })) {
+for await (const row of client.row.listAll("default", "posts", {
+  select: "title",
+})) {
   console.log(`Every post: ${String(row.title)}`);
 }
 
-const { count } = await client.row.count("posts", {
+const { count } = await client.row.count("default", "posts", {
   filter: "published.eq.true",
 });
 console.log(`${count} published posts`);
 
 // An update merges: columns you leave out keep their values.
 const id = String(post.id);
-await client.row.update("posts", id, { published: true });
+await client.row.update("default", "posts", id, { published: true });
 
 // Mistakes come back with the field and a hint, such as a misspelt column.
 try {
-  await client.row.list("posts", { filter: "titel.eq.Hello" });
+  await client.row.list("default", "posts", { filter: "titel.eq.Hello" });
 } catch (error) {
   if (isOrvanoError(error, "db.column_not_found")) {
     console.log(`No such column: ${error.hint}`);
   }
 }
 
-await client.row.delete("posts", id);
+await client.row.delete("default", "posts", id);

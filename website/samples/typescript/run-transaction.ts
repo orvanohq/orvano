@@ -22,7 +22,7 @@ const admin = createAdminClient({ url, project, apiKey });
 
 // Read the stock first: a transaction has no reads and no arithmetic, so the guard below makes sure nobody else
 // changed it in between.
-const product = await admin.row.get("products", productId);
+const product = await admin.row.get("default", "products", productId);
 const stock = Number(product.stock);
 if (stock < 2) {
   console.error("Not enough stock.");
@@ -31,6 +31,7 @@ if (stock < 2) {
 
 try {
   const { results } = await admin.transaction.run(
+    "default",
     {
       steps: [
         { op: "create", table: "orders", ref: "order", data: { total: 40 } },

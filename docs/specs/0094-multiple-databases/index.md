@@ -205,6 +205,28 @@ Tracer Bullet: one database other than `default` through every layer first, then
 **Neutral**:
 - The project's owner and api roles cover every database; isolation between databases of one project is by `search_path` and the schema document, not by role, which matches who may call them (the same callers reach every database of their project).
 
+## Amendments
+
+- 2026-12-15, during the build: the answer type is `DatabaseInfo`, not `Database`, which the SDKs already use for the generated row types (the same reason as `FunctionInfo`).
+- 2026-12-15, during the build: a delete without the right `confirm` reuses the existing `db.confirmation_required` (`422`) instead of a new code.
+- 2026-12-15, during the build: realtime and webhook row bodies carry `database` and `database_id` beside `table`, the short (truncated) body included, so a subscriber to many databases can tell them apart.
+- 2026-12-15, during the build: an event pattern is capped at 255 characters, since a four part topic can pass the old cap.
+- 2026-12-15, during the build: completion of database names on `/mcp` is deferred; spec 0069 AC-1 pins exactly three server capabilities, and adding completions is a change of its own.
+- 2026-12-15, during the build: `orvano databases delete` takes a required `--confirm <name>` (the generated command), not a typed prompt; `--yes` still skips the question.
+- 2026-12-15, during the build: `orvano types` has no default output file, so the `.<name>` file suffix rule does not apply; `--out` names the file.
+- 2026-12-15, during the build: `orvano context` answers `databases` (each `{name, type, tables}`) in place of `tables`, and its Markdown has a heading per database.
+- 2026-12-15, during the build: the JSON results of `orvano db migrate status` and `up` do not carry the database; their text output names it.
+- 2026-12-15, during the build: the docs code block rules allow no inline TypeScript, so the Databases page shows `website/samples/typescript/databases.ts` (a server key creating `analytics`, migrating and writing a row) and names the SDK builders in prose.
+- 2026-12-15, during the build (config as code, AC-23): `type` is optional in a `databases` entry and defaults to `postgres`; a name listed twice is refused as `cli.orvano_json_invalid` (`duplicate`).
+- 2026-12-15, during the build (AC-23): database creates run just before the migrations, and database deletes run after every other delete, not only after the migrations.
+- 2026-12-15, during the build (AC-23): a database the plan creates gets no dry run check of its migrations at plan time (they are checked at apply, and the plan says so); the migration files of a database the plan deletes are ignored.
+- 2026-12-15, during the build (AC-23): with `database` managed, drift (applied migrations missing from the files) is checked in every database the project has, even when `databases` is unmanaged; table drop confirm names stay plain table names, as in `db migrate up --database`.
+- 2026-12-15, during the build (AC-23): the plan's migration entries carry `database`, its digest names a missing file `<database>/<id>`, and the CLI and `orvano://project/config` read the database list in one page of 100, like the other sections.
+- 2026-12-15, during the build (console, AC-26): Backups moved to its own page, `/project/databases/backups/`, linked from the Databases page header; the palette's Database backups action stays.
+- 2026-12-15, during the build (AC-26): "Database not found" comes from the `db.database_not_found` answer to the open database's schema read, not from the list; a switch keeps the Migrations page or the SQL console and otherwise opens the other database's table list.
+- 2026-12-15, during the build (AC-26): "Open database `<name>`" shows once something is typed, like every palette resource (spec 0088, AC-6); palette recents do not remember a table's database, so a recent table opens in the open database.
+- 2026-12-15, during the build (AC-26): the console deletes a database only from the Databases page (no palette delete, and no request delete, which is for agents); the SQL editor text is kept per database (`orvano.sql.<project>` for default, `orvano.sql.<project>.<database>` otherwise); the landing's heading stays "Database" and names the database in its description and the header.
+
 ## Follow-up
 
 - [ ] Amend specs 0028, 0030, 0032, 0036, 0038, 0039, 0042, 0046, 0051, 0057, 0064, 0067, 0069, 0075, 0088 and 0092 where they name the single schema, the old paths, `orvano://schema`, `db.<table>` topics or channels; and `docs/design/spec.md` (lines on "one database engine", the `/v1/db/{table}` API and the project's "Own Postgres schema").

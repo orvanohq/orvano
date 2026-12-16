@@ -58,7 +58,7 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown) {
 }
 
 // 1. Plan the change. A drop lists its names in confirm.
-const plan = await call<Migration>("POST", "/v1/db/migrations", {
+const plan = await call<Migration>("POST", "/v1/db/default/migrations", {
   description: "Drop recipes.legacy_slug",
   operations: [
     { type: "drop_column", table: "recipes", column: "legacy_slug" },
@@ -68,7 +68,7 @@ const plan = await call<Migration>("POST", "/v1/db/migrations", {
 // 2. Apply it with the same names and a reason the person will read.
 const applied = await call<Migration>(
   "POST",
-  `/v1/db/migrations/${plan.id}/apply`,
+  `/v1/db/default/migrations/${plan.id}/apply`,
   {
     confirm: plan.confirm,
     reason: "Slugs are generated IDs now, so the old column is unused.",

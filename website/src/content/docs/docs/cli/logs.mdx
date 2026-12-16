@@ -15,7 +15,7 @@ orvano logs --limit 200
 It reads the newest entries (100 unless you pass `--limit`, at most 200) and prints them oldest first, one per line: the time in UTC, the level, the service and the message, then the request ID.
 
 ```text
-2026-12-13T09:41:07.212Z INFO api GET /v1/db/rows/{table} 200 in 14 ms req_01jf8k2m4q0000000000000000
+2026-12-13T09:41:07.212Z INFO api GET /v1/db/{database}/{table} 200 in 14 ms req_01jf8k2m4q0000000000000000
 ```
 
 With `--json` you get `project`, the entries as `data` (oldest first) and `more`, which is true when older entries were left out.
