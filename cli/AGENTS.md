@@ -51,7 +51,7 @@ dotnet test --project cli/Orvano.Cli.Tests   # unit tests; the integration class
 ## Gotchas
 
 - With the .NET SDK 10.0.100 the AOT compiler package carries a known high severity advisory (NU1903). Install SDK 10.0.404 or later and raise `global.json` to clear it.
-- The release workflow (spec 0029) builds the binary for `linux-x64`, `linux-arm64`, `osx-arm64`, `osx-x64`, `win-x64` and `win-arm64` on native runners and fails unless `orvano --version` prints exactly the tag's version; the archives (binary plus `LICENSE`) go on the GitHub Release, unsigned until feature 98. npm, Homebrew, Scoop and winget carry those same archives' bytes (spec 0077); a new RID needs a row in `cli/npm/lib/platform.js`, `CLI_RIDS` in `.github/scripts/release-cli-lib.sh` and the channel files.
+- The release workflow (spec 0029) builds the binary for `linux-x64`, `linux-arm64`, `osx-arm64`, `osx-x64`, `win-x64` and `win-arm64` on native runners and fails unless `orvano --version` prints exactly the tag's version; the archives (binary plus `LICENSE`) go on the GitHub Release with a GitHub build provenance attestation (spec 0096) but no Apple or Windows code signature. npm, Homebrew, Scoop and winget carry those same archives' bytes (spec 0077); a new RID needs a row in `cli/npm/lib/platform.js`, `CLI_RIDS` in `.github/scripts/release-cli-lib.sh` and the channel files.
 - The npm launcher must stay dependency free and without an install script, and Linux packages are glibc only: Alpine gets the launcher's "no build" line. The root `.gitignore` ignores every `bin/` (.NET output) except `cli/npm/bin/` and `templates/dart/bin/`; a new file under another `bin/` folder stays local unless you add it with `git add -f` or its own exception.
 
 ## Agent skills
