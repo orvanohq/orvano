@@ -246,7 +246,7 @@ jobs:
       # Native AOT links with clang on Linux.
       - name: Install the native toolchain
         if: ${{ runner.os == 'Linux' }}
-        run: sudo apt-get update -q && sudo apt-get install -yq clang zlib1g-dev
+        run: .github/scripts/apt-install.sh clang zlib1g-dev
       - name: Publish
         run: dotnet publish cli/Orvano.Cli -c Release -r "$RID" -p:Version="$VERSION" -o out
       - name: Check the version and package it
