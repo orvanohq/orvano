@@ -36,7 +36,7 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, DatabaseId.DefaultOf(projectId), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return [.. schema.Document.Tables.Select(t => t.Name).Order(StringComparer.Ordinal)];
     }
@@ -47,7 +47,7 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
         ArgumentException.ThrowIfNullOrEmpty(fingerprint);
         ArgumentException.ThrowIfNullOrEmpty(toolsPath);
         ArgumentNullException.ThrowIfNull(writeDump);
-        var schemaName = ProjectSchema.SchemaName(projectId);
+        var schemaName = ProjectSchema.SchemaName(projectId, DatabaseId.DefaultOf(projectId));
 
         try
         {
@@ -60,7 +60,7 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
             }
 
             await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-            var locked = await SchemaStore.LockAsync(connection, transaction, projectId, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+            var locked = await SchemaStore.LockAsync(connection, transaction, projectId, DatabaseId.DefaultOf(projectId), time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
             var tables = locked.Document.Tables.Select(t => t.Name).Order(StringComparer.Ordinal).ToList();
             var current = await SchemaFingerprint.ComputeAsync(connection, transaction, projectId, tables, cancellationToken).ConfigureAwait(false);
             if (!string.Equals(current, fingerprint, StringComparison.Ordinal))

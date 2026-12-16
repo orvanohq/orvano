@@ -103,7 +103,7 @@ public sealed class PermissionIsolationTests(PostgresFixture postgres) : IClassF
         for (var i = 0; i < 4; i++)
         {
             // Commit, roll back, abort with an error, and commit again.
-            await using var transaction = await database.BeginAsync(projectId, TenantAccess.Rules, CallerClaims.Of(user), Cancel);
+            await using var transaction = await database.BeginAsync(projectId, DatabaseId.DefaultOf(projectId), TenantAccess.Rules, CallerClaims.Of(user), Cancel);
             Assert.Equal(user.UserId.ToString(), await ScalarInAsync(transaction, "SELECT orvano_rls.uid()::text"));
             switch (i)
             {
@@ -118,7 +118,7 @@ public sealed class PermissionIsolationTests(PostgresFixture postgres) : IClassF
                     break;
             }
 
-            await using var next = await database.BeginAsync(projectId, TenantAccess.Rules, guest, Cancel);
+            await using var next = await database.BeginAsync(projectId, DatabaseId.DefaultOf(projectId), TenantAccess.Rules, guest, Cancel);
             Assert.Equal("""{"type": "guest"}""", await ScalarInAsync(next, "SELECT orvano_rls.claims()::text"));
             Assert.Null(await ScalarInAsync(next, "SELECT orvano_rls.uid()::text"));
             Assert.Equal("{}", await ScalarInAsync(next, "SELECT orvano_rls.labels()::text"));
@@ -164,7 +164,7 @@ public sealed class PermissionIsolationTests(PostgresFixture postgres) : IClassF
 
         foreach (var (claims, state) in new[] { ("[]", "22023"), ("\"text\"", "22023"), ("""{"uid":"nope"}""", "22P02"), ("""{"labels":"pro"}""", "22023") })
         {
-            await using var transaction = await database.BeginAsync(projectId, TenantAccess.Rules, claims, Cancel);
+            await using var transaction = await database.BeginAsync(projectId, DatabaseId.DefaultOf(projectId), TenantAccess.Rules, claims, Cancel);
             var error = await Assert.ThrowsAsync<PostgresException>(() => ScalarInAsync(transaction, "SELECT count(*)::text FROM notes"));
             Assert.Equal(state, error.SqlState);
         }
@@ -244,7 +244,7 @@ public sealed class PermissionIsolationTests(PostgresFixture postgres) : IClassF
         var database = TenantDatabaseOf(host.Services);
         foreach (var access in new[] { TenantAccess.Rules, TenantAccess.Bypass })
         {
-            await using var transaction = await database.BeginAsync(ProjectId.Parse(first, null), access, CallerClaims.Of(new PermissionCaller(CallerKind.Guest, null, [], false)), Cancel);
+            await using var transaction = await database.BeginAsync(ProjectId.Parse(first, null), DatabaseId.DefaultOf(ProjectId.Parse(first, null)), access, CallerClaims.Of(new PermissionCaller(CallerKind.Guest, null, [], false)), Cancel);
             var error = await Assert.ThrowsAsync<PostgresException>(() => ScalarInAsync(transaction, $"SELECT count(*)::text FROM \"{second}\".\"notes\""));
             Assert.Equal("42501", error.SqlState);
         }

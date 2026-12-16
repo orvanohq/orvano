@@ -77,7 +77,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
     public async Task Creating_a_project_commits_the_row_roles_schema_event_and_audit_row_together()
     {
         var project = await CreatedProjectAsync(Services, _organization, "  Shop  ", Cancel);
-        var schema = ProjectSchema.SchemaName(project);
+        var schema = ProjectSchema.SchemaName(project, DatabaseId.DefaultOf(project));
 
         Assert.Equal("Shop", await ScalarAsync<string>(Owner, "SELECT name FROM projects.projects WHERE id = $1", Cancel, project.Value));
         Assert.Equal(1L, await ScalarAsync<long>(Owner, "SELECT count(*) FROM pg_namespace WHERE nspname = $1", Cancel, schema));
@@ -175,7 +175,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
             await setup.CommitAsync(Cancel);
         }
 
-        var otherSchema = ProjectSchema.SchemaName(b);
+        var otherSchema = ProjectSchema.SchemaName(b, DatabaseId.DefaultOf(b));
         string[] forbidden =
         [
             $"SELECT * FROM {otherSchema}.secrets",
@@ -229,13 +229,13 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         foreach (var commit in new[] { true, false })
         {
             int pid;
-            await using (var tx = await tenantDatabase.BeginAsync(project, TenantAccess.Rules, """{"sub":"usr_1"}""", Cancel))
+            await using (var tx = await tenantDatabase.BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Rules, """{"sub":"usr_1"}""", Cancel))
             {
                 pid = await TxScalarAsync<int>(tx, "SELECT pg_backend_pid()");
                 Assert.Equal(ProjectSchema.ApiRole(project), await TxScalarAsync<string>(tx, "SELECT current_user"));
                 Assert.Equal(project.Value.ToString(), await TxScalarAsync<string>(tx, "SELECT current_setting('orvano.project_id')"));
                 Assert.Equal("""{"sub":"usr_1"}""", await TxScalarAsync<string>(tx, "SELECT current_setting('orvano.claims')"));
-                Assert.Equal($"\"{ProjectSchema.SchemaName(project)}\"", await TxScalarAsync<string>(tx, "SELECT current_setting('search_path')"));
+                Assert.Equal($"\"{ProjectSchema.SchemaName(project, DatabaseId.DefaultOf(project))}\"", await TxScalarAsync<string>(tx, "SELECT current_setting('search_path')"));
                 Assert.Equal("15s", await TxScalarAsync<string>(tx, "SELECT current_setting('statement_timeout')"));
                 Assert.Equal("5s", await TxScalarAsync<string>(tx, "SELECT current_setting('lock_timeout')"));
 
@@ -274,7 +274,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         }).StartAsync(Cancel);
         var project = await CreatedProjectAsync(quick.Services, _organization, "Sleepy", Cancel);
 
-        await using var tx = await TenantDatabaseOf(quick.Services).BeginAsync(project, TenantAccess.Rules, null, Cancel);
+        await using var tx = await TenantDatabaseOf(quick.Services).BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Rules, null, Cancel);
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
 
         await AssertPostgresErrorAsync(PostgresErrorCodes.QueryCanceled, () => TxExecuteAsync(tx, "SELECT pg_sleep(20)"));
@@ -397,7 +397,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
             }, Cancel);
 
             Assert.Equal(ProjectSchema.ApiRole(project), await TxScalarAsync<string>(tx, "SELECT current_user"));
-            Assert.Equal($"\"{ProjectSchema.SchemaName(project)}\"", await TxScalarAsync<string>(tx, "SELECT current_setting('search_path')"));
+            Assert.Equal($"\"{ProjectSchema.SchemaName(project, DatabaseId.DefaultOf(project))}\"", await TxScalarAsync<string>(tx, "SELECT current_setting('search_path')"));
             await tx.CommitAsync(Cancel);
         }
 
@@ -447,7 +447,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         }).StartAsync(Cancel);
         var project = await CreatedProjectAsync(tuned.Services, _organization, "Tuned", Cancel);
 
-        await using var tx = await TenantDatabaseOf(tuned.Services).BeginAsync(project, access, null, Cancel);
+        await using var tx = await TenantDatabaseOf(tuned.Services).BeginAsync(project, DatabaseId.DefaultOf(project), access, null, Cancel);
 
         Assert.Equal(statementTimeout, await TxScalarAsync<string>(tx, "SELECT current_setting('statement_timeout')"));
         Assert.Equal("3s", await TxScalarAsync<string>(tx, "SELECT current_setting('lock_timeout')"));
@@ -460,12 +460,12 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         var tenantDatabase = TenantDatabaseOf(Services);
         const string Claims = """{"sub":"usr_1","role":"editor"}""";
 
-        await using (var withClaims = await tenantDatabase.BeginAsync(project, TenantAccess.Rules, Claims, Cancel))
+        await using (var withClaims = await tenantDatabase.BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Rules, Claims, Cancel))
         {
             Assert.Equal(Claims, await TxScalarAsync<string>(withClaims, "SELECT current_setting('orvano.claims')"));
         }
 
-        await using var withoutClaims = await tenantDatabase.BeginAsync(project, TenantAccess.Rules, null, Cancel);
+        await using var withoutClaims = await tenantDatabase.BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Rules, null, Cancel);
         Assert.Equal("{}", await TxScalarAsync<string>(withoutClaims, "SELECT current_setting('orvano.claims')"));
     }
 
@@ -533,7 +533,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
     // ---- helpers ------------------------------------------------------------------------------------------
 
     private Task<TenantTransaction> BeginAsync(ProjectId project, TenantAccess access) =>
-        TenantDatabaseOf(Services).BeginAsync(project, access, null, Cancel);
+        TenantDatabaseOf(Services).BeginAsync(project, DatabaseId.DefaultOf(project), access, null, Cancel);
 
     private static async Task TxExecuteAsync(TenantTransaction tx, string sql)
     {

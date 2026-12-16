@@ -13,7 +13,7 @@ using static Orvano.IntegrationTests.UserTestSupport;
 
 namespace Orvano.IntegrationTests;
 
-/// <summary><c>GET /v1/db/types</c> and <c>ISchemaTypes</c> (spec 0036, AC-1, AC-2, AC-8).</summary>
+/// <summary><c>GET /v1/db/default/types</c> and <c>ISchemaTypes</c> (spec 0036, AC-1, AC-2, AC-8).</summary>
 public sealed class TypesTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -28,7 +28,7 @@ public sealed class TypesTests(PostgresFixture postgres) : IClassFixture<Postgre
     }
 
     private static HttpRequestMessage Types(TestSession session, string project, string lang = "ts") =>
-        InProject(HttpMethod.Get, $"/v1/db/types?lang={lang}", session, project);
+        InProject(HttpMethod.Get, $"/v1/db/default/types?lang={lang}", session, project);
 
     [Fact]
     public async Task Types_answer_the_live_schema_in_both_languages_for_a_viewer_and_equal_the_in_process_generator() // covers: AC-1, AC-2, AC-8
@@ -66,16 +66,16 @@ public sealed class TypesTests(PostgresFixture postgres) : IClassFixture<Postgre
         Assert.Contains("public global::Orvano.Sdk.OrvanoRelation<global::Orvano.Types.Note, global::Orvano.Types.Author> Author { get; } = new(\"author_id\", \"author\");", csContent, StringComparison.Ordinal);
 
         var types = host.Services.GetRequiredService<ISchemaTypes>();
-        var inProcess = await types.GenerateAsync(ProjectId.Parse(project, null), TypesLanguage.TypeScript, Cancel);
+        var inProcess = await types.GenerateAsync(ProjectId.Parse(project, null), DatabaseId.DefaultOf(ProjectId.Parse(project, null)), TypesLanguage.TypeScript, Cancel);
         Assert.Equal((content, 1, "orvano-types.ts"), (inProcess.Content, inProcess.SchemaVersion, inProcess.FileName));
-        Assert.Equal(dartContent, (await types.GenerateAsync(ProjectId.Parse(project, null), TypesLanguage.Dart, Cancel)).Content);
-        Assert.Equal(csContent, (await types.GenerateAsync(ProjectId.Parse(project, null), TypesLanguage.CSharp, Cancel)).Content);
+        Assert.Equal(dartContent, (await types.GenerateAsync(ProjectId.Parse(project, null), DatabaseId.DefaultOf(ProjectId.Parse(project, null)), TypesLanguage.Dart, Cancel)).Content);
+        Assert.Equal(csContent, (await types.GenerateAsync(ProjectId.Parse(project, null), DatabaseId.DefaultOf(ProjectId.Parse(project, null)), TypesLanguage.CSharp, Cancel)).Content);
 
         // A project never migrated, and one that does not exist, answer version 0 and a file with no table.
         var empty = await JsonAsync(await client.SendAsync(Types(admin, await client.CreateProjectIdAsync(admin, "Empty", Cancel)), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal(0, empty.GetProperty("schema_version").GetInt32());
         Assert.Contains("  tables: {};\n", empty.GetProperty("content").GetString(), StringComparison.Ordinal);
-        var nowhere = await types.GenerateAsync(ProjectId.New(), TypesLanguage.Dart, Cancel);
+        var nowhere = await types.GenerateAsync(ProjectId.New(), DatabaseId.DefaultOf(ProjectId.New()), TypesLanguage.Dart, Cancel);
         Assert.Equal(0, nowhere.SchemaVersion);
         Assert.Contains("abstract final class Tables {}", nowhere.Content, StringComparison.Ordinal);
     }
@@ -90,7 +90,7 @@ public sealed class TypesTests(PostgresFixture postgres) : IClassFixture<Postgre
 
         foreach (var (query, code) in new[] { ("", "required"), ("?lang=go", "invalid_value"), ("?lang=CS", "invalid_value"), ("?lang=TS", "invalid_value"), ("?lang=ts&lang=cs", "invalid_value"), ("?lang=", "required") })
         {
-            var problem = await ProblemAsync(await client.SendAsync(ContractCheck.Skip(InProject(HttpMethod.Get, "/v1/db/types" + query, admin, project)), Cancel),
+            var problem = await ProblemAsync(await client.SendAsync(ContractCheck.Skip(InProject(HttpMethod.Get, "/v1/db/default/types" + query, admin, project)), Cancel),
                 HttpStatusCode.BadRequest, "request.validation_failed");
             var error = Assert.Single(problem.GetProperty("errors").EnumerateArray());
             Assert.Equal(("query", "lang", code), (error.GetProperty("in").GetString(), error.GetProperty("field").GetString(), error.GetProperty("code").GetString()));
@@ -110,17 +110,17 @@ public sealed class TypesTests(PostgresFixture postgres) : IClassFixture<Postgre
         var project = await NotesAsync(client, admin);
 
         var cli = await client.CliLoginAsync(admin, Cancel);
-        await JsonAsync(await client.SendAsync(WithCli(HttpMethod.Get, "/v1/db/types?lang=dart", cli.Token, project: project), Cancel), HttpStatusCode.OK, Cancel);
+        await JsonAsync(await client.SendAsync(WithCli(HttpMethod.Get, "/v1/db/default/types?lang=dart", cli.Token, project: project), Cancel), HttpStatusCode.OK, Cancel);
 
         var (_, reader) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.read"]);
-        var agent = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/types?lang=ts", reader, project), Cancel), HttpStatusCode.OK, Cancel);
+        var agent = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/types?lang=ts", reader, project), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal(1, agent.GetProperty("schema_version").GetInt32());
         var (_, writer) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["auth.read"]);
-        await ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/types?lang=ts", writer, project), Cancel), HttpStatusCode.Forbidden, "auth.scope_required");
+        await ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/types?lang=ts", writer, project), Cancel), HttpStatusCode.Forbidden, "auth.scope_required");
 
         var (_, key) = await client.CreateKeyAsync(admin, project, Cancel, [Wire.Api.ApiScopes.AuthRead, Wire.Api.ApiScopes.AuthWrite, Wire.Api.ApiScopes.DatabaseRead]);
-        await ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/db/types?lang=ts", key, project), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
+        await ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/db/default/types?lang=ts", key, project), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
         var user = await client.SignedInUserAsync(key, project, Cancel);
-        await ProblemAsync(await client.SendAsync(WithUser(HttpMethod.Get, "/v1/db/types?lang=ts", user.AccessToken, project), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
+        await ProblemAsync(await client.SendAsync(WithUser(HttpMethod.Get, "/v1/db/default/types?lang=ts", user.AccessToken, project), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
     }
 }

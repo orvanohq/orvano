@@ -13,7 +13,7 @@ public sealed class DatabaseNamingTests
     {
         var project = OrvanoId.Parse<ProjectId>("prj_01h455vb4pex5vsknk084sn02q");
 
-        Assert.Equal("prj_01h455vb4pex5vsknk084sn02q", ProjectSchema.SchemaName(project));
+        Assert.Equal("prj_01h455vb4pex5vsknk084sn02q", ProjectSchema.SchemaName(project, DatabaseId.DefaultOf(project)));
         Assert.Equal("prj_01h455vb4pex5vsknk084sn02q_owner", ProjectSchema.OwnerRole(project));
         Assert.Equal("prj_01h455vb4pex5vsknk084sn02q_api", ProjectSchema.ApiRole(project));
         Assert.Equal("\"prj_01h455vb4pex5vsknk084sn02q_api\"", ProjectSchema.Quote(ProjectSchema.ApiRole(project)));

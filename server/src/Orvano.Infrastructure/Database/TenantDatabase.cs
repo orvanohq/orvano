@@ -25,11 +25,12 @@ public enum TenantAccess
 public interface ITenantDatabase
 {
     /// <summary>
-    /// Opens a connection as the app login, begins a transaction and switches it to the project's role, schema,
-    /// claims and timeouts, for this transaction only. Throws <see cref="ProjectNotProvisionedException"/> when the
-    /// project's roles do not exist and <see cref="DatabaseNotReadyException"/> before startup has finished.
+    /// Opens a connection as the app login, begins a transaction and switches it to the project's role, the schema of
+    /// one of its databases alone (spec 0094, AC-12), claims and timeouts, for this transaction only. Throws
+    /// <see cref="ProjectNotProvisionedException"/> when the project's roles do not exist and
+    /// <see cref="DatabaseNotReadyException"/> before startup has finished.
     /// </summary>
-    Task<TenantTransaction> BeginAsync(ProjectId project, TenantAccess access, string? claimsJson, CancellationToken cancellationToken);
+    Task<TenantTransaction> BeginAsync(ProjectId project, DatabaseId database, TenantAccess access, string? claimsJson, CancellationToken cancellationToken);
 }
 
 /// <summary>The project's roles do not exist, so no tenant transaction can run for it.</summary>
@@ -70,14 +71,14 @@ internal sealed class TenantDatabase(NpgsqlDataSource appLogin, DatabaseReadines
                set_config('role',              $6, true)
         """;
 
-    public async Task<TenantTransaction> BeginAsync(ProjectId project, TenantAccess access, string? claimsJson, CancellationToken cancellationToken)
+    public async Task<TenantTransaction> BeginAsync(ProjectId project, DatabaseId database, TenantAccess access, string? claimsJson, CancellationToken cancellationToken)
     {
         readiness.ThrowIfNotReady();
 
         var limits = options.Value.Tenant;
         var role = access == TenantAccess.Bypass ? ProjectSchema.OwnerRole(project) : ProjectSchema.ApiRole(project);
         var timeout = access == TenantAccess.Bypass ? limits.BypassStatementTimeout : limits.RulesStatementTimeout;
-        var searchPath = ProjectSchema.Quote(ProjectSchema.SchemaName(project));
+        var searchPath = ProjectSchema.Quote(ProjectSchema.SchemaName(project, database));
 
         var connection = await appLogin.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         NpgsqlTransaction? transaction = null;

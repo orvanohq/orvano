@@ -48,7 +48,7 @@ public static class DbTestSupport
 
     public static Task<HttpResponseMessage> PlanAsync(this HttpClient client, TestSession session, string project, object[] operations, string? description = null, bool dryRun = false)
     {
-        var request = InProject(HttpMethod.Post, "/v1/db/migrations", session, project,
+        var request = InProject(HttpMethod.Post, "/v1/db/default/migrations", session, project,
             description is null ? new { operations } : new { description, operations });
         if (dryRun)
         {
@@ -63,7 +63,7 @@ public static class DbTestSupport
 
     public static Task<HttpResponseMessage> ApplyAsync(this HttpClient client, TestSession session, string project, string migrationId, string[]? confirm = null, bool dryRun = false)
     {
-        var request = InProject(HttpMethod.Post, $"/v1/db/migrations/{migrationId}/apply", session, project, confirm is null ? new { } : new { confirm });
+        var request = InProject(HttpMethod.Post, $"/v1/db/default/migrations/{migrationId}/apply", session, project, confirm is null ? new { } : new { confirm });
         if (dryRun)
         {
             request.Headers.Add("Orvano-Dry-Run", "true");
@@ -81,7 +81,7 @@ public static class DbTestSupport
     }
 
     public static async Task<JsonElement> SchemaAsync(this HttpClient client, TestSession session, string project) =>
-        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/schema", session, project), Cancel), HttpStatusCode.OK, Cancel);
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/schema", session, project), Cancel), HttpStatusCode.OK, Cancel);
 
     /// <summary>
     /// Runs SQL in a real tenant transaction of the project: <c>owner</c> is bypass access, <c>api</c> is rules access
@@ -90,7 +90,7 @@ public static class DbTestSupport
     public static async Task<List<string?>> AsRoleAsync(OrvanoAppFactory host, string project, string role, string sql, params object?[] parameters)
     {
         var access = role == "owner" ? TenantAccess.Bypass : TenantAccess.Rules;
-        await using var transaction = await TenancyTestHelpers.TenantDatabaseOf(host.Services).BeginAsync(ProjectId.Parse(project, null), access, null, Cancel);
+        await using var transaction = await TenancyTestHelpers.TenantDatabaseOf(host.Services).BeginAsync(ProjectId.Parse(project, null), DatabaseId.DefaultOf(ProjectId.Parse(project, null)), access, null, Cancel);
         var rows = new List<string?>();
         await using (var command = new NpgsqlCommand(sql, transaction.Connection, transaction.Transaction))
         {

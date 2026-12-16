@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -18,6 +19,7 @@ using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Permissions;
+using Orvano.Modules.Database.Databases;
 using Orvano.Modules.Database.Persistence;
 using Orvano.Modules.Database.Schema;
 using Orvano.Wire;
@@ -33,8 +35,9 @@ namespace Orvano.Modules.Database.Changes;
 internal sealed class MigrationEndpointsLog;
 
 /// <summary>
-/// <c>/v1/db/migrations</c> (spec 0028, "API surface"): list, read, plan, apply and discard. Reads for any member,
-/// changes for a developer or admin. Every <c>db_meta</c> row is read and written under the project's wall.
+/// <c>/v1/db/{database}/migrations</c> (spec 0028, "API surface"; spec 0094 names the database): list, read, plan,
+/// apply and discard. Reads for any member, changes for a developer or admin. Every <c>db_meta</c> row is read and
+/// written under the project's wall, and a migration of another database answers <c>db.migration_not_found</c>.
 /// </summary>
 internal static partial class MigrationEndpoints
 {
@@ -64,22 +67,22 @@ internal static partial class MigrationEndpoints
             .RequiresRole(ApiRole.Viewer)
             .AllowsAgents(ApiScopes.DatabaseRead)
             .WithName("migration.list")
-            .WithSummary("List the project's migrations, newest first. Filter by status: planned (and not expired), applied or expired.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
+            .WithSummary("List a database's migrations, newest first. Filter by status: planned (and not expired), applied or expired.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.DatabaseNotFound);
 
         migrations.MapGet("/{migration_id}", GetAsync)
             .RequiresRole(ApiRole.Viewer)
             .AllowsAgents(ApiScopes.DatabaseRead)
             .WithName("migration.get")
             .WithSummary("Get one migration: its operations, SQL, warnings, the names to confirm, and whether it is stale or expired.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationNotFound);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.DatabaseNotFound, DatabaseErrors.MigrationNotFound);
 
         migrations.MapPost("", PlanAsync)
             .RequiresRole(ApiRole.Developer)
             .AllowsAgents(ApiScopes.DatabaseWrite)
             .WithName("migration.plan")
             .WithSummary("Plan a schema change from typed operations. Orvano checks them against the schema and stores the SQL, warnings and names to confirm; nothing runs yet.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationInvalid, DatabaseErrors.LimitReached,
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.DatabaseNotFound, DatabaseErrors.MigrationInvalid, DatabaseErrors.LimitReached,
                 AccessErrors.CsrfFailed)
             .McpTool("plan_migration", "Plan a migration", PlanMigrationTool);
 
@@ -88,7 +91,7 @@ internal static partial class MigrationEndpoints
             .AllowsAgents(ApiScopes.DatabaseWrite)
             .WithName("migration.apply")
             .WithSummary("Apply a planned migration in one transaction as the project's owner role. A migration that drops something needs confirm. An agent's apply that drops data, or changes rules without the admin scope, waits for a person instead: the answer carries pending_approval and nothing runs.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationNotFound, DatabaseErrors.MigrationNotPlanned,
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.DatabaseNotFound, DatabaseErrors.MigrationNotFound, DatabaseErrors.MigrationNotPlanned,
                 DatabaseErrors.MigrationExpired, DatabaseErrors.PlanStale, DatabaseErrors.ApplyInProgress, DatabaseErrors.ConfirmationRequired,
                 DatabaseErrors.MigrationFailed, DatabaseErrors.MigrationInvalid, ApprovalErrors.LimitReached, AccessErrors.CsrfFailed)
             .McpTool("apply_migration", "Apply a migration", ApplyMigrationTool, destructive: true);
@@ -98,7 +101,7 @@ internal static partial class MigrationEndpoints
             .AllowsAgents(ApiScopes.DatabaseWrite)
             .WithName("migration.discard")
             .WithSummary("Discard a planned or expired migration that was never applied.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationNotFound, DatabaseErrors.MigrationNotPlanned,
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.DatabaseNotFound, DatabaseErrors.MigrationNotFound, DatabaseErrors.MigrationNotPlanned,
                 AccessErrors.CsrfFailed);
     }
 
@@ -112,10 +115,12 @@ internal static partial class MigrationEndpoints
     };
 
     private static async Task<Results<Ok<Page<MigrationBody>>, ProblemResult>> ListAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
+        DatabaseDirectory databases,
         PageRequest page,
         [FromQuery(Name = "status")] string? status,
         ITenantContext tenant,
-        NpgsqlDataSource database,
+        NpgsqlDataSource dataSource,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -147,37 +152,43 @@ internal static partial class MigrationEndpoints
         }
 
         var projectId = ProjectOf(tenant);
+        var target = await databases.ResolveAsync(projectId, databaseName, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
-        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var rows = await MigrationStore.ListAsync(connection, transaction, projectId, filter, now, before, page.Limit + 1, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false);
+        var rows = await MigrationStore.ListAsync(connection, transaction, projectId, target.Id, filter, now, before, page.Limit + 1, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(page.ToPage([.. rows.Select(r => MigrationBody.From(r, now, schema.Version))], m => [m.CreatedAt, m.Id.ToString()]));
     }
 
     private static async Task<Results<Ok<MigrationBody>, ProblemResult>> GetAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
+        DatabaseDirectory databases,
         [FromRoute(Name = "migration_id")] MigrationId migrationId,
         ITenantContext tenant,
-        NpgsqlDataSource database,
+        NpgsqlDataSource dataSource,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
         var projectId = ProjectOf(tenant);
-        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var target = await databases.ResolveAsync(projectId, databaseName, cancellationToken).ConfigureAwait(false);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var record = await MigrationStore.GetAsync(connection, transaction, projectId, migrationId, forUpdate: false, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false);
+        var record = InDatabase(await MigrationStore.GetAsync(connection, transaction, projectId, migrationId, forUpdate: false, cancellationToken).ConfigureAwait(false), target);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return record is null ? NotFound(migrationId) : TypedResults.Ok(MigrationBody.From(record, time.GetUtcNow(), schema.Version));
     }
 
     private static async Task<Results<Created<MigrationBody>, ProblemResult>> PlanAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
+        DatabaseDirectory databases,
         PlanMigrationRequest request,
         ITenantContext tenant,
-        NpgsqlDataSource database,
+        NpgsqlDataSource dataSource,
         IFileReferences files,
         IProjectDirectory projects,
         IOutboxWriter outbox,
@@ -191,7 +202,8 @@ internal static partial class MigrationEndpoints
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return await PlanOperationsAsync(request.Description, request.Operations, static errors => errors, tenant, database, files, projects, outbox, audit, committer,
+        var target = await databases.ResolveAsync(ProjectOf(tenant), databaseName, cancellationToken).ConfigureAwait(false);
+        return await PlanOperationsAsync(target, request.Description, request.Operations, static errors => errors, tenant, dataSource, files, projects, outbox, audit, committer,
             dryRun, metrics, options, time, logger, cancellationToken).ConfigureAwait(false);
     }
 
@@ -200,11 +212,12 @@ internal static partial class MigrationEndpoints
     /// event, audit row and answer. <paramref name="fields"/> renames the field errors for the caller's body.
     /// </summary>
     public static async Task<Results<Created<MigrationBody>, ProblemResult>> PlanOperationsAsync(
+        TargetDatabase target,
         string? description,
         IReadOnlyList<MigrationOperation> operations,
         Func<IReadOnlyList<FieldError>, IReadOnlyList<FieldError>> fields,
         ITenantContext tenant,
-        NpgsqlDataSource database,
+        NpgsqlDataSource dataSource,
         IFileReferences? files,
         IProjectDirectory projects,
         IOutboxWriter outbox,
@@ -218,6 +231,7 @@ internal static partial class MigrationEndpoints
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fields);
+        ArgumentNullException.ThrowIfNull(target);
         var request = new PlanMigrationRequest { Description = description, Operations = operations };
         var shape = OperationValidator.Validate(request.Description, request.Operations);
         if (shape.Count > 0)
@@ -229,7 +243,7 @@ internal static partial class MigrationEndpoints
         // Spec 0051, AC-2: Storage answers which buckets exist before this transaction opens; the planner stays pure.
         var buckets = await FindBucketsAsync(files, projectId, request.Operations, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
-        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         if (!await projects.HoldAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false))
@@ -237,14 +251,14 @@ internal static partial class MigrationEndpoints
             return ProjectErrors.ProjectNotFound.Problem($"The project {projectId} no longer exists.");
         }
 
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        if (await MigrationStore.CountOpenAsync(connection, transaction, projectId, schema.Version, now, cancellationToken).ConfigureAwait(false) >= MaxOpenPlans)
+        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false);
+        if (await MigrationStore.CountOpenAsync(connection, transaction, projectId, target.Id, schema.Version, now, cancellationToken).ConfigureAwait(false) >= MaxOpenPlans)
         {
-            return DatabaseErrors.LimitReached.Problem($"This project already has {MaxOpenPlans} open plans.");
+            return DatabaseErrors.LimitReached.Problem($"The database {target.Name} already has {MaxOpenPlans} open plans.");
         }
 
-        var target = new PlanTarget(ProjectSchema.SchemaName(projectId), ProjectSchema.ApiRole(projectId), buckets);
-        var (plan, errors) = MigrationPlanner.Plan(schema.Document, request.Operations, target);
+        var planTarget = new PlanTarget(ProjectSchema.SchemaName(projectId, target.Id), ProjectSchema.ApiRole(projectId), buckets);
+        var (plan, errors) = MigrationPlanner.Plan(schema.Document, request.Operations, planTarget);
         if (plan is null)
         {
             return DatabaseErrors.MigrationInvalid.Problem([.. fields(errors)]);
@@ -265,13 +279,15 @@ internal static partial class MigrationEndpoints
             null,
             now,
             now + options.Value.Migrations.PlanLifetime,
-            null);
+            null,
+            null,
+            target.Id);
         await MigrationStore.InsertAsync(connection, transaction, projectId, record, cancellationToken).ConfigureAwait(false);
         var destructive = plan.Confirm.Count > 0;
         await outbox.WriteAsync(connection, transaction, MigrationPlanned.Definition, organizationId, projectId, null,
-            new MigrationPlanned(record.Id, schema.Version, destructive, plan.Operations.Count), now, cancellationToken).ConfigureAwait(false);
+            new MigrationPlanned(record.Id, schema.Version, destructive, plan.Operations.Count, target.Id, target.Name), now, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, transaction, new AuditEntry(MigrationPlanned.Type, "migration", record.Id.ToString(),
-            AuditDiff.Of(null, [("id", record.Id.ToString()), ("description", request.Description), ("operation_count", plan.Operations.Count), ("destructive", destructive)]),
+            AuditDiff.Of(null, [("id", record.Id.ToString()), ("description", request.Description), ("operation_count", plan.Operations.Count), ("destructive", destructive), ("database", target.Name)]),
             organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
@@ -280,14 +296,16 @@ internal static partial class MigrationEndpoints
             LogPlanned(logger, record.Id, projectId, plan.Operations.Count, plan.Statements.Count);
         }
 
-        return ApiResults.Created($"/v1/db/migrations/{record.Id}", MigrationBody.From(record, now, schema.Version));
+        return ApiResults.Created($"/v1/db/{target.Name}/migrations/{record.Id}", MigrationBody.From(record, now, schema.Version));
     }
 
     private static async Task<Results<Ok<MigrationBody>, ProblemResult>> ApplyAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
+        DatabaseDirectory databases,
         [FromRoute(Name = "migration_id")] MigrationId migrationId,
         ApplyMigrationRequest request,
         ITenantContext tenant,
-        NpgsqlDataSource database,
+        NpgsqlDataSource dataSource,
         IFileReferences files,
         MigrationApplier applier,
         IApprovalRequests approvals,
@@ -306,12 +324,13 @@ internal static partial class MigrationEndpoints
         }
 
         var (projectId, organizationId) = TenantOf(tenant);
+        var target = await databases.ResolveAsync(projectId, databaseName, cancellationToken).ConfigureAwait(false);
         MigrationRecord? record;
-        await using (var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
+        await using (var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
         await using (var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
             await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-            record = await MigrationStore.GetAsync(connection, transaction, projectId, migrationId, forUpdate: false, cancellationToken).ConfigureAwait(false);
+            record = InDatabase(await MigrationStore.GetAsync(connection, transaction, projectId, migrationId, forUpdate: false, cancellationToken).ConfigureAwait(false), target);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -343,7 +362,7 @@ internal static partial class MigrationEndpoints
                 LogAgentApplyQueued(logger, migrationId, ticket.Id, waits);
             }
 
-            var current = await CurrentVersionAsync(database, projectId, cancellationToken).ConfigureAwait(false);
+            var current = await CurrentVersionAsync(dataSource, target, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(MigrationBody.From(record, time.GetUtcNow(), current) with
             {
                 PendingApproval = new PendingApprovalBody(ticket.Id, ticket.Status, ticket.ExpiresAt),
@@ -352,14 +371,16 @@ internal static partial class MigrationEndpoints
 
         // Spec 0051, AC-2: the buckets are asked again before the apply takes the schema lock.
         var buckets = await FindBucketsAsync(files, projectId, MigrationBody.OperationsOf(record.OperationsJson), cancellationToken).ConfigureAwait(false);
-        var outcome = await applier.ApplyAsync(projectId, organizationId, migrationId, buckets, approval: null, cancellationToken).ConfigureAwait(false);
+        var outcome = await applier.ApplyAsync(target, organizationId, migrationId, buckets, approval: null, cancellationToken).ConfigureAwait(false);
         return outcome.Applied is { } applied ? TypedResults.Ok(applied) : outcome.Refusal!;
     }
 
     private static async Task<Results<NoContent, ProblemResult>> DiscardAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
+        DatabaseDirectory databases,
         [FromRoute(Name = "migration_id")] MigrationId migrationId,
         ITenantContext tenant,
-        NpgsqlDataSource database,
+        NpgsqlDataSource dataSource,
         IProjectDirectory projects,
         IOutboxWriter outbox,
         IAuditWriter audit,
@@ -370,8 +391,9 @@ internal static partial class MigrationEndpoints
         CancellationToken cancellationToken)
     {
         var (projectId, organizationId) = TenantOf(tenant);
+        var target = await databases.ResolveAsync(projectId, databaseName, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
-        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         if (!await projects.HoldAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false))
@@ -379,7 +401,7 @@ internal static partial class MigrationEndpoints
             return ProjectErrors.ProjectNotFound.Problem($"The project {projectId} no longer exists.");
         }
 
-        var record = await MigrationStore.GetAsync(connection, transaction, projectId, migrationId, forUpdate: true, cancellationToken).ConfigureAwait(false);
+        var record = InDatabase(await MigrationStore.GetAsync(connection, transaction, projectId, migrationId, forUpdate: true, cancellationToken).ConfigureAwait(false), target);
         if (record is null)
         {
             return NotFound(migrationId);
@@ -392,9 +414,9 @@ internal static partial class MigrationEndpoints
 
         await MigrationStore.DeleteAsync(connection, transaction, projectId, migrationId, cancellationToken).ConfigureAwait(false);
         await outbox.WriteAsync(connection, transaction, MigrationDiscarded.Definition, organizationId, projectId, null,
-            new MigrationDiscarded(migrationId), now, cancellationToken).ConfigureAwait(false);
+            new MigrationDiscarded(migrationId, target.Id, target.Name), now, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, transaction, new AuditEntry(MigrationDiscarded.Type, "migration", migrationId.ToString(),
-            AuditDiff.Of([("id", migrationId.ToString()), ("status", MigrationBody.Planned)], null), organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+            AuditDiff.Of([("id", migrationId.ToString()), ("status", MigrationBody.Planned), ("database", target.Name)], null), organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
@@ -433,7 +455,11 @@ internal static partial class MigrationEndpoints
     }
 
     private static ProblemResult NotFound(MigrationId id) =>
-        DatabaseErrors.MigrationNotFound.Problem($"This project has no migration {id}.");
+        DatabaseErrors.MigrationNotFound.Problem($"This database has no migration {id}.");
+
+    /// <summary>The migration when it belongs to <paramref name="target"/>, else null: a migration ID is global (spec 0094, AC-13).</summary>
+    private static MigrationRecord? InDatabase(MigrationRecord? record, TargetDatabase target) =>
+        record is not null && record.DatabaseId == target.Id ? record : null;
 
     private static ProjectId ProjectOf(ITenantContext tenant) =>
         tenant.ProjectId ?? throw new InvalidOperationException("RequiresProject sets the project before the handler runs.");
@@ -442,12 +468,13 @@ internal static partial class MigrationEndpoints
         (ProjectOf(tenant), tenant.OrganizationId ?? throw new InvalidOperationException("A caller in a project has an organization."));
 
     /// <summary>The schema's current version, read without a lock.</summary>
-    private static async Task<int> CurrentVersionAsync(NpgsqlDataSource database, ProjectId projectId, CancellationToken cancellationToken)
+    private static async Task<int> CurrentVersionAsync(NpgsqlDataSource dataSource, TargetDatabase target, CancellationToken cancellationToken)
     {
-        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var projectId = target.Project;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return schema.Version;
     }

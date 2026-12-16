@@ -236,7 +236,7 @@ public sealed class ApprovalScenarioTests(PostgresFixture postgres) : IClassFixt
         var (project, agent) = await ProjectWithAgentAsync(client, admin);
 
         var rules = await PlanAsAgentAsync(client, agent, SetRules("notes", read: ["users"]));
-        var waits = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{rules}/apply", agent, json: new { confirm = Array.Empty<string>() }), Cancel),
+        var waits = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{rules}/apply", agent, json: new { confirm = Array.Empty<string>() }), Cancel),
             HttpStatusCode.OK, Cancel);
         Assert.Equal("planned", waits.GetProperty("status").GetString());
         var approval = waits.GetProperty("pending_approval").GetProperty("id").GetString()!;
@@ -247,11 +247,11 @@ public sealed class ApprovalScenarioTests(PostgresFixture postgres) : IClassFixt
         Assert.True(preview.GetProperty("changes_rules").GetBoolean());
         Assert.False(preview.GetProperty("destructive").GetBoolean());
         Assert.Equal(["notes"], preview.GetProperty("affects").EnumerateArray().Select(a => a.GetString()));
-        var table = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/tables/notes", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        var table = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/tables/notes", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal(["any"], table.GetProperty("rules").GetProperty("read").EnumerateArray().Select(a => a.GetString()));
 
         await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{approval}/approve", admin, project, new { }), Cancel), HttpStatusCode.OK, Cancel);
-        table = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/tables/notes", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        table = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/tables/notes", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal(["users"], table.GetProperty("rules").GetProperty("read").EnumerateArray().Select(a => a.GetString()));
     }
 
@@ -283,7 +283,7 @@ public sealed class ApprovalScenarioTests(PostgresFixture postgres) : IClassFixt
 
         // A dry run apply asks for no approval and counts nothing.
         var extra = await PlanAsAgentAsync(client, agent, Op("drop_column", "notes", new { column = "extra" }));
-        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{extra}/apply", agent, json: new { confirm = new[] { "notes.extra" } }, dryRun: true), Cancel),
+        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{extra}/apply", agent, json: new { confirm = new[] { "notes.extra" } }, dryRun: true), Cancel),
             HttpStatusCode.OK, Cancel);
         Assert.Empty(measured);
 
@@ -338,11 +338,11 @@ public sealed class ApprovalScenarioTests(PostgresFixture postgres) : IClassFixt
     }
 
     private static async Task<string> WaitAsync(HttpClient client, string agent, string migration, string[] confirm) =>
-        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{migration}/apply", agent, json: new { confirm }), Cancel), HttpStatusCode.OK, Cancel))
+        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{migration}/apply", agent, json: new { confirm }), Cancel), HttpStatusCode.OK, Cancel))
             .GetProperty("pending_approval").GetProperty("id").GetString()!;
 
     private static async Task<string> PlanAsAgentAsync(HttpClient client, string token, params object[] operations) =>
-        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/migrations", token, json: new { operations }), Cancel), HttpStatusCode.Created, Cancel))
+        (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/default/migrations", token, json: new { operations }), Cancel), HttpStatusCode.Created, Cancel))
             .GetProperty("id").GetString()!;
 
     private static Task<string?> VoidReasonAsync(string owner, string approval) =>

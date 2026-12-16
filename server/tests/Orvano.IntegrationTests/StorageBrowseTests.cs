@@ -271,9 +271,9 @@ public sealed class StorageBrowseTests(PostgresFixture postgres) : IClassFixture
         var sql = new { sql = "SELECT 1" };
         var callers = new (Func<HttpRequestMessage> Browse, Func<HttpRequestMessage> Sql)[]
         {
-            (() => WithKey(HttpMethod.Get, "/v1/storage/buckets/photos/browse", key), () => WithKey(HttpMethod.Post, "/v1/db/sql", key, json: sql)),
-            (() => WithUser(HttpMethod.Get, "/v1/storage/buckets/photos/browse", user.AccessToken, project), () => WithUser(HttpMethod.Post, "/v1/db/sql", user.AccessToken, project, sql)),
-            (() => AsAgent(HttpMethod.Get, "/v1/storage/buckets/photos/browse", agent, project), () => AsAgent(HttpMethod.Post, "/v1/db/sql", agent, project, sql)),
+            (() => WithKey(HttpMethod.Get, "/v1/storage/buckets/photos/browse", key), () => WithKey(HttpMethod.Post, "/v1/db/default/sql", key, json: sql)),
+            (() => WithUser(HttpMethod.Get, "/v1/storage/buckets/photos/browse", user.AccessToken, project), () => WithUser(HttpMethod.Post, "/v1/db/default/sql", user.AccessToken, project, sql)),
+            (() => AsAgent(HttpMethod.Get, "/v1/storage/buckets/photos/browse", agent, project), () => AsAgent(HttpMethod.Post, "/v1/db/default/sql", agent, project, sql)),
         };
         foreach (var (browse, run) in callers)
         {

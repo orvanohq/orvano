@@ -37,9 +37,9 @@ internal static class DatabaseErrors
         "Wait for the Retry-After seconds, then apply again.",
         Docs);
 
-    public static readonly ErrorDefinition ConfirmationRequired = new("db.confirmation_required", 422, "Confirm what this migration drops",
-        "The migration drops a table or column. confirm must list exactly the names in the plan's confirm, in any order.",
-        "Send confirm with the plan's confirm list.",
+    public static readonly ErrorDefinition ConfirmationRequired = new("db.confirmation_required", 422, "Confirm what this change drops",
+        "The change drops data for good. To apply a migration that drops a table or column, confirm must list exactly the names in the plan's confirm, in any order; to delete a database, confirm must repeat its name.",
+        "Send confirm with the plan's confirm list, or with the database's name.",
         Docs);
 
     public static readonly ErrorDefinition MigrationFailed = new("db.migration_failed", 422, "A statement failed, so nothing changed",
@@ -52,10 +52,33 @@ internal static class DatabaseErrors
         "List the project's tables with GET /v1/db/schema.",
         Docs);
 
-    public static readonly ErrorDefinition LimitReached = new("db.limit_reached", 409, "Too many open plans",
-        "A project holds at most 100 open plans (planned, not expired and not stale).",
-        "Apply or discard a plan, then plan again.",
+    public static readonly ErrorDefinition LimitReached = new("db.limit_reached", 409, "A database limit was reached",
+        "A database holds at most 100 open plans (planned, not expired and not stale), and a project at most Database:Databases:MaxPerProject databases (20 by default), default included.",
+        "Apply or discard a plan, then plan again; or delete a database you no longer need before creating another.",
         Docs);
+
+    // The databases of a project (spec 0094, "Error codes").
+    private const string DatabasesDocs = "/docs/database/databases/";
+
+    public static readonly ErrorDefinition DatabaseNotFound = new("db.database_not_found", 404, "No such database",
+        "This project has no database with that name. Every project has default; other databases exist only after they are created, and a deleted one is gone.",
+        "List the project's databases with GET /v1/db/databases, or create this one first.",
+        DatabasesDocs);
+
+    public static readonly ErrorDefinition DatabaseExists = new("db.database_exists", 409, "The name is taken",
+        "This project already has a database with that name, or the name is default, which every project has.",
+        "Pick another name, or use the existing database.",
+        DatabasesDocs);
+
+    public static readonly ErrorDefinition DatabaseBusy = new("db.database_busy", 409, "The database is in use",
+        "A row transaction or another change held one of the database's tables longer than Database:Databases:DeleteLockTimeout, so the delete stopped and nothing changed.",
+        "Retry in a moment, when the database is quieter.",
+        DatabasesDocs);
+
+    public static readonly ErrorDefinition DatabaseProtected = new("db.database_protected", 409, "The default database cannot be deleted",
+        "Every project keeps its default database for as long as the project exists.",
+        "Delete its tables with a migration instead, or delete the whole project.",
+        DatabasesDocs);
 
     // The Rows API's codes (spec 0032, "Error codes").
     private const string RowDocs = "/docs/database/rows/";
@@ -153,6 +176,7 @@ internal static class DatabaseErrors
     [
         MigrationInvalid, MigrationNotFound, MigrationNotPlanned, MigrationExpired, PlanStale, ApplyInProgress,
         ConfirmationRequired, MigrationFailed, TableNotFound, LimitReached,
+        DatabaseNotFound, DatabaseExists, DatabaseBusy, DatabaseProtected,
         RowNotFound, ColumnNotFound, PermissionDenied, RelationNotFound, FileNotFound, UniqueViolation, RowReferenced, RowLocked, QueryTimeout, SchemaChanged,
         ConditionFailed,
         SqlNotAQuery, SqlReadOnly, SqlTimeout, SqlFailed, SqlBusy, SqlUnavailable,

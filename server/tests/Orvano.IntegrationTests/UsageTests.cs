@@ -47,7 +47,7 @@ public sealed class UsageTests(PostgresFixture postgres) : IClassFixture<Postgre
         // Three server requests (a missing table answers 404, still a request) and management reads, which never count.
         for (var i = 0; i < 3; i++)
         {
-            using var response = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/db/missing", key, project), Cancel);
+            using var response = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/db/default/missing", key, project), Cancel);
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
 

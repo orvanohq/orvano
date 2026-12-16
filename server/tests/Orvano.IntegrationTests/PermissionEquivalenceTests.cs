@@ -108,7 +108,7 @@ public sealed class PermissionEquivalenceTests(PostgresFixture postgres) : IClas
     /// </summary>
     private static async Task<bool> AffectsAsync(ITenantDatabase database, ProjectId project, string claims, string sql, Guid id, Guid? owner = null)
     {
-        await using var transaction = await database.BeginAsync(project, TenantAccess.Rules, claims, Cancel);
+        await using var transaction = await database.BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Rules, claims, Cancel);
         await using var command = new NpgsqlCommand(sql, transaction.Connection, transaction.Transaction);
         command.Parameters.Add(new NpgsqlParameter { Value = id, NpgsqlDbType = NpgsqlDbType.Uuid });
         if (sql.Contains("$2", StringComparison.Ordinal))

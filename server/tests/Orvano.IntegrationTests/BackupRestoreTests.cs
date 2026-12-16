@@ -61,7 +61,7 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
         Assert.StartsWith("bkp_", safetyId, StringComparison.Ordinal);
 
         // The rows and files are those of the backup; the restore marker is gone.
-        var schema = ProjectSchema.SchemaName(ProjectId.Parse(project, null));
+        var schema = ProjectSchema.SchemaName(ProjectId.Parse(project, null), DatabaseId.DefaultOf(ProjectId.Parse(project, null)));
         Assert.Equal([Kept], await ColumnAsync(owner, $"SELECT body FROM \"{schema}\".notes ORDER BY body", Cancel));
         Assert.Equal(Kept, await File.ReadAllTextAsync(blob, Cancel));
         Assert.False(File.Exists(Path.Combine(host.StorageRoot, "projects", "p1", "later")));
@@ -200,7 +200,7 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
 
     private static HttpRequestMessage Rows(string key, string project, string table)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, $"/v1/db/{table}");
+        var request = new HttpRequestMessage(HttpMethod.Get, $"/v1/db/default/{table}");
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
         request.Headers.Add("Orvano-Project", project);
         return request;

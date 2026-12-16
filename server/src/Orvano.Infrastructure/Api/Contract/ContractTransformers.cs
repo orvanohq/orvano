@@ -471,6 +471,14 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
             return;
         }
 
+        // Spec 0094, AC-3: a request's string field the server takes only these values of, exported as their enum, while
+        // the answer's field stays a plain string so a client meets a later value without failing.
+        if (context.JsonPropertyInfo?.AttributeProvider is PropertyInfo enumerated && enumerated.GetCustomAttribute<ContractEnumAttribute>() is { } allowed)
+        {
+            schema.Enum = [.. allowed.Values.Select(v => (System.Text.Json.Nodes.JsonNode)JsonValue.Create(v)!)];
+            return;
+        }
+
         // Spec 0039: a grid of text cells where a cell may be null (the SQL console's rows); the framework drops the
         // nullability of a generic argument.
         if (context.JsonPropertyInfo?.AttributeProvider is PropertyInfo grid && grid.GetCustomAttribute<NullableCellsAttribute>() is not null)

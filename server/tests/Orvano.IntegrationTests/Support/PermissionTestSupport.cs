@@ -15,6 +15,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Permissions;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.DbTestSupport;
 using static Orvano.IntegrationTests.KeyTestSupport;
@@ -180,7 +181,7 @@ public static partial class RowProbes
 
     private static async Task<IResult> RunAsync(ICallerDatabase database, string table, string sql, NpgsqlParameter[] parameters, bool read, CancellationToken cancellationToken, Guid? created = null)
     {
-        await using var transaction = await database.BeginAsync(cancellationToken);
+        await using var transaction = await database.BeginAsync(DatabaseId.DefaultOf(database.Project), cancellationToken);
         try
         {
             await using var command = new NpgsqlCommand(sql, transaction.Connection, transaction.Transaction);

@@ -17,11 +17,13 @@ namespace Orvano.Modules.Database.Rows;
 
 /// <summary>
 /// What one engine call runs in: an open transaction the caller hands it (spec 0030's caller runner), the caller, the
-/// project and the schema version read in that transaction, and the one time of the change.
+/// database (spec 0094, AC-12) and the schema version read in that transaction, and the one time of the change.
 /// </summary>
-internal sealed record RowContext(TenantTransaction Transaction, PermissionCaller Caller, ProjectId Project, OrganizationId? Organization, RowSchema Schema, DateTimeOffset Now)
+internal sealed record RowContext(TenantTransaction Transaction, PermissionCaller Caller, Databases.TargetDatabase Database, OrganizationId? Organization, RowSchema Schema, DateTimeOffset Now)
 {
-    public string SchemaName { get; } = ProjectSchema.Quote(ProjectSchema.SchemaName(Project));
+    public ProjectId Project => Database.Project;
+
+    public string SchemaName { get; } = ProjectSchema.Quote(ProjectSchema.SchemaName(Database.Project, Database.Id));
 
     /// <summary>A guest writes as the actor <c>anonymous</c> (spec 0032, AC-18).</summary>
     public bool Anonymous => Caller.Kind == CallerKind.Guest;
@@ -114,7 +116,7 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit, IFileR
 
         var built = inputs.Select((input, i) => Build(table, input, ids[i], owners[i], now, canonical)).ToList();
         await WriteEventsAsync(context, table, RowCreated.Definition,
-            [.. built.Select((row, i) => (Payload: new RowCreated(table.Name, row.ToJson()), row.Id, Diff: AuditDiff.Of(null, CreatedDiff(table, row, inputs[i]))))],
+            [.. built.Select((row, i) => (Payload: new RowCreated(table.Name, row.ToJson(), context.Database.Name, context.Database.Id), row.Id, Diff: AuditDiff.Of(null, CreatedDiff(table, row, inputs[i]))))],
             cancellationToken).ConfigureAwait(false);
 
         var readable = built.Where(row => table.Rules.CanRead(context.Caller, row.Owner)).Select(row => row.Id).ToHashSet();
@@ -178,7 +180,7 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit, IFileR
         var changed = input.SortedKeys;
         var oldOwnerId = oldOwner is { } o ? UserId.From(o) : (UserId?)null;
         await WriteEventsAsync(context, table, RowUpdated.Definition,
-            [(new RowUpdated(table.Name, row.ToJson(), changed, oldOwnerId), id, AuditDiff.Of(
+            [(new RowUpdated(table.Name, row.ToJson(), changed, oldOwnerId, context.Database.Name, context.Database.Id), id, AuditDiff.Of(
                 [("table", table.Name), ("id", id.ToString("D")), ("owner_id", oldOwnerId?.ToString()), ("changed", changed)],
                 [("table", table.Name), ("id", id.ToString("D")), ("owner_id", OwnerText(row.Owner)), ("changed", changed)]))],
             cancellationToken).ConfigureAwait(false);
@@ -216,7 +218,7 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit, IFileR
         }
 
         await WriteEventsAsync(context, table, RowDeleted.Definition,
-            [(new RowDeleted(table.Name, row.ToJson()), id, AuditDiff.Of([("table", table.Name), ("id", id.ToString("D")), ("owner_id", OwnerText(row.Owner))], null))],
+            [(new RowDeleted(table.Name, row.ToJson(), context.Database.Name, context.Database.Id), id, AuditDiff.Of([("table", table.Name), ("id", id.ToString("D")), ("owner_id", OwnerText(row.Owner))], null))],
             cancellationToken).ConfigureAwait(false);
 
         // Spec 0051, AC-9: the files of on_row_delete: delete columns go to Storage's job in this same transaction, so
@@ -226,7 +228,7 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit, IFileR
         if (doomed.Count > 0)
         {
             await context.Transaction.RunAsPlatformAsync((connection, transaction) => files.QueueDeleteAsync(connection, transaction,
-                new RowFilesDeletion(context.Project, table.Name, id, doomed, context.Caller.ToRulesCaller()), cancellationToken), cancellationToken).ConfigureAwait(false);
+                new RowFilesDeletion(context.Project, table.Name, id, doomed, context.Caller.ToRulesCaller(), context.Database.Name), cancellationToken), cancellationToken).ConfigureAwait(false);
         }
     }
 

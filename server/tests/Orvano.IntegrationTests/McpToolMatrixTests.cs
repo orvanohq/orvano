@@ -232,7 +232,7 @@ public sealed class McpToolMatrixTests(PostgresFixture postgres) : IClassFixture
             HttpStatusCode.OK, Cancel);
 
         var (_, reader) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: [ApiScopes.DatabaseRead], name: "Failing");
-        using var failed = await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/tables/missing/rows", reader), Cancel);
+        using var failed = await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/tables/missing/rows", reader), Cancel);
         Assert.Equal(HttpStatusCode.NotFound, failed.StatusCode);
         var requestId = failed.Headers.GetValues("Orvano-Request-Id").Single();
         await host.FlushLogsAsync();

@@ -56,7 +56,8 @@ internal sealed class AiApprovalsConsumer(IJobQueue queue) : IEventConsumer
     public string Name => "ai_approvals";
 
     public IReadOnlyCollection<EventDefinition>? Types { get; } =
-        [MigrationApplied.Definition, MigrationDiscarded.Definition, AgentTokenRevoked.Definition, BucketDeleted.Definition, FunctionDeleted.Definition, SiteDeleted.Definition];
+        [MigrationApplied.Definition, MigrationDiscarded.Definition, AgentTokenRevoked.Definition, BucketDeleted.Definition, FunctionDeleted.Definition, SiteDeleted.Definition,
+            DatabaseDeleted.Definition];
 
     public async Task HandleAsync(IReadOnlyList<RecordedEvent> events, EventConsumerContext context, CancellationToken cancellationToken)
     {
@@ -87,6 +88,10 @@ internal sealed class AiApprovalsConsumer(IJobQueue queue) : IEventConsumer
                     break;
                 case SiteDeleted.Type when envelope.Payload.Deserialize(OrvanoJsonContext.Default.SiteDeleted) is { } site:
                     (approvalId, targetKind, targetId) = (site.ApprovalId, ApprovalKinds.SiteDelete, site.SiteId.Value);
+                    break;
+                case DatabaseDeleted.Type when envelope.Payload.Deserialize(OrvanoJsonContext.Default.DatabaseDeleted) is { } deleted:
+                    // Spec 0094, AC-8: the database's own delete settles its approvals; the recheck voids migrations that went with it.
+                    (approvalId, targetKind, targetId) = (deleted.ApprovalId, ApprovalKinds.DatabaseDelete, deleted.DatabaseId.Value);
                     break;
                 default:
                     break;

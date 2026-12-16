@@ -12,6 +12,7 @@ using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Database.Changes;
 using Orvano.Modules.Database.Cleanup;
+using Orvano.Modules.Database.Databases;
 using Orvano.Modules.Database.Persistence;
 using Orvano.Modules.Database.Rows;
 using Orvano.Modules.Database.Schema;
@@ -36,12 +37,19 @@ public static class DatabaseModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddOptions<DatabaseModuleOptions>().BindConfiguration(DatabaseModuleOptions.Section).ValidateOnStart();
         services.AddSingleton<IValidateOptions<DatabaseModuleOptions>, DatabaseModuleOptionsValidator>();
-        services.AddOrvanoDbContext<DbMetaDbContext>(DbMetaDbContext.Schema);
+        // Spec 0094, AC-20: after the Projects module's repair (registered first), every stored database's schema and SQL login.
+        services.AddOrvanoDbContext<DbMetaDbContext>(DbMetaDbContext.Schema,
+            startupTask: (provider, cancellationToken) => provider.GetRequiredService<DatabaseSchemas>().RepairAllAsync(cancellationToken));
         services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<DatabaseMetrics>();
+        services.AddSingleton<DatabaseDirectory>();
+        services.AddSingleton<DatabaseSchemas>();
+        services.AddSingleton<IDatabaseRepair>(provider => provider.GetRequiredService<DatabaseSchemas>());
         services.AddScoped<MigrationApplier>();
         services.AddScoped<Orvano.Contracts.IApprovalTarget, MigrationApprovalTarget>();
+        services.AddScoped<Orvano.Contracts.IApprovalTarget, DatabaseDeleteApprovalTarget>();
+        services.AddScoped<DatabaseDeletion>();
         services.AddSingleton<SchemaCache>();
         services.AddSingleton<Orvano.Contracts.ISchemaOverview, Schema.SchemaOverview>();
         services.AddSingleton<Orvano.Contracts.ISchemaFingerprint, Backups.SchemaFingerprint>();
@@ -59,21 +67,24 @@ public static class DatabaseModule
         services.AddSchedule(DatabaseJobs.TrimMigrations.Kind, DatabaseJobs.TrimCron, DatabaseJobs.TrimMigrations, NoPayload.Value);
 
         services.AddErrors([.. DatabaseErrors.All]);
-        services.AddEvents(MigrationPlanned.Definition, MigrationApplied.Definition, MigrationDiscarded.Definition,
+        services.AddEvents(DatabaseCreated.Definition, DatabaseDeleted.Definition, MigrationPlanned.Definition, MigrationApplied.Definition, MigrationDiscarded.Definition,
             RowCreated.Definition, RowUpdated.Definition, RowDeleted.Definition);
         return services;
     }
 
     /// <summary>
-    /// Maps <c>/v1/db/schema</c>, <c>/v1/db/types</c>, <c>/v1/db/tables/{table}</c>, <c>/v1/db/migrations</c>, <c>/v1/db/sql</c> and the row twins under
-    /// <c>/v1/db/tables/{table}/rows</c>, tagged <c>management</c>, and the Rows API under <c>/v1/db/{table}</c>, tagged
-    /// <c>client</c> (spec 0032), and the server transaction <c>POST /v1/db/transactions</c>, tagged <c>server</c>
-    /// (spec 0038), all in the project.
+    /// Maps the databases (spec 0094) under <c>/v1/databases</c> (<c>server</c>) and <c>/v1/db/databases</c>
+    /// (<c>management</c>), and per database: <c>/v1/db/{database}/schema</c>, <c>/types</c>, <c>/tables/{table}</c>,
+    /// <c>/migrations</c>, <c>/sql</c> and the row twins under <c>/tables/{table}/rows</c>, tagged <c>management</c>,
+    /// the Rows API under <c>/v1/db/{database}/{table}</c>, tagged <c>client</c> (spec 0032), and the server
+    /// transaction <c>POST /v1/db/{database}/transactions</c>, tagged <c>server</c> (spec 0038), all in the project.
     /// </summary>
     public static IEndpointRouteBuilder MapDatabaseEndpoints(this RouteGroupBuilder v1)
     {
         ArgumentNullException.ThrowIfNull(v1);
-        var db = v1.MapGroup("/db").WithSurface(ApiSurface.Management).RequiresProject();
+        DatabaseEndpoints.MapServer(v1);
+        DatabaseEndpoints.MapManagement(v1);
+        var db = v1.MapGroup("/db/{database}").WithSurface(ApiSurface.Management).RequiresProject();
         SchemaEndpoints.MapSchema(db);
         MigrationEndpoints.Map(db.MapGroup("/migrations"));
         RulesEndpoints.Map(db);

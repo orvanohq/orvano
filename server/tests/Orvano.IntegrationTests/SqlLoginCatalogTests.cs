@@ -49,7 +49,7 @@ public sealed class SqlLoginCatalogTests(PostgresFixture postgres) : IClassFixtu
     private static List<string> Expected(string project, string ownerLogin, params string[] tables)
     {
         var role = $"{project}_sql";
-        var settings = string.Join(" | ", ProjectSqlLogin.ExpectedSettings(ProjectId.Parse(project, null)).Order(StringComparer.Ordinal));
+        var settings = string.Join(" | ", ProjectSqlLogin.ExpectedSettings(ProjectId.Parse(project, null), DatabaseId.DefaultOf(ProjectId.Parse(project, null))).Order(StringComparer.Ordinal));
         List<string> lines =
         [
             "attributes t f f f f f f 2 t",

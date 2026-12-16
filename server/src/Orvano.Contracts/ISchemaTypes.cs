@@ -14,9 +14,10 @@ public interface ISchemaTypes
     /// version 0 and a file with no table.
     /// </summary>
     /// <param name="project">The project.</param>
+    /// <param name="database">The database whose tables to write (spec 0094).</param>
     /// <param name="language">The language to write.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    Task<GeneratedTypes> GenerateAsync(ProjectId project, TypesLanguage language, CancellationToken cancellationToken);
+    Task<GeneratedTypes> GenerateAsync(ProjectId project, DatabaseId database, TypesLanguage language, CancellationToken cancellationToken);
 }
 
 /// <summary>The languages <see cref="ISchemaTypes"/> writes.</summary>

@@ -547,14 +547,28 @@ public static class ContractCases
             ["auth_template.reset"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Delete, "/magic_link", null, ct, customize: true),
             ["auth_template.test"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Post, "/magic_link/test", null, ct, dryRun: true),
             // Spec 0028: tables and migrations, each against a project holding one applied table.
-            ["schema.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/schema", admin, project), ct),
-            ["schema.stats"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/schema/stats", admin, project), ct),
-            ["table.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/tables/posts", admin, project), ct),
+            // Spec 0094: the databases, with a key (server) or the admin (management twins), and an agent's delete request.
+            ["database.list"] = async (c, ct) => await DatabaseCaseAsync(c, (key, admin, project) => UserTestSupport.WithUser(HttpMethod.Get, "/v1/databases?limit=5", key, project), ct),
+            ["database.create"] = async (c, ct) => await DatabaseCaseAsync(c, (key, admin, project) => UserTestSupport.WithUser(HttpMethod.Post, "/v1/databases", key, project,
+                new { name = "shop", type = "postgres" }), ct),
+            ["database.get"] = async (c, ct) => await DatabaseCaseAsync(c, (key, admin, project) => UserTestSupport.WithUser(HttpMethod.Get, "/v1/databases/analytics", key, project), ct),
+            ["database.delete"] = async (c, ct) => await DatabaseCaseAsync(c, (key, admin, project) => UserTestSupport.WithUser(HttpMethod.Delete,
+                "/v1/databases/analytics?confirm=analytics", key, project), ct),
+            ["project_database.list"] = async (c, ct) => await DatabaseCaseAsync(c, (key, admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/databases", admin, project), ct),
+            ["project_database.create"] = async (c, ct) => await DatabaseCaseAsync(c, (key, admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/databases", admin, project,
+                new { name = "shop" }), ct),
+            ["project_database.get"] = async (c, ct) => await DatabaseCaseAsync(c, (key, admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/databases/default", admin, project), ct),
+            ["project_database.delete"] = async (c, ct) => await DatabaseCaseAsync(c, (key, admin, project) => ProjectTestSupport.InProject(HttpMethod.Delete,
+                "/v1/db/databases/analytics?confirm=analytics", admin, project), ct),
+            ["project_database.request_delete"] = async (c, ct) => await DatabaseRequestDeleteCaseAsync(c, ct),
+            ["schema.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/default/schema", admin, project), ct),
+            ["schema.stats"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/default/schema/stats", admin, project), ct),
+            ["table.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/default/tables/posts", admin, project), ct),
             // Spec 0036: the project's row types.
-            ["schema.types"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/types?lang=ts", admin, project), ct),
-            ["migration.list"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/migrations", admin, project), ct),
-            ["migration.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/db/migrations/{planned}", admin, project), ct),
-            ["migration.plan"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/migrations", admin, project, new
+            ["schema.types"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/default/types?lang=ts", admin, project), ct),
+            ["migration.list"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/default/migrations", admin, project), ct),
+            ["migration.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/db/default/migrations/{planned}", admin, project), ct),
+            ["migration.plan"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/default/migrations", admin, project, new
             {
                 description = "Add authors",
                 operations = new object[]
@@ -565,10 +579,10 @@ public static class ContractCases
                     DbTestSupport.Op("drop_column", "posts", new { column = "title" }),
                 },
             }), ct),
-            ["migration.apply"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/db/migrations/{planned}/apply", admin, project, new { }), ct),
-            ["migration.discard"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/db/migrations/{planned}", admin, project), ct),
+            ["migration.apply"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/db/default/migrations/{planned}/apply", admin, project, new { }), ct),
+            ["migration.discard"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/db/default/migrations/{planned}", admin, project), ct),
             // Spec 0035: the two operations the MCP server adds.
-            ["table.plan_rules"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/tables/posts/rules", admin, project,
+            ["table.plan_rules"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/default/tables/posts/rules", admin, project,
                 new { read = new[] { "guests" }, create = new[] { "users" }, description = "Open posts" }), ct),
             ["project.get_overview"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/project/overview", admin, project), ct),
             // Spec 0069: the docs built into the server.
@@ -591,23 +605,23 @@ public static class ContractCases
             ["realtime_stats.get"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/realtime/stats", admin, project), ct),
             ["realtime_inspector.open"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, InspectorTestSupport.OpenPath, admin, project), ct),
             ["realtime_inspector.read"] = InspectorCaseAsync,
-            ["sql_query.run"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/sql", admin, project,
+            ["sql_query.run"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/default/sql", admin, project,
                 new { sql = "SELECT 1 AS one, NULL::text AS nothing", max_rows = 10 }), ct),
-            ["row.list"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, "/v1/db/posts?limit=1", key, project), ct),
-            ["row.count"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, "/v1/db/posts/count", key, project), ct),
-            ["row.get"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, $"/v1/db/posts/{row}", key, project), ct),
-            ["row.create"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/posts", key, project, new { title = "Second" }), ct),
-            ["row.create_many"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/posts/bulk", key, project, new { rows = new[] { new { title = "Second" } } }), ct),
-            ["row.update"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Patch, $"/v1/db/posts/{row}", key, project, new { title = "First!" }), ct),
-            ["row.delete"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Delete, $"/v1/db/posts/{row}", key, project), ct),
-            ["table_row.list"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/tables/posts/rows?limit=1", admin, project), ct),
-            ["table_row.count"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/tables/posts/rows/count", admin, project), ct),
-            ["table_row.get"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/db/tables/posts/rows/{row}", admin, project), ct),
-            ["table_row.create"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/tables/posts/rows", admin, project, new { title = "Second" }), ct),
-            ["table_row.create_many"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/tables/posts/rows/bulk", admin, project, new { rows = new[] { new { title = "Second" } } }), ct),
-            ["table_row.update"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Patch, $"/v1/db/tables/posts/rows/{row}", admin, project, new { title = "First!" }), ct),
-            ["table_row.delete"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/db/tables/posts/rows/{row}", admin, project), ct),
-            ["transaction.run"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/transactions", key, project, new
+            ["row.list"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, "/v1/db/default/posts?limit=1", key, project), ct),
+            ["row.count"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, "/v1/db/default/posts/count", key, project), ct),
+            ["row.get"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, $"/v1/db/default/posts/{row}", key, project), ct),
+            ["row.create"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/default/posts", key, project, new { title = "Second" }), ct),
+            ["row.create_many"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/default/posts/bulk", key, project, new { rows = new[] { new { title = "Second" } } }), ct),
+            ["row.update"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Patch, $"/v1/db/default/posts/{row}", key, project, new { title = "First!" }), ct),
+            ["row.delete"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Delete, $"/v1/db/default/posts/{row}", key, project), ct),
+            ["table_row.list"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/default/tables/posts/rows?limit=1", admin, project), ct),
+            ["table_row.count"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/default/tables/posts/rows/count", admin, project), ct),
+            ["table_row.get"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/db/default/tables/posts/rows/{row}", admin, project), ct),
+            ["table_row.create"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/default/tables/posts/rows", admin, project, new { title = "Second" }), ct),
+            ["table_row.create_many"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/default/tables/posts/rows/bulk", admin, project, new { rows = new[] { new { title = "Second" } } }), ct),
+            ["table_row.update"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Patch, $"/v1/db/default/tables/posts/rows/{row}", admin, project, new { title = "First!" }), ct),
+            ["table_row.delete"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/db/default/tables/posts/rows/{row}", admin, project), ct),
+            ["transaction.run"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/default/transactions", key, project, new
             {
                 steps = new object[]
                 {
@@ -990,7 +1004,7 @@ public static class ContractCases
         await c.Client.MigrateAsync(admin, project, DbTestSupport.CreateTable("posts"), DbTestSupport.AddColumn("posts", "title", "text"));
         var (_, key) = await c.Client.CreateKeyAsync(admin, project, ct, [Wire.Api.ApiScopes.DatabaseWrite]);
         var cursor = await c.Client.OpenInspectorAsync(admin, project);
-        await AuthTestSupport.JsonAsync(await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/posts", key, project, new { title = "Seen" }), ct), HttpStatusCode.Created, ct);
+        await AuthTestSupport.JsonAsync(await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/default/posts", key, project, new { title = "Seen" }), ct), HttpStatusCode.Created, ct);
         await c.Factory.Relay().RelayOnceAsync(ct);
         return await c.Client.SendAsync(InspectorTestSupport.ReadRequest(admin, project, cursor, "limit=10"), ct);
     }
@@ -1002,7 +1016,7 @@ public static class ContractCases
         var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
         await c.Client.MigrateAsync(admin, project, DbTestSupport.CreateTable("posts"), DbTestSupport.AddColumn("posts", "title", "text"));
         var (_, key) = await c.Client.CreateKeyAsync(admin, project, ct, [Wire.Api.ApiScopes.DatabaseRead, Wire.Api.ApiScopes.DatabaseWrite]);
-        var created = await AuthTestSupport.JsonAsync(await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/posts", key, project, new { title = "First" }), ct), System.Net.HttpStatusCode.Created, ct);
+        var created = await AuthTestSupport.JsonAsync(await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/default/posts", key, project, new { title = "First" }), ct), System.Net.HttpStatusCode.Created, ct);
         return await c.Client.SendAsync(request(key, project, created.GetProperty("id").GetString()!), ct);
     }
 
@@ -1412,13 +1426,31 @@ public static class ContractCases
     {
         var admin = await c.AdminAsync(ct);
         var project = await c.Client.CreateProjectIdAsync(admin, "Logs", ct);
-        using var failed = await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/tables/missing/rows", admin, project), ct);
+        using var failed = await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/default/tables/missing/rows", admin, project), ct);
         var requestId = failed.Headers.GetValues(Orvano.Wire.Api.ApiHeaders.RequestId).Single();
         await c.Factory.FlushLogsAsync();
         return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/logs/requests/{requestId}", admin, project), ct);
     }
 
     // A project with a bucket photos and a function hello, then an agent asks to delete one of them (spec 0067).
+    /// <summary>A project with a database key and the database <c>analytics</c> (spec 0094), then the case's call with the key or the admin.</summary>
+    private static async Task<HttpResponseMessage> DatabaseCaseAsync(ContractCaseContext c, Func<string, TestSession, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var (project, key) = await c.Client.RowsProjectAsync(admin);
+        await JsonAsync(await c.Client.SendAsync(UserTestSupport.WithUser(HttpMethod.Post, "/v1/databases", key, project, new { name = "analytics" }), ct), HttpStatusCode.Created, ct);
+        return await c.Client.SendAsync(request(key, admin, project), ct);
+    }
+
+    private static async Task<HttpResponseMessage> DatabaseRequestDeleteCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var (project, key) = await c.Client.RowsProjectAsync(admin);
+        await JsonAsync(await c.Client.SendAsync(UserTestSupport.WithUser(HttpMethod.Post, "/v1/databases", key, project, new { name = "analytics" }), ct), HttpStatusCode.Created, ct);
+        var (_, token) = await c.Client.IssueAgentTokenAsync(admin, project, ct, scopes: [Orvano.Wire.Api.ApiScopes.DatabaseWrite]);
+        return await c.Client.SendAsync(AgentTestSupport.AsAgent(HttpMethod.Post, "/v1/db/databases/analytics/request_delete", token, json: new { reason = "No longer used." }), ct);
+    }
+
     private static async Task<HttpResponseMessage> DeleteRequestCaseAsync(ContractCaseContext c, string scope, string path, CancellationToken ct)
     {
         var admin = await c.AdminAsync(ct);
@@ -1437,9 +1469,9 @@ public static class ContractCases
         var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
         await c.Client.MigrateAsync(admin, project, DbTestSupport.CreateTable("posts"), DbTestSupport.AddColumn("posts", "title", "text"));
         var (_, token) = await c.Client.IssueAgentTokenAsync(admin, project, ct, scopes: ["database.read", "database.write"]);
-        var plan = await JsonAsync(await c.Client.SendAsync(AgentTestSupport.AsAgent(HttpMethod.Post, "/v1/db/migrations", token,
+        var plan = await JsonAsync(await c.Client.SendAsync(AgentTestSupport.AsAgent(HttpMethod.Post, "/v1/db/default/migrations", token,
             json: new { operations = new[] { DbTestSupport.Op("drop_column", "posts", new { column = "title" }) } }), ct), HttpStatusCode.Created, ct);
-        var waits = await JsonAsync(await c.Client.SendAsync(AgentTestSupport.AsAgent(HttpMethod.Post, $"/v1/db/migrations/{plan.GetProperty("id").GetString()}/apply", token,
+        var waits = await JsonAsync(await c.Client.SendAsync(AgentTestSupport.AsAgent(HttpMethod.Post, $"/v1/db/default/migrations/{plan.GetProperty("id").GetString()}/apply", token,
             json: new { confirm = DroppedTitle, reason = "The title is unused." }), ct), HttpStatusCode.OK, ct);
         return await c.Client.SendAsync(request(admin, project, waits.GetProperty("pending_approval").GetProperty("id").GetString()!), ct);
     }

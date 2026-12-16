@@ -69,4 +69,5 @@ public sealed record RowFile(string Bucket, FileId FileId);
 /// <param name="RowId">The deleted row.</param>
 /// <param name="Files">The distinct files of the row's <c>on_row_delete: delete</c> columns.</param>
 /// <param name="Caller">The caller that deleted the row; the job decides with it.</param>
-public sealed record RowFilesDeletion(ProjectId ProjectId, string Table, Guid RowId, IReadOnlyList<RowFile> Files, RulesCaller Caller);
+/// <param name="Database">The row's database by name (spec 0094, AC-19), for the job's record only: files are deleted by ID.</param>
+public sealed record RowFilesDeletion(ProjectId ProjectId, string Table, Guid RowId, IReadOnlyList<RowFile> Files, RulesCaller Caller, string Database);

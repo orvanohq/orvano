@@ -243,6 +243,6 @@ public sealed class RowsWriteTests(PostgresFixture postgres) : IClassFixture<Pos
         var response = await client.SendAsync(Rows(HttpMethod.Post, "notes", null, project, new { title = "drop box" }), Cancel);
         var body = await JsonAsync(response, HttpStatusCode.Created, Cancel);
         var id = Assert.Single(body.EnumerateObject()).Value.GetString();
-        Assert.Equal($"/v1/db/notes/{id}", response.Headers.Location?.OriginalString);
+        Assert.Equal($"/v1/db/default/notes/{id}", response.Headers.Location?.OriginalString);
     }
 }

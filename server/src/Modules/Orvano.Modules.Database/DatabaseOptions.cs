@@ -15,6 +15,19 @@ internal sealed class DatabaseModuleOptions
 
     /// <summary>The <c>Database:Sql</c> settings (spec 0039).</summary>
     public SqlOptions Sql { get; set; } = new();
+
+    /// <summary>The <c>Database:Databases</c> settings (spec 0094).</summary>
+    public DatabasesOptions Databases { get; set; } = new();
+}
+
+/// <summary>The <c>Database:Databases</c> settings: a project's databases (spec 0094, "Configuration required").</summary>
+internal sealed class DatabasesOptions
+{
+    /// <summary>The most databases one project holds, <c>default</c> included: 1 to 1,000, default 20.</summary>
+    public int MaxPerProject { get; set; } = 20;
+
+    /// <summary>How long a database delete waits for a lock before it answers <c>db.database_busy</c>: 1 to 60 seconds, default 5 seconds.</summary>
+    public TimeSpan DeleteLockTimeout { get; set; } = TimeSpan.FromSeconds(5);
 }
 
 /// <summary>The <c>Database:Transactions</c> settings (spec 0038, "Configuration required").</summary>
@@ -47,7 +60,7 @@ internal sealed class MigrationsOptions
     public TimeSpan ApplyTimeout { get; set; } = TimeSpan.FromMinutes(2);
 }
 
-/// <summary>Checks the <c>Database:Migrations</c>, <c>Database:Transactions</c> and <c>Database:Sql</c> settings.</summary>
+/// <summary>Checks the <c>Database:Migrations</c>, <c>Database:Transactions</c>, <c>Database:Sql</c> and <c>Database:Databases</c> settings.</summary>
 internal sealed class DatabaseModuleOptionsValidator : IValidateOptions<DatabaseModuleOptions>
 {
     public ValidateOptionsResult Validate(string? name, DatabaseModuleOptions options)
@@ -82,6 +95,16 @@ internal sealed class DatabaseModuleOptionsValidator : IValidateOptions<Database
         if (options.Sql.MaxResultBytes is < 64 * 1024 or > 16 * 1024 * 1024)
         {
             errors.Add("The setting Database:Sql:MaxResultBytes must be between 65536 and 16777216.");
+        }
+
+        if (options.Databases.MaxPerProject is < 1 or > 1_000)
+        {
+            errors.Add("The setting Database:Databases:MaxPerProject must be between 1 and 1000.");
+        }
+
+        if (options.Databases.DeleteLockTimeout < TimeSpan.FromSeconds(1) || options.Databases.DeleteLockTimeout > TimeSpan.FromSeconds(60))
+        {
+            errors.Add("The setting Database:Databases:DeleteLockTimeout must be between 00:00:01 and 00:01:00.");
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);

@@ -301,7 +301,7 @@ internal sealed partial class BackupRunner(
 
 
     // A project's tenant schemas: one today (spec 0092 leaves room for a project with several databases).
-    private static IReadOnlyList<string> TenantSchemas(ProjectId projectId) => [ProjectSchema.SchemaName(projectId)];
+    private static IReadOnlyList<string> TenantSchemas(ProjectId projectId) => [ProjectSchema.SchemaName(projectId, DatabaseId.DefaultOf(projectId))];
 
     private async Task<List<ManifestProject>> FingerprintsAsync(ProjectId? only, CancellationToken cancellationToken)
     {

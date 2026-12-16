@@ -24,12 +24,12 @@ public static class TransactionsTestSupport
 
     /// <summary>A transaction request with a bearer credential (a key, agent or user token), or none.</summary>
     public static HttpRequestMessage Tx(string? bearer, string project, object body, string query = "") =>
-        WithKey(HttpMethod.Post, "/v1/db/transactions" + query, bearer, project, body);
+        WithKey(HttpMethod.Post, "/v1/db/default/transactions" + query, bearer, project, body);
 
     /// <summary>A transaction request with a raw JSON body.</summary>
     public static HttpRequestMessage RawTx(string? bearer, string project, string body)
     {
-        var request = WithKey(HttpMethod.Post, "/v1/db/transactions", bearer, project);
+        var request = WithKey(HttpMethod.Post, "/v1/db/default/transactions", bearer, project);
         request.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
         return request;
     }
@@ -51,7 +51,7 @@ public static class TransactionsTestSupport
     /// <summary>Holds a row lock in a bypass tenant transaction of the project until the answer is disposed (it rolls back).</summary>
     public static async Task<TenantTransaction> LockRowAsync(OrvanoAppFactory host, string project, string table, string id)
     {
-        var transaction = await TenancyTestHelpers.TenantDatabaseOf(host.Services).BeginAsync(ProjectId.Parse(project, null), TenantAccess.Bypass, null, Cancel);
+        var transaction = await TenancyTestHelpers.TenantDatabaseOf(host.Services).BeginAsync(ProjectId.Parse(project, null), DatabaseId.DefaultOf(ProjectId.Parse(project, null)), TenantAccess.Bypass, null, Cancel);
         await using var command = new NpgsqlCommand($"SELECT 1 FROM \"{table}\" WHERE id = $1 FOR UPDATE", transaction.Connection, transaction.Transaction);
         command.Parameters.Add(new NpgsqlParameter { Value = Guid.Parse(id) });
         await command.ExecuteScalarAsync(Cancel);

@@ -19,7 +19,7 @@ public sealed class RowsAccessTests(PostgresFixture postgres) : IClassFixture<Po
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private static HttpRequestMessage Twin(HttpMethod method, string path, TestSession session, string project, object? json = null) =>
-        InProject(method, "/v1/db/tables/" + path, session, project, json);
+        InProject(method, "/v1/db/default/tables/" + path, session, project, json);
 
     [Fact]
     public async Task Members_reach_rows_through_the_twins_by_role_and_bypass_rules()
@@ -36,7 +36,7 @@ public sealed class RowsAccessTests(PostgresFixture postgres) : IClassFixture<Po
         var response = await client.SendAsync(Twin(HttpMethod.Post, "notes/rows", developer, project, new { title = "dev", owner_id = user.UserId }), Cancel);
         var created = await JsonAsync(response, HttpStatusCode.Created, Cancel);
         var id = created.GetProperty("id").GetString()!;
-        Assert.Equal($"/v1/db/tables/notes/rows/{id}", response.Headers.Location?.OriginalString);
+        Assert.Equal($"/v1/db/default/tables/notes/rows/{id}", response.Headers.Location?.OriginalString);
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
 
         Assert.Equal(2, (await JsonAsync(await client.SendAsync(Twin(HttpMethod.Get, "notes/rows", viewer, project), Cancel), HttpStatusCode.OK, Cancel)).GetProperty("data").GetArrayLength());
@@ -46,17 +46,17 @@ public sealed class RowsAccessTests(PostgresFixture postgres) : IClassFixture<Po
         await ApiTestHost.ProblemAsync(await client.SendAsync(Twin(HttpMethod.Post, "notes/rows/bulk", viewer, project, new { rows = new[] { new { title = "v" } } }), Cancel), HttpStatusCode.Forbidden, "auth.role_required");
 
         Assert.Equal("dev!", (await JsonAsync(await client.SendAsync(Twin(HttpMethod.Patch, $"notes/rows/{mine}", developer, project, new { title = "dev!" }), Cancel), HttpStatusCode.OK, Cancel)).GetProperty("title").GetString());
-        var noCsrf = Request(HttpMethod.Delete, $"/v1/db/tables/notes/rows/{mine}", developer, csrf: false);
+        var noCsrf = Request(HttpMethod.Delete, $"/v1/db/default/tables/notes/rows/{mine}", developer, csrf: false);
         noCsrf.Headers.TryAddWithoutValidation(ProjectHeader, project);
         await ApiTestHost.ProblemAsync(await client.SendAsync(noCsrf, Cancel), HttpStatusCode.Forbidden, "auth.csrf_failed");
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Twin(HttpMethod.Delete, $"notes/rows/{mine}", developer, project), Cancel)).StatusCode);
         Assert.Equal(["dev"], (await client.ListAsync(user.AccessToken, project, "notes")).Select(r => r.GetProperty("title").GetString()));
 
         // Each caller kind stays on its own surface.
-        await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/db/tables/notes/rows", key, project), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/db/default/tables/notes/rows", key, project), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
         await ApiTestHost.ProblemAsync(await client.SendAsync(Rows(HttpMethod.Get, "tables/notes/rows", user.AccessToken, project), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
         // A guest endpoint never reads the console cookie (spec 0030), so a member there is a guest, and notes is closed to guests.
-        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/notes", viewer, project), Cancel), HttpStatusCode.NotFound, "db.table_not_found");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/notes", viewer, project), Cancel), HttpStatusCode.NotFound, "db.table_not_found");
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public sealed class RowsAccessTests(PostgresFixture postgres) : IClassFixture<Po
         foreach (var (name, row) in endpoints.Where(e => e.Key.StartsWith("row.", StringComparison.Ordinal)))
         {
             var twin = endpoints["table_" + name];
-            Assert.Equal(row.RoutePattern.RawText!.Replace("db/{table}", "db/tables/{table}/rows", StringComparison.Ordinal), twin.RoutePattern.RawText);
+            Assert.Equal(row.RoutePattern.RawText!.Replace("db/{database}/{table}", "db/{database}/tables/{table}/rows", StringComparison.Ordinal), twin.RoutePattern.RawText);
             Assert.Equal(row.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods, twin.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);
             Assert.Equal(row.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IEndpointSummaryMetadata>()!.Summary, twin.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IEndpointSummaryMetadata>()!.Summary);
             Assert.Equal(row.Metadata.GetMetadata<System.Reflection.MethodInfo>(), twin.Metadata.GetMetadata<System.Reflection.MethodInfo>());

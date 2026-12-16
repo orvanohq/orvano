@@ -130,7 +130,7 @@ public sealed class AgentTokenRefusalTests(PostgresFixture postgres) : IClassFix
         var (_, everything) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.read", "database.write", "admin"], name: "Everything");
 
         // A marked operation needs its scope; project.get needs none.
-        var missing = await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/schema", authOnly), Cancel), HttpStatusCode.Forbidden, "auth.scope_required");
+        var missing = await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/default/schema", authOnly), Cancel), HttpStatusCode.Forbidden, "auth.scope_required");
         Assert.Contains("database.read", missing.GetProperty("detail").GetString(), StringComparison.Ordinal);
         await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, $"/v1/projects/{project}", authOnly), Cancel), HttpStatusCode.OK, Cancel);
 

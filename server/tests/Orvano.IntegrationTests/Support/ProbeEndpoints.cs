@@ -191,7 +191,7 @@ public static partial class ProbeEndpoints
         var id = Guid.CreateVersion7();
         var now = time.GetUtcNow();
 
-        await using var tx = await database.BeginAsync(project, TenantAccess.Bypass, null, cancellationToken);
+        await using var tx = await database.BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Bypass, null, cancellationToken);
         await gate.PassAsync();
         await tx.RunAsPlatformAsync(async (connection, transaction) =>
         {

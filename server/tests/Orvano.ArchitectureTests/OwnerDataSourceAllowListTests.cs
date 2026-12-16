@@ -20,6 +20,8 @@ public sealed class OwnerDataSourceAllowListTests
         "server/src/Modules/Orvano.Modules.Projects/Provisioning/ProjectProvisioner.cs",
         "server/src/Modules/Orvano.Modules.Logs/Partitions/LogPartitions.cs",
         "server/src/Modules/Orvano.Modules.Database/Backups/ProjectRowsRestore.cs",
+        // Spec 0094: a database create and delete make and drop its schema and SQL console login on the owner login.
+        "server/src/Modules/Orvano.Modules.Database/Databases/DatabaseSchemas.cs",
         "server/tests/Orvano.ArchitectureTests/OwnerDataSourceAllowListTests.cs",
         "server/tests/Orvano.ArchitectureTests/ProjectSqlLoginAllowListTests.cs",
     ];

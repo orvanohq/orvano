@@ -9,6 +9,7 @@ using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Api.Requests;
+using Orvano.Modules.Database.Databases;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Paging;
@@ -17,8 +18,9 @@ namespace Orvano.Modules.Database.Rows;
 
 /// <summary>
 /// The Rows API's endpoints (spec 0032, "API surface"): seven definitions, each mapped twice, as a <c>client</c>
-/// endpoint under <c>/v1/db/{table}</c> (guests allowed, a scope mark) and as a <c>management</c> twin under
-/// <c>/v1/db/tables/{table}/rows</c> (a role mark). The pairs differ only by path, surface, name and access mark.
+/// endpoint under <c>/v1/db/{database}/{table}</c> (guests allowed, a scope mark) and as a <c>management</c> twin under
+/// <c>/v1/db/{database}/tables/{table}/rows</c> (a role mark). The pairs differ only by path, surface, name and access
+/// mark. The database is a path segment (spec 0094, AC-10), resolved first by <see cref="RowRequests"/>.
 /// </summary>
 internal static class RowEndpoints
 {
@@ -32,13 +34,13 @@ internal static class RowEndpoints
 
     private static readonly ErrorDefinition[] ReadErrors =
     [
-        ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.TableNotFound, DatabaseErrors.ColumnNotFound,
+        ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.DatabaseNotFound, DatabaseErrors.TableNotFound, DatabaseErrors.ColumnNotFound,
         DatabaseErrors.QueryTimeout, DatabaseErrors.SchemaChanged, DatabaseErrors.RowLocked,
     ];
 
     private static readonly ErrorDefinition[] WriteErrors =
     [
-        ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.TableNotFound, DatabaseErrors.ColumnNotFound,
+        ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.DatabaseNotFound, DatabaseErrors.TableNotFound, DatabaseErrors.ColumnNotFound,
         DatabaseErrors.PermissionDenied, DatabaseErrors.UniqueViolation, DatabaseErrors.RelationNotFound, DatabaseErrors.RowLocked,
         DatabaseErrors.SchemaChanged, DatabaseErrors.QueryTimeout, DatabaseErrors.FileNotFound,
     ];
@@ -65,7 +67,7 @@ internal static class RowEndpoints
             [.. WriteErrors, DatabaseErrors.RowNotFound], b => b.Accepts<DbRow>(Json)),
         new("delete", "DELETE", "/{row_id}", DeleteAsync, true,
             "Delete a row. A row a restrict relation still points at cannot be deleted.",
-            [ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.TableNotFound, DatabaseErrors.RowNotFound,
+            [ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.DatabaseNotFound, DatabaseErrors.TableNotFound, DatabaseErrors.RowNotFound,
                 DatabaseErrors.PermissionDenied, DatabaseErrors.RowReferenced, DatabaseErrors.RowLocked, DatabaseErrors.SchemaChanged,
                 DatabaseErrors.QueryTimeout]),
     ];
@@ -84,17 +86,17 @@ internal static class RowEndpoints
         Insert 1 to 1,000 rows into one table in one transaction: every row is checked first, then all are inserted or none. Send rows as a list of objects keyed by column name; leave out id, created_at, updated_at and owner_id. A required column without a default must be sent. A file column takes a file ID (fil_...) of a file in the column's bucket that the caller may read. An agent token without admin writes as a guest, so the table's create rule must allow guests. Answers the new rows in input order. Use select to choose the answered fields.
         """;
 
-    /// <summary>Maps the <c>client</c> endpoints under <c>/v1/db/{table}</c>.</summary>
+    /// <summary>Maps the <c>client</c> endpoints under <c>/v1/db/{database}/{table}</c>.</summary>
     public static void MapClient(RouteGroupBuilder v1)
     {
-        var rows = v1.MapGroup("/db/{table}").WithSurface(ApiSurface.Client).AllowsGuests().RequiresProject();
+        var rows = v1.MapGroup("/db/{database}/{table}").WithSurface(ApiSurface.Client).AllowsGuests().RequiresProject();
         foreach (var definition in Definitions)
         {
             Map(rows, definition, "row.", definition.Errors).RequiresScope(definition.Change ? ApiScopes.DatabaseWrite : ApiScopes.DatabaseRead);
         }
     }
 
-    /// <summary>Maps the <c>management</c> twins under <c>/v1/db/tables/{table}/rows</c> in the module's management group.</summary>
+    /// <summary>Maps the <c>management</c> twins under <c>/v1/db/{database}/tables/{table}/rows</c> in the module's per database management group.</summary>
     public static void MapManagement(RouteGroupBuilder db)
     {
         var rows = db.MapGroup("/tables/{table}/rows");
@@ -135,6 +137,7 @@ internal static class RowEndpoints
     }
 
     private static Task<Ok<Page<DbRow>>> ListAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
         [FromRoute(Name = "table")] string table,
         PageRequest page,
         [Description("Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or \" in double quotes.")][FromQuery(Name = "filter")] string? filter,
@@ -143,7 +146,7 @@ internal static class RowEndpoints
         RowRequests requests,
         RowLinks links,
         CancellationToken cancellationToken) =>
-        requests.RunAsync(RowOperation.List, table, async call =>
+        requests.RunAsync(RowOperation.List, databaseName, table, async call =>
         {
             var failures = new QueryFailures();
             var conditions = filter is null ? [] : RowQuery.CheckFilter(call.Table, RowQuery.ParseFilter(filter), failures);
@@ -182,12 +185,13 @@ internal static class RowEndpoints
         }, cancellationToken);
 
     private static Task<Ok<DbRowCount>> CountAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
         [FromRoute(Name = "table")] string table,
         [Description("Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or \" in double quotes.")][FromQuery(Name = "filter")] string? filter,
         RowRequests requests,
         RowEngine engine,
         CancellationToken cancellationToken) =>
-        requests.RunAsync(RowOperation.Count, table, async call =>
+        requests.RunAsync(RowOperation.Count, databaseName, table, async call =>
         {
             var failures = new QueryFailures();
             var conditions = filter is null ? [] : RowQuery.CheckFilter(call.Table, RowQuery.ParseFilter(filter), failures);
@@ -196,13 +200,14 @@ internal static class RowEndpoints
         }, cancellationToken);
 
     private static Task<Ok<DbRow>> GetAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
         [FromRoute(Name = "table")] string table,
         [FromRoute(Name = "row_id")] string rowId,
         [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
         RowLinks links,
         CancellationToken cancellationToken) =>
-        requests.RunAsync(RowOperation.Get, table, async call =>
+        requests.RunAsync(RowOperation.Get, databaseName, table, async call =>
         {
             var selection = RowRequests.SelectionOf(call.Context.Schema, call.Table, select);
             var id = RowRequests.RowIdOf(call.Table, rowId);
@@ -212,13 +217,14 @@ internal static class RowEndpoints
         }, cancellationToken);
 
     private static Task<Created<DbRow>> CreateAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
         [FromRoute(Name = "table")] string table,
         [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
         RowEngine engine,
         RowLinks links,
         CancellationToken cancellationToken) =>
-        requests.RunAsync(RowOperation.Create, table, async call =>
+        requests.RunAsync(RowOperation.Create, databaseName, table, async call =>
         {
             var selection = RowRequests.SelectionOf(call.Context.Schema, call.Table, select);
             using var body = RowBody.Parse(BodyOf(call.Http));
@@ -228,13 +234,14 @@ internal static class RowEndpoints
         }, cancellationToken);
 
     private static Task<Created<DbRowBulkResult>> CreateManyAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
         [FromRoute(Name = "table")] string table,
         [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
         RowEngine engine,
         RowLinks links,
         CancellationToken cancellationToken) =>
-        requests.RunAsync(RowOperation.CreateMany, table, async call =>
+        requests.RunAsync(RowOperation.CreateMany, databaseName, table, async call =>
         {
             var selection = RowRequests.SelectionOf(call.Context.Schema, call.Table, select);
             using var body = RowBody.Parse(BodyOf(call.Http));
@@ -245,6 +252,7 @@ internal static class RowEndpoints
         }, cancellationToken);
 
     private static Task<Ok<DbRow>> UpdateAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
         [FromRoute(Name = "table")] string table,
         [FromRoute(Name = "row_id")] string rowId,
         [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
@@ -252,7 +260,7 @@ internal static class RowEndpoints
         RowEngine engine,
         RowLinks links,
         CancellationToken cancellationToken) =>
-        requests.RunAsync(RowOperation.Update, table, async call =>
+        requests.RunAsync(RowOperation.Update, databaseName, table, async call =>
         {
             var selection = RowRequests.SelectionOf(call.Context.Schema, call.Table, select);
             using var body = RowBody.Parse(BodyOf(call.Http));
@@ -263,12 +271,13 @@ internal static class RowEndpoints
         }, cancellationToken);
 
     private static Task<NoContent> DeleteAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
         [FromRoute(Name = "table")] string table,
         [FromRoute(Name = "row_id")] string rowId,
         RowRequests requests,
         RowEngine engine,
         CancellationToken cancellationToken) =>
-        requests.RunAsync(RowOperation.Delete, table, async call =>
+        requests.RunAsync(RowOperation.Delete, databaseName, table, async call =>
         {
             var id = RowRequests.RowIdOf(call.Table, rowId);
             await engine.DeleteAsync(call.Context, call.Table, id, cancellationToken).ConfigureAwait(false);

@@ -254,7 +254,7 @@ public static class ProbeDatabase
     /// <summary>Creates the project's own <c>probes</c> table through a bypass tenant transaction.</summary>
     public static async Task CreateForProjectAsync(IServiceProvider services, ProjectId project, CancellationToken cancellationToken)
     {
-        await using var tx = await TenancyTestHelpers.TenantDatabaseOf(services).BeginAsync(project, Orvano.Infrastructure.Database.TenantAccess.Bypass, null, cancellationToken);
+        await using var tx = await TenancyTestHelpers.TenantDatabaseOf(services).BeginAsync(project, DatabaseId.DefaultOf(project), Orvano.Infrastructure.Database.TenantAccess.Bypass, null, cancellationToken);
         await using (var command = new NpgsqlCommand("CREATE TABLE probes (id uuid PRIMARY KEY, name text NOT NULL UNIQUE)", tx.Connection, tx.Transaction))
         {
             await command.ExecuteNonQueryAsync(cancellationToken);
@@ -269,7 +269,7 @@ public static class ProbeDatabase
     /// </summary>
     public static async Task<(long Shared, long Project, long Outbox, long Audit, long Keys)> CountAsync(string superuserConnectionString, ProjectId project, CancellationToken cancellationToken)
     {
-        var schema = Orvano.Infrastructure.Database.ProjectSchema.SchemaName(project);
+        var schema = Orvano.Infrastructure.Database.ProjectSchema.SchemaName(project, DatabaseId.DefaultOf(project));
         return (
             await TenancyTestHelpers.ScalarAsync<long>(superuserConnectionString, $"SELECT count(*) FROM {Schema}.probes", cancellationToken),
             await TenancyTestHelpers.ScalarAsync<long>(superuserConnectionString, $"SELECT count(*) FROM \"{schema}\".probes", cancellationToken),

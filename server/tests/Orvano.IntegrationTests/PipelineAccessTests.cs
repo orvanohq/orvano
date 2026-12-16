@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Orvano.Infrastructure.Database;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
@@ -68,7 +69,7 @@ public sealed class PipelineAccessTests(PostgresFixture postgres) : IClassFixtur
         var project = await CreatedProjectAsync(factory.Services, organization, "Walled", Cancel);
         foreach (var table in new[] { "core.jobs", "core.events", "core.event_log_state", "core.event_cursors", "core.dead_events", "core.schedules" })
         {
-            await using var tx = await TenantDatabaseOf(factory.Services).BeginAsync(project, TenantAccess.Bypass, null, Cancel);
+            await using var tx = await TenantDatabaseOf(factory.Services).BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Bypass, null, Cancel);
             await AssertPostgresErrorAsync("42501", async () =>
             {
                 await using var command = new NpgsqlCommand($"SELECT count(*) FROM {table}", tx.Connection, tx.Transaction);
@@ -76,7 +77,7 @@ public sealed class PipelineAccessTests(PostgresFixture postgres) : IClassFixtur
             });
         }
 
-        await using var functionTx = await TenantDatabaseOf(factory.Services).BeginAsync(project, TenantAccess.Bypass, null, Cancel);
+        await using var functionTx = await TenantDatabaseOf(factory.Services).BeginAsync(project, DatabaseId.DefaultOf(project), TenantAccess.Bypass, null, Cancel);
         await AssertPostgresErrorAsync("42501", async () =>
         {
             await using var command = new NpgsqlCommand("SELECT core.relay_outbox(10, now())", functionTx.Connection, functionTx.Transaction);

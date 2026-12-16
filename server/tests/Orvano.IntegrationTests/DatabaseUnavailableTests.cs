@@ -41,7 +41,7 @@ public sealed class DatabaseUnavailableTests(PostgresFixture postgres) : IClassF
             }
 
             await Assert.ThrowsAsync<DatabaseNotReadyException>(() =>
-                TenantDatabaseOf(factory.Services).BeginAsync(ProjectId.New(), TenantAccess.Rules, null, Cancel));
+                TenantDatabaseOf(factory.Services).BeginAsync(ProjectId.New(), DatabaseId.DefaultOf(ProjectId.New()), TenantAccess.Rules, null, Cancel));
         }
         finally
         {

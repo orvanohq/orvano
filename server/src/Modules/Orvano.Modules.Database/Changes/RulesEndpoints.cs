@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -12,6 +13,7 @@ using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Core;
+using Orvano.Modules.Database.Databases;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 
@@ -37,7 +39,7 @@ internal sealed class PlanRulesRequest
 }
 
 /// <summary>
-/// <c>POST /v1/db/tables/{table}/rules</c> (spec 0035, AC-12): plans exactly the migration <c>migration.plan</c> would plan
+/// <c>POST /v1/db/{database}/tables/{table}/rules</c> (spec 0035, AC-12; spec 0094 names the database): plans exactly the migration <c>migration.plan</c> would plan
 /// for one <c>set_rules</c> operation. Nothing is applied.
 /// </summary>
 internal static class RulesEndpoints
@@ -54,16 +56,18 @@ internal static class RulesEndpoints
             .AllowsAgents(ApiScopes.DatabaseWrite)
             .WithName("table.plan_rules")
             .WithSummary("Plan new permission rules for one table: a migration with one set_rules operation. Apply it with migration.apply.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationInvalid, DatabaseErrors.LimitReached,
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.DatabaseNotFound, DatabaseErrors.MigrationInvalid, DatabaseErrors.LimitReached,
                 AccessErrors.CsrfFailed)
             .McpTool("set_table_permissions", "Plan table permissions", SetTablePermissionsTool);
     }
 
     private static async Task<Results<Created<MigrationBody>, ProblemResult>> PlanAsync(
+        [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
         [FromRoute(Name = "table")] string table,
         PlanRulesRequest request,
+        DatabaseDirectory databases,
         ITenantContext tenant,
-        NpgsqlDataSource database,
+        NpgsqlDataSource dataSource,
         IProjectDirectory projects,
         IOutboxWriter outbox,
         IAuditWriter audit,
@@ -81,13 +85,15 @@ internal static class RulesEndpoints
             return PlatformErrors.ValidationFailed.Problem(new FieldError("body", "read", "required", "Send at least one of read, create, update or delete."));
         }
 
+        var target = await databases.ResolveAsync(
+            tenant.ProjectId ?? throw new InvalidOperationException("RequiresProject sets the project before the handler runs."), databaseName, cancellationToken).ConfigureAwait(false);
         var operation = new MigrationOperation
         {
             Type = OperationTypes.SetRules,
             Table = table,
             Rules = new TableRulesChange { Read = request.Read, Create = request.Create, Update = request.Update, Delete = request.Delete },
         };
-        return await MigrationEndpoints.PlanOperationsAsync(request.Description, [operation], RenameFields, tenant, database, null, projects, outbox, audit, committer,
+        return await MigrationEndpoints.PlanOperationsAsync(target, request.Description, [operation], RenameFields, tenant, dataSource, null, projects, outbox, audit, committer,
             dryRun, metrics, options, time, logger, cancellationToken).ConfigureAwait(false);
     }
 

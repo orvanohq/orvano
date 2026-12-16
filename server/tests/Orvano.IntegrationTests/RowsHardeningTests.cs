@@ -47,9 +47,9 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
                 foreach (var method in Methods)
                 {
                     var body = method == HttpMethod.Post || method == HttpMethod.Patch ? new { title = "x" } : null;
-                    var path = $"/v1/db/{name}{suffix}";
+                    var path = $"/v1/db/default/{name}{suffix}";
                     var asKey = await OutcomeAsync(await client.SendAsync(ContractCheck.Skip(WithKey(method, path, key, project, body)), Cancel));
-                    var twin = $"/v1/db/tables/{name}/rows{suffix}";
+                    var twin = $"/v1/db/default/tables/{name}/rows{suffix}";
                     var asMember = await OutcomeAsync(await client.SendAsync(ContractCheck.Skip(InProject(method, twin, admin, project, body)), Cancel));
                     seen.Add($"key {method} {path} -> {asKey}");
                     seen.Add($"member {method} {twin} -> {asMember}");
@@ -60,19 +60,19 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
         // A key reaches a management route only to be refused, and a reserved name never opens a table. A method no
         // route has answers 405. Nothing answers 2xx or 5xx.
         var allowed = new HashSet<string> { "404 db.table_not_found", "403 auth.forbidden", "405 route.method_not_allowed" };
-        // POST /v1/db/transactions is transaction.run since spec 0038: a row body is not a transaction, and nothing runs.
-        Assert.Contains("key POST /v1/db/transactions -> 400 request.unknown_field", seen);
-        Assert.DoesNotContain(seen, s => s != "key POST /v1/db/transactions -> 400 request.unknown_field"
+        // POST /v1/db/default/transactions is transaction.run since spec 0038: a row body is not a transaction, and nothing runs.
+        Assert.Contains("key POST /v1/db/default/transactions -> 400 request.unknown_field", seen);
+        Assert.DoesNotContain(seen, s => s != "key POST /v1/db/default/transactions -> 400 request.unknown_field"
             && !allowed.Contains(s[(s.IndexOf("-> ", StringComparison.Ordinal) + 3)..]));
-        Assert.Contains("key POST /v1/db/schema -> 404 db.table_not_found", seen);
-        Assert.Contains("key GET /v1/db/schema -> 403 auth.forbidden", seen);
-        // GET /v1/db/types is schema.types since spec 0036, a management route a key is refused; any other method still reaches no table.
-        Assert.Contains("key GET /v1/db/types -> 403 auth.forbidden", seen);
-        Assert.Contains("key POST /v1/db/types -> 404 db.table_not_found", seen);
-        // POST /v1/db/sql is sql_query.run since spec 0039, a management route a key is refused; GET still reaches no table.
-        Assert.Contains("key POST /v1/db/sql -> 403 auth.forbidden", seen);
-        Assert.Contains("key GET /v1/db/sql -> 404 db.table_not_found", seen);
-        Assert.Contains("member GET /v1/db/tables/migrations/rows -> 404 db.table_not_found", seen);
+        Assert.Contains("key POST /v1/db/default/schema -> 404 db.table_not_found", seen);
+        Assert.Contains("key GET /v1/db/default/schema -> 403 auth.forbidden", seen);
+        // GET /v1/db/default/types is schema.types since spec 0036, a management route a key is refused; any other method still reaches no table.
+        Assert.Contains("key GET /v1/db/default/types -> 403 auth.forbidden", seen);
+        Assert.Contains("key POST /v1/db/default/types -> 404 db.table_not_found", seen);
+        // POST /v1/db/default/sql is sql_query.run since spec 0039, a management route a key is refused; GET still reaches no table.
+        Assert.Contains("key POST /v1/db/default/sql -> 403 auth.forbidden", seen);
+        Assert.Contains("key GET /v1/db/default/sql -> 404 db.table_not_found", seen);
+        Assert.Contains("member GET /v1/db/default/tables/migrations/rows -> 404 db.table_not_found", seen);
         Assert.Equal(0, (await client.RowsJsonAsync(Rows(HttpMethod.Get, "posts/count", key, project))).GetProperty("count").GetInt64());
     }
 
@@ -93,10 +93,10 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(1, (await client.RowsJsonAsync(Rows(HttpMethod.Get, "bulk/count", key, project))).GetProperty("count").GetInt64());
         Assert.Equal(1, (await client.RowsJsonAsync(Rows(HttpMethod.Get, $"count/{made.GetProperty("id").GetString()}", key, project))).GetProperty("n").GetInt32());
 
-        // GET /v1/db/tables/count stays table.get, and the twin reaches the rows of count.
-        var table = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/tables/count", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        // GET /v1/db/default/tables/count stays table.get, and the twin reaches the rows of count.
+        var table = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/tables/count", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal("count", table.GetProperty("name").GetString());
-        Assert.Equal(3, (await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/tables/count/rows/count", admin, project), Cancel), HttpStatusCode.OK, Cancel)).GetProperty("count").GetInt64());
+        Assert.Equal(3, (await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/default/tables/count/rows/count", admin, project), Cancel), HttpStatusCode.OK, Cancel)).GetProperty("count").GetInt64());
     }
 
     [Fact]
