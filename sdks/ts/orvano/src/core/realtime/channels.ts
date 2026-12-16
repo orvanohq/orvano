@@ -19,7 +19,7 @@ export type RealtimeEvent = {
   readonly id: string;
   /** Such as `db.row.created`. */
   readonly type: string;
-  /** Such as `db.messages.created`. */
+  /** Such as `db.default.messages.created`. */
   readonly topic: string;
   /** When it happened, an RFC 3339 UTC time. */
   readonly occurredAt: string;
@@ -34,7 +34,7 @@ export type RealtimeMessage =
   | { readonly type: "event"; readonly event: RealtimeEvent }
   | { readonly type: "resync"; readonly reason: string };
 
-/** A filter of `db.{table}`: 1 to 8 columns that must all equal their value. */
+/** A filter of `db.{database}.{table}`: 1 to 8 columns that must all equal their value. */
 export type ChannelFilter = Readonly<
   Record<string, string | number | boolean | null>
 >;
@@ -78,7 +78,7 @@ type Unsubscribe = () => void;
 interface ChannelBase {
   /** The subscription ID the SDK gave it, such as `s3`. */
   readonly id: string;
-  /** The channel name, such as `db.messages` or `presence.doc.42`. */
+  /** The channel name, such as `db.default.messages` or `presence.doc.42`. */
   readonly name: string;
   readonly status: ChannelStatus;
   /** Why the channel failed, or `null`. */
@@ -90,7 +90,7 @@ interface ChannelBase {
   close(): void;
 }
 
-/** A data channel: `db.{table}`, `db.{table}.{row_id}`, `storage.{bucket}` or `account`. */
+/** A data channel: `db.{database}.{table}`, `db.{database}.{table}.{row_id}`, `storage.{bucket}` or `account`. */
 export interface RealtimeChannel
   extends ChannelBase, AsyncIterable<RealtimeMessage> {
   readonly filter: ChannelFilter | null;

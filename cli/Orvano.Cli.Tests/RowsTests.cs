@@ -6,7 +6,7 @@ namespace Orvano.Cli.Tests;
 /// <summary><c>orvano db rows list|get|count|insert|update|delete</c> (spec 0032, AC-23).</summary>
 public sealed class RowsTests : IDisposable
 {
-    private const string Rows = "/v1/db/tables/posts/rows";
+    private const string Rows = "/v1/db/default/tables/posts/rows";
     private const string Id = "0190a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b";
 
     private readonly TestCli _cli = new();

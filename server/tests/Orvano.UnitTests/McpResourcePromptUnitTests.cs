@@ -24,9 +24,12 @@ public sealed class McpResourcePromptUnitTests
     // covers: AC-6, AC-7
     [Theory]
     [InlineData("orvano://project/config", McpResourceKind.Config, null)]
-    [InlineData("orvano://schema", McpResourceKind.Schema, null)]
+    [InlineData("orvano://databases", McpResourceKind.Databases, null)]
     [InlineData("orvano://events", McpResourceKind.Events, null)]
-    [InlineData("orvano://schema#tables", McpResourceKind.Schema, null)]
+    [InlineData("orvano://databases#list", McpResourceKind.Databases, null)]
+    [InlineData("orvano://databases/default/schema", McpResourceKind.DatabaseSchema, "default")]
+    [InlineData("orvano://databases/analytics/schema#tables", McpResourceKind.DatabaseSchema, "analytics")]
+    [InlineData("orvano://databases/Bad Name/schema", McpResourceKind.DatabaseSchema, "Bad Name")]
     [InlineData("orvano://docs/start/mcp", McpResourceKind.Doc, "start/mcp")]
     [InlineData("orvano://docs/start%2Fmcp", McpResourceKind.Doc, "start/mcp")]
     [InlineData("orvano://docs/start/mcp#tools", McpResourceKind.Doc, "start/mcp")]
@@ -43,7 +46,13 @@ public sealed class McpResourcePromptUnitTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("https://orvano.dev/docs/start/mcp/")]
-    [InlineData("ORVANO://schema")]
+    [InlineData("ORVANO://databases")]
+    [InlineData("orvano://schema")]
+    [InlineData("orvano://databases/")]
+    [InlineData("orvano://databases//schema")]
+    [InlineData("orvano://databases/a/b/schema")]
+    [InlineData("orvano://databases/default")]
+    [InlineData("orvano://databases/default/schema?x=1")]
     [InlineData("orvano://docs/")]
     [InlineData("orvano://project")]
     [InlineData("orvano://project/config?x=1")]
@@ -70,7 +79,7 @@ public sealed class McpResourcePromptUnitTests
     public void The_fixed_entries_list_the_schema_only_with_database_read()
     {
         Assert.Equal(["orvano://project/config", "orvano://events"], McpResources.Fixed(["storage.read", "admin"]).Select(e => e.Uri));
-        Assert.Equal(["orvano://project/config", "orvano://schema", "orvano://events"], McpResources.Fixed(["database.read"]).Select(e => e.Uri));
+        Assert.Equal(["orvano://project/config", "orvano://databases", "orvano://events"], McpResources.Fixed(["database.read"]).Select(e => e.Uri));
     }
 
     // covers: AC-21, AC-23
@@ -136,6 +145,7 @@ public sealed class McpResourcePromptUnitTests
             new(Section(ConfigSections.SignInMethods), null, "auth.scope_required"),
             new(Section(ConfigSections.Security), null, "auth.forbidden"),
             new(Section(ConfigSections.Buckets), JsonNode.Parse("""{"data":[{"id":"bkt_1","name":"photos","public":false,"max_file_size":1,"allowed_mime_types":[],"rules":{"read":[],"create":[],"update":[],"delete":[]},"created_at":"x"}],"next_cursor":"c"}""")!.AsObject(), null),
+            new(Section(ConfigSections.Databases), JsonNode.Parse("""{"data":[{"id":"prj_1","name":"default","type":"postgres","default":true,"table_count":2,"created_at":"x"},{"id":"dbs_1","name":"analytics","type":"postgres","default":false,"table_count":0,"created_at":"x"}],"next_cursor":null}""")!.AsObject(), null),
             new(Section(ConfigSections.Database), JsonNode.Parse("""{"data":[],"next_cursor":null}""")!.AsObject(), null),
             new(Section(ConfigSections.Rooms), null, McpConfigDocument.TooLarge),
             new(Section(ConfigSections.Topics), JsonNode.Parse($$"""{"data":[{"id":"top_1","key":"news","name":"{{big}}","description":null,"self_service":true,"subscriber_count":3}],"next_cursor":null}""")!.AsObject(), null),
@@ -152,6 +162,12 @@ public sealed class McpResourcePromptUnitTests
         Assert.Equal(1, config["version"]!.GetValue<int>());
         Assert.Null(config["auth"]);
         Assert.Equal("""{"migrations":"orvano/migrations"}""", config["database"]!.ToJsonString());
+
+        // Spec 0094, AC-23: the database list is read too, and the section leaves default out.
+        Assert.Equal(("project_database.list", "/v1/db/databases?limit=100", "database.read"),
+            (Section(ConfigSections.Databases).Operation, Section(ConfigSections.Databases).Path, Section(ConfigSections.Databases).Scope));
+        Assert.Null(McpConfigDocument.EntryRead(ConfigSections.Databases, function));
+        Assert.Equal("""[{"name":"analytics","type":"postgres"}]""", config["databases"]!.ToJsonString());
         Assert.Equal("""{"max_file_size":1,"allowed_mime_types":[],"public":false,"rules":{"read":[],"create":[],"update":[],"delete":[]}}""",
             config["storage"]!["buckets"]!["photos"]!.ToJsonString());
         Assert.Equal("""["STRIPE_KEY"]""", config["secrets"]!.ToJsonString());
@@ -249,7 +265,7 @@ public sealed class McpResourcePromptUnitTests
         Assert.StartsWith($"Find out why the request {RequestId} failed and fix the cause. What the person saw: It said 403.\n\nSteps:\n1. Call explain_error", debugText, StringComparison.Ordinal);
 
         Assert.True(McpPrompts.Check(McpPrompts.DesignSchema, new Dictionary<string, string> { ["idea"] = "Recipes with photos." }, out var design, out _));
-        Assert.StartsWith("Design the database tables for this idea: Recipes with photos.\n\nSteps:\n1. Read the resource orvano://schema", McpPrompts.Render(McpPrompts.DesignSchema, design, ["database.read", "database.write"]), StringComparison.Ordinal);
+        Assert.StartsWith("Design the database tables for this idea: Recipes with photos.\n\nSteps:\n1. Read the resource orvano://databases", McpPrompts.Render(McpPrompts.DesignSchema, design, ["database.read", "database.write"]), StringComparison.Ordinal);
     }
 
     // covers: AC-19

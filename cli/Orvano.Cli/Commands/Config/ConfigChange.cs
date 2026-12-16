@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Orvano.Wire.Config;
 
 namespace Orvano.Cli.Commands.Config;
 
@@ -43,7 +44,7 @@ internal sealed class ConfigChange
     /// <summary>Each field that changes, as <c>{from, to}</c>, in shown form (a secret is <c>env:NAME</c> or <c>set</c>).</summary>
     public JsonObject Fields { get; init; } = [];
 
-    /// <summary>The name a person must confirm (<c>bucket:avatars</c>), if any.</summary>
+    /// <summary>The name a person must confirm (<c>bucket:avatars</c>, <c>database:analytics</c>), if any.</summary>
     public string? Confirm { get; init; }
 
     /// <summary>Whether a dry run checked it (AC-10).</summary>
@@ -73,8 +74,11 @@ internal sealed class ConfigChange
 
     public bool IsDelete => Action is ChangeAction.Delete or ChangeAction.RequestDelete;
 
-    /// <summary>Its place in the apply: creates and updates by step, then deletes in reverse step order; each by key.</summary>
-    public (int Phase, int Step, string Key) OrderKey => IsDelete ? (1, -Step, Key ?? "") : (0, Step, Key ?? "");
+    /// <summary>
+    /// Its place in the apply: creates and updates by step, then deletes in reverse step order, then database deletes
+    /// last (spec 0094, AC-23); each by key.
+    /// </summary>
+    public (int Phase, int Step, string Key) OrderKey => IsDelete ? (Section == ConfigSections.Databases ? 2 : 1, -Step, Key ?? "") : (0, Step, Key ?? "");
 
     /// <summary>The change as the plan document shows it.</summary>
     public JsonObject ToJson(bool withChecks = true)

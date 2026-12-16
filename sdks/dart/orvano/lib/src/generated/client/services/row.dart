@@ -21,7 +21,7 @@ class RowService {
   /// List the rows of a table that you may read: filter, sort, select fields and related rows, page by cursor.
   ///
   /// Needs the scope database.read.
-  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [filter] Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or " in double quotes.
   /// [sort] Up to 3 columns separated by commas, each with a leading - for descending, such as -created_at,title. Rows tie break on id.
@@ -29,6 +29,7 @@ class RowService {
   /// [limit] How many items the page holds at most.
   /// [cursor] The next_cursor of the previous page. Leave it out for the first page.
   Future<Page<Map<String, Object?>>> list(
+    String database,
     String table, {
     String? filter,
     String? sort,
@@ -41,7 +42,7 @@ class RowService {
       ApiCall(
         operation: 'row.list',
         method: 'GET',
-        path: '/v1/db/${Uri.encodeComponent(table)}',
+        path: '/v1/db/${Uri.encodeComponent(database)}/${Uri.encodeComponent(table)}',
         query: <String, String>{
           if (filter != null) 'filter': filter,
           if (sort != null) 'sort': sort,
@@ -65,6 +66,7 @@ class RowService {
 
   /// Every item of [list], page after page.
   Stream<Map<String, Object?>> listAll(
+    String database,
     String table, {
     String? filter,
     String? sort,
@@ -72,16 +74,17 @@ class RowService {
     int? limit,
     Future<void>? abortTrigger,
   }) {
-    return walkPages((cursor) => list(table, filter: filter, sort: sort, select: select, limit: limit, abortTrigger: abortTrigger, cursor: cursor));
+    return walkPages((cursor) => list(database, table, filter: filter, sort: sort, select: select, limit: limit, abortTrigger: abortTrigger, cursor: cursor));
   }
 
   /// Create a row. Orvano sets id, created_at, updated_at and owner_id; omitted columns take their defaults.
   ///
   /// Needs the scope database.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [select] The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).
   Future<Map<String, Object?>> create(
+    String database,
     String table, {
     required Map<String, Object?> values,
     String? select,
@@ -92,7 +95,7 @@ class RowService {
       ApiCall(
         operation: 'row.create',
         method: 'POST',
-        path: '/v1/db/${Uri.encodeComponent(table)}',
+        path: '/v1/db/${Uri.encodeComponent(database)}/${Uri.encodeComponent(table)}',
         query: <String, String>{
           if (select != null) 'select': select,
         },
@@ -113,10 +116,11 @@ class RowService {
   /// Create 1 to 1,000 rows in one transaction: every row is checked first, then all are inserted or none.
   ///
   /// Needs the scope database.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [select] The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).
   Future<DbRowBulkResult> createMany(
+    String database,
     String table, {
     required List<Map<String, Object?>> rows,
     String? select,
@@ -127,7 +131,7 @@ class RowService {
       ApiCall(
         operation: 'row.create_many',
         method: 'POST',
-        path: '/v1/db/${Uri.encodeComponent(table)}/bulk',
+        path: '/v1/db/${Uri.encodeComponent(database)}/${Uri.encodeComponent(table)}/bulk',
         query: <String, String>{
           if (select != null) 'select': select,
         },
@@ -150,10 +154,11 @@ class RowService {
   /// Count the rows of a table matching a filter that you may read.
   ///
   /// Needs the scope database.read.
-  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [filter] Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or " in double quotes.
   Future<DbRowCount> count(
+    String database,
     String table, {
     String? filter,
     Future<void>? abortTrigger,
@@ -162,7 +167,7 @@ class RowService {
       ApiCall(
         operation: 'row.count',
         method: 'GET',
-        path: '/v1/db/${Uri.encodeComponent(table)}/count',
+        path: '/v1/db/${Uri.encodeComponent(database)}/${Uri.encodeComponent(table)}/count',
         query: <String, String>{
           if (filter != null) 'filter': filter,
         },
@@ -183,10 +188,11 @@ class RowService {
   /// Get one row by its ID, shaped by select.
   ///
   /// Needs the scope database.read.
-  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [select] The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).
   Future<Map<String, Object?>> get(
+    String database,
     String table,
     String rowId, {
     String? select,
@@ -196,7 +202,7 @@ class RowService {
       ApiCall(
         operation: 'row.get',
         method: 'GET',
-        path: '/v1/db/${Uri.encodeComponent(table)}/${Uri.encodeComponent(rowId)}',
+        path: '/v1/db/${Uri.encodeComponent(database)}/${Uri.encodeComponent(table)}/${Uri.encodeComponent(rowId)}',
         query: <String, String>{
           if (select != null) 'select': select,
         },
@@ -217,10 +223,11 @@ class RowService {
   /// Update a row: columns left out stay, columns sent as null are cleared.
   ///
   /// Needs the scope database.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [select] The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).
   Future<Map<String, Object?>> update(
+    String database,
     String table,
     String rowId, {
     required Map<String, Object?> values,
@@ -232,7 +239,7 @@ class RowService {
       ApiCall(
         operation: 'row.update',
         method: 'PATCH',
-        path: '/v1/db/${Uri.encodeComponent(table)}/${Uri.encodeComponent(rowId)}',
+        path: '/v1/db/${Uri.encodeComponent(database)}/${Uri.encodeComponent(table)}/${Uri.encodeComponent(rowId)}',
         query: <String, String>{
           if (select != null) 'select': select,
         },
@@ -253,8 +260,9 @@ class RowService {
   /// Delete a row. A row a restrict relation still points at cannot be deleted.
   ///
   /// Needs the scope database.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<void> delete(
+    String database,
     String table,
     String rowId, {
     String? idempotencyKey,
@@ -264,7 +272,7 @@ class RowService {
       ApiCall(
         operation: 'row.delete',
         method: 'DELETE',
-        path: '/v1/db/${Uri.encodeComponent(table)}/${Uri.encodeComponent(rowId)}',
+        path: '/v1/db/${Uri.encodeComponent(database)}/${Uri.encodeComponent(table)}/${Uri.encodeComponent(rowId)}',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: null,
@@ -289,10 +297,11 @@ class RowDryRun {
   /// Create a row. Orvano sets id, created_at, updated_at and owner_id; omitted columns take their defaults.
   ///
   /// Needs the scope database.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [select] The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).
   Future<DryRunResult<Map<String, Object?>>> create(
+    String database,
     String table, {
     required Map<String, Object?> values,
     String? select,
@@ -302,7 +311,7 @@ class RowDryRun {
       ApiCall(
         operation: 'row.create',
         method: 'POST',
-        path: '/v1/db/${Uri.encodeComponent(table)}',
+        path: '/v1/db/${Uri.encodeComponent(database)}/${Uri.encodeComponent(table)}',
         query: <String, String>{
           if (select != null) 'select': select,
         },
@@ -323,10 +332,11 @@ class RowDryRun {
   /// Create 1 to 1,000 rows in one transaction: every row is checked first, then all are inserted or none.
   ///
   /// Needs the scope database.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [select] The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).
   Future<DryRunResult<DbRowBulkResult>> createMany(
+    String database,
     String table, {
     required List<Map<String, Object?>> rows,
     String? select,
@@ -336,7 +346,7 @@ class RowDryRun {
       ApiCall(
         operation: 'row.create_many',
         method: 'POST',
-        path: '/v1/db/${Uri.encodeComponent(table)}/bulk',
+        path: '/v1/db/${Uri.encodeComponent(database)}/${Uri.encodeComponent(table)}/bulk',
         query: <String, String>{
           if (select != null) 'select': select,
         },
@@ -359,10 +369,11 @@ class RowDryRun {
   /// Update a row: columns left out stay, columns sent as null are cleared.
   ///
   /// Needs the scope database.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [select] The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).
   Future<DryRunResult<Map<String, Object?>>> update(
+    String database,
     String table,
     String rowId, {
     required Map<String, Object?> values,
@@ -373,7 +384,7 @@ class RowDryRun {
       ApiCall(
         operation: 'row.update',
         method: 'PATCH',
-        path: '/v1/db/${Uri.encodeComponent(table)}/${Uri.encodeComponent(rowId)}',
+        path: '/v1/db/${Uri.encodeComponent(database)}/${Uri.encodeComponent(table)}/${Uri.encodeComponent(rowId)}',
         query: <String, String>{
           if (select != null) 'select': select,
         },
@@ -394,8 +405,9 @@ class RowDryRun {
   /// Delete a row. A row a restrict relation still points at cannot be deleted.
   ///
   /// Needs the scope database.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<void>> delete(
+    String database,
     String table,
     String rowId, {
     Future<void>? abortTrigger,
@@ -404,7 +416,7 @@ class RowDryRun {
       ApiCall(
         operation: 'row.delete',
         method: 'DELETE',
-        path: '/v1/db/${Uri.encodeComponent(table)}/${Uri.encodeComponent(rowId)}',
+        path: '/v1/db/${Uri.encodeComponent(database)}/${Uri.encodeComponent(table)}/${Uri.encodeComponent(rowId)}',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: null,

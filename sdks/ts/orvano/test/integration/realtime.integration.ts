@@ -198,7 +198,7 @@ test(
     const url = await proxy.start();
     const { client, writer } = await signedIn(url);
     try {
-      const notes = collect(client.realtime, "db.notes");
+      const notes = collect(client.realtime, "db.default.notes");
       const account = client.realtime.channel("account");
       await until(
         "subscribed",
@@ -206,19 +206,27 @@ test(
       );
       assert.equal(client.realtime.status, "connected");
 
-      const first = await writer.row.create("notes", { title: "first" });
+      const first = await writer.row.create("default", "notes", {
+        title: "first",
+      });
       await until("the first event", () => notes.messages.length === 1);
 
       proxy.cut();
       await until("the drop", () => client.realtime.status === "reconnecting");
-      const second = await writer.row.create("notes", { title: "second" });
-      await writer.row.update("notes", String(first.id), { done: true });
-      await writer.row.delete("notes", String(second.id));
+      const second = await writer.row.create("default", "notes", {
+        title: "second",
+      });
+      await writer.row.update("default", "notes", String(first.id), {
+        done: true,
+      });
+      await writer.row.delete("default", "notes", String(second.id));
       proxy.heal();
       await until("the resume", () => client.realtime.status === "connected");
       await until("the missed events", () => notes.messages.length === 4);
 
-      const third = await writer.row.create("notes", { title: "third" });
+      const third = await writer.row.create("default", "notes", {
+        title: "third",
+      });
       await until("a live event", () => notes.messages.length === 5);
       assert.deepEqual(rowIds(notes.messages), [
         `db.row.created:${String(first.id)}`,
@@ -247,7 +255,7 @@ test(
       apiKey: config().server_key,
     });
     try {
-      const notes = collect(client.realtime, "db.notes");
+      const notes = collect(client.realtime, "db.default.notes");
       await until("subscribed", statusOf(notes.channel));
       proxy.cut();
       await until("the drop", () => client.realtime.status === "reconnecting");
@@ -255,7 +263,9 @@ test(
       proxy.heal();
       await until("the resume", () => client.realtime.status === "connected");
       await until("the resync", () => notes.messages.length === 1);
-      const row = await writer.row.create("notes", { title: "after" });
+      const row = await writer.row.create("default", "notes", {
+        title: "after",
+      });
       await until("a live event", () => notes.messages.length === 2);
       assert.deepEqual(rowIds(notes.messages), [
         "resync:realtime.resume_changed",
@@ -291,7 +301,7 @@ test(
       webSocket: recordingWebSocket(sent),
     });
     try {
-      const notes = collect(client.realtime, "db.notes");
+      const notes = collect(client.realtime, "db.default.notes");
       await until("subscribed", statusOf(notes.channel));
       const auths = () =>
         sent.filter((text) => text.startsWith('{"type":"auth"')).length;
@@ -301,7 +311,9 @@ test(
       await client.session.getAccessToken();
       await until("the renew auth", () => auths() === 2);
 
-      const row = await writer.row.create("notes", { title: "after renew" });
+      const row = await writer.row.create("default", "notes", {
+        title: "after renew",
+      });
       await until(
         "an event on the same socket",
         () => notes.messages.length === 1,
@@ -410,11 +422,11 @@ test("a server key subscribes with createAdminClient", { skip }, async () => {
   });
   const { client, writer } = await signedIn(config().url);
   try {
-    const notes = admin.realtime.channel("db.notes");
+    const notes = admin.realtime.channel("db.default.notes");
     const got: string[] = [];
     notes.on("event", (event) => got.push(event.id));
     await until("subscribed", statusOf(notes));
-    await writer.row.create("notes", { title: "seen by the key" });
+    await writer.row.create("default", "notes", { title: "seen by the key" });
     await until("the event", () => got.length === 1);
   } finally {
     admin.realtime.close();

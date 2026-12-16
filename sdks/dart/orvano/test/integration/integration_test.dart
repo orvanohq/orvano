@@ -149,6 +149,7 @@ void main() {
         final orvano = newServer();
         final title = 'tx ${server.email('tx')}';
         final result = await orvano.transaction.run(
+          'default',
           steps: [
             DbTransactionStep(
               op: DbTransactionOp.create,
@@ -176,7 +177,7 @@ void main() {
         expect(changed['title'], title);
         expect(changed['done'], isTrue);
         expect(result.results[1].rows, isNull);
-        await orvano.row.delete('notes', made['id']! as String);
+        await orvano.row.delete('default', 'notes', made['id']! as String);
       },
     );
 
@@ -315,10 +316,15 @@ void main() {
   group('client mode', () {
     test('a signed in user writes, filters, pages and deletes rows', () async {
       final (orvano, _, _, _) = await signedUp('rows');
-      final one = await orvano.row.create('notes', values: {'title': 'one'});
+      final one = await orvano.row.create(
+        'default',
+        'notes',
+        values: {'title': 'one'},
+      );
       expect(one['owner_id'], orvano.session.user!.id);
       expect(one['done'], false);
       final bulk = await orvano.row.createMany(
+        'default',
         'notes',
         rows: [
           {'title': 'two', 'done': true},
@@ -328,6 +334,7 @@ void main() {
       expect(bulk.data.map((r) => r['title']), ['two', 'three']);
 
       final done = await orvano.row.list(
+        'default',
         'notes',
         filter: 'done.eq.true',
         select: 'title',
@@ -336,22 +343,23 @@ void main() {
         {'title': 'two'},
       ]);
       final titles = await orvano.row
-          .listAll('notes', sort: 'title', limit: 1)
+          .listAll('default', 'notes', sort: 'title', limit: 1)
           .map((r) => r['title'])
           .toList();
       expect(titles, ['one', 'three', 'two']);
-      expect((await orvano.row.count('notes')).count, 3);
+      expect((await orvano.row.count('default', 'notes')).count, 3);
 
       final id = one['id']! as String;
       final updated = await orvano.row.update(
+        'default',
         'notes',
         id,
         values: {'done': true},
       );
       expect(updated['done'], true);
-      await orvano.row.delete('notes', id);
+      await orvano.row.delete('default', 'notes', id);
       await expectLater(
-        orvano.row.get('notes', id),
+        orvano.row.get('default', 'notes', id),
         throwsA(
           isA<OrvanoApiException>().having(
             (e) => e.code,
@@ -363,7 +371,7 @@ void main() {
 
       // Notes are read by their owner only, so another user counts none.
       final (other, _, _, _) = await signedUp('rows-other');
-      expect((await other.row.count('notes')).count, 0);
+      expect((await other.row.count('default', 'notes')).count, 0);
     });
 
     test(
@@ -386,6 +394,31 @@ void main() {
         String afterHeader(String text) =>
             text.substring(text.indexOf('\n') + 1);
         expect(afterHeader(live), afterHeader(committed));
+      },
+    );
+
+    test(
+      'db.database picks another database, whose rows stay apart (spec 0094)',
+      () async {
+        final (orvano, _, _, _) = await signedUp('analytics');
+        final analytics = orvano.db.database('analytics').table(Tables.notes);
+
+        final row = await analytics.insert(
+          const NoteInsert(title: 'in analytics'),
+        );
+        expect(await analytics.count(), 1);
+        expect(await orvano.db.table(Tables.notes).count(), 0);
+        expect((await analytics.find(row.id))?.title, 'in analytics');
+        await expectLater(
+          orvano.db.database('nowhere').from('notes').count(),
+          throwsA(
+            isA<OrvanoApiException>().having(
+              (e) => e.code,
+              'code',
+              'db.database_not_found',
+            ),
+          ),
+        );
       },
     );
 

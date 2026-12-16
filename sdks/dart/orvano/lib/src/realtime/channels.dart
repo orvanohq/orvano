@@ -47,7 +47,7 @@ final class RealtimeEvent extends RealtimeMessage {
   /// Such as `db.row.created`.
   final String type;
 
-  /// Such as `db.messages.created`.
+  /// Such as `db.default.messages.created`.
   final String topic;
 
   /// When it happened, in UTC.
@@ -237,7 +237,7 @@ abstract base class ChannelCore {
   /// The subscription ID, such as `s3`.
   final String id;
 
-  /// The channel name, such as `db.messages` or `presence.doc.42`.
+  /// The channel name, such as `db.default.messages` or `presence.doc.42`.
   final String name;
 
   /// Data, presence or broadcast.
@@ -358,7 +358,7 @@ final class DataCore extends ChannelCore {
   @override
   ChannelKind get kind => ChannelKind.data;
 
-  /// The filter of a `db.{table}` channel, or null.
+  /// The filter of a `db.{database}.{table}` channel, or null.
   final Map<String, Object?>? filter;
 
   final Set<String> _seen = {};
@@ -542,7 +542,7 @@ abstract base class _Handle<M> {
   /// The subscription ID the SDK gave it, such as `s3`.
   String get id => _core.id;
 
-  /// The channel name, such as `db.messages` or `presence.doc.42`.
+  /// The channel name, such as `db.default.messages` or `presence.doc.42`.
   String get name => _core.name;
 
   /// Where the channel is.
@@ -611,14 +611,14 @@ abstract base class _Handle<M> {
   }
 }
 
-/// A data channel: `db.{table}`, `db.{table}.{row_id}`, `storage.{bucket}` or `account` (spec 0048).
+/// A data channel: `db.{database}.{table}`, `db.{database}.{table}.{row_id}`, `storage.{bucket}` or `account` (spec 0048).
 ///
 /// Listen to [stream] before fetching what the screen shows, then fetch again on every [RealtimeResync]. Close it in
 /// `dispose`.
 final class RealtimeChannel extends _Handle<RealtimeMessage> {
   RealtimeChannel._(DataCore super.core);
 
-  /// The filter of a `db.{table}` channel, or null.
+  /// The filter of a `db.{database}.{table}` channel, or null.
   Map<String, Object?>? get filter => (_core as DataCore).filter;
 
   /// Events and resyncs, in order (AC-3). A broadcast stream: it drops what arrives before the first listener. The

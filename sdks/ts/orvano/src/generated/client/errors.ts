@@ -99,6 +99,8 @@ export type OrvanoErrorCode =
   | "console.not_built"
   /** No such column */
   | "db.column_not_found"
+  /** No such database */
+  | "db.database_not_found"
   /** The file does not exist */
   | "db.file_not_found"
   /** The table's rules do not allow this */

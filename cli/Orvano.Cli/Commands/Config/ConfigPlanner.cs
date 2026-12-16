@@ -24,18 +24,20 @@ internal sealed class ConfigPlan : IDisposable
 
     public required bool DatabaseManaged { get; init; }
 
-    public required IReadOnlyList<FileState> Pending { get; init; }
+    /// <summary>
+    /// Each database's migration step (spec 0094, AC-23): <c>default</c>, then the others by name. Empty when
+    /// <c>database</c> is not managed.
+    /// </summary>
+    public required IReadOnlyList<DatabaseMigrations> Migrations { get; init; }
 
-    /// <summary>The SHA-256 of each pending file's bytes, by file.</summary>
-    public required IReadOnlyDictionary<string, string> PendingHashes { get; init; }
+    /// <summary>The pending files of every database, in the order the apply runs them.</summary>
+    public IReadOnlyList<(DatabaseMigrations Database, FileState File)> Pending => [.. Migrations.SelectMany(m => m.Pending.Select(p => (m, p)))];
 
-    public required IReadOnlyList<MigrationBody> NotInFiles { get; init; }
+    /// <summary>The applied migrations no file holds, in every database.</summary>
+    public IReadOnlyList<(DatabaseMigrations Database, MigrationBody Migration)> NotInFiles => [.. Migrations.SelectMany(m => m.NotInFiles.Select(n => (m, n)))];
 
-    /// <summary>The check of every pending operation (AC-8), when it ran.</summary>
-    public MigrateUpCheckResult? Check { get; set; }
-
-    /// <summary>The refusal of that check.</summary>
-    public JsonObject? CheckRefused { get; set; }
+    /// <summary>The refusal of each database's check, in database order.</summary>
+    public IEnumerable<JsonObject> CheckRefusals => Migrations.Select(m => m.CheckRefused).OfType<JsonObject>();
 
     /// <summary>The names the pending files need confirmed (AC-14, AC-15).</summary>
     public IReadOnlyList<string> MigrationConfirm { get; set; } = [];
@@ -45,7 +47,7 @@ internal sealed class ConfigPlan : IDisposable
 
     public string Digest { get; set; } = "";
 
-    public bool HasWork => Changes.Count > 0 || Pending.Count > 0;
+    public bool HasWork => Changes.Count > 0 || Migrations.Any(m => m.Pending.Count > 0);
 
     public IEnumerable<ConfigChange> Refused => Changes.Where(c => c.Refused is not null);
 
@@ -58,29 +60,32 @@ internal sealed class ConfigPlan : IDisposable
     /// <summary>The plan document (*Plan document*).</summary>
     public JsonObject ToDocument(bool dryRun)
     {
+        var checks = Migrations.Where(m => m.Check is { Sql.Count: > 0 }).ToList();
         var migrations = new JsonObject
         {
             ["managed"] = DatabaseManaged,
             ["pending"] = new JsonArray([.. Pending.Select(p => (JsonNode)new JsonObject
             {
-                ["file"] = p.File.File,
-                ["operations"] = p.File.Operations.Count,
-                ["sha256"] = PendingHashes[p.File.File],
+                ["database"] = p.Database.Database,
+                ["file"] = p.File.File.File,
+                ["operations"] = p.File.File.Operations.Count,
+                ["sha256"] = p.Database.PendingHashes[p.File.File.File],
             })]),
-            ["not_in_files"] = new JsonArray([.. NotInFiles.Select(m => (JsonNode)new JsonObject
+            ["not_in_files"] = new JsonArray([.. NotInFiles.Select(n => (JsonNode)new JsonObject
             {
-                ["id"] = m.Id,
-                ["description"] = m.Description,
-                ["applied_at"] = m.AppliedAt?.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.FFFFFFFZ", System.Globalization.CultureInfo.InvariantCulture),
+                ["database"] = n.Database.Database,
+                ["id"] = n.Migration.Id,
+                ["description"] = n.Migration.Description,
+                ["applied_at"] = n.Migration.AppliedAt?.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.FFFFFFFZ", System.Globalization.CultureInfo.InvariantCulture),
             })]),
-            ["checked"] = Check is { Sql.Count: > 0 },
-            ["sql"] = Check?.Sql.Count ?? 0,
-            ["warnings"] = new JsonArray([.. (Check?.Warnings ?? []).Select(w => (JsonNode)new JsonObject
+            ["checked"] = checks.Count > 0,
+            ["sql"] = Migrations.Sum(m => m.Check?.Sql.Count ?? 0),
+            ["warnings"] = new JsonArray([.. Migrations.SelectMany(m => (m.Check?.Warnings ?? []).Select(w => (JsonNode)new JsonObject
             {
-                ["file"] = w.File, ["operation"] = w.Operation, ["kind"] = w.Kind, ["target"] = w.Target, ["message"] = w.Message,
-            })]),
+                ["database"] = m.Database, ["file"] = w.File, ["operation"] = w.Operation, ["kind"] = w.Kind, ["target"] = w.Target, ["message"] = w.Message,
+            }))]),
             ["confirm"] = new JsonArray([.. MigrationConfirm.Select(n => (JsonNode)n)]),
-            ["refused"] = CheckRefused?.DeepClone(),
+            ["refused"] = CheckRefusals.FirstOrDefault()?.DeepClone(),
         };
 
         return new JsonObject
@@ -116,8 +121,11 @@ internal sealed class ConfigPlan : IDisposable
     {
         ["project"] = Project.Id,
         ["changes"] = new JsonArray([.. Changes.Select(c => (JsonNode)c.ToJson(withChecks: false))]),
-        ["pending"] = new JsonArray([.. Pending.Select(p => (JsonNode)new JsonObject { ["file"] = p.File.File, ["sha256"] = PendingHashes[p.File.File] })]),
-        ["not_in_files"] = new JsonArray([.. NotInFiles.Select(m => (JsonNode)m.Id)]),
+        ["pending"] = new JsonArray([.. Pending.Select(p => (JsonNode)new JsonObject
+        {
+            ["database"] = p.Database.Database, ["file"] = p.File.File.File, ["sha256"] = p.Database.PendingHashes[p.File.File.File],
+        })]),
+        ["not_in_files"] = new JsonArray([.. NotInFiles.Select(n => (JsonNode)$"{n.Database.Database}/{n.Migration.Id}")]),
         ["env_urls"] = new JsonObject([.. Diff.EnvUrlHashes.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value))]),
     }));
 
@@ -148,33 +156,39 @@ internal sealed class ConfigPlan : IDisposable
             }
         }
 
-        if (Pending.Count > 0)
+        var pending = Pending;
+        if (pending.Count > 0)
         {
-            yield return $"  Migrations: {Pending.Count} pending file{(Pending.Count == 1 ? "" : "s")}:";
-            foreach (var file in Pending)
+            yield return $"  Migrations: {pending.Count} pending file{(pending.Count == 1 ? "" : "s")}:";
+            foreach (var database in Migrations.Where(m => m.Pending.Count > 0))
             {
-                yield return $"    {file.File.File} ({file.File.Operations.Count} operation{(file.File.Operations.Count == 1 ? "" : "s")})";
-            }
+                foreach (var file in database.Pending)
+                {
+                    yield return $"    {database.Shown(file.File.File)} ({file.File.Operations.Count} operation{(file.File.Operations.Count == 1 ? "" : "s")})";
+                }
 
-            if (Check is { Sql.Count: > 0 } check)
-            {
-                yield return $"    Checked: {check.Sql.Count} SQL statement{(check.Sql.Count == 1 ? "" : "s")}.";
-                foreach (var warning in check.Warnings)
+                if (database.Check is { Sql.Count: > 0 } check)
                 {
-                    yield return $"    Warning: {warning.File}, operation {warning.Operation}: {warning.Message}";
+                    yield return $"    Checked{database.Of}: {check.Sql.Count} SQL statement{(check.Sql.Count == 1 ? "" : "s")}.";
+                    foreach (var warning in check.Warnings)
+                    {
+                        yield return $"    Warning: {database.Shown(warning.File)}, operation {warning.Operation}: {warning.Message}";
+                    }
                 }
-            }
-            else if (CheckRefused is { } refused)
-            {
-                yield return $"    refused: {refused["code"]}: {refused["detail"]}";
-                foreach (var error in (refused["errors"] as JsonArray ?? []).OfType<JsonObject>())
+                else if (database.CheckRefused is { } refused)
                 {
-                    yield return $"      {error["field"]}: {error["detail"]}";
+                    yield return $"    refused{database.Of}: {refused["code"]}: {refused["detail"]}";
+                    foreach (var error in (refused["errors"] as JsonArray ?? []).OfType<JsonObject>())
+                    {
+                        yield return $"      {error["field"]}: {error["detail"]}";
+                    }
                 }
-            }
-            else
-            {
-                yield return "    Each file is checked when it is applied.";
+                else
+                {
+                    yield return database.Created
+                        ? $"    Each file{database.Of} is checked when it is applied, after the database is created."
+                        : $"    Each file{database.Of} is checked when it is applied.";
+                }
             }
 
             if (MigrationConfirm.Count > 0)
@@ -183,9 +197,9 @@ internal sealed class ConfigPlan : IDisposable
             }
         }
 
-        foreach (var migration in NotInFiles)
+        foreach (var (database, migration) in NotInFiles)
         {
-            yield return $"  Not in your files: migration {migration.Id} ({migration.Description ?? "no description"}). Run orvano db pull to add it to your files.";
+            yield return $"  Not in your files: migration {migration.Id}{database.Of} ({migration.Description ?? "no description"}). Run orvano db pull{database.Flag} to add it to your files.";
         }
 
         foreach (var name in Diff.MissingSecrets)
@@ -213,9 +227,45 @@ internal sealed class ConfigPlan : IDisposable
             ? State.Skipped.Count > 0 ? "No changes in the parts this token can read."
                 : NotInFiles.Count > 0 || Diff.MissingSecrets.Count > 0 ? "No changes to apply, but the project differs from your files as listed above."
                 : "No changes. The project matches your files."
-            : $"{s["create"]} to create, {s["update"]} to update, {s["delete"]} to delete, {s["deploy"]} to deploy, {Pending.Count} migration file{(Pending.Count == 1 ? "" : "s")}"
+            : $"{s["create"]} to create, {s["update"]} to update, {s["delete"]} to delete, {s["deploy"]} to deploy, {pending.Count} migration file{(pending.Count == 1 ? "" : "s")}"
                 + (Agent ? $", {s["approval"]} approval request{((int)s["approval"]! == 1 ? "" : "s")}, {s["person"]} for a person." : ".");
     }
+}
+
+/// <summary>One database's part of the migration step (spec 0094, AC-23): its pending files, its drift and its check.</summary>
+internal sealed class DatabaseMigrations
+{
+    public required string Database { get; init; }
+
+    /// <summary>The folder its files are in.</summary>
+    public required string Folder { get; init; }
+
+    /// <summary>Whether the plan creates the database, so nothing is applied yet and no check runs before the apply.</summary>
+    public bool Created { get; init; }
+
+    public required IReadOnlyList<FileState> Pending { get; init; }
+
+    /// <summary>The SHA-256 of each pending file's bytes, by file.</summary>
+    public required IReadOnlyDictionary<string, string> PendingHashes { get; init; }
+
+    public required IReadOnlyList<MigrationBody> NotInFiles { get; init; }
+
+    /// <summary>The check of every pending operation (AC-8), when it ran.</summary>
+    public MigrateUpCheckResult? Check { get; set; }
+
+    /// <summary>The refusal of that check.</summary>
+    public JsonObject? CheckRefused { get; set; }
+
+    private bool IsDefault => Database == ConfigExport.DefaultDatabase;
+
+    /// <summary>A file as the output names it: <c>2026..._x.json</c> for default, <c>analytics/2026..._x.json</c> for another.</summary>
+    public string Shown(string file) => IsDefault ? file : $"{Database}/{file}";
+
+    /// <summary>The words that name the database in a line about it: empty for default, <c> in analytics</c> for another.</summary>
+    public string Of => IsDefault ? "" : $" in {Database}";
+
+    /// <summary>The <c>db pull</c> flag that names it: empty for default.</summary>
+    public string Flag => IsDefault ? "" : $" --database {Database}";
 }
 
 /// <summary>Works out a plan: the file, the migration files, the project's state, the diff and the checks (AC-7 to AC-10).</summary>
@@ -229,7 +279,7 @@ internal static class ConfigPlanner
         var root = context.Root;
         var file = ConfigFile.Read(root);
         var databaseManaged = ConfigDiff.SectionOf(file, ConfigSections.Database) is not null;
-        var files = databaseManaged ? MigrationFiles.Read(root.MigrationsFolder) : [];
+        var folders = databaseManaged ? ReadFolders(root) : new Dictionary<string, IReadOnlyList<MigrationFile>>();
 
         var session = await FunctionCommands.StartAsync(context, cancellationToken).ConfigureAwait(false);
         var api = session.Api;
@@ -243,19 +293,7 @@ internal static class ConfigPlanner
                 state = await ProjectState.ReadAsync(api, project, agent, sections, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
 
             var diff = ConfigDiff.Diff(file, state, new DiffOptions(agent, options.SetSecrets, options.DeployAll, context.Env, root.Path));
-
-            IReadOnlyList<FileState> pending = [];
-            IReadOnlyList<MigrationBody> notInFiles = [];
-            if (databaseManaged && state.Applied is { } applied)
-            {
-                var (matched, remote) = MigrationFiles.Match(files, applied);
-                pending = [.. matched.Where(f => f.Applied is null)];
-                notInFiles = remote;
-                if (pending.FirstOrDefault(f => f.File.Operations.Count == 0) is { } empty)
-                {
-                    throw CliErrors.MigrationFileInvalid(empty.File.File, "it has no operations. Add operations or delete the file.");
-                }
-            }
+            var migrations = databaseManaged && state.AppliedBy is { } applied ? Migrations(root, folders, state, applied, diff) : [];
 
             var plan = new ConfigPlan
             {
@@ -265,10 +303,7 @@ internal static class ConfigPlanner
                 State = state,
                 Diff = diff,
                 DatabaseManaged = databaseManaged,
-                Pending = pending,
-                PendingHashes = pending.ToDictionary(p => p.File.File,
-                    p => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(root.MigrationsFolder, p.File.File)))), StringComparer.Ordinal),
-                NotInFiles = notInFiles,
+                Migrations = migrations,
             };
             await CheckAsync(plan, cancellationToken).ConfigureAwait(false);
             plan.Digest = plan.ComputeDigest();
@@ -279,6 +314,95 @@ internal static class ConfigPlanner
             api.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// The migration files of every database (spec 0094, AC-23): <c>orvano/migrations/*.json</c> for <c>default</c>, and
+    /// each subfolder's for the database it names. A subfolder named <c>default</c>, or whose name breaks the grammar, is
+    /// refused here, before anything is sent.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, IReadOnlyList<MigrationFile>> ReadFolders(ProjectRoot root)
+    {
+        var folders = new SortedDictionary<string, IReadOnlyList<MigrationFile>>(StringComparer.Ordinal)
+        {
+            [ConfigExport.DefaultDatabase] = MigrationFiles.Read(root.MigrationsFolder),
+        };
+        if (!Directory.Exists(root.MigrationsFolder))
+        {
+            return folders;
+        }
+
+        var problems = new List<CliFieldError>();
+        foreach (var name in Directory.EnumerateDirectories(root.MigrationsFolder).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal))
+        {
+            if (name == ConfigExport.DefaultDatabase)
+            {
+                problems.Add(new CliFieldError(FolderPath(name), "default_folder",
+                    "is not used: the default database's migration files are in orvano/migrations/ itself. Move them there and remove the folder."));
+            }
+            else if (!Orvano.Wire.Mcp.McpResources.IsDatabaseName(name))
+            {
+                problems.Add(new CliFieldError(FolderPath(name), "invalid_database_name",
+                    "is not a database name (1 to 32 lowercase letters, digits and underscores, starting with a letter). Rename or remove the folder."));
+            }
+            else
+            {
+                folders[name] = MigrationFiles.Read(Path.Combine(root.MigrationsFolder, name));
+            }
+        }
+
+        return problems.Count > 0 ? throw CliErrors.OrvanoJsonInvalid(ConfigFile.Name, problems) : folders;
+    }
+
+    /// <summary>A migrations subfolder as messages name it: <c>orvano/migrations/analytics</c>.</summary>
+    internal static string FolderPath(string database) => $"{ConfigExport.MigrationsFolder}/{database}";
+
+    // Each database's pending files and drift: default first, then by name. A database this plan creates has every file
+    // pending; one it deletes is left out, files and history alike.
+    private static List<DatabaseMigrations> Migrations(ProjectRoot root, IReadOnlyDictionary<string, IReadOnlyList<MigrationFile>> folders, ProjectState state,
+        IReadOnlyDictionary<string, IReadOnlyList<MigrationBody>> applied, DiffResult diff)
+    {
+        var created = diff.Changes.Where(c => c.Section == ConfigSections.Databases && c.Action == ChangeAction.Create).Select(c => c.Key!).ToHashSet(StringComparer.Ordinal);
+        var deleted = diff.Changes.Where(c => c.Section == ConfigSections.Databases && c.IsDelete).Select(c => c.Key!).ToHashSet(StringComparer.Ordinal);
+        var known = (state.DatabaseNames ?? [ConfigExport.DefaultDatabase]).ToHashSet(StringComparer.Ordinal);
+
+        var problems = folders.Keys.Where(n => !known.Contains(n) && !created.Contains(n))
+            .Select(n => new CliFieldError(FolderPath(n), "unknown_database",
+                $"names no database the project has or this plan creates. Add {{\"name\": \"{n}\"}} to databases in orvano.json, or remove the folder."))
+            .ToList();
+        if (problems.Count > 0)
+        {
+            throw CliErrors.OrvanoJsonInvalid(ConfigFile.Name, problems);
+        }
+
+        var names = new[] { ConfigExport.DefaultDatabase }
+            .Concat(applied.Keys.Concat(created).Where(n => n != ConfigExport.DefaultDatabase).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+            .Where(n => !deleted.Contains(n));
+        var result = new List<DatabaseMigrations>();
+        foreach (var name in names)
+        {
+            var files = folders.GetValueOrDefault(name) ?? [];
+            var (matched, remote) = MigrationFiles.Match(files, applied.GetValueOrDefault(name) ?? []);
+            var pending = matched.Where(f => f.Applied is null).ToList();
+            var database = new DatabaseMigrations
+            {
+                Database = name,
+                Folder = DbCommands.FolderOf(root, name),
+                Created = created.Contains(name),
+                Pending = pending,
+                NotInFiles = remote,
+                PendingHashes = pending.ToDictionary(p => p.File.File,
+                    p => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(DbCommands.FolderOf(root, name), p.File.File)))), StringComparer.Ordinal),
+            };
+            if (pending.FirstOrDefault(f => f.File.Operations.Count == 0) is { } empty)
+            {
+                throw CliErrors.MigrationFileInvalid(database.Shown(empty.File.File), "it has no operations. Add operations or delete the file.");
+            }
+
+            result.Add(database);
+        }
+
+        return result;
     }
 
     /// <summary>AC-10: sends each change the caller makes itself with <c>Orvano-Dry-Run</c>; AC-8: checks the pending operations.</summary>
@@ -311,30 +435,32 @@ internal static class ConfigPlanner
             change.Refused = Refusal(problem);
         }
 
-        if (plan.Pending.Count == 0)
-        {
-            return;
-        }
-
-        var allOperations = plan.Pending.SelectMany(p => p.File.Operations).ToList();
-        var cumulative = MigrationFiles.LocalConfirm(allOperations);
+        var needed = new List<string>();
+        var local = new List<string>();
         var bucketCreate = plan.Changes.Any(c => c.Section == ConfigSections.Buckets && c.Action == ChangeAction.Create);
-        if (!bucketCreate && allOperations.Count <= MigrationFiles.MaxOperations)
+        foreach (var database in plan.Migrations.Where(m => m.Pending.Count > 0))
         {
-            try
+            var allOperations = database.Pending.SelectMany(p => p.File.Operations).ToList();
+            needed.AddRange(MigrationFiles.LocalConfirm(allOperations));
+            local.AddRange(database.Pending.SelectMany(p => MigrationFiles.LocalConfirm(p.File.Operations)));
+
+            // A database this plan creates does not exist yet, so its files are checked when they are applied.
+            if (!database.Created && !bucketCreate && allOperations.Count <= MigrationFiles.MaxOperations)
             {
-                plan.Check = await MigrationRunner.CheckAsync(api, project, plan.Pending, cancellationToken).ConfigureAwait(false);
-            }
-            catch (CliException e) when (e.FromApi && e.Status != 401)
-            {
-                plan.CheckRefused = Refusal(e);
+                try
+                {
+                    database.Check = await MigrationRunner.CheckAsync(api, project, database.Database, database.Pending, cancellationToken).ConfigureAwait(false);
+                    needed.AddRange(database.Check.Confirm);
+                }
+                catch (CliException e) when (e.FromApi && e.Status != 401)
+                {
+                    database.CheckRefused = Refusal(e);
+                }
             }
         }
 
-        var needed = (plan.Check?.Confirm ?? []).Concat(cumulative).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        plan.MigrationConfirm = needed;
-        plan.AutoConfirmed = plan.Pending.SelectMany(p => MigrationFiles.LocalConfirm(p.File.Operations))
-            .Where(n => !needed.Contains(n)).ToHashSet(StringComparer.Ordinal);
+        plan.MigrationConfirm = [.. needed.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        plan.AutoConfirmed = local.Where(n => !plan.MigrationConfirm.Contains(n)).ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>A request body, built again for each attempt.</summary>
@@ -357,7 +483,7 @@ internal static class ConfigPlanner
     /// <summary>AC-10: the error a refused plan stops with: <c>cli.plan_invalid</c>, or the first 401, 403 or 404 class when every refusal is one.</summary>
     public static CliException? RefusalError(ConfigPlan plan)
     {
-        var refusals = plan.Refused.Select(c => c.Refused!).Concat(plan.CheckRefused is null ? [] : [plan.CheckRefused]).ToList();
+        var refusals = plan.Refused.Select(c => c.Refused!).Concat(plan.CheckRefusals).ToList();
         if (refusals.Count == 0)
         {
             return null;

@@ -20,12 +20,13 @@ export class TableService {
   }
 
   /**
-   * Get one table of the project with its columns and indexes.
+   * Get one table of a database with its columns and indexes.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   get(
+    database: string,
     table: string,
     options: CallOptions & { project: ProjectId },
   ): Promise<TableModel> {
@@ -33,7 +34,7 @@ export class TableService {
       {
         operation: "table.get",
         method: "GET",
-        path: `/v1/db/tables/${encodeURIComponent(table)}`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}`,
         authenticated: true,
         projectScope: "required",
         project: options.project,
@@ -49,9 +50,10 @@ export class TableService {
    * Plan new permission rules for one table: a migration with one set_rules operation. Apply it with migration.apply.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.limit_reached`, `db.migration_invalid`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.limit_reached`, `db.migration_invalid`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   planRules(
+    database: string,
     table: string,
     body: PlanRulesRequest = {},
     options: WriteOptions & { project: ProjectId },
@@ -60,7 +62,7 @@ export class TableService {
       {
         operation: "table.plan_rules",
         method: "POST",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rules`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rules`,
         body,
         authenticated: true,
         projectScope: "required",
@@ -86,9 +88,10 @@ export class TableDryRun {
    * Plan new permission rules for one table: a migration with one set_rules operation. Apply it with migration.apply.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.limit_reached`, `db.migration_invalid`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.limit_reached`, `db.migration_invalid`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   planRules(
+    database: string,
     table: string,
     body: PlanRulesRequest = {},
     options: CallOptions & { project: ProjectId },
@@ -97,7 +100,7 @@ export class TableDryRun {
       {
         operation: "table.plan_rules",
         method: "POST",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rules`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rules`,
         body,
         authenticated: true,
         projectScope: "required",

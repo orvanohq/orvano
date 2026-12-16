@@ -68,9 +68,10 @@ export class TableRowService {
    * List the rows of a table that you may read: filter, sort, select fields and related rows, page by cursor.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   list(
+    database: string,
     table: string,
     params: TableRowListParams = {},
     options: CallOptions & { project: ProjectId },
@@ -79,7 +80,7 @@ export class TableRowService {
       {
         operation: "table_row.list",
         method: "GET",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rows`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rows`,
         query: {
           filter: params.filter,
           sort: params.sort,
@@ -100,20 +101,22 @@ export class TableRowService {
 
   /** Every item of `list`, page after page. */
   listAll(
+    database: string,
     table: string,
     params: Omit<TableRowListParams, "cursor"> = {},
     options: CallOptions & { project: ProjectId },
   ): AsyncIterable<DbRow> {
-    return walkPages((cursor) => this.list(table, { ...params, cursor }, options));
+    return walkPages((cursor) => this.list(database, table, { ...params, cursor }, options));
   }
 
   /**
    * Create a row. Orvano sets id, created_at, updated_at and owner_id; omitted columns take their defaults.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   create(
+    database: string,
     table: string,
     body: DbRow,
     params: TableRowCreateParams = {},
@@ -123,7 +126,7 @@ export class TableRowService {
       {
         operation: "table_row.create",
         method: "POST",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rows`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rows`,
         query: {
           select: params.select,
         },
@@ -143,9 +146,10 @@ export class TableRowService {
    * Create 1 to 1,000 rows in one transaction: every row is checked first, then all are inserted or none.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   createMany(
+    database: string,
     table: string,
     body: DbRowBulkInsert,
     params: TableRowCreateManyParams = {},
@@ -155,7 +159,7 @@ export class TableRowService {
       {
         operation: "table_row.create_many",
         method: "POST",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rows/bulk`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rows/bulk`,
         query: {
           select: params.select,
         },
@@ -175,9 +179,10 @@ export class TableRowService {
    * Count the rows of a table matching a filter that you may read.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.query_timeout`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   count(
+    database: string,
     table: string,
     params: TableRowCountParams = {},
     options: CallOptions & { project: ProjectId },
@@ -186,7 +191,7 @@ export class TableRowService {
       {
         operation: "table_row.count",
         method: "GET",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rows/count`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rows/count`,
         query: {
           filter: params.filter,
         },
@@ -205,9 +210,10 @@ export class TableRowService {
    * Get one row by its ID, shaped by select.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   get(
+    database: string,
     table: string,
     rowId: string,
     params: TableRowGetParams = {},
@@ -217,7 +223,7 @@ export class TableRowService {
       {
         operation: "table_row.get",
         method: "GET",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
         query: {
           select: params.select,
         },
@@ -236,9 +242,10 @@ export class TableRowService {
    * Update a row: columns left out stay, columns sent as null are cleared.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   update(
+    database: string,
     table: string,
     rowId: string,
     body: DbRow,
@@ -249,7 +256,7 @@ export class TableRowService {
       {
         operation: "table_row.update",
         method: "PATCH",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
         query: {
           select: params.select,
         },
@@ -269,9 +276,10 @@ export class TableRowService {
    * Delete a row. A row a restrict relation still points at cannot be deleted.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   delete(
+    database: string,
     table: string,
     rowId: string,
     options: WriteOptions & { project: ProjectId },
@@ -280,7 +288,7 @@ export class TableRowService {
       {
         operation: "table_row.delete",
         method: "DELETE",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
         authenticated: true,
         projectScope: "required",
         project: options.project,
@@ -305,9 +313,10 @@ export class TableRowDryRun {
    * Create a row. Orvano sets id, created_at, updated_at and owner_id; omitted columns take their defaults.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   create(
+    database: string,
     table: string,
     body: DbRow,
     params: TableRowCreateParams = {},
@@ -317,7 +326,7 @@ export class TableRowDryRun {
       {
         operation: "table_row.create",
         method: "POST",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rows`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rows`,
         query: {
           select: params.select,
         },
@@ -337,9 +346,10 @@ export class TableRowDryRun {
    * Create 1 to 1,000 rows in one transaction: every row is checked first, then all are inserted or none.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   createMany(
+    database: string,
     table: string,
     body: DbRowBulkInsert,
     params: TableRowCreateManyParams = {},
@@ -349,7 +359,7 @@ export class TableRowDryRun {
       {
         operation: "table_row.create_many",
         method: "POST",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rows/bulk`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rows/bulk`,
         query: {
           select: params.select,
         },
@@ -369,9 +379,10 @@ export class TableRowDryRun {
    * Update a row: columns left out stay, columns sent as null are cleared.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.database_not_found`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   update(
+    database: string,
     table: string,
     rowId: string,
     body: DbRow,
@@ -382,7 +393,7 @@ export class TableRowDryRun {
       {
         operation: "table_row.update",
         method: "PATCH",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
         query: {
           select: params.select,
         },
@@ -402,9 +413,10 @@ export class TableRowDryRun {
    * Delete a row. A row a restrict relation still points at cannot be deleted.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.permission_denied`, `db.query_timeout`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   delete(
+    database: string,
     table: string,
     rowId: string,
     options: CallOptions & { project: ProjectId },
@@ -413,7 +425,7 @@ export class TableRowDryRun {
       {
         operation: "table_row.delete",
         method: "DELETE",
-        path: `/v1/db/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
+        path: `/v1/db/${encodeURIComponent(database)}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
         authenticated: true,
         projectScope: "required",
         project: options.project,

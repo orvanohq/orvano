@@ -22,6 +22,11 @@
     { "id": "bkt_01jf0000000000000000000002", "name": "docs", "public": false, "max_file_size": 52428800, "allowed_mime_types": [], "rules": { "read": [], "create": [], "update": [], "delete": [] }, "created_at": "x" },
     { "id": "bkt_01jf0000000000000000000001", "name": "avatars", "public": true, "max_file_size": 5242880, "allowed_mime_types": ["image/png", "image/jpeg"], "rules": { "read": ["any"], "create": ["users"], "update": ["owner"], "delete": ["owner", "label:admin"] }, "created_at": "x" }
   ],
+  "databases": [
+    { "id": "prj_01jf0000000000000000000000", "name": "default", "type": "postgres", "default": true, "table_count": 4, "created_at": "x" },
+    { "id": "dbs_01jf0000000000000000000002", "name": "search", "type": "postgres", "default": false, "table_count": 0, "created_at": "x" },
+    { "id": "dbs_01jf0000000000000000000001", "name": "analytics", "type": "postgres", "default": false, "table_count": 2, "created_at": "x" }
+  ],
   "database": true,
   "rooms": [
     { "prefix": "chat", "join": ["users"], "send": ["label:staff", "label:admin"], "created_at": "x" },

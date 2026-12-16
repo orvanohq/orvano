@@ -496,6 +496,11 @@ export type CreateBucketRequest = {
   rules?: BucketRulesChange | null;
 };
 
+export type CreateDatabaseRequest = {
+  name: string;
+  type?: "postgres" | null;
+};
+
 export type CreateDeploymentRequest = {
   build: string | null;
   activate?: boolean | null;
@@ -574,6 +579,17 @@ export type CreateWebhookRequest = {
   events: string[];
   description?: string | null;
   enabled?: boolean | null;
+};
+
+export type DatabaseId = `dbs_${string}`;
+
+export type DatabaseInfo = {
+  id: DatabaseId;
+  name: string;
+  type: string;
+  default: boolean;
+  table_count: number;
+  created_at: string;
 };
 
 export type DbBackup = {
@@ -1430,6 +1446,8 @@ export type OverviewCaller = {
 };
 
 export type OverviewDatabase = {
+  name: string;
+  type: string;
   version: number;
   updated_at: string | null;
   tables: OverviewTable[];
@@ -1514,7 +1532,7 @@ export type ProjectOverview = {
   project: OverviewProject;
   caller: OverviewCaller;
   urls: OverviewUrls;
-  database: OverviewDatabase | null;
+  databases: OverviewDatabase[] | null;
   next_steps: string[];
 };
 

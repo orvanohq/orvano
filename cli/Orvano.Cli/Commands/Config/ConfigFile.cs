@@ -169,6 +169,11 @@ internal static class ConfigFile
             yield return error;
         }
 
+        foreach (var error in Repeats(document["databases"] as JsonArray, "databases", d => d["name"]?.GetValue<string>(), "the name"))
+        {
+            yield return error;
+        }
+
         foreach (var error in Repeats(document["webhooks"] as JsonArray, "webhooks",
             w => w["url"] is JsonValue url ? "url " + url.GetValue<string>() : w["url"]?["env"] is JsonValue env ? "env " + env.GetValue<string>() : null, "the URL"))
         {

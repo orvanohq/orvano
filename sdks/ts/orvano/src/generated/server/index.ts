@@ -12,6 +12,7 @@ import { RowService } from "../client/services/row.ts";
 import { UploadService } from "../client/services/upload.ts";
 import { AgentTokenServerService } from "./services/agent-token.ts";
 import { ApiKeyServerService } from "./services/api-key.ts";
+import { DatabaseServerService } from "./services/database.ts";
 import { EmailServerService } from "./services/email.ts";
 import { TemplateServerService } from "./services/template.ts";
 import { TopicServerService } from "./services/topic.ts";
@@ -28,6 +29,7 @@ export * from "../client/services/row.ts";
 export * from "../client/services/upload.ts";
 export * from "./services/agent-token.ts";
 export * from "./services/api-key.ts";
+export * from "./services/database.ts";
 export * from "./services/email.ts";
 export * from "./services/template.ts";
 export * from "./services/topic.ts";
@@ -43,6 +45,7 @@ export type ServerServices = {
   readonly apiKey: ApiKeyServerService;
   readonly auth: AuthService;
   readonly contract: ContractService;
+  readonly database: DatabaseServerService;
   readonly transaction: TransactionServerService;
   readonly row: RowService;
   readonly emailSubscription: EmailSubscriptionService;
@@ -63,6 +66,7 @@ export function createServerServices(transport: Transport): ServerServices {
     apiKey: new ApiKeyServerService(transport),
     auth: new AuthService(transport),
     contract: new ContractService(transport),
+    database: new DatabaseServerService(transport),
     transaction: new TransactionServerService(transport),
     row: new RowService(transport),
     emailSubscription: new EmailSubscriptionService(transport),

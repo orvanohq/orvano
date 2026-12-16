@@ -20,31 +20,32 @@ internal static class DbPullCommand
 
     public static Command Create(CliHost host)
     {
-        var command = new Command("pull", "Write the project's applied migrations that no file holds into orvano/migrations/.");
+        var command = new Command("pull", "Write a database's applied migrations that no file holds into orvano/migrations/ (orvano/migrations/<database>/ for another database).") { DbCommands.Database };
         command.SetAction(Cli.Action(host, RunAsync));
         return command;
     }
 
     private static async Task RunAsync(CliContext context, ParseResult parse, CancellationToken cancellationToken)
     {
-        var files = MigrationFiles.Read(context.Root.MigrationsFolder);
+        var database = DbCommands.DatabaseOf(parse);
+        var files = MigrationFiles.Read(DbCommands.FolderOf(context.Root, database));
         var session = await FunctionCommands.StartAsync(context, cancellationToken).ConfigureAwait(false);
         using var api = session.Api;
         JsonObject result = null!;
         await DbCommands.InProjectAsync(session.Project, async () =>
         {
-            var applied = await DbCommands.ListAppliedAsync(api, session.Project, cancellationToken).ConfigureAwait(false);
-            result = await PullAsync(context, api, session.Project, files, applied, cancellationToken).ConfigureAwait(false);
+            var applied = await DbCommands.ListAppliedAsync(api, session.Project, database, cancellationToken).ConfigureAwait(false);
+            result = await PullAsync(context, api, session.Project, database, files, applied, cancellationToken).ConfigureAwait(false);
         }).ConfigureAwait(false);
         context.Output.Result(result, output => Print(output, result));
     }
 
     /// <summary>Writes the files (unless <c>--dry-run</c>) and answers <c>{"written", "dry_run"}</c>.</summary>
-    public static async Task<JsonObject> PullAsync(CliContext context, ApiClient api, ProjectRef project, IReadOnlyList<MigrationFile> files,
+    public static async Task<JsonObject> PullAsync(CliContext context, ApiClient api, ProjectRef project, string database, IReadOnlyList<MigrationFile> files,
         IReadOnlyList<MigrationBody> applied, CancellationToken cancellationToken)
     {
         var (_, remote) = MigrationFiles.Match(files, applied);
-        var folder = context.Root.MigrationsFolder;
+        var folder = DbCommands.FolderOf(context.Root, database);
         var taken = files.Select(f => f.File).ToHashSet(StringComparer.Ordinal);
         var times = Times(applied);
         var written = new JsonArray();
@@ -53,7 +54,7 @@ internal static class DbPullCommand
             var operations = migration.Operations;
             if (operations is null)
             {
-                var full = await api.GetAsync($"/v1/db/migrations/{Uri.EscapeDataString(migration.Id)}", CliJsonContext.Default.MigrationBody, cancellationToken,
+                var full = await api.GetAsync($"{DbCommands.Base(database)}/migrations/{Uri.EscapeDataString(migration.Id)}", CliJsonContext.Default.MigrationBody, cancellationToken,
                     DbCommands.InProject(project)).ConfigureAwait(false);
                 operations = full.Operations ?? [];
             }
@@ -75,10 +76,11 @@ internal static class DbPullCommand
             document["operations"] = new JsonArray([.. operations.Select(MigrationFiles.WithoutNulls)]);
             if (!context.DryRun)
             {
+                Directory.CreateDirectory(folder);
                 ConfigFile.WriteText(Path.Combine(folder, name), ConfigExport.Write(document));
             }
 
-            written.Add((JsonNode)new JsonObject { ["file"] = name, ["migration_id"] = migration.Id, ["description"] = migration.Description });
+            written.Add((JsonNode)new JsonObject { ["file"] = database == "default" ? name : database + "/" + name, ["migration_id"] = migration.Id, ["description"] = migration.Description });
         }
 
         return new JsonObject { ["written"] = written, ["dry_run"] = context.DryRun };

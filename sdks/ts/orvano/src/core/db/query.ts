@@ -30,6 +30,7 @@ export type QueryParams = {
 export type OrderOptions = { readonly desc?: boolean };
 
 type State = {
+  readonly database: string;
   readonly table: string;
   readonly filters: readonly string[];
   readonly sorts: readonly string[];
@@ -47,7 +48,7 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
   readonly #row: RowService;
   readonly #state: State;
 
-  /** @internal Made by `orvano.db.from(table)`. */
+  /** @internal Made by `orvano.db.from(table)` or `orvano.db.database(name).from(table)`. */
   constructor(row: RowService, state: State) {
     this.#row = row;
     this.#state = state;
@@ -184,6 +185,7 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
   /** One page of matching rows. */
   page(options?: CallOptions): Promise<Page<R>> {
     return this.#row.list(
+      this.#state.database,
       this.#state.table,
       this.toParams(),
       options,
@@ -204,6 +206,7 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
     return walkPages((cursor) => {
       const next = cursor ?? params.cursor;
       return this.#row.list(
+        this.#state.database,
         this.#state.table,
         next === undefined ? params : { ...params, cursor: next },
         options,
@@ -215,6 +218,7 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
   async count(options?: CallOptions): Promise<number> {
     const filter = this.toParams().filter;
     const answer = await this.#row.count(
+      this.#state.database,
       this.#state.table,
       filter === undefined ? {} : { filter },
       options,
@@ -226,6 +230,7 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
   async find(id: string, options?: CallOptions): Promise<R | null> {
     try {
       return (await this.#row.get(
+        this.#state.database,
         this.#state.table,
         id,
         this.#selectParam(),
@@ -250,6 +255,7 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
   async insert(values: T["insert"], options?: WriteOptions): Promise<R> {
     this.#refuseQuery("insert");
     const row = await this.#row.create(
+      this.#state.database,
       this.#state.table,
       values,
       this.#selectParam(),
@@ -272,6 +278,7 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
   ): Promise<R[]> {
     this.#refuseQuery("insertMany");
     const answer = await this.#row.createMany(
+      this.#state.database,
       this.#state.table,
       { rows: [...values] },
       this.#selectParam(),
@@ -291,6 +298,7 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
   async insertId(values: T["insert"], options?: WriteOptions): Promise<string> {
     this.#refuseQuery("insertId");
     const row = await this.#row.create(
+      this.#state.database,
       this.#state.table,
       values,
       { select: "id" },
@@ -307,6 +315,7 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
   ): Promise<R> {
     this.#refuseQuery("update");
     return (await this.#row.update(
+      this.#state.database,
       this.#state.table,
       id,
       values,
@@ -318,7 +327,12 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
   /** Deletes the row with this ID. */
   async delete(id: string, options?: WriteOptions): Promise<void> {
     this.#refuseQuery("delete");
-    await this.#row.delete(this.#state.table, id, options);
+    await this.#row.delete(
+      this.#state.database,
+      this.#state.table,
+      id,
+      options,
+    );
   }
 
   #selectParam(): { select?: string } {

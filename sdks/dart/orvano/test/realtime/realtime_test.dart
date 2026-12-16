@@ -22,7 +22,7 @@ void main() {
         expect(rig.connector.all, isEmpty);
         expect(rig.realtime.status, RealtimeStatus.idle);
 
-        rig.realtime.channel('db.notes');
+        rig.realtime.channel('db.default.notes');
         await pumpEventQueue();
         final s = rig.socket;
         expect(
@@ -37,7 +37,7 @@ void main() {
 
     test('a guest sends auth with no token', () async {
       final rig = Rig(token: null);
-      rig.realtime.channel('db.notes');
+      rig.realtime.channel('db.default.notes');
       await pumpEventQueue();
       expect(rig.socket.frames.first, {'type': 'auth'});
     });
@@ -50,8 +50,8 @@ void main() {
           () => rig.realtime.channel('notes'),
           () => rig.realtime.channel('db.Notes'),
           () => rig.realtime.channel('account', filter: {'a': 1}),
-          () => rig.realtime.channel('db.notes', filter: {}),
-          () => rig.realtime.channel('db.notes', filter: {'a': <int>[]}),
+          () => rig.realtime.channel('db.default.notes', filter: {}),
+          () => rig.realtime.channel('db.default.notes', filter: {'a': <int>[]}),
           () => rig.realtime.presence('a..b'),
           () => rig.realtime.broadcast(''),
         ]) {
@@ -66,7 +66,7 @@ void main() {
       'subscribes after ready and delivers each event once, also when one frame names it twice (AC-3, AC-11)',
       () async {
         final rig = Rig();
-        final notes = rig.realtime.channel('db.notes', filter: {'done': false});
+        final notes = rig.realtime.channel('db.default.notes', filter: {'done': false});
         final got = <RealtimeMessage>[];
         notes.stream.listen(got.add);
         final s = await rig.connect();
@@ -74,7 +74,7 @@ void main() {
           {
             'type': 'subscribe',
             'id': 's1',
-            'channel': 'db.notes',
+            'channel': 'db.default.notes',
             'filter': {'done': false},
           },
         ]);
@@ -90,7 +90,7 @@ void main() {
         expect(got.map((m) => (m as RealtimeEvent).id), ['evt_1', 'evt_2']);
         final first = got.first as RealtimeEvent;
         expect(first.type, 'db.row.created');
-        expect(first.topic, 'db.notes.created');
+        expect(first.topic, 'db.default.notes.created');
         expect(first.occurredAt, DateTime.utc(2026, 12, 10, 12));
         expect(first.data, {
           'table': 'notes',
@@ -104,7 +104,7 @@ void main() {
       'the socket closes with 1000 a second after the last channel closes (AC-16)',
       () async {
         final rig = Rig();
-        final notes = rig.realtime.channel('db.notes');
+        final notes = rig.realtime.channel('db.default.notes');
         final s = await rig.connect();
         await rig.subscribeAll(s);
         await notes.close();
@@ -151,7 +151,7 @@ void main() {
 
     test('an unsubscribed with a reason fails the channel with it', () async {
       final rig = Rig();
-      final notes = rig.realtime.channel('db.notes');
+      final notes = rig.realtime.channel('db.default.notes');
       final s = await rig.connect();
       await rig.subscribeAll(s);
       s.receive({
@@ -167,7 +167,7 @@ void main() {
       'pings every 20 to 25 seconds and drops a socket that stops answering (AC-5)',
       () async {
         final rig = Rig();
-        rig.realtime.channel('db.notes');
+        rig.realtime.channel('db.default.notes');
         final s = await rig.connect();
         s.take();
         await rig.clock.advance(const Duration(milliseconds: 22499));
@@ -193,7 +193,7 @@ void main() {
       () async {
         final rig = Rig();
         rig.connector.hold = true;
-        rig.realtime.channel('db.notes');
+        rig.realtime.channel('db.default.notes');
         await pumpEventQueue();
         await rig.clock.advance(const Duration(seconds: 10));
         expect(rig.realtime.error?.code, 'sdk.open_timeout');
@@ -211,7 +211,7 @@ void main() {
         final rig = Rig();
         rig.clock.fraction = 0;
         rig.connector.refuse = true;
-        rig.realtime.channel('db.notes');
+        rig.realtime.channel('db.default.notes');
         await pumpEventQueue();
         final waits = <Duration>[];
         for (var i = 0; i < 7; i++) {
@@ -246,7 +246,7 @@ void main() {
 
     test('connect() skips the running backoff wait', () async {
       final rig = Rig();
-      rig.realtime.channel('db.notes');
+      rig.realtime.channel('db.default.notes');
       final s = await rig.connect();
       s.serverClose(1006);
       await pumpEventQueue();
@@ -260,7 +260,7 @@ void main() {
       final rig = Rig();
       final errors = <OrvanoRealtimeException>[];
       rig.realtime.errors.listen(errors.add);
-      rig.realtime.channel('db.notes');
+      rig.realtime.channel('db.default.notes');
       final s = await rig.connect();
       s.serverClose(1009);
       await pumpEventQueue();
@@ -275,7 +275,7 @@ void main() {
         final rig = Rig();
         final errors = <OrvanoRealtimeException>[];
         rig.realtime.errors.listen(errors.add);
-        rig.realtime.channel('db.notes');
+        rig.realtime.channel('db.default.notes');
         final s = await rig.connect();
         s.receive({
           'type': 'error',
@@ -300,7 +300,7 @@ void main() {
 
     test('4004 stops for good and fails every channel (AC-8)', () async {
       final rig = Rig();
-      final notes = rig.realtime.channel('db.notes');
+      final notes = rig.realtime.channel('db.default.notes');
       final s = await rig.connect();
       s.serverClose(4004);
       await pumpEventQueue();
@@ -314,7 +314,7 @@ void main() {
       '4001 renews and connects at once; the same credential stops (AC-8)',
       () async {
         final rig = Rig();
-        rig.realtime.channel('db.notes');
+        rig.realtime.channel('db.default.notes');
         var s = await rig.connect();
         rig.auth.renewWith = (_) async => 'tok_2';
         s.serverClose(4001);
@@ -337,7 +337,7 @@ void main() {
       '4003 retries once; a second refusal before 10 stable seconds stops (AC-8)',
       () async {
         final rig = Rig();
-        rig.realtime.channel('db.notes');
+        rig.realtime.channel('db.default.notes');
         final s = await rig.connect();
         s.serverClose(4003);
         await pumpEventQueue();
@@ -357,7 +357,7 @@ void main() {
       'a drop resumes from the cursor: missed events once, no resync, then new channels subscribe (AC-4, AC-9)',
       () async {
         final rig = Rig();
-        final notes = rig.realtime.channel('db.notes');
+        final notes = rig.realtime.channel('db.default.notes');
         final got = <RealtimeMessage>[];
         notes.stream.listen(got.add);
         var s = await rig.connect();
@@ -374,7 +374,7 @@ void main() {
             'type': 'resume',
             'cursor': 'c1',
             'subscriptions': [
-              {'id': 's1', 'channel': 'db.notes'},
+              {'id': 's1', 'channel': 'db.default.notes'},
             ],
           },
         ]);
@@ -397,7 +397,7 @@ void main() {
       'an incomplete resume sends one resync with its reason (AC-10)',
       () async {
         final rig = Rig();
-        final notes = rig.realtime.channel('db.notes');
+        final notes = rig.realtime.channel('db.default.notes');
         final got = <RealtimeMessage>[];
         notes.stream.listen(got.add);
         var s = await rig.connect();
@@ -424,7 +424,7 @@ void main() {
       () async {
         final rig = Rig();
         final notes = rig.realtime.channel(
-          'db.notes',
+          'db.default.notes',
           filter: {'title': 'x' * 200},
         );
         final got = <RealtimeMessage>[];
@@ -443,7 +443,7 @@ void main() {
 
     test('a channel never subscribed owes nothing', () async {
       final rig = Rig();
-      final notes = rig.realtime.channel('db.notes');
+      final notes = rig.realtime.channel('db.default.notes');
       final got = <RealtimeMessage>[];
       notes.stream.listen(got.add);
       var s = await rig.connect();
@@ -462,7 +462,7 @@ void main() {
       () async {
         FakeSocket.autoPong = true;
         final rig = Rig();
-        rig.realtime.channel('db.notes');
+        rig.realtime.channel('db.default.notes');
         final expires = rig.clock.now.add(const Duration(minutes: 15));
         final s = await rig.connect(expiresAt: expires);
         s.take();
@@ -490,7 +490,7 @@ void main() {
       'a refresh of the same user sends one auth; a sign out reconnects as a guest and resyncs (AC-6)',
       () async {
         final rig = Rig();
-        final notes = rig.realtime.channel('db.notes');
+        final notes = rig.realtime.channel('db.default.notes');
         final got = <RealtimeMessage>[];
         notes.stream.listen(got.add);
         var s = await rig.connect();
@@ -551,7 +551,7 @@ void main() {
       'disconnect() stays offline until connect(), which resumes (AC-16)',
       () async {
         final rig = Rig();
-        rig.realtime.channel('db.notes');
+        rig.realtime.channel('db.default.notes');
         var s = await rig.connect();
         await rig.subscribeAll(s);
         s.receive(event('evt_1', ['s1'], cursor: 'c1'));
@@ -573,7 +573,7 @@ void main() {
       'close() closes every channel and a channel afterwards throws sdk.realtime_closed',
       () async {
         final rig = Rig();
-        final notes = rig.realtime.channel('db.notes');
+        final notes = rig.realtime.channel('db.default.notes');
         var done = false;
         notes.stream.listen((_) {}, onDone: () => done = true);
         final s = await rig.connect();
@@ -583,7 +583,7 @@ void main() {
         expect(notes.status, ChannelStatus.closed);
         expect(done, isTrue);
         expect(
-          () => rig.realtime.channel('db.notes'),
+          () => rig.realtime.channel('db.default.notes'),
           throwsA(
             isA<OrvanoRealtimeException>().having(
               (e) => e.code,
@@ -599,7 +599,7 @@ void main() {
       'status runs idle, connecting, connected, reconnecting, connecting, connected (AC-15)',
       () async {
         final rig = Rig();
-        rig.realtime.channel('db.notes');
+        rig.realtime.channel('db.default.notes');
         final s = await rig.connect();
         s.serverClose(1001);
         await rig.clock.advance(const Duration(seconds: 1));
@@ -617,7 +617,7 @@ void main() {
     test('paces sends to max_messages_per_window minus 10 (AC-14)', () async {
       final rig = Rig();
       for (var i = 0; i < 15; i++) {
-        rig.realtime.channel('db.t$i');
+        rig.realtime.channel('db.default.t$i');
       }
       final s = await rig.connect(
         limits: {'max_messages_per_window': 20, 'window_seconds': 10},
@@ -838,7 +838,7 @@ void main() {
         httpClient: FakeHttp(),
         seams: FakeClock().seams(connector),
       );
-      server.realtime.channel('db.notes');
+      server.realtime.channel('db.default.notes');
       await pumpEventQueue();
       expect(connector.last.frames.first, {
         'type': 'auth',

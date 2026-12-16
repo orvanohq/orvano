@@ -10,7 +10,7 @@ export type RealtimeInspectorReadParams = {
   cursor: string;
   /** The most events to answer: 1 to Realtime:InspectorMaxEvents (100 by default), which is also the default. */
   limit?: number;
-  /** Only events on this realtime channel: db.{table}, db.{table}.{row id}, storage.{bucket} or account. */
+  /** Only events on this realtime channel: db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account. */
   channel?: string;
   /** Only these event types, separated by commas, such as db.row.created,db.row.deleted. */
   types?: string;
@@ -55,7 +55,7 @@ export class RealtimeInspectorService {
   }
 
   /**
-   * Read the events after an inspector cursor, oldest first, with the cursor for the next read. caught_up false means read again at once; gap true means events were skipped because the cursor was too old or trimmed. Filter by one realtime channel (db.{table}, db.{table}.{row id}, storage.{bucket} or account) and by event types.
+   * Read the events after an inspector cursor, oldest first, with the cursor for the next read. caught_up false means read again at once; gap true means events were skipped because the cursor was too old or trimmed. Filter by one realtime channel (db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account) and by event types.
    *
    * Needs the role developer.
    * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `realtime.inspector_busy`, `realtime.inspector_cursor_invalid`, `realtime.inspector_expired`.

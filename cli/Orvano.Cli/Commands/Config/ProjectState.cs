@@ -23,8 +23,17 @@ internal sealed class ProjectState
 
     public required ConfigAnswers Answers { get; init; }
 
-    /// <summary>The applied migrations, when <c>database</c> was read.</summary>
-    public IReadOnlyList<MigrationBody>? Applied { get; init; }
+    /// <summary>The applied migrations of <c>default</c>, when <c>database</c> was read.</summary>
+    public IReadOnlyList<MigrationBody>? Applied => AppliedBy?.GetValueOrDefault(ConfigExport.DefaultDatabase);
+
+    /// <summary>
+    /// The applied migrations of each database the project has, by name, <c>default</c> first then by name, when
+    /// <c>database</c> was read (spec 0094, AC-23). Only <c>default</c> when the database list could not be read.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<MigrationBody>>? AppliedBy { get; init; }
+
+    /// <summary>The names of the databases the project has, <c>default</c> included, when the list was read.</summary>
+    public IReadOnlyList<string>? DatabaseNames { get; init; }
 
     public required IReadOnlyList<SkippedSection> Skipped { get; init; }
 
@@ -41,15 +50,29 @@ internal sealed class ProjectState
         var platforms = Wants(ConfigSections.Platforms) ? await reader.ListAsync(ConfigSections.Platforms, "/v1/platforms").ConfigureAwait(false) : null;
         var buckets = Wants(ConfigSections.Buckets) ? await reader.ListAsync(ConfigSections.Buckets, "/v1/storage/buckets").ConfigureAwait(false) : null;
 
-        IReadOnlyList<MigrationBody>? applied = null;
-        if (Wants(ConfigSections.Database))
+        // The database list serves both databases and database: each database's migrations are read (spec 0094, AC-23).
+        List<JsonObject>? databases = null;
+        if (Wants(ConfigSections.Databases) || Wants(ConfigSections.Database))
+        {
+            databases = await reader.ListAsync(Wants(ConfigSections.Databases) ? ConfigSections.Databases : ConfigSections.Database, "/v1/db/databases")
+                .ConfigureAwait(false);
+        }
+
+        var names = databases is null ? null : NamesOf(databases);
+        Dictionary<string, IReadOnlyList<MigrationBody>>? applied = null;
+        if (Wants(ConfigSections.Database) && skipped.All(s => s.Section != ConfigSections.Database))
         {
             try
             {
-                applied = await DbCommands.ListAppliedAsync(api, project, cancellationToken).ConfigureAwait(false);
+                applied = new Dictionary<string, IReadOnlyList<MigrationBody>>(StringComparer.Ordinal);
+                foreach (var name in names ?? [ConfigExport.DefaultDatabase])
+                {
+                    applied[name] = await DbCommands.ListAppliedAsync(api, project, name, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (CliException e) when (agent && e.Status == 403)
             {
+                applied = null;
                 skipped.Add(new SkippedSection(ConfigSections.Database, e.Code));
             }
         }
@@ -99,6 +122,7 @@ internal sealed class ProjectState
                 OAuthProviders = Read(ConfigSections.OAuthProviders) ? providers : null,
                 Platforms = Read(ConfigSections.Platforms) ? platforms : null,
                 Buckets = Read(ConfigSections.Buckets) ? buckets : null,
+                Databases = Wants(ConfigSections.Databases) && Read(ConfigSections.Databases) ? databases : null,
                 Database = applied is not null,
                 Rooms = Read(ConfigSections.Rooms) ? rooms : null,
                 Topics = Read(ConfigSections.Topics) ? topics : null,
@@ -107,12 +131,18 @@ internal sealed class ProjectState
                 Secrets = Read(ConfigSections.Secrets) ? secrets : null,
                 Webhooks = Read(ConfigSections.Webhooks) ? webhooks : null,
             },
-            Applied = applied,
+            AppliedBy = applied,
+            DatabaseNames = names,
             Skipped = [.. skipped.DistinctBy(s => s.Section).OrderBy(s => ConfigSections.Rank(s.Section))],
         };
     }
 
     internal static string Text(JsonObject source, string field) => source[field]?.GetValue<string>() ?? "";
+
+    // default first, then by name, as the list answers them; default even if the answer left it out.
+    private static List<string> NamesOf(List<JsonObject> databases) =>
+        [ConfigExport.DefaultDatabase, .. databases.Select(d => Text(d, "name")).Where(n => n.Length > 0 && n != ConfigExport.DefaultDatabase)
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
     private sealed class Reader(ApiClient api, ProjectRef project, bool agent, List<SkippedSection> skipped, CancellationToken cancellationToken)
     {

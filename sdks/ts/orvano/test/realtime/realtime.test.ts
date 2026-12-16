@@ -34,7 +34,7 @@ test("nothing is sent until the first channel, then auth goes first with no cred
   assert.equal(realtime.status, "idle");
   assert.equal(FakeSocket.all.length, 0);
 
-  const channel = realtime.channel("db.notes");
+  const channel = realtime.channel("db.default.notes");
   assert.equal(channel.id, "s1");
   assert.equal(channel.status, "pending");
   const socket = FakeSocket.last;
@@ -54,7 +54,7 @@ test("nothing is sent until the first channel, then auth goes first with no cred
   await flush();
   assert.equal(realtime.status, "connected");
   assert.deepEqual(socket.take(), [
-    { type: "subscribe", id: "s1", channel: "db.notes" },
+    { type: "subscribe", id: "s1", channel: "db.default.notes" },
   ]);
   socket.receive({ type: "subscribed", id: "s1" });
   assert.equal(channel.status, "subscribed");
@@ -71,7 +71,7 @@ test("the socket URL maps http to ws and keeps a path", () => {
 test("a guest sends auth with no token", async () => {
   const { realtime, auth } = rig();
   auth.current = null;
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   FakeSocket.last.open();
   await flush();
   assert.deepEqual(FakeSocket.last.take(), [{ type: "auth" }]);
@@ -85,7 +85,7 @@ test("names, rooms and filters are checked before anything is sent (AC-2)", () =
     "presence.x",
     "storage.",
     "accounts",
-    "db.notes.123",
+    "db.default.notes.123",
   ]) {
     assert.throws(() => realtime.channel(name), TypeError, name);
   }
@@ -93,10 +93,13 @@ test("names, rooms and filters are checked before anything is sent (AC-2)", () =
     () => realtime.channel("account", { filter: { a: 1 } }),
     /Only a db/,
   );
-  assert.throws(() => realtime.channel("db.notes", { filter: {} }), /1 to 8/);
+  assert.throws(
+    () => realtime.channel("db.default.notes", { filter: {} }),
+    /1 to 8/,
+  );
   assert.throws(
     () =>
-      realtime.channel("db.notes", {
+      realtime.channel("db.default.notes", {
         filter: { a: [1] } as unknown as Record<string, string>,
       }),
     /string, a number/,
@@ -105,21 +108,23 @@ test("names, rooms and filters are checked before anything is sent (AC-2)", () =
   assert.throws(() => realtime.broadcast("x".repeat(129)), TypeError);
   assert.equal(FakeSocket.all.length, 0);
 
-  realtime.channel("db.notes.0190c0de-0000-7000-8000-000000000001");
+  realtime.channel("db.default.notes.0190c0de-0000-7000-8000-000000000001");
   realtime.channel("storage.avatars");
-  realtime.channel("db.notes", { filter: { owner: "usr_1", done: false } });
+  realtime.channel("db.default.notes", {
+    filter: { owner: "usr_1", done: false },
+  });
 });
 
 test("a filter goes with the subscribe; ids count up per client", async () => {
   const { realtime } = rig();
-  realtime.channel("db.notes", { filter: { owner: "usr_1" } });
+  realtime.channel("db.default.notes", { filter: { owner: "usr_1" } });
   realtime.channel("account");
   await connect(FakeSocket.last);
   assert.deepEqual(FakeSocket.last.take().slice(1), [
     {
       type: "subscribe",
       id: "s1",
-      channel: "db.notes",
+      channel: "db.default.notes",
       filter: { owner: "usr_1" },
     },
     { type: "subscribe", id: "s2", channel: "account" },
@@ -128,8 +133,10 @@ test("a filter goes with the subscribe; ids count up per client", async () => {
 
 test("an event reaches every channel it lists once, and a repeat of its ID is dropped (AC-3, AC-11)", async () => {
   const { realtime } = rig();
-  const a = realtime.channel("db.notes");
-  const b = realtime.channel("db.notes", { filter: { owner: "usr_1" } });
+  const a = realtime.channel("db.default.notes");
+  const b = realtime.channel("db.default.notes", {
+    filter: { owner: "usr_1" },
+  });
   await connect(FakeSocket.last);
   const gotA = record<RealtimeEvent>();
   const gotB = record<RealtimeEvent>();
@@ -144,7 +151,7 @@ test("an event reaches every channel it lists once, and a repeat of its ID is dr
   assert.deepEqual(gotA.values[0], {
     id: "evt_x",
     type: "db.row.created",
-    topic: "db.notes.created",
+    topic: "db.default.notes.created",
     occurredAt: "2026-12-10T10:00:00Z",
     data: (frame.event as { data: unknown }).data,
     truncated: false,
@@ -153,7 +160,7 @@ test("an event reaches every channel it lists once, and a repeat of its ID is dr
 
 test("a listener removed stops hearing, and one that throws does not stop the others", async () => {
   const { realtime } = rig();
-  const channel = realtime.channel("db.notes");
+  const channel = realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   const got = record<RealtimeEvent>();
   const off = channel.on("event", got.push);
@@ -185,7 +192,7 @@ test("a listener removed stops hearing, and one that throws does not stop the ot
 
 test("close sends unsubscribe once, the socket lingers a second, then closes with 1000 (AC-2, AC-16)", async () => {
   const { realtime, clock } = rig();
-  const channel = realtime.channel("db.notes");
+  const channel = realtime.channel("db.default.notes");
   const socket = FakeSocket.last;
   await connect(socket);
   socket.take();
@@ -209,7 +216,7 @@ test("close sends unsubscribe once, the socket lingers a second, then closes wit
 test("a channel closed before its subscribe went out sends nothing", async () => {
   const { realtime } = rig();
   const keep = realtime.channel("account");
-  const gone = realtime.channel("db.notes");
+  const gone = realtime.channel("db.default.notes");
   gone.close();
   await connect(FakeSocket.last);
   assert.deepEqual(FakeSocket.last.take().slice(1), [
@@ -220,7 +227,7 @@ test("a channel closed before its subscribe went out sends nothing", async () =>
 
 test("a refused subscribe fails the channel with the server's code (AC-15)", async () => {
   const { realtime } = rig();
-  const channel = realtime.channel("db.secret");
+  const channel = realtime.channel("db.default.secret");
   await connect(FakeSocket.last);
   const errors = record<OrvanoRealtimeError>();
   channel.on("error", errors.push);
@@ -240,7 +247,7 @@ test("a refused subscribe fails the channel with the server's code (AC-15)", asy
 
 test("an unsubscribed that was not requested fails the channel with its reason", async () => {
   const { realtime } = rig();
-  const channel = realtime.channel("db.notes");
+  const channel = realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.receive({ type: "subscribed", id: "s1" });
   FakeSocket.last.receive({
@@ -254,7 +261,7 @@ test("an unsubscribed that was not requested fails the channel with its reason",
 
 test("unknown frames, bad JSON and binary data are ignored", async () => {
   const { realtime } = rig();
-  const channel = realtime.channel("db.notes");
+  const channel = realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.receive({ type: "something_new", id: "s1" });
   FakeSocket.last.receive("not json");
@@ -265,7 +272,7 @@ test("unknown frames, bad JSON and binary data are ignored", async () => {
 
 test("pings go 20 to 25 seconds apart; no frame within 25 seconds of a ping drops the socket (AC-5)", async () => {
   const { realtime, clock } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   const socket = FakeSocket.last;
   await connect(socket);
   socket.take();
@@ -293,7 +300,7 @@ test("pings go 20 to 25 seconds apart; no frame within 25 seconds of a ping drop
 
 test("a socket that does not open in 10 seconds is a drop", () => {
   const { realtime, clock } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   clock.advance(10_000);
   assert.equal(realtime.status, "reconnecting");
   assert.equal(realtime.error?.code, "sdk.open_timeout");
@@ -301,7 +308,7 @@ test("a socket that does not open in 10 seconds is a drop", () => {
 
 test("the backoff doubles from 1 second to 30 with 50 to 100% jitter and resets after 10 stable seconds (AC-7)", async () => {
   const { realtime, clock } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   const waits: (number | undefined)[] = [];
   for (let i = 0; i < 7; i++) {
     clock.rnd = i % 2;
@@ -321,7 +328,7 @@ test("the backoff doubles from 1 second to 30 with 50 to 100% jitter and resets 
 
 test("connect() skips a running backoff wait", () => {
   const { realtime } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   FakeSocket.last.serverClose(1006);
   assert.equal(FakeSocket.all.length, 1);
   realtime.connect();
@@ -331,7 +338,7 @@ test("connect() skips a running backoff wait", () => {
 
 test("4029 waits at least 5 seconds; 1003 and 1009 are reported and reconnect", async () => {
   const { realtime, clock } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   const errors = record<OrvanoRealtimeError>();
   realtime.on("error", errors.push);
   FakeSocket.last.serverClose(4029, "realtime.rate_limited");
@@ -346,7 +353,7 @@ test("4029 waits at least 5 seconds; 1003 and 1009 are reported and reconnect", 
 
 test("a close after an error frame with no id carries that frame's code", async () => {
   const { realtime } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.receive({
     type: "error",
@@ -363,7 +370,7 @@ test("a close after an error frame with no id carries that frame's code", async 
 
 test("an error frame with no id and no close reaches on('error')", async () => {
   const { realtime, clock } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   const errors = record<OrvanoRealtimeError>();
   realtime.on("error", errors.push);
@@ -382,7 +389,7 @@ test("an error frame with no id and no close reaches on('error')", async () => {
 
 test("4004 stops for good: every channel fails with realtime.project_gone (AC-8)", async () => {
   const { realtime, clock } = rig();
-  const channel = realtime.channel("db.notes");
+  const channel = realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.serverClose(4004, "realtime.project_gone");
   assert.equal(realtime.status, "failed");
@@ -394,7 +401,7 @@ test("4004 stops for good: every channel fails with realtime.project_gone (AC-8)
 
 test("4001 renews with the refused credential and reconnects at once; the same credential stops (AC-8)", async () => {
   const { realtime, auth } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.receive({
     type: "error",
@@ -430,14 +437,14 @@ test("4001 renews with the refused credential and reconnects at once; the same c
 
 test("4001 with no other credential stops; a renew that throws is a drop", async () => {
   const one = rig();
-  one.realtime.channel("db.notes");
+  one.realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.serverClose(4001);
   await flush();
   assert.equal(one.realtime.status, "failed");
 
   const two = rig();
-  two.realtime.channel("db.notes");
+  two.realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   two.auth.renewWith = () => Promise.reject(new Error("offline"));
   FakeSocket.last.serverClose(4001);
@@ -447,7 +454,7 @@ test("4001 with no other credential stops; a renew that throws is a drop", async
 
 test("4003 retries once at once with the current credential, then stops", async () => {
   const { realtime } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.serverClose(4003);
   assert.equal(FakeSocket.all.length, 2);
@@ -457,7 +464,7 @@ test("4003 retries once at once with the current credential, then stops", async 
 
 test("after a drop the client resumes with the held cursor and the channels that owe a resync (AC-4, AC-9, AC-10)", async () => {
   const { realtime, clock } = rig();
-  const notes = realtime.channel("db.notes");
+  const notes = realtime.channel("db.default.notes");
   const account = realtime.channel("account");
   const later = realtime.channel("storage.avatars");
   const room = realtime.presence("doc.1");
@@ -483,7 +490,7 @@ test("after a drop the client resumes with the held cursor and the channels that
       type: "resume",
       cursor: "rsm_5",
       subscriptions: [
-        { id: "s1", channel: "db.notes" },
+        { id: "s1", channel: "db.default.notes" },
         { id: "s2", channel: "account" },
       ],
     },
@@ -491,7 +498,7 @@ test("after a drop the client resumes with the held cursor and the channels that
   assert.equal(realtime.status, "connecting");
 
   // Nothing else goes out before resumed, not even a new channel's subscribe.
-  const late = realtime.channel("db.todos");
+  const late = realtime.channel("db.default.todos");
   account.close();
   assert.deepEqual(socket.take(), []);
 
@@ -520,7 +527,7 @@ test("after a drop the client resumes with the held cursor and the channels that
   assert.deepEqual(socket.take(), [
     { type: "unsubscribe", id: "s2" },
     { type: "subscribe", id: "s3", channel: "storage.avatars" },
-    { type: "subscribe", id: "s5", channel: "db.todos" },
+    { type: "subscribe", id: "s5", channel: "db.default.todos" },
     { type: "subscribe", id: "s4", channel: "presence.doc.1" },
   ]);
   assert.equal(later.status, "pending");
@@ -530,7 +537,7 @@ test("after a drop the client resumes with the held cursor and the channels that
 
 test("an incomplete resume sends one resync before any event of the new connection (AC-10)", async () => {
   const { realtime, clock } = rig();
-  const notes = realtime.channel("db.notes");
+  const notes = realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.receive({ type: "subscribed", id: "s1" });
   FakeSocket.last.serverClose(4011);
@@ -567,7 +574,7 @@ test("an incomplete resume sends one resync before any event of the new connecti
 
 test("a debt carries across a drop before resumed", async () => {
   const { realtime, clock } = rig();
-  const notes = realtime.channel("db.notes");
+  const notes = realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.receive({ type: "subscribed", id: "s1" });
   FakeSocket.last.serverClose(1006);
@@ -592,7 +599,7 @@ test("a debt carries across a drop before resumed", async () => {
 
 test("a resume too large for one frame subscribes every channel with sdk.not_resumed (AC-9)", async () => {
   const { realtime, clock } = rig();
-  const notes = realtime.channel("db.notes", {
+  const notes = realtime.channel("db.default.notes", {
     filter: { title: "x".repeat(215) },
   });
   await connect(FakeSocket.last);
@@ -614,7 +621,7 @@ test("a resume too large for one frame subscribes every channel with sdk.not_res
 
 test("a subscribe too large fails its channel and sends nothing (AC-2)", async () => {
   const { realtime } = rig();
-  const notes = realtime.channel("db.notes", {
+  const notes = realtime.channel("db.default.notes", {
     filter: { title: "x".repeat(20_000) },
   });
   await connect(FakeSocket.last);
@@ -625,9 +632,9 @@ test("a subscribe too large fails its channel and sends nothing (AC-2)", async (
 
 test("the resume is capped at max_subscriptions; the rest subscribe after resumed", async () => {
   const { realtime, clock } = rig();
-  realtime.channel("db.a");
-  realtime.channel("db.b");
-  realtime.channel("db.c");
+  realtime.channel("db.default.a");
+  realtime.channel("db.default.b");
+  realtime.channel("db.default.c");
   await connect(FakeSocket.last);
   for (const id of ["s1", "s2", "s3"]) {
     FakeSocket.last.receive({ type: "subscribed", id });
@@ -645,13 +652,13 @@ test("the resume is capped at max_subscriptions; the rest subscribe after resume
     cursor: "rsm_r",
   });
   assert.deepEqual(FakeSocket.last.take(), [
-    { type: "subscribe", id: "s3", channel: "db.c" },
+    { type: "subscribe", id: "s3", channel: "db.default.c" },
   ]);
 });
 
 test("with no channel owing, a reconnect subscribes at once and sends no resume", async () => {
   const { realtime, clock } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.serverClose(1006);
   clock.advance(clock.next() ?? 0);
@@ -661,8 +668,8 @@ test("with no channel owing, a reconnect subscribes at once and sends no resume"
 
 test("a per entry resume error fails that channel only, with no resync", async () => {
   const { realtime, clock } = rig();
-  const a = realtime.channel("db.a");
-  const b = realtime.channel("db.b");
+  const a = realtime.channel("db.default.a");
+  const b = realtime.channel("db.default.b");
   await connect(FakeSocket.last);
   FakeSocket.last.receive({ type: "subscribed", id: "s1" });
   FakeSocket.last.receive({ type: "subscribed", id: "s2" });
@@ -695,7 +702,7 @@ test("a per entry resume error fails that channel only, with no resync", async (
 test("a renew timer fires at expires_at minus 90 seconds and sends one auth on the same socket (AC-6)", async () => {
   const { realtime, clock, auth } = rig();
   FakeSocket.autoPong = true;
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   const expires = new Date(clock.now + 15 * 60_000).toISOString();
   await connect(FakeSocket.last, ready({ expiresAt: expires }));
   FakeSocket.last.take();
@@ -728,7 +735,7 @@ test("a renew timer fires at expires_at minus 90 seconds and sends one auth on t
 
 test("a renew ready never replaces the cursor", async () => {
   const { realtime, clock, auth } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   await connect(FakeSocket.last, ready({ cursor: "rsm_first" }));
   FakeSocket.last.receive({ type: "subscribed", id: "s1" });
   auth.current = "tok_2";
@@ -743,7 +750,7 @@ test("a renew ready never replaces the cursor", async () => {
 
 test("a refresh sends a new auth; refreshes while one waits coalesce into one more (AC-6)", async () => {
   const { realtime, auth } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.take();
   auth.current = "tok_2";
@@ -763,7 +770,7 @@ test("a refresh sends a new auth; refreshes while one waits coalesce into one mo
 
 test("a renew that comes up during a resume is sent after resumed", async () => {
   const { realtime, clock, auth } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.receive({ type: "subscribed", id: "s1" });
   FakeSocket.last.serverClose(1006);
@@ -787,7 +794,7 @@ test("a renew that comes up during a resume is sent after resumed", async () => 
 
 test("a sign out reconnects at once as a guest; owed channels resync and refused ones try again (AC-6)", async () => {
   const { realtime, auth } = rig();
-  const notes = realtime.channel("db.notes");
+  const notes = realtime.channel("db.default.notes");
   const account = realtime.channel("account");
   await connect(FakeSocket.last, ready({ cursor: "rsm_user" }));
   FakeSocket.last.receive({ type: "subscribed", id: "s1" });
@@ -816,7 +823,7 @@ test("a sign out reconnects at once as a guest; owed channels resync and refused
   // No resume: the cursor was cleared.
   assert.deepEqual(FakeSocket.last.take(), [
     { type: "auth" },
-    { type: "subscribe", id: "s1", channel: "db.notes" },
+    { type: "subscribe", id: "s1", channel: "db.default.notes" },
     { type: "subscribe", id: "s2", channel: "account" },
   ]);
   FakeSocket.last.receive({ type: "subscribed", id: "s1" });
@@ -825,7 +832,7 @@ test("a sign out reconnects at once as a guest; owed channels resync and refused
 
 test("a sign in while the socket signs in is caught at ready", async () => {
   const { realtime, auth } = rig();
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   auth.emit({ kind: "signed_out", userId: null });
   await connect(FakeSocket.last, ready({ userId: "usr_1" }));
   assert.equal(FakeSocket.all.length, 2);
@@ -833,7 +840,7 @@ test("a sign in while the socket signs in is caught at ready", async () => {
 
 test("disconnect keeps channels and the cursor; connect resumes (AC-16)", async () => {
   const { realtime, clock } = rig();
-  const notes = realtime.channel("db.notes");
+  const notes = realtime.channel("db.default.notes");
   await connect(FakeSocket.last, ready({ cursor: "rsm_a" }));
   FakeSocket.last.receive({ type: "subscribed", id: "s1" });
   realtime.disconnect();
@@ -862,7 +869,7 @@ test("connect with no open channel stays idle", () => {
 
 test("close ends every channel and the socket; a channel afterwards throws (AC-16)", async () => {
   const { realtime } = rig();
-  const notes = realtime.channel("db.notes");
+  const notes = realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   realtime.close();
   assert.equal(notes.status, "closed");
@@ -870,7 +877,7 @@ test("close ends every channel and the socket; a channel afterwards throws (AC-1
     code: 1000,
     reason: "sdk.closed",
   });
-  assert.throws(() => realtime.channel("db.notes"), {
+  assert.throws(() => realtime.channel("db.default.notes"), {
     code: "sdk.realtime_closed",
   });
 });
@@ -879,7 +886,7 @@ test("the status listener hears each change once", async () => {
   const { realtime, clock } = rig();
   const statuses = record<RealtimeStatus>();
   realtime.on("status", statuses.push);
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   await connect(FakeSocket.last);
   FakeSocket.last.serverClose(1006);
   clock.advance(clock.next() ?? 0);
@@ -894,7 +901,7 @@ test("the status listener hears each change once", async () => {
 test("the client paces what it sends: max_messages_per_window minus 10 per window (AC-14)", async () => {
   const { realtime, clock } = rig();
   for (let i = 0; i < 12; i++) {
-    realtime.channel(`db.t${String(i)}`);
+    realtime.channel(`db.default.t${String(i)}`);
   }
   await connect(
     FakeSocket.last,
@@ -1066,7 +1073,7 @@ test("broadcast: send only while subscribed, never queued; messages reach every 
 
 test("the iterator buffers from its creation and closes the channel when the loop ends (AC-3)", async () => {
   const { realtime } = rig();
-  const channel = realtime.channel("db.notes");
+  const channel = realtime.channel("db.default.notes");
   const iterator = channel[Symbol.asyncIterator]();
   await connect(FakeSocket.last);
   FakeSocket.last.take();
@@ -1097,7 +1104,7 @@ test("the iterator buffers from its creation and closes the channel when the loo
 
 test("an iterator yields what it buffered, then throws the channel's error", async () => {
   const { realtime } = rig();
-  const channel = realtime.channel("db.notes");
+  const channel = realtime.channel("db.default.notes");
   const iterator = channel[Symbol.asyncIterator]();
   await connect(FakeSocket.last);
   FakeSocket.last.receive(event(["s1"], { id: "evt_a" }));
@@ -1115,7 +1122,7 @@ test("an iterator yields what it buffered, then throws the channel's error", asy
 
 test("an iterator over 1,000 unread messages keeps one resync", async () => {
   const { realtime } = rig();
-  const channel = realtime.channel("db.notes");
+  const channel = realtime.channel("db.default.notes");
   const iterator = channel[Symbol.asyncIterator]();
   await connect(FakeSocket.last);
   for (let i = 0; i < 1_001; i++) {
@@ -1136,7 +1143,7 @@ test("an iterator over 1,000 unread messages keeps one resync", async () => {
 test("a server client with a fixed credential never renews and stops on 4001", async () => {
   const { realtime, auth } = rig();
   auth.current = "ork_key";
-  realtime.channel("db.notes");
+  realtime.channel("db.default.notes");
   await connect(FakeSocket.last, ready({ userId: null }));
   FakeSocket.last.serverClose(4001);
   await flush();

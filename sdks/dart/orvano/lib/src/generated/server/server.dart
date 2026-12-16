@@ -12,6 +12,7 @@ import '../client/services/row.dart';
 import '../client/services/upload.dart';
 import 'services/agent_token.dart';
 import 'services/api_key.dart';
+import 'services/database.dart';
 import 'services/email.dart';
 import 'services/template.dart';
 import 'services/topic.dart';
@@ -31,6 +32,7 @@ export 'errors.dart';
 export 'models.dart';
 export 'services/agent_token.dart';
 export 'services/api_key.dart';
+export 'services/database.dart';
 export 'services/email.dart';
 export 'services/template.dart';
 export 'services/topic.dart';
@@ -45,6 +47,7 @@ base class ServerServices {
         apiKey = ApiKeyServerService(transport),
         auth = AuthService(transport),
         contract = ContractService(transport),
+        database = DatabaseServerService(transport),
         transaction = TransactionServerService(transport),
         row = RowService(transport),
         emailSubscription = EmailSubscriptionService(transport),
@@ -64,6 +67,8 @@ base class ServerServices {
   final AuthService auth;
 
   final ContractService contract;
+
+  final DatabaseServerService database;
 
   final TransactionServerService transaction;
 

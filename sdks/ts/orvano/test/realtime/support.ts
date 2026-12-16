@@ -283,7 +283,7 @@ export function event(
     event: {
       id: options.id ?? `evt_${String(eventSeq)}`,
       type: "db.row.created",
-      topic: "db.notes.created",
+      topic: "db.default.notes.created",
       occurred_at: "2026-12-10T10:00:00Z",
       data: options.data ?? { table: "notes", row: { id: String(eventSeq) } },
       truncated: false,

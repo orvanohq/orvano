@@ -178,13 +178,13 @@ public sealed class ConfigIntegrationTests : IDisposable
         using var client = new HttpClient(new SocketsHttpHandler(), disposeHandler: true) { BaseAddress = new Uri(url) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         client.DefaultRequestHeaders.Add("Orvano-Project", project);
-        using var planned = await client.PostAsync("/v1/db/migrations", new StringContent(
+        using var planned = await client.PostAsync("/v1/db/default/migrations", new StringContent(
             $$"""{"description":"{{description}}","operations":[{"type":"create_table","table":"tags"}]}""", Encoding.UTF8, "application/json"),
             TestContext.Current.CancellationToken);
         var body = await planned.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(planned.IsSuccessStatusCode, body);
         var id = JsonNode.Parse(body)!["id"]!.GetValue<string>();
-        using var applied = await client.PostAsync($"/v1/db/migrations/{id}/apply",
+        using var applied = await client.PostAsync($"/v1/db/default/migrations/{id}/apply",
             new StringContent("""{"confirm":[]}""", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
         Assert.True(applied.IsSuccessStatusCode, await applied.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }

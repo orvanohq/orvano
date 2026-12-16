@@ -193,7 +193,7 @@ void main() {
       final url = await proxy.start();
       closers.add(proxy.stop);
       final (client, writer, _) = await signedIn(url);
-      final notes = client.realtime.channel('db.notes');
+      final notes = client.realtime.channel('db.default.notes');
       final got = collect(notes);
       final account = client.realtime.channel('account');
       await until(
@@ -204,7 +204,11 @@ void main() {
       );
       expect(client.realtime.status, RealtimeStatus.connected);
 
-      final first = await writer.row.create('notes', values: {'title': 'one'});
+      final first = await writer.row.create(
+        'default',
+        'notes',
+        values: {'title': 'one'},
+      );
       await until('the first event', () => got.length == 1);
 
       proxy.cut();
@@ -212,13 +216,18 @@ void main() {
         'the drop',
         () => client.realtime.status == RealtimeStatus.reconnecting,
       );
-      final second = await writer.row.create('notes', values: {'title': 'two'});
+      final second = await writer.row.create(
+        'default',
+        'notes',
+        values: {'title': 'two'},
+      );
       await writer.row.update(
+        'default',
         'notes',
         first['id']! as String,
         values: {'done': true},
       );
-      await writer.row.delete('notes', second['id']! as String);
+      await writer.row.delete('default', 'notes', second['id']! as String);
       proxy.heal();
       await until(
         'the resume',
@@ -228,6 +237,7 @@ void main() {
       await until('the missed events', () => got.length == 4);
 
       final third = await writer.row.create(
+        'default',
         'notes',
         values: {'title': 'three'},
       );
@@ -250,7 +260,7 @@ void main() {
       closers.add(proxy.stop);
       final (client, writer, userId) = await signedIn(url);
       final admin = newServer();
-      final notes = client.realtime.channel('db.notes');
+      final notes = client.realtime.channel('db.default.notes');
       final got = collect(notes);
       await until('subscribed', () => notes.status == ChannelStatus.subscribed);
       proxy.cut();
@@ -266,7 +276,11 @@ void main() {
         within: const Duration(seconds: 40),
       );
       await until('the resync', () => got.length == 1);
-      final row = await writer.row.create('notes', values: {'title': 'after'});
+      final row = await writer.row.create(
+        'default',
+        'notes',
+        values: {'title': 'after'},
+      );
       await until('a live event', () => got.length == 2);
       expect(got, [
         'resync:realtime.resume_changed',
@@ -280,7 +294,7 @@ void main() {
     () async {
       final sent = <String>[];
       final (client, writer, _) = await signedIn(server.url, sent: sent);
-      final notes = client.realtime.channel('db.notes');
+      final notes = client.realtime.channel('db.default.notes');
       final got = collect(notes);
       await until('subscribed', () => notes.status == ChannelStatus.subscribed);
       int auths() => sent.where((s) => s.startsWith('{"type":"auth"')).length;
@@ -290,6 +304,7 @@ void main() {
       await until('the renew auth', () => auths() == 2);
 
       final row = await writer.row.create(
+        'default',
         'notes',
         values: {'title': 'after renew'},
       );
@@ -373,11 +388,15 @@ void main() {
   test('a server key subscribes with OrvanoServer', () async {
     final admin = newServer();
     final (_, writer, _) = await signedIn(server.url);
-    final notes = admin.realtime.channel('db.notes');
+    final notes = admin.realtime.channel('db.default.notes');
     final got = <String>[];
     notes.events.listen((event) => got.add(event.id));
     await until('subscribed', () => notes.status == ChannelStatus.subscribed);
-    await writer.row.create('notes', values: {'title': 'seen by the key'});
+    await writer.row.create(
+      'default',
+      'notes',
+      values: {'title': 'seen by the key'},
+    );
     await until('the event', () => got.isNotEmpty);
   });
 }

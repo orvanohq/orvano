@@ -40,7 +40,8 @@ internal sealed record PulledConfig(ProjectState State, ConfigExportResult Expor
 /// <summary>
 /// The one path that writes <c>orvano.json</c> from a project (spec 0075, AC-25), shared by <c>orvano pull</c> and
 /// <c>orvano init</c> (spec 0079, AC-6): every section read as the credential, <see cref="ConfigExport"/>, and the applied
-/// migrations no file holds written by <c>db pull</c> (unless <c>--dry-run</c>).
+/// migrations no file holds written by <c>db pull</c> (unless <c>--dry-run</c>), each database's into its own folder
+/// (spec 0094, AC-23).
 /// </summary>
 internal static class ConfigPull
 {
@@ -52,9 +53,19 @@ internal static class ConfigPull
         await DbCommands.InProjectAsync(project, async () =>
         {
             state = await ProjectState.ReadAsync(api, project, agent, ConfigSections.All.ToHashSet(StringComparer.Ordinal), cancellationToken).ConfigureAwait(false);
-            migrations = state.Applied is { } applied
-                ? await DbPullCommand.PullAsync(context, api, project, files, applied, cancellationToken).ConfigureAwait(false)
-                : new JsonObject { ["written"] = new JsonArray(), ["dry_run"] = context.DryRun };
+            // Each database's applied migrations go into its own folder (spec 0094, AC-23), default's first.
+            var written = new JsonArray();
+            foreach (var (database, applied) in state.AppliedBy ?? new Dictionary<string, IReadOnlyList<MigrationBody>>())
+            {
+                var held = database == ConfigExport.DefaultDatabase ? files : MigrationFiles.Read(DbCommands.FolderOf(context.Root, database));
+                var pulled = await DbPullCommand.PullAsync(context, api, project, database, held, applied, cancellationToken).ConfigureAwait(false);
+                foreach (var entry in (pulled["written"] as JsonArray ?? []).ToList())
+                {
+                    written.Add(entry?.DeepClone());
+                }
+            }
+
+            migrations = new JsonObject { ["written"] = written, ["dry_run"] = context.DryRun };
         }).ConfigureAwait(false);
 
         var export = ConfigExport.Build(state.Answers);

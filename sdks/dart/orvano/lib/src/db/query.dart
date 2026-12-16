@@ -7,6 +7,7 @@ import 'table.dart';
 /// What a query holds; every builder step copies it.
 final class _State {
   const _State(
+    this.database,
     this.table, {
     this.filters = const [],
     this.sorts = const [],
@@ -16,6 +17,7 @@ final class _State {
     this.cursor,
   });
 
+  final String database;
   final String table;
   final List<String> filters;
   final List<String> sorts;
@@ -32,6 +34,7 @@ final class _State {
     int? limit,
     String? cursor,
   }) => _State(
+    database,
     table,
     filters: filters ?? this.filters,
     sorts: sorts ?? this.sorts,
@@ -93,6 +96,7 @@ final class _Runner {
     String? cursor,
     Future<void>? abortTrigger,
   ) => row.list(
+    state.database,
     state.table,
     filter: state.filter,
     sort: state.sort,
@@ -106,6 +110,7 @@ final class _Runner {
       walkPages((cursor) => _list(cursor ?? state.cursor, abortTrigger));
 
   Future<int> count(Future<void>? abortTrigger) async => (await row.count(
+    state.database,
     state.table,
     filter: state.filter,
     abortTrigger: abortTrigger,
@@ -117,6 +122,7 @@ final class _Runner {
   ) async {
     try {
       return await row.get(
+        state.database,
         state.table,
         id,
         select: state.sentSelect,
@@ -137,6 +143,7 @@ final class _Runner {
   ) async {
     state.refuseQuery('insert');
     final created = await row.create(
+      state.database,
       state.table,
       values: values,
       select: state.sentSelect,
@@ -156,6 +163,7 @@ final class _Runner {
   ) async {
     state.refuseQuery('insertMany');
     final answer = await row.createMany(
+      state.database,
       state.table,
       rows: values,
       select: state.sentSelect,
@@ -177,6 +185,7 @@ final class _Runner {
   ) async {
     state.refuseQuery('insertId');
     final created = await row.create(
+      state.database,
       state.table,
       values: values,
       select: 'id',
@@ -194,6 +203,7 @@ final class _Runner {
   ) {
     state.refuseQuery('update');
     return row.update(
+      state.database,
       state.table,
       id,
       values: values,
@@ -210,6 +220,7 @@ final class _Runner {
   ) {
     state.refuseQuery('delete');
     return row.delete(
+      state.database,
       state.table,
       id,
       idempotencyKey: idempotencyKey,
@@ -457,16 +468,38 @@ final class TableQuery<R, I extends RowInsert<R>, U extends RowUpdate<R>> {
 /// `orvano.db` (spec 0036): queries on the project's tables, by name on maps or typed through a generated
 /// `orvano_types.dart`.
 final class OrvanoDb {
-  /// Queries through the generated `row` service.
-  OrvanoDb(this._row);
+  /// Queries on the `default` database through the generated `row` service.
+  OrvanoDb(this._row) : _database = 'default';
+
+  OrvanoDb._of(this._row, this._database);
+
+  static final _databaseName = RegExp(r'^[a-z][a-z0-9_]{0,31}$');
 
   final RowService _row;
+  final String _database;
+
+  /// The database these queries act on: `default` for `orvano.db`.
+  String get name => _database;
+
+  /// The database called [name] (such as `analytics`) of the project (spec 0094).
+  /// `database('default')` is the same as `orvano.db`.
+  OrvanoDb database(String name) {
+    if (!_databaseName.hasMatch(name)) {
+      throw ArgumentError.value(
+        name,
+        'name',
+        'Not a database name: use 1 to 32 lowercase letters, digits and '
+            'underscores, starting with a letter.',
+      );
+    }
+    return OrvanoDb._of(_row, name);
+  }
 
   /// A query on [table] by name, answering maps.
-  RowQuery from(String table) => RowQuery._(_row, _State(table));
+  RowQuery from(String table) => RowQuery._(_row, _State(_database, table));
 
   /// A typed query on [table], such as `Tables.posts`.
   TableQuery<R, I, U> table<R, I extends RowInsert<R>, U extends RowUpdate<R>>(
     OrvanoTable<R, I, U> table,
-  ) => TableQuery._(_row, table, _State(table.name));
+  ) => TableQuery._(_row, table, _State(_database, table.name));
 }

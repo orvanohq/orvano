@@ -147,13 +147,13 @@ public sealed class AgentTokenTests : IDisposable
     {
         _cli.SignIn(token: AgentToken);
         _cli.Api.On(HttpMethod.Get, "/v1/agent_token", 200, Current);
-        _cli.Api.On(HttpMethod.Get, "/v1/db/migrations?status=applied&limit=200", 200, Answers.Page());
-        _cli.Api.On(HttpMethod.Get, "/v1/db/schema", 200, """{"version":0,"tables":[]}""");
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/migrations?status=applied&limit=200", 200, Answers.Page());
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/schema", 200, """{"version":0,"tables":[]}""");
 
         Assert.Equal(0, await _cli.RunAsync("db", "migrate", "status", "--json"));
 
         Assert.Equal(TestCli.ProjectId, _cli.OutJson["project"]!["id"]!.GetValue<string>());
-        Assert.Equal(TestCli.ProjectId, _cli.Api.To(HttpMethod.Get, "/v1/db/schema")[0].Header("Orvano-Project"));
+        Assert.Equal(TestCli.ProjectId, _cli.Api.To(HttpMethod.Get, "/v1/db/default/schema")[0].Header("Orvano-Project"));
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace Orvano.Cli.Commands.Db;
 
 /// <summary>
 /// <c>orvano db rows list|get|count|insert|update|delete &lt;table&gt;</c> (spec 0032, AC-23): the rows of a table
-/// through the management twins under <c>/v1/db/tables/{table}/rows</c>, as the signed in member (rules do not apply;
+/// through the management twins under <c>/v1/db/{database}/tables/{table}/rows</c> (<c>--database</c>, default <c>default</c>, spec 0094), as the signed in member (rules do not apply;
 /// viewers read, developers change).
 /// </summary>
 internal static class RowsCommand
@@ -26,17 +26,17 @@ internal static class RowsCommand
 
     public static Command Create(CliHost host)
     {
-        var list = new Command("list", "List rows of a table, filtered, sorted and shaped.") { Table, Filter, Sort, Select, Limit, Cursor, All };
+        var list = new Command("list", "List rows of a table, filtered, sorted and shaped.") { Table, Filter, Sort, Select, Limit, Cursor, All, DbCommands.Database };
         list.SetAction(Cli.Action(host, ListAsync));
-        var get = new Command("get", "Show one row.") { Table, RowId, Select };
+        var get = new Command("get", "Show one row.") { Table, RowId, Select, DbCommands.Database };
         get.SetAction(Cli.Action(host, GetAsync));
-        var count = new Command("count", "Count the rows of a table matching a filter.") { Table, Filter };
+        var count = new Command("count", "Count the rows of a table matching a filter.") { Table, Filter, DbCommands.Database };
         count.SetAction(Cli.Action(host, CountAsync));
-        var insert = new Command("insert", "Create one row from an object, or 1 to 1,000 rows at once from an array.") { Table, Data, FileOption, Select };
+        var insert = new Command("insert", "Create one row from an object, or 1 to 1,000 rows at once from an array.") { Table, Data, FileOption, Select, DbCommands.Database };
         insert.SetAction(Cli.Action(host, InsertAsync));
-        var update = new Command("update", "Change the columns given in an object; the rest keep their values.") { Table, RowId, Data, FileOption, Select };
+        var update = new Command("update", "Change the columns given in an object; the rest keep their values.") { Table, RowId, Data, FileOption, Select, DbCommands.Database };
         update.SetAction(Cli.Action(host, UpdateAsync));
-        var delete = new Command("delete", "Delete one row.") { Table, RowId };
+        var delete = new Command("delete", "Delete one row.") { Table, RowId, DbCommands.Database };
         delete.SetAction(Cli.Action(host, DeleteAsync));
         return new Command("rows", "Read and change the rows of a table, as a project member (rules do not apply).") { list, get, count, insert, update, delete };
     }
@@ -63,7 +63,7 @@ internal static class RowsCommand
         {
             do
             {
-                var page = await api.GetAsync(Path(table, "", Query(("filter", parse.GetValue(Filter)), ("sort", parse.GetValue(Sort)), ("select", parse.GetValue(Select)),
+                var page = await api.GetAsync(RowsPath(parse, table, "", Query(("filter", parse.GetValue(Filter)), ("sort", parse.GetValue(Sort)), ("select", parse.GetValue(Select)),
                     ("limit", parse.GetValue(Limit)?.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("cursor", next))),
                     CliJsonContext.Default.RowPage, cancellationToken, DbCommands.InProject(project)).ConfigureAwait(false);
                 rows.AddRange(page.Data);
@@ -94,7 +94,7 @@ internal static class RowsCommand
         using var _ = api;
         JsonElement row = default;
         await DbCommands.InProjectAsync(project, async () => row = await api.GetAsync(
-            Path(parse.GetValue(Table)!, "/" + Uri.EscapeDataString(parse.GetValue(RowId)!), Query(("select", parse.GetValue(Select)))),
+            RowsPath(parse, parse.GetValue(Table)!, "/" + Uri.EscapeDataString(parse.GetValue(RowId)!), Query(("select", parse.GetValue(Select)))),
             CliJsonContext.Default.JsonElement, cancellationToken, DbCommands.InProject(project)).ConfigureAwait(false)).ConfigureAwait(false);
         PrintRow(context, row, null);
     }
@@ -104,7 +104,7 @@ internal static class RowsCommand
         var (api, project) = await ConnectAsync(context, cancellationToken).ConfigureAwait(false);
         using var _ = api;
         long count = 0;
-        await DbCommands.InProjectAsync(project, async () => count = (await api.GetAsync(Path(parse.GetValue(Table)!, "/count", Query(("filter", parse.GetValue(Filter)))),
+        await DbCommands.InProjectAsync(project, async () => count = (await api.GetAsync(RowsPath(parse, parse.GetValue(Table)!, "/count", Query(("filter", parse.GetValue(Filter)))),
             CliJsonContext.Default.RowCount, cancellationToken, DbCommands.InProject(project)).ConfigureAwait(false)).Count).ConfigureAwait(false);
         context.Output.Result(new RowCountResult(count), CliJsonContext.Default.RowCountResult, text => text.WriteLine(count == 1 ? "1 row." : $"{count} rows."));
     }
@@ -131,12 +131,12 @@ internal static class RowsCommand
         {
             if (body.ValueKind == JsonValueKind.Object)
             {
-                var row = await SendAsync(api, HttpMethod.Post, Path(table, "", select), body, CliJsonContext.Default.JsonElement, options, cancellationToken).ConfigureAwait(false);
+                var row = await SendAsync(api, HttpMethod.Post, RowsPath(parse, table, "", select), body, CliJsonContext.Default.JsonElement, options, cancellationToken).ConfigureAwait(false);
                 PrintRow(context, row, "Created");
                 return;
             }
 
-            var answer = await SendAsync(api, HttpMethod.Post, Path(table, "/bulk", select), new RowBulkRequest(body), CliJsonContext.Default.RowBulkRequest, options, cancellationToken).ConfigureAwait(false);
+            var answer = await SendAsync(api, HttpMethod.Post, RowsPath(parse, table, "/bulk", select), new RowBulkRequest(body), CliJsonContext.Default.RowBulkRequest, options, cancellationToken).ConfigureAwait(false);
             var rows = answer is { ValueKind: JsonValueKind.Object } a && a.TryGetProperty("data", out var data) ? [.. data.EnumerateArray()] : new List<JsonElement>();
             context.Output.Result(new RowsResult(context.DryRun ? true : null, rows, null), CliJsonContext.Default.RowsResult, text =>
             {
@@ -163,7 +163,7 @@ internal static class RowsCommand
         var options = new CallOptions { Project = project.Id, DryRun = context.DryRun };
         await DbCommands.InProjectAsync(project, async () =>
         {
-            var path = Path(parse.GetValue(Table)!, "/" + Uri.EscapeDataString(parse.GetValue(RowId)!), Query(("select", parse.GetValue(Select))));
+            var path = RowsPath(parse, parse.GetValue(Table)!, "/" + Uri.EscapeDataString(parse.GetValue(RowId)!), Query(("select", parse.GetValue(Select))));
             PrintRow(context, await SendAsync(api, HttpMethod.Patch, path, body, CliJsonContext.Default.JsonElement, options, cancellationToken).ConfigureAwait(false), "Updated");
         }).ConfigureAwait(false);
     }
@@ -179,12 +179,12 @@ internal static class RowsCommand
         {
             if (context.DryRun)
             {
-                await api.CallAsync<object, DryRunEnvelope>(HttpMethod.Delete, Path(table, "/" + Uri.EscapeDataString(rowId), ""), null, null, CliJsonContext.Default.DryRunEnvelope,
+                await api.CallAsync<object, DryRunEnvelope>(HttpMethod.Delete, RowsPath(parse, table, "/" + Uri.EscapeDataString(rowId), ""), null, null, CliJsonContext.Default.DryRunEnvelope,
                     options, cancellationToken).ConfigureAwait(false);
             }
             else
             {
-                await api.DeleteAsync(Path(table, "/" + Uri.EscapeDataString(rowId), ""), options, cancellationToken).ConfigureAwait(false);
+                await api.DeleteAsync(RowsPath(parse, table, "/" + Uri.EscapeDataString(rowId), ""), options, cancellationToken).ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
         context.Output.Result(new RowResult(context.DryRun ? true : null, null), CliJsonContext.Default.RowResult, text => text.WriteLine(context.DryRun
@@ -276,7 +276,8 @@ internal static class RowsCommand
         }
     }
 
-    private static string Path(string table, string rest, string query) => $"/v1/db/tables/{Uri.EscapeDataString(table)}/rows{rest}{query}";
+    private static string RowsPath(ParseResult parse, string table, string rest, string query) =>
+        $"{DbCommands.Base(DbCommands.DatabaseOf(parse))}/tables/{Uri.EscapeDataString(table)}/rows{rest}{query}";
 
     private static string Query(params (string Name, string? Value)[] values)
     {

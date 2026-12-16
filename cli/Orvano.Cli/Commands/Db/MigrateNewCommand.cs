@@ -15,7 +15,7 @@ internal static class MigrateNewCommand
 
     public static Command Create(CliHost host)
     {
-        var command = new Command("new", "Write an empty migration file, orvano/migrations/<time>_<name>.json, to fill with operations.") { Name };
+        var command = new Command("new", "Write an empty migration file, orvano/migrations/<time>_<name>.json (orvano/migrations/<database>/ for another database), to fill with operations.") { Name, DbCommands.Database };
         command.SetAction(Cli.Action(host, Run));
         return command;
     }
@@ -29,7 +29,8 @@ internal static class MigrateNewCommand
         }
 
         var stamp = context.Host.Time.GetUtcNow().UtcDateTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
-        var folder = context.Root.MigrationsFolder;
+        var database = DbCommands.DatabaseOf(parse);
+        var folder = DbCommands.FolderOf(context.Root, database);
         var path = Path.Combine(folder, $"{stamp}_{name}.json");
         if (File.Exists(path))
         {
@@ -53,7 +54,7 @@ internal static class MigrateNewCommand
         var result = new MigrateNewResult(context.DryRun ? true : null, path, name);
         context.Output.Result(result, CliJsonContext.Default.MigrateNewResult, text => text.WriteLine(context.DryRun
             ? $"Dry run: would write {path}. Nothing was written."
-            : $"Wrote {path}. Add operations to it, then run orvano db migrate up."));
+            : $"Wrote {path}. Add operations to it, then run orvano db migrate up{(database == "default" ? "" : " --database " + database)}."));
         return Task.CompletedTask;
     }
 }

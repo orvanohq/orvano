@@ -19,7 +19,7 @@ internal static class ApplyCommand
 
     private static readonly Option<string[]> Confirm = new("--confirm")
     {
-        Description = "Confirm a destructive change by its name (a table, table.column, bucket:<name>, function:<name>, topic:<key>, oauth:<provider>). Repeat it for each.",
+        Description = "Confirm a destructive change by its name (a table, table.column, bucket:<name>, function:<name>, topic:<key>, oauth:<provider>, database:<name>). Repeat it for each.",
         AllowMultipleArgumentsPerToken = false,
     };
 
@@ -62,7 +62,7 @@ internal static class ApplyCommand
 
         if (plan.DatabaseManaged && plan.NotInFiles.Count > 0)
         {
-            throw CliErrors.MigrationsNotInFiles([.. plan.NotInFiles.Select(m => $"{m.Id} ({m.Description ?? "no description"})")]);
+            throw CliErrors.MigrationsNotInFiles([.. plan.NotInFiles.Select(n => $"{n.Migration.Id}{n.Database.Of} ({n.Migration.Description ?? "no description"})")]);
         }
 
         if (saved is not null)
@@ -206,6 +206,7 @@ internal static class ApplyCommand
     {
         var outcome = new Outcome();
         var migrationsRan = plan.Pending.Count == 0;
+        IEnumerable<string> PendingNames() => plan.Pending.Select(p => p.Database.Shown(p.File.File.File));
         var done = new List<string>();
         var all = plan.Changes.ToList();
         for (var i = 0; i <= all.Count; i++)
@@ -244,7 +245,7 @@ internal static class ApplyCommand
             }
             catch (CliException)
             {
-                NotDone(context, done, all.Skip(i).Where(c => c.Who != Who.Person).Select(Short).Concat(migrationsRan ? [] : plan.Pending.Select(p => p.File.File)));
+                NotDone(context, done, all.Skip(i).Where(c => c.Who != Who.Person).Select(Short).Concat(migrationsRan ? [] : PendingNames()));
                 throw;
             }
         }
@@ -308,32 +309,35 @@ internal static class ApplyCommand
         _ => $"Requesting approval to delete {change.Section} {change.Key}...",
     };
 
-    // AC-15: each pending file as db migrate up runs it; a pending approval stops here on purpose.
+    // AC-15: each pending file as db migrate up runs it, default's first, then each other database's by name (spec 0094,
+    // AC-23); a pending approval stops here on purpose.
     private static async Task MigrationsAsync(CliContext context, ConfigPlan plan, HashSet<string> confirmed, string? reason, Outcome outcome, List<string> done,
         CancellationToken cancellationToken)
     {
-        foreach (var file in plan.Pending)
+        foreach (var (database, file) in plan.Pending)
         {
+            var shown = database.Shown(file.File.File);
             if (file.OutOfOrder)
             {
-                context.Output.Notice($"Warning: {file.File.File} sorts before a migration the project already applied. Applying it anyway.");
+                context.Output.Notice($"Warning: {shown} sorts before a migration the project already applied. Applying it anyway.");
             }
 
-            context.Output.Notice($"Applying {file.File.File}...");
+            context.Output.Notice($"Applying {shown}...");
             AppliedFile? ran = null;
             PendingFileApproval? waits = null;
             await DbCommands.InProjectAsync(plan.Project, async () =>
-                (ran, waits) = await MigrationRunner.ApplyAsync(context, plan.Api, plan.Project, file, confirmed, reason, cancellationToken, Command).ConfigureAwait(false))
+                (ran, waits) = await MigrationRunner.ApplyAsync(context, plan.Api, plan.Project, database.Database, file, confirmed, reason, cancellationToken, Command)
+                    .ConfigureAwait(false))
                 .ConfigureAwait(false);
             if (waits is not null)
             {
                 context.Output.Notice($"pending_approval: {waits.PendingApproval.Id}");
                 context.Output.Notice("A person must approve this in the console (AI, Approvals). Nothing after it was changed; run orvano apply again once it is decided.");
-                throw CliErrors.ApprovalPending([.. outcome.Migrations], waits);
+                throw CliErrors.ApprovalPending([.. outcome.Migrations], waits with { File = shown });
             }
 
-            outcome.Migrations.Add(ran!);
-            done.Add(file.File.File);
+            outcome.Migrations.Add(ran! with { File = shown });
+            done.Add(shown);
         }
     }
 

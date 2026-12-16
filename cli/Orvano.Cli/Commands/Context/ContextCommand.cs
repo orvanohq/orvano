@@ -38,8 +38,24 @@ internal static class ContextCommand
             ["name"] = named?["name"]?.DeepClone() ?? project.Name,
         };
 
-        var schema = await ReadAsync(api, project, "/v1/db/schema", cancellationToken).ConfigureAwait(false);
-        var tables = schema is null ? null : new JsonArray([.. (schema["tables"] as JsonArray ?? []).OfType<JsonObject>().Select(t => (JsonNode)Pick(t, "name", "columns", "rules"))]);
+        // Every database with its tables (spec 0094): default first, as the list answers it.
+        var databaseList = await AllAsync(api, project, "/v1/db/databases", cancellationToken).ConfigureAwait(false);
+        JsonArray? databases = null;
+        if (databaseList is not null)
+        {
+            databases = [];
+            foreach (var database in databaseList)
+            {
+                var name = database["name"]?.GetValue<string>() ?? "default";
+                var schema = await ReadAsync(api, project, DbCommands.Base(name) + "/schema", cancellationToken).ConfigureAwait(false);
+                databases.Add((JsonNode)new JsonObject
+                {
+                    ["name"] = name,
+                    ["type"] = database["type"]?.DeepClone(),
+                    ["tables"] = schema is null ? null : new JsonArray([.. (schema["tables"] as JsonArray ?? []).OfType<JsonObject>().Select(t => (JsonNode)Pick(t, "name", "columns", "rules"))]),
+                });
+            }
+        }
 
         var bucketList = await AllAsync(api, project, "/v1/storage/buckets", cancellationToken).ConfigureAwait(false);
         var buckets = bucketList is null ? null : new JsonArray([.. bucketList.Select(b => (JsonNode)Pick(b, "name", "public", "max_file_size", "allowed_mime_types"))]);
@@ -66,12 +82,66 @@ internal static class ContextCommand
         {
             ["url"] = url,
             ["project"] = projectJson,
-            ["tables"] = tables,
+            ["databases"] = databases,
             ["buckets"] = buckets,
             ["functions"] = functions,
             ["auth"] = new JsonObject { ["sign_in_methods"] = signIn, ["oauth_providers"] = providers },
         };
         context.Output.Result(result, output => output.Write(Markdown(result)));
+    }
+
+    private static void Tables(StringBuilder text, JsonNode? node)
+    {
+        if (node is not JsonArray tables)
+        {
+            text.Append(NotShown).Append("\n\n");
+            return;
+        }
+
+        if (tables.Count == 0)
+        {
+            text.Append("No tables yet.\n\n");
+            return;
+        }
+
+        foreach (var table in tables.OfType<JsonObject>())
+        {
+            text.Append("#### ").Append(Text(table["name"])).Append('\n');
+
+            foreach (var column in (table["columns"] as JsonArray ?? []).OfType<JsonObject>())
+            {
+                text.Append("- ").Append(Text(column["name"])).Append(": ").Append(Text(column["type"]));
+                if (column["required"] is JsonValue required && !required.GetValue<bool>())
+                {
+                    text.Append('?');
+                }
+
+                if (column["references"] is JsonValue references)
+                {
+                    text.Append(" -> ").Append(references.GetValue<string>());
+                }
+
+                if (column["bucket"] is JsonValue bucket)
+                {
+                    text.Append(" (files in ").Append(bucket.GetValue<string>()).Append(')');
+                }
+
+                if (column["values"] is JsonArray { Count: > 0 } values)
+                {
+                    text.Append(" (one of ").Append(string.Join(", ", values.Select(Text))).Append(')');
+                }
+
+                text.Append('\n');
+            }
+
+            if (table["rules"] is JsonObject rules)
+            {
+                text.Append("- rules: ").Append(string.Join("; ", rules.Select(r =>
+                    r.Key + " " + (r.Value is JsonArray { Count: > 0 } who ? string.Join(", ", who.Select(Text)) : "nobody")))).Append('\n');
+            }
+
+            text.Append('\n');
+        }
     }
 
     /// <summary>The Markdown page of AC-22, from the whitelisted JSON.</summary>
@@ -82,53 +152,17 @@ internal static class ContextCommand
         text.Append("# Orvano project ").Append(Text(project["name"])).Append(" (").Append(Text(project["id"])).Append(")\n\n");
         text.Append("Instance: ").Append(Text(result["url"])).Append("\n\n");
 
-        text.Append("## Tables\n\n");
-        if (result["tables"] is not JsonArray tables)
+        text.Append("## Databases\n\n");
+        if (result["databases"] is not JsonArray databases)
         {
             text.Append(NotShown).Append("\n\n");
         }
-        else if (tables.Count == 0)
-        {
-            text.Append("None yet.\n\n");
-        }
         else
         {
-            foreach (var table in tables.OfType<JsonObject>())
+            foreach (var database in databases.OfType<JsonObject>())
             {
-                text.Append("### ").Append(Text(table["name"])).Append('\n');
-                foreach (var column in (table["columns"] as JsonArray ?? []).OfType<JsonObject>())
-                {
-                    text.Append("- ").Append(Text(column["name"])).Append(": ").Append(Text(column["type"]));
-                    if (column["required"] is JsonValue required && !required.GetValue<bool>())
-                    {
-                        text.Append('?');
-                    }
-
-                    if (column["references"] is JsonValue references)
-                    {
-                        text.Append(" -> ").Append(references.GetValue<string>());
-                    }
-
-                    if (column["bucket"] is JsonValue bucket)
-                    {
-                        text.Append(" (files in ").Append(bucket.GetValue<string>()).Append(')');
-                    }
-
-                    if (column["values"] is JsonArray { Count: > 0 } values)
-                    {
-                        text.Append(" (one of ").Append(string.Join(", ", values.Select(Text))).Append(')');
-                    }
-
-                    text.Append('\n');
-                }
-
-                if (table["rules"] is JsonObject rules)
-                {
-                    text.Append("- rules: ").Append(string.Join("; ", rules.Select(r =>
-                        r.Key + " " + (r.Value is JsonArray { Count: > 0 } who ? string.Join(", ", who.Select(Text)) : "nobody")))).Append('\n');
-                }
-
-                text.Append('\n');
+                text.Append("### Database ").Append(Text(database["name"])).Append(" (").Append(Text(database["type"])).Append(")\n\n");
+                Tables(text, database["tables"]);
             }
         }
 

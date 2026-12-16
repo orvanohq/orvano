@@ -33,6 +33,7 @@ groups:
   bucket_file: { command: storage files, description: "Files of a bucket, by ID." }
   bucket_upload: {}
 
+  project_database: { command: databases, description: "Databases of the project in use: default and the ones you create. Deleting one drops all its tables and rows." }
   migration: { command: db migrate, description: "Keep the project's tables in step with the migration files in orvano/migrations/." }
   schema: { command: db schema, description: "The project's tables as the server sees them." }
   table: { command: db tables, description: "One table of the project in use." }
@@ -112,6 +113,8 @@ operations:
   bucket_upload.get: { handwritten: storage cp }
 
   # Database: migrations, rows and types are the hand written commands of spec 0031 and 0032.
+  project_database.delete: { agent_operation: project_database.request_delete }
+  project_database.request_delete: { none: "orvano databases delete calls it when an agent token runs it." }
   migration.list: { handwritten: db migrate status }
   migration.plan: { handwritten: db migrate up }
   migration.apply: { handwritten: db migrate up }

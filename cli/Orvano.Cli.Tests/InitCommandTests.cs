@@ -34,7 +34,8 @@ public sealed class InitCommandTests : IDisposable
             _cli.Api.On(HttpMethod.Get, path, 200, Page());
         }
 
-        _cli.Api.On(HttpMethod.Get, "/v1/db/migrations?status=applied&limit=200", 200, Answers.Page());
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/migrations?status=applied&limit=200", 200, Answers.Page());
     }
 
     /// <summary>A signed in person whose organization has <paramref name="projects"/>, and the create that answers <c>blog</c>.</summary>

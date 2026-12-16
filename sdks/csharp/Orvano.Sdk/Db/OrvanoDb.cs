@@ -6,21 +6,49 @@ using System.Text.RegularExpressions;
 namespace Orvano.Sdk;
 
 /// <summary>
-/// <c>orvano.Db</c> (spec 0073, AC-9): chained queries on the project's tables, by name on <see cref="JsonObject"/> rows
-/// or typed through a generated <c>OrvanoTypes.cs</c>.
+/// <c>orvano.Db</c> (spec 0073, AC-9): chained queries on the tables of the project's <c>default</c> database, by name
+/// on <see cref="JsonObject"/> rows or typed through a generated <c>OrvanoTypes.cs</c>; <see cref="Database"/> picks
+/// another database of the project (spec 0094).
 /// </summary>
-public sealed class OrvanoDb
+public sealed partial class OrvanoDb
 {
     private readonly RowService _row;
+    private readonly string _database;
 
-    internal OrvanoDb(RowService row) => _row = row;
+    internal OrvanoDb(RowService row, string database = "default")
+    {
+        _row = row;
+        _database = database;
+    }
+
+    /// <summary>The database these queries act on: <c>default</c> for <c>orvano.Db</c>.</summary>
+    public string Name => _database;
+
+    /// <summary>
+    /// The database called <paramref name="name"/> (such as <c>analytics</c>) of the project.
+    /// <c>Database("default")</c> is the same as <c>orvano.Db</c>.
+    /// </summary>
+    /// <param name="name">The database's name: 1 to 32 lowercase letters, digits and underscores, starting with a letter.</param>
+    public OrvanoDb Database(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!DatabaseName().IsMatch(name))
+        {
+            throw new ArgumentException("Not a database name: use 1 to 32 lowercase letters, digits and underscores, starting with a letter.", nameof(name));
+        }
+
+        return new OrvanoDb(_row, name);
+    }
+
+    [GeneratedRegex("^[a-z][a-z0-9_]{0,31}$", RegexOptions.CultureInvariant)]
+    private static partial Regex DatabaseName();
 
     /// <summary>A query on <paramref name="table"/> by name, answering <see cref="JsonObject"/> rows.</summary>
     /// <param name="table">The table's name.</param>
     public RowQuery From(string table)
     {
         ArgumentException.ThrowIfNullOrEmpty(table);
-        return new RowQuery(_row, new QueryState(table));
+        return new RowQuery(_row, new QueryState(_database, table));
     }
 
     /// <summary>A typed query on <paramref name="table"/>, such as <c>Tables.Posts</c>.</summary>
@@ -33,12 +61,12 @@ public sealed class OrvanoDb
         where TUpdate : RowUpdate
     {
         ArgumentNullException.ThrowIfNull(table);
-        return new TableQuery<TRow, TInsert, TUpdate>(_row, table, new QueryState(table.Name));
+        return new TableQuery<TRow, TInsert, TUpdate>(_row, table, new QueryState(_database, table.Name));
     }
 }
 
 /// <summary>What a query holds; every builder step copies it.</summary>
-internal sealed record QueryState(string Table)
+internal sealed record QueryState(string Database, string Table)
 {
     public IReadOnlyList<string> Filters { get; init; } = [];
 
@@ -85,14 +113,14 @@ internal sealed class QueryRunner(RowService row, QueryState state)
         Pages.WalkAsync(ListAsync, state.Cursor, cancellationToken);
 
     public async Task<long> CountAsync(CancellationToken cancellationToken) =>
-        (await row.CountAsync(state.Table, filter: state.Filter, cancellationToken: cancellationToken).ConfigureAwait(false)).Count;
+        (await row.CountAsync(state.Database, state.Table, filter: state.Filter, cancellationToken: cancellationToken).ConfigureAwait(false)).Count;
 
     public async Task<JsonObject?> FindAsync(string id, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
         try
         {
-            return await row.GetAsync(state.Table, id, select: state.SentSelect, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return await row.GetAsync(state.Database, state.Table, id, select: state.SentSelect, cancellationToken: cancellationToken).ConfigureAwait(false);
         }
         catch (OrvanoApiException error) when (error.Code == "db.row_not_found")
         {
@@ -104,7 +132,7 @@ internal sealed class QueryRunner(RowService row, QueryState state)
     {
         ArgumentNullException.ThrowIfNull(values);
         state.RefuseQuery("InsertAsync");
-        var created = await row.CreateAsync(state.Table, values, select: state.SentSelect, idempotencyKey: idempotencyKey, cancellationToken: cancellationToken)
+        var created = await row.CreateAsync(state.Database, state.Table, values, select: state.SentSelect, idempotencyKey: idempotencyKey, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         return state.Hidden(created) ? throw new OrvanoRowHiddenException([IdOf(created)], [created]) : created;
     }
@@ -114,7 +142,7 @@ internal sealed class QueryRunner(RowService row, QueryState state)
         ArgumentNullException.ThrowIfNull(values);
         state.RefuseQuery("InsertManyAsync");
         var answer = await row.CreateManyAsync(
-                state.Table, new DbRowBulkInsert { Rows = [.. values] }, select: state.SentSelect, idempotencyKey: idempotencyKey, cancellationToken: cancellationToken)
+                state.Database, state.Table, new DbRowBulkInsert { Rows = [.. values] }, select: state.SentSelect, idempotencyKey: idempotencyKey, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         return answer.Data.Any(state.Hidden) ? throw new OrvanoRowHiddenException([.. answer.Data.Select(IdOf)], answer.Data) : answer.Data;
     }
@@ -123,7 +151,7 @@ internal sealed class QueryRunner(RowService row, QueryState state)
     {
         ArgumentNullException.ThrowIfNull(values);
         state.RefuseQuery("InsertIdAsync");
-        var created = await row.CreateAsync(state.Table, values, select: "id", idempotencyKey: idempotencyKey, cancellationToken: cancellationToken)
+        var created = await row.CreateAsync(state.Database, state.Table, values, select: "id", idempotencyKey: idempotencyKey, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         return IdOf(created);
     }
@@ -133,18 +161,18 @@ internal sealed class QueryRunner(RowService row, QueryState state)
         ArgumentException.ThrowIfNullOrEmpty(id);
         ArgumentNullException.ThrowIfNull(values);
         state.RefuseQuery("UpdateAsync");
-        return row.UpdateAsync(state.Table, id, values, select: state.SentSelect, idempotencyKey: idempotencyKey, cancellationToken: cancellationToken);
+        return row.UpdateAsync(state.Database, state.Table, id, values, select: state.SentSelect, idempotencyKey: idempotencyKey, cancellationToken: cancellationToken);
     }
 
     public Task DeleteAsync(string id, string? idempotencyKey, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
         state.RefuseQuery("DeleteAsync");
-        return row.DeleteAsync(state.Table, id, idempotencyKey: idempotencyKey, cancellationToken: cancellationToken);
+        return row.DeleteAsync(state.Database, state.Table, id, idempotencyKey: idempotencyKey, cancellationToken: cancellationToken);
     }
 
     private Task<Page<JsonObject>> ListAsync(string? cursor, CancellationToken cancellationToken) =>
-        row.ListAsync(state.Table, filter: state.Filter, sort: state.Sort, select: state.SentSelect, limit: state.Limit, cursor: cursor, cancellationToken: cancellationToken);
+        row.ListAsync(state.Database, state.Table, filter: state.Filter, sort: state.Sort, select: state.SentSelect, limit: state.Limit, cursor: cursor, cancellationToken: cancellationToken);
 
     private static string IdOf(JsonObject created) =>
         RowJson.TextOf(created["id"]) ?? created["id"]?.ToJsonString() ?? throw new OrvanoResponseException(200, null, new JsonException("A created row has no id."));

@@ -1,0 +1,1 @@
+{ "version": 1, "databases": [ { "name": "analytics" }, { "name": "search" }, { "name": "analytics", "type": "postgres" } ] }

@@ -359,7 +359,7 @@ test("realtime opens nothing outside a browser page and throws sdk.browser_only 
   });
   assert.equal(client.realtime.status, "idle");
   for (const open of [
-    () => client.realtime.channel("db.notes"),
+    () => client.realtime.channel("db.default.notes"),
     () => client.realtime.presence("doc.1"),
     () => client.realtime.broadcast("doc.1"),
     () => {

@@ -30,12 +30,13 @@ export class MigrationService {
   }
 
   /**
-   * List the project's migrations, newest first. Filter by status: planned (and not expired), applied or expired.
+   * List a database's migrations, newest first. Filter by status: planned (and not expired), applied or expired.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   list(
+    database: string,
     params: MigrationListParams = {},
     options: CallOptions & { project: ProjectId },
   ): Promise<Page<Migration>> {
@@ -43,7 +44,7 @@ export class MigrationService {
       {
         operation: "migration.list",
         method: "GET",
-        path: "/v1/db/migrations",
+        path: `/v1/db/${encodeURIComponent(database)}/migrations`,
         query: {
           status: params.status,
           limit: params.limit,
@@ -62,19 +63,21 @@ export class MigrationService {
 
   /** Every item of `list`, page after page. */
   listAll(
+    database: string,
     params: Omit<MigrationListParams, "cursor"> = {},
     options: CallOptions & { project: ProjectId },
   ): AsyncIterable<Migration> {
-    return walkPages((cursor) => this.list({ ...params, cursor }, options));
+    return walkPages((cursor) => this.list(database, { ...params, cursor }, options));
   }
 
   /**
    * Plan a schema change from typed operations. Orvano checks them against the schema and stores the SQL, warnings and names to confirm; nothing runs yet.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.limit_reached`, `db.migration_invalid`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.limit_reached`, `db.migration_invalid`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   plan(
+    database: string,
     body: PlanMigrationRequest,
     options: WriteOptions & { project: ProjectId },
   ): Promise<Migration> {
@@ -82,7 +85,7 @@ export class MigrationService {
       {
         operation: "migration.plan",
         method: "POST",
-        path: "/v1/db/migrations",
+        path: `/v1/db/${encodeURIComponent(database)}/migrations`,
         body,
         authenticated: true,
         projectScope: "required",
@@ -99,9 +102,10 @@ export class MigrationService {
    * Get one migration: its operations, SQL, warnings, the names to confirm, and whether it is stale or expired.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.migration_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.migration_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   get(
+    database: string,
     migrationId: MigrationId,
     options: CallOptions & { project: ProjectId },
   ): Promise<Migration> {
@@ -109,7 +113,7 @@ export class MigrationService {
       {
         operation: "migration.get",
         method: "GET",
-        path: `/v1/db/migrations/${encodeURIComponent(migrationId)}`,
+        path: `/v1/db/${encodeURIComponent(database)}/migrations/${encodeURIComponent(migrationId)}`,
         authenticated: true,
         projectScope: "required",
         project: options.project,
@@ -125,9 +129,10 @@ export class MigrationService {
    * Discard a planned or expired migration that was never applied.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.migration_not_found`, `db.migration_not_planned`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.migration_not_found`, `db.migration_not_planned`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   discard(
+    database: string,
     migrationId: MigrationId,
     options: WriteOptions & { project: ProjectId },
   ): Promise<void> {
@@ -135,7 +140,7 @@ export class MigrationService {
       {
         operation: "migration.discard",
         method: "DELETE",
-        path: `/v1/db/migrations/${encodeURIComponent(migrationId)}`,
+        path: `/v1/db/${encodeURIComponent(database)}/migrations/${encodeURIComponent(migrationId)}`,
         authenticated: true,
         projectScope: "required",
         project: options.project,
@@ -151,9 +156,10 @@ export class MigrationService {
    * Apply a planned migration in one transaction as the project's owner role. A migration that drops something needs confirm. An agent's apply that drops data, or changes rules without the admin scope, waits for a person instead: the answer carries pending_approval and nothing runs.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.limit_reached`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.confirmation_required`, `db.migration_expired`, `db.migration_failed`, `db.migration_invalid`, `db.migration_not_found`, `db.migration_not_planned`, `db.plan_stale`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.limit_reached`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.confirmation_required`, `db.database_not_found`, `db.migration_expired`, `db.migration_failed`, `db.migration_invalid`, `db.migration_not_found`, `db.migration_not_planned`, `db.plan_stale`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   apply(
+    database: string,
     migrationId: MigrationId,
     body: ApplyMigrationRequest = {},
     options: WriteOptions & { project: ProjectId },
@@ -162,7 +168,7 @@ export class MigrationService {
       {
         operation: "migration.apply",
         method: "POST",
-        path: `/v1/db/migrations/${encodeURIComponent(migrationId)}/apply`,
+        path: `/v1/db/${encodeURIComponent(database)}/migrations/${encodeURIComponent(migrationId)}/apply`,
         body,
         authenticated: true,
         projectScope: "required",
@@ -188,9 +194,10 @@ export class MigrationDryRun {
    * Plan a schema change from typed operations. Orvano checks them against the schema and stores the SQL, warnings and names to confirm; nothing runs yet.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.limit_reached`, `db.migration_invalid`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.limit_reached`, `db.migration_invalid`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   plan(
+    database: string,
     body: PlanMigrationRequest,
     options: CallOptions & { project: ProjectId },
   ): Promise<DryRunResult<Migration>> {
@@ -198,7 +205,7 @@ export class MigrationDryRun {
       {
         operation: "migration.plan",
         method: "POST",
-        path: "/v1/db/migrations",
+        path: `/v1/db/${encodeURIComponent(database)}/migrations`,
         body,
         authenticated: true,
         projectScope: "required",
@@ -215,9 +222,10 @@ export class MigrationDryRun {
    * Discard a planned or expired migration that was never applied.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.migration_not_found`, `db.migration_not_planned`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.database_not_found`, `db.migration_not_found`, `db.migration_not_planned`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   discard(
+    database: string,
     migrationId: MigrationId,
     options: CallOptions & { project: ProjectId },
   ): Promise<DryRunResult<null>> {
@@ -225,7 +233,7 @@ export class MigrationDryRun {
       {
         operation: "migration.discard",
         method: "DELETE",
-        path: `/v1/db/migrations/${encodeURIComponent(migrationId)}`,
+        path: `/v1/db/${encodeURIComponent(database)}/migrations/${encodeURIComponent(migrationId)}`,
         authenticated: true,
         projectScope: "required",
         project: options.project,
@@ -241,9 +249,10 @@ export class MigrationDryRun {
    * Apply a planned migration in one transaction as the project's owner role. A migration that drops something needs confirm. An agent's apply that drops data, or changes rules without the admin scope, waits for a person instead: the answer carries pending_approval and nothing runs.
    *
    * Needs the role developer.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.limit_reached`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.confirmation_required`, `db.migration_expired`, `db.migration_failed`, `db.migration_invalid`, `db.migration_not_found`, `db.migration_not_planned`, `db.plan_stale`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.limit_reached`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.confirmation_required`, `db.database_not_found`, `db.migration_expired`, `db.migration_failed`, `db.migration_invalid`, `db.migration_not_found`, `db.migration_not_planned`, `db.plan_stale`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   apply(
+    database: string,
     migrationId: MigrationId,
     body: ApplyMigrationRequest = {},
     options: CallOptions & { project: ProjectId },
@@ -252,7 +261,7 @@ export class MigrationDryRun {
       {
         operation: "migration.apply",
         method: "POST",
-        path: `/v1/db/migrations/${encodeURIComponent(migrationId)}/apply`,
+        path: `/v1/db/${encodeURIComponent(database)}/migrations/${encodeURIComponent(migrationId)}/apply`,
         body,
         authenticated: true,
         projectScope: "required",

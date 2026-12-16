@@ -92,7 +92,7 @@ Map<String, Object?>? _checkFilter(String name, Map<String, Object?>? filter) {
     throw ArgumentError.value(
       filter,
       'filter',
-      'only a db.{table} channel takes a filter; "$name" does not',
+      'only a db.{database}.{table} channel takes a filter; "$name" does not',
     );
   }
   if (filter.isEmpty || filter.length > 8) {
@@ -197,7 +197,7 @@ final class RealtimeConnection implements ChannelHost {
       throw ArgumentError.value(
         name,
         'name',
-        'is not a data channel: use db.{table}, db.{table}.{row_id}, storage.{bucket} or account',
+        'is not a data channel: use db.{database}.{table}, db.{database}.{table}.{row_id}, storage.{bucket} or account',
       );
     }
     final core = DataCore(this, _newId(), name, _checkFilter(name, filter));

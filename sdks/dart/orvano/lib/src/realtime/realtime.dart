@@ -9,7 +9,7 @@ import 'connection.dart';
 /// event once, or a [RealtimeResync] that says to fetch again.
 ///
 /// ```dart
-/// final notes = orvano.realtime.channel('db.notes');
+/// final notes = orvano.realtime.channel('db.default.notes');
 /// notes.stream.listen((message) {
 ///   switch (message) {
 ///     case RealtimeEvent(): reload();
@@ -37,9 +37,9 @@ final class OrvanoRealtime {
   /// Errors the server sent about the connection that did not close it.
   Stream<OrvanoRealtimeException> get errors => _connection.errors;
 
-  /// Opens a data channel: `db.{table}` (with an optional [filter] of 1 to 8 columns that must all equal their value),
-  /// `db.{table}.{row_id}`, `storage.{bucket}` or `account`. Throws [ArgumentError] for any other name, or a filter on
-  /// any channel but `db.{table}`, and [OrvanoRealtimeException] `sdk.realtime_closed` after [close].
+  /// Opens a data channel: `db.{database}.{table}` (with an optional [filter] of 1 to 8 columns that must all equal their value),
+  /// `db.{database}.{table}.{row_id}`, `storage.{bucket}` or `account`. Throws [ArgumentError] for any other name, or a filter on
+  /// any channel but `db.{database}.{table}`, and [OrvanoRealtimeException] `sdk.realtime_closed` after [close].
   RealtimeChannel channel(String name, {Map<String, Object?>? filter}) =>
       _connection.channel(name, filter: filter);
 

@@ -265,6 +265,37 @@ public sealed record ChangePasswordRequest
     public required string NewPassword { get; init; }
 }
 
+/// <summary>The <c>CreateDatabaseRequest</c> schema.</summary>
+public sealed record CreateDatabaseRequest : IOrvanoPresence
+{
+    private readonly ulong _set;
+    private readonly string? _type0;
+
+    /// <summary>The <c>name</c> field.</summary>
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+
+    /// <summary>The <c>type</c> field.</summary>
+    [JsonPropertyName("type")]
+    public string? Type
+    {
+        get => _type0;
+        init
+        {
+            _type0 = value;
+            _set |= 1UL << 0;
+        }
+    }
+
+    /// <inheritdoc />
+    bool IOrvanoPresence.IsSet(string wireName) => wireName switch
+    {
+        "name" => true,
+        "type" => (_set & (1UL << 0)) != 0,
+        _ => false,
+    };
+}
+
 /// <summary>The <c>CreateTemplateRequest</c> schema.</summary>
 public sealed record CreateTemplateRequest : IOrvanoPresence
 {
@@ -537,6 +568,34 @@ public sealed record CurrentUserSession
     /// <summary>The <c>user</c> field.</summary>
     [JsonPropertyName("user")]
     public required User User { get; init; }
+}
+
+/// <summary>The <c>DatabaseInfo</c> schema.</summary>
+public sealed record DatabaseInfo
+{
+    /// <summary>The <c>id</c> field.</summary>
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+
+    /// <summary>The <c>name</c> field.</summary>
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+
+    /// <summary>The <c>type</c> field.</summary>
+    [JsonPropertyName("type")]
+    public required string Type { get; init; }
+
+    /// <summary>The <c>default</c> field.</summary>
+    [JsonPropertyName("default")]
+    public required bool Default { get; init; }
+
+    /// <summary>The <c>table_count</c> field.</summary>
+    [JsonPropertyName("table_count")]
+    public required long TableCount { get; init; }
+
+    /// <summary>The <c>created_at</c> field.</summary>
+    [JsonPropertyName("created_at")]
+    public required DateTimeOffset CreatedAt { get; init; }
 }
 
 /// <summary>The <c>DbRowBulkInsert</c> schema.</summary>

@@ -1,4 +1,5 @@
-// `orvano.db` (spec 0036, AC-9 and AC-15): the entry to the query builder on every client.
+// `orvano.db` (spec 0036, AC-9 and AC-15): the entry to the query builder on every client. Spec 0094 adds
+// `database(name)`: `from` queries the project's `default` database, `database("analytics").from(...)` another one.
 
 import type { RowService } from "../../generated/client/services/row.ts";
 import type {
@@ -9,8 +10,8 @@ import type {
 } from "./database.ts";
 import { DbQuery } from "./query.ts";
 
-/** `orvano.db`: queries on the project's tables, typed by the client's `Database` type argument. */
-export type DbClient<D extends GenericDatabase = AnyDatabase> = {
+/** Queries on the tables of one database, typed by a `Database` type argument. */
+export type DatabaseClient<D extends GenericDatabase = AnyDatabase> = {
   /** A query on `table`. With a generated `Database`, only its table names compile. */
   from<K extends keyof D["tables"] & string>(
     table: K,
@@ -21,13 +22,28 @@ export type DbClient<D extends GenericDatabase = AnyDatabase> = {
   ): DbQuery<RowTable<R>, R>;
 };
 
-/** @internal Builds `db` on the client's generated `row` service. */
-export function createDb<D extends GenericDatabase>(
-  row: RowService,
-): DbClient<D> {
+/**
+ * `orvano.db`: queries on the `default` database's tables, typed by the client's `Database` type argument, and
+ * `database(name)` for another database of the project.
+ */
+export type DbClient<D extends GenericDatabase = AnyDatabase> =
+  DatabaseClient<D> & {
+    /**
+     * The database called `name` (such as `analytics`), typed by `T`, the `Database` type `orvano types --database
+     * <name>` writes. `database("default")` is the same as `orvano.db`.
+     */
+    database<T extends GenericDatabase = AnyDatabase>(
+      name: string,
+    ): DatabaseClient<T>;
+  };
+
+const databaseName = /^[a-z][a-z0-9_]{0,31}$/;
+
+function databaseClient(row: RowService, database: string): DatabaseClient {
   return {
     from: (table: string) =>
       new DbQuery(row, {
+        database,
         table,
         filters: [],
         sorts: [],
@@ -35,5 +51,22 @@ export function createDb<D extends GenericDatabase>(
         limit: undefined,
         cursor: undefined,
       }),
+  } as unknown as DatabaseClient;
+}
+
+/** @internal Builds `db` on the client's generated `row` service. */
+export function createDb<D extends GenericDatabase>(
+  row: RowService,
+): DbClient<D> {
+  return {
+    ...databaseClient(row, "default"),
+    database: (name: string) => {
+      if (!databaseName.test(name)) {
+        throw new TypeError(
+          `${JSON.stringify(name)} is not a database name: use 1 to 32 lowercase letters, digits and underscores, starting with a letter.`,
+        );
+      }
+      return databaseClient(row, name);
+    },
   } as unknown as DbClient<D>;
 }

@@ -23,6 +23,7 @@ public sealed class ConfigExportDiffTests
         OAuthProviders = List(json, "oauth_providers"),
         Platforms = List(json, "platforms"),
         Buckets = List(json, "buckets"),
+        Databases = List(json, "databases"),
         Database = json["database"]?.GetValue<bool>() ?? false,
         Rooms = List(json, "rooms"),
         Topics = List(json, "topics"),
@@ -70,7 +71,12 @@ public sealed class ConfigExportDiffTests
 
     private static DiffResult Diff(string file, ConfigAnswers answers, bool agent = false, Dictionary<string, string>? env = null) =>
         ConfigDiff.Diff(JsonNode.Parse(file)!.AsObject(),
-            new ProjectState { Answers = answers, Applied = answers.Database ? Array.Empty<MigrationBody>() : null, Skipped = [] },
+            new ProjectState
+            {
+                Answers = answers,
+                AppliedBy = answers.Database ? new Dictionary<string, IReadOnlyList<MigrationBody>> { ["default"] = [] } : null,
+                Skipped = [],
+            },
             new DiffOptions(agent, SetSecrets: false, DeployAll: false, n => env?.GetValueOrDefault(n), Path.GetTempPath()));
 
     private static JsonObject Obj(string json) => JsonNode.Parse(json)!.AsObject();
