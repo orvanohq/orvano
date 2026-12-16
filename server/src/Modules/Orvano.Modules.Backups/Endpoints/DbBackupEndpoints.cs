@@ -84,7 +84,7 @@ internal sealed record DbBackupBody(
 /// <param name="Rows">The rows loaded, once it succeeded.</param>
 /// <param name="FailureReason">Why it failed: <c>schema_changed</c>, <c>privileges</c>, <c>safety_backup_failed</c>, <c>download_failed</c>, <c>key_missing</c>, <c>load_failed</c>, <c>timeout</c>, <c>interrupted</c> or <c>internal</c>.</param>
 /// <param name="RequestedBy">The admin's account that asked for it.</param>
-/// <param name="ReplacedTables">In the answer to the request (and its dry run) only: the project's tables whose rows are all replaced. A backup of their current rows is taken first. Else <see langword="null"/>.</param>
+/// <param name="ReplacedTables">In the answer to the request (and its dry run) only: the project's tables whose rows are all replaced, as <c>&lt;database&gt;.&lt;table&gt;</c> (<c>default.posts</c>), <c>default</c> first, then by database name (spec 0094, AC-21). A backup of their current rows is taken first. Else <see langword="null"/>.</param>
 internal sealed record DbRestoreBody(
     RestoreId Id,
     BackupId? BackupId,
@@ -110,7 +110,7 @@ internal sealed record DbRestoreBody(
 internal static class DbBackupEndpoints
 {
     private const string ListTool = """
-        List the backups that hold this project's database rows, newest first: its own project backups and every instance backup. Each says whether the project's tables still match it (schema_matches) and whether a person could restore from it now (restorable). Restoring is for admin people in the console or CLI only; an agent cannot restore.
+        List the backups that hold this project's database rows, newest first: its own project backups and every instance backup. A backup holds every database of the project. Each says whether the tables of every database still match it (schema_matches; creating or deleting a database changes that too) and whether a person could restore from it now (restorable). Restoring is for admin people in the console or CLI only; an agent cannot restore.
         """;
 
     private const string CreateTool = """

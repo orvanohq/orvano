@@ -46,7 +46,7 @@ internal sealed record BackupManifest(
     long Skipped,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mac = null)
 {
-    public const int CurrentFormat = 1;
+    public const int CurrentFormat = 2;
 
     public const string FileName = "manifest.json";
 
@@ -76,7 +76,7 @@ internal sealed record BackupManifest(
             && key.VerifyMac(JsonSerializer.SerializeToUtf8Bytes(this with { Mac = null }, Jobs.BackupsJsonContext.Default.BackupManifest), mac);
     }
 
-    /// <summary>Reads a manifest, or <see langword="null"/> for bytes that are not one of format 1.</summary>
+    /// <summary>Reads a manifest, or <see langword="null"/> for bytes that are not one of the current format (spec 0094, AC-21: a format 1 backup is refused).</summary>
     public static BackupManifest? TryParse(ReadOnlySpan<byte> bytes)
     {
         try
