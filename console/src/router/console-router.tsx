@@ -1,6 +1,6 @@
 import { createBrowserRouter, RouterProvider } from "react-router";
 
-import { basePath } from "./navigation";
+import { basePath, publishAddress } from "./navigation";
 import { routes } from "./routes";
 
 /**
@@ -8,6 +8,9 @@ import { routes } from "./routes";
  * trailing slash so a link to `/` writes `/console/`, the Projects page's real address, not `/console`.
  */
 const router = createBrowserRouter(routes, { basename: `${basePath}/` });
+publishAddress(router.state.location);
+// Every move, as the router makes it: a render that never commits (overtaken by Back) still counts (spec 0088, AC-13).
+router.subscribe((state) => publishAddress(state.location));
 
 export function ConsoleRouter() {
   return <RouterProvider router={router} />;

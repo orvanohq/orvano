@@ -67,6 +67,7 @@ import { NewProjectDialog } from "@/projects/new-project-dialog";
 import { focusHeading } from "@/router/page-effects";
 import {
   basePath,
+  onAddressChange,
   pageKey,
   usePage,
   usePathname,
@@ -266,9 +267,12 @@ export function CommandPalette({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
-  // Every committed address moves a pending intent on (AC-13).
+  // Every address moves a pending intent on (AC-13), as the router makes the move: a page that never rendered (a
+  // project switch overtaken by Back) still drops it.
+  useEffect(() => onAddressChange(followIntent), []);
+
+  // A move announced by the palette is said once its page has rendered.
   useEffect(() => {
-    followIntent(pathname + search);
     const arrived = takeArrival(pathname + search, sameAddress);
     if (arrived) {
       focusHeading();
