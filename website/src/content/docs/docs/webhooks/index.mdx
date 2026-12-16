@@ -37,7 +37,7 @@ Each entry in `events` matches an event's `type` or its `topic`:
 | `user.created`            | that one type                                                                           |
 | `user.*`                  | every type that starts with `user.`                                                     |
 | `db.default.posts.*`      | every row event of the `posts` table (`db.default.posts.created`, `updated`, `deleted`) |
-| `db.analytics.*`          | every row event of every table in the `analytics` database                              |
+| `db.analytics.*.*`        | every row event of every table in the `analytics` database                              |
 | `storage.avatars.created` | new files in the `avatars` bucket                                                       |
 
 `GET /v1/webhooks/event_types` lists every type you can receive, with its topic form. Today that is row, file and bucket events, `database.created` and `database.deleted`, user and user session events, `migration.applied`, and email topic and subscription events. Events about members, keys, agent tokens, settings and webhooks themselves are never sent.
