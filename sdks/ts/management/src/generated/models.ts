@@ -2127,6 +2127,13 @@ export type UpdateProjectRequest = {
   name?: string | null;
 };
 
+export type UpdateRelease = {
+  version: string;
+  published_at: string | null;
+  prerelease: boolean;
+  release_url: string;
+};
+
 export type UpdateRoomRuleRequest = {
   join?: string[] | null;
   send?: string[] | null;
@@ -2170,6 +2177,17 @@ export type UpdateSmtpSettingsRequest = {
   password?: string | null;
   from_address?: string | null;
   from_name?: string | null;
+};
+
+export type UpdateStatusReport = {
+  current_version: string;
+  check: string;
+  status: string;
+  reason: string | null;
+  checked_at: string | null;
+  last_error: string | null;
+  latest: UpdateRelease | null;
+  upgrade_commands: string[];
 };
 
 export type UpdateTemplateRequest = {

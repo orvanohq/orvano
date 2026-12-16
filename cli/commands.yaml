@@ -10,6 +10,7 @@ paths:
   email: Email of the project in use and the instance.
   github: The instance's GitHub App and what it can reach.
   setup: The instance's setup.
+  updates: New Orvano releases. orvano server upgrade moves a server to this CLI's version.
 
 groups:
   project: { command: projects, description: "Projects of the instance." }
@@ -85,6 +86,7 @@ groups:
   account: {}
   cli_login: {}
   setup: {}
+  update: {}
   agent_authorization: {}
   mcp_setup: {}
 
@@ -213,6 +215,7 @@ operations:
   setup.get_status: { handwritten: login }
   setup.claim: { handwritten: dev up }
   setup.get_checks: { command: setup check }
+  update.get_status: { command: updates status }
   backup.get_status: { command: backups status }
   agent_authorization.get: { none: "A person grants an agent access in the console at /console/authorize/." }
   agent_authorization.approve: { none: "A person grants an agent access in the console at /console/authorize/." }

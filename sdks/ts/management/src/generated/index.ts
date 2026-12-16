@@ -64,6 +64,7 @@ import { SmtpSettingsService } from "./services/smtp-settings.ts";
 import { SqlQueryService } from "./services/sql-query.ts";
 import { TableRowService } from "./services/table-row.ts";
 import { TableService } from "./services/table.ts";
+import { UpdateService } from "./services/update.ts";
 import { WebhookEventTypeService } from "./services/webhook-event-type.ts";
 import { WebhookMessageService } from "./services/webhook-message.ts";
 import { WebhookService } from "./services/webhook.ts";
@@ -130,6 +131,7 @@ export * from "./services/smtp-settings.ts";
 export * from "./services/sql-query.ts";
 export * from "./services/table-row.ts";
 export * from "./services/table.ts";
+export * from "./services/update.ts";
 export * from "./services/webhook-event-type.ts";
 export * from "./services/webhook-message.ts";
 export * from "./services/webhook.ts";
@@ -199,6 +201,7 @@ export type ManagementServices = {
   readonly bucket: BucketService;
   readonly bucketFile: BucketFileService;
   readonly bucketUpload: BucketUploadService;
+  readonly update: UpdateService;
   readonly projectUsage: ProjectUsageService;
   readonly webhook: WebhookService;
   readonly webhookEventType: WebhookEventTypeService;
@@ -269,6 +272,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     bucket: new BucketService(transport),
     bucketFile: new BucketFileService(transport),
     bucketUpload: new BucketUploadService(transport),
+    update: new UpdateService(transport),
     projectUsage: new ProjectUsageService(transport),
     webhook: new WebhookService(transport),
     webhookEventType: new WebhookEventTypeService(transport),
