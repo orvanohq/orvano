@@ -3,8 +3,10 @@
 # shellcheck disable=SC2015,SC2016
 # Tests of the release scripts (spec 0029): versions, tag rules, the gate, stamping and the deploy bundle; and of the
 # CLI distribution scripts (spec 0077): the npm packages, the channel files and the pushes, against a fake gh; and
-# of the templates mirror (spec 0079); and of the skills eval gate (spec 0081), against its own fake gh.
-# Needs bash, git, jq, tar, zip, unzip and npm. Run from anywhere: .github/scripts/release-test.sh
+# of the templates mirror (spec 0079); and of the skills eval gate (spec 0081), against its own fake gh; and of the
+# supply chain (spec 0096): the image script against a fake docker and cosign, the attestation bundle, the workflow's
+# permissions, the Dockerfile pins, dependabot.yml and the docs page.
+# Needs bash, git, jq, tar, zip, unzip, npm, and python3 with PyYAML or ruby. Run from anywhere: .github/scripts/release-test.sh
 # The CI job "Release scripts and workflow lint" runs it.
 set -uo pipefail
 
@@ -309,6 +311,7 @@ orvano-cli-win32-x64-$cv.tgz" "$(cd "$n" && ls -1 ./*.tgz | sed 's#^\./##' | sor
   expect_eq "optional dependencies" '{"@orvano/cli-darwin-arm64":"'"$cv"'","@orvano/cli-darwin-x64":"'"$cv"'","@orvano/cli-linux-arm64":"'"$cv"'","@orvano/cli-linux-x64":"'"$cv"'","@orvano/cli-win32-arm64":"'"$cv"'","@orvano/cli-win32-x64":"'"$cv"'"}' \
     "$(jq -cS .optionalDependencies <<<"$m")"
   expect_eq "launcher has no dependencies" "null" "$(jq -c .dependencies <<<"$m")"
+  expect_eq "launcher repository" "git+https://github.com/orvanohq/orvano.git" "$(jq -r .repository.url <<<"$m")"
   expect_eq "launcher provenance" "true public" "$(jq -r '"\(.publishConfig.provenance) \(.publishConfig.access)"' <<<"$m")"
   expect_eq "launcher entries" "package/LICENSE
 package/README.md
@@ -327,6 +330,8 @@ package/package.json" "$(tar -tzf "$n/orvano-cli-$cv.tgz" | sort)"
     [[ "$platform" == linux ]] && libc='["glibc"]'
     expect_eq "$rid package" "@orvano/cli-$platform-$cpu $cv [\"$platform\"] [\"$cpu\"] $libc null null null null true true" \
       "$(jq -c -r '"\(.name) \(.version) \(.os|tojson) \(.cpu|tojson) \(.libc|tojson) \(.bin) \(.scripts) \(.dependencies) \(.exports) \(.preferUnplugged) \(.publishConfig.provenance)"' <<<"$p")"
+    # npm provenance refuses a package whose repository is not the workflow's (spec 0096, AC-6).
+    expect_eq "$rid repository" "git+https://github.com/orvanohq/orvano.git" "$(jq -r .repository.url <<<"$p")"
     expect_eq "$rid entries" "package/LICENSE
 package/README.md
 package/bin/$exe
@@ -1010,6 +1015,329 @@ grep -qx '    environment: skills-eval' "$eval_workflow" && ok || bad "skills-ev
 # The run's limits (spec 0086, AC-14): a 20 USD budget, no attempt started after 270 minutes, a 345 minute job.
 grep -q -- '--run-budget 20 --max-minutes 270' "$eval_workflow" && ok || bad "skills-eval.yml lacks the run budget or start guard"
 grep -qx '    timeout-minutes: 345' "$eval_workflow" && ok || bad "skills-eval.yml job limit is not 345 minutes"
+
+# --- Supply chain (spec 0096): the image script against a fake docker and cosign, the attestation bundle, the
+# workflow's permissions and lists, the Dockerfile pins, dependabot.yml and the docs page ---
+images_sh="$scripts/release-images.sh"
+sc="$work/supply"
+mkdir -p "$sc/bin"
+# A registry in files: tags/<ref> holds a digest, blobs/<digest> the manifest; sigs/<ref> a cosign signature.
+cat >"$sc/bin/docker" <<'FAKE'
+#!/usr/bin/env bash
+state="$FAKE_STATE"
+printf 'docker %s\n' "$*" >>"$state/log"
+key() { printf '%s' "$1" | tr '/:@' '___'; }
+resolve() { if [[ "$1" == *@sha256:* ]]; then printf '%s' "${1##*@}"; else cat "$state/tags/$(key "$1")" 2>/dev/null; fi; }
+[[ "$1 $2" == "buildx imagetools" ]] || { echo "fake docker: unexpected $*" >&2; exit 99; }
+case "$3" in
+  inspect)
+    d="$(resolve "$4")" && [[ -f "$state/blobs/$d" ]] || { echo "ERROR: $4: not found" >&2; exit 1; }
+    if [[ "$5" == --raw ]]; then cat "$state/blobs/$d"; else printf '{"mediaType":"x","digest":"%s","size":1}\n' "$d"; fi
+    ;;
+  create)
+    shift 3
+    tags=()
+    while [[ "$1" == -t ]]; do tags+=("$2"); shift 2; done
+    d="$(resolve "$1")" || exit 1
+    for t in "${tags[@]}"; do printf '%s' "$d" >"$state/tags/$(key "$t")"; done
+    ;;
+  *) echo "fake docker: unexpected $*" >&2; exit 99 ;;
+esac
+FAKE
+cat >"$sc/bin/cosign" <<'FAKE'
+#!/usr/bin/env bash
+state="$FAKE_STATE"
+printf 'cosign %s\n' "$*" >>"$state/log"
+key() { printf '%s' "$1" | tr '/:@' '___'; }
+ref="${*: -1}"
+args=" $* "
+case "$1" in
+  sign)
+    [[ -n "${FAKE_COSIGN_SIGN_FAIL:-}" ]] && exit 1
+    if [[ "$args" == *" --key "* ]]; then echo key >"$state/sigs/$(key "$ref")"; else echo "keyless:$FAKE_COSIGN_IDENTITY" >"$state/sigs/$(key "$ref")"; fi
+    ;;
+  verify)
+    [[ -n "${FAKE_COSIGN_VERIFY_FAIL:-}" ]] && exit 1
+    sig="$(cat "$state/sigs/$(key "$ref")" 2>/dev/null)" || { echo "no signatures found" >&2; exit 1; }
+    if [[ "$args" == *" --key "* ]]; then [[ "$sig" == key ]]; exit; fi
+    want=""
+    set -- "${@:2}"
+    while [[ $# -gt 0 ]]; do [[ "$1" == --certificate-identity ]] && want="$2"; shift; done
+    [[ "$sig" == "keyless:$want" ]]
+    ;;
+  *) echo "fake cosign: unexpected $*" >&2; exit 99 ;;
+esac
+FAKE
+chmod +x "$sc/bin/docker" "$sc/bin/cosign"
+sc_reset() { rm -rf "$sc/state"; mkdir -p "$sc/state/tags" "$sc/state/blobs" "$sc/state/sigs"; : >"$sc/state/log"; }
+sc_key() { printf '%s' "$1" | tr '/:@' '___'; }
+sc_blob() { # json -> prints its digest after storing it
+  local d
+  d="sha256:$(printf '%s' "$1" | sha256 /dev/stdin)"
+  printf '%s' "$1" >"$sc/state/blobs/$d"
+  printf '%s' "$d"
+}
+sc_tag() { printf '%s' "$2" >"$sc/state/tags/$(sc_key "$1")"; }
+# sc_index <ref> [no-sbom|no-provenance|no-arm64|extra-platform|wrong-subject|single|seed=<text>]: a built index.
+sc_index() {
+  local ref="$1" opt="${2:-}" seed="${3:-$1}" platforms=(amd64 arm64) manifests="[]" arch image att layers d
+  [[ "$opt" == no-arm64 ]] && platforms=(amd64)
+  [[ "$opt" == extra-platform ]] && platforms=(amd64 arm64 riscv64)
+  if [[ "$opt" == single ]]; then
+    sc_tag "$ref" "$(sc_blob '{"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[]}')"
+    return
+  fi
+  for arch in "${platforms[@]}"; do
+    image="$(sc_blob "{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"seed\":\"$seed $arch\"}")"
+    layers='[]'
+    [[ "$opt" != no-sbom ]] && layers="$(jq -c '. + [{annotations: {"in-toto.io/predicate-type": "https://spdx.dev/Document"}}]' <<<"$layers")"
+    [[ "$opt" != no-provenance ]] && layers="$(jq -c '. + [{annotations: {"in-toto.io/predicate-type": "https://slsa.dev/provenance/v0.2"}}]' <<<"$layers")"
+    att="$(sc_blob "{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"seed\":\"$seed att $arch\",\"layers\":$layers}")"
+    subject="$image"
+    [[ "$opt" == wrong-subject && "$arch" == arm64 ]] && subject="sha256:$(printf 0%.0s {1..64})"
+    manifests="$(jq -c --arg image "$image" --arg att "$att" --arg subject "$subject" --arg arch "$arch" '. + [
+      {digest: $image, platform: {os: "linux", architecture: $arch}},
+      {digest: $att, platform: {os: "unknown", architecture: "unknown"},
+       annotations: {"vnd.docker.reference.type": "attestation-manifest", "vnd.docker.reference.digest": $subject}}]' <<<"$manifests")"
+  done
+  d="$(sc_blob "$(jq -c -n --argjson m "$manifests" '{mediaType: "application/vnd.oci.image.index.v1+json", manifests: $m}')")"
+  sc_tag "$ref" "$d"
+}
+sc_run() { PATH="$sc/bin:$PATH" FAKE_STATE="$sc/state" GITHUB_STEP_SUMMARY="$sc/summary" GITHUB_REPOSITORY=orvanohq/orvano \
+  FAKE_COSIGN_IDENTITY="${FAKE_COSIGN_IDENTITY:-https://github.com/orvanohq/orvano/.github/workflows/release.yml@refs/tags/v0.3.0}" \
+  "$images_sh" "$@" 2>&1; }
+csha=0123456789abcdef0123456789abcdef01234567
+g=ghcr.io/orvanohq
+
+# list is the one list (AC-1, AC-9).
+expect_eq "images list" "orvano orvano-executor orvano-caddy orvano-runtime-node22 orvano-runtime-dart3 orvano-runtime-dotnet10" \
+  "$("$images_sh" list | tr '\n' ' ' | sed 's/ $//')"
+"$images_sh" bogus >/dev/null 2>&1 && bad "images: an unknown mode should fail" || ok
+
+# attestations (AC-1).
+sc_reset
+sc_index "$g/orvano:good"
+out="$(sc_run attestations "$g/orvano:good")" && ok || bad "attestations on a good index failed: $out"
+for opt in no-sbom no-provenance no-arm64 extra-platform wrong-subject single; do
+  sc_index "$g/orvano:$opt" "$opt"
+  out="$(sc_run attestations "$g/orvano:$opt")" && bad "attestations should refuse $opt" || ok
+done
+grep -q 'has no provenance' < <(sc_run attestations "$g/orvano:no-provenance") && ok || bad "no-provenance is not named"
+grep -q 'is not an image index' < <(sc_run attestations "$g/orvano:single") && ok || bad "a single manifest is not named"
+sc_run attestations "$g/orvano:missing" >/dev/null && bad "attestations on a missing ref should fail" || ok
+# A registry with a port: the repository keeps it.
+sc_index "localhost:5000/orvanohq/orvano:sha-$csha"
+sc_run attestations "localhost:5000/orvanohq/orvano:sha-$csha" >/dev/null && ok || bad "attestations on a localhost:5000 ref failed"
+expect_eq "digest" "$(cat "$sc/state/tags/$(sc_key "$g/orvano:good")")" "$(sc_run digest "$g/orvano:good")"
+
+# promote (AC-3): every image, every tag, the candidate's digest, then its attestations.
+sc_reset
+for image in $("$images_sh" list); do sc_index "$g/$image:sha-$csha"; done
+: >"$sc/summary"
+out="$(sc_run promote "$csha" 0.3.0 0.3.0 0.3 0 latest)" && ok || bad "promote failed: $out"
+for image in $("$images_sh" list); do
+  cand="$(cat "$sc/state/tags/$(sc_key "$g/$image:sha-$csha")")"
+  for tag in 0.3.0 0.3 0 latest; do
+    expect_eq "promote $image:$tag" "$cand" "$(cat "$sc/state/tags/$(sc_key "$g/$image:$tag")" 2>/dev/null)"
+  done
+done
+expect_eq "promote summary lines" 6 "$(grep -c '^- ghcr.io/orvanohq/.*: 0.3.0 0.3 0 latest (sha256:' "$sc/summary")"
+out="$(sc_run promote "$csha" 0.3.0 0.3.0 0.3 0 latest)" && ok || bad "a second promote failed: $out"
+expect_eq "a second promote skips" 6 "$(grep -c 'already published' <<<"$out")"
+# Another digest under the version is refused, and nothing changes.
+sc_index "$g/orvano:0.3.0" "" other
+before_tag="$(cat "$sc/state/tags/$(sc_key "$g/orvano:0.3.0")")"
+out="$(sc_run promote "$csha" 0.3.0 0.3.0)" && bad "promote over another digest should fail" || ok
+grep -q 'already points at' <<<"$out" && ok || bad "the refusal does not say why: $out"
+expect_eq "the version tag is unchanged" "$before_tag" "$(cat "$sc/state/tags/$(sc_key "$g/orvano:0.3.0")")"
+sc_run promote "$csha" 0.3.1 0.3 >/dev/null && bad "promote without the version among the tags should fail" || ok
+sc_run promote abc 0.3.1 0.3.1 >/dev/null && bad "promote with a short sha should fail" || ok
+sc_run promote "$csha" 0.3.01 0.3.01 >/dev/null && bad "promote with a bad version should fail" || ok
+# A candidate without attestations fails after the promotion.
+sc_reset
+sc_index "$g/orvano:sha-$csha" no-sbom
+out="$(RELEASE_IMAGES=orvano sc_run promote "$csha" 0.3.0 0.3.0)" && bad "promote of a candidate without an SBOM should fail" || ok
+# RELEASE_IMAGES narrows to known images only.
+sc_reset
+sc_index "$g/orvano-caddy:sha-$csha"
+RELEASE_IMAGES=orvano-caddy sc_run promote "$csha" 0.3.0 0.3.0 >/dev/null && ok || bad "promote of one image failed"
+[[ -f "$sc/state/tags/$(sc_key "$g/orvano:0.3.0")" ]] && bad "RELEASE_IMAGES did not narrow the promotion" || ok
+RELEASE_IMAGES=nginx sc_run list >/dev/null && bad "RELEASE_IMAGES with an unknown image should fail" || ok
+REGISTRY=localhost:5000/orvanohq sc_run promote "$csha" 0.3.0 0.3.0 >/dev/null && bad "promote should fail with no candidate in that registry" || ok
+
+# sign and verify (AC-4, AC-8): the digest, never a tag; skipped when already signed; the exact identity.
+sc_reset
+for image in $("$images_sh" list); do sc_index "$g/$image:0.3.0"; done
+out="$(sc_run sign 0.3.0)" && ok || bad "sign failed: $out"
+expect_eq "sign signs six digests" 6 "$(grep -cE '^cosign sign --yes ghcr\.io/orvanohq/[a-z0-9-]+@sha256:[0-9a-f]{64}$' "$sc/state/log")"
+grep -q ':0\.3\.0' < <(grep -E '^cosign sign' "$sc/state/log") && bad "sign named a tag" || ok
+identity="https://github.com/orvanohq/orvano/.github/workflows/release.yml@refs/tags/v0.3.0"
+expect_eq "verify asks for the exact identity and issuer" 12 \
+  "$(grep -cF -- "cosign verify --certificate-identity $identity --certificate-oidc-issuer https://token.actions.githubusercontent.com ghcr.io/orvanohq/" "$sc/state/log")"
+out="$(sc_run sign 0.3.0)" && ok || bad "a second sign failed: $out"
+expect_eq "a second sign skips" 6 "$(grep -c 'already signed, skipped' <<<"$out")"
+expect_eq "a second sign signs nothing" 6 "$(grep -c '^cosign sign' "$sc/state/log")"
+out="$(sc_run verify 0.3.0)" && ok || bad "verify failed: $out"
+# A signature from another tag's identity does not verify this version.
+sc_reset
+for image in $("$images_sh" list); do sc_index "$g/$image:0.3.0"; done
+FAKE_COSIGN_IDENTITY="https://github.com/orvanohq/orvano/.github/workflows/release.yml@refs/tags/v0.2.0" sc_run sign 0.3.0 >/dev/null &&
+  bad "sign should fail when the new signature does not verify" || ok
+sc_run verify 0.3.0 >/dev/null && bad "verify should refuse another tag's identity" || ok
+FAKE_COSIGN_SIGN_FAIL=1 sc_run sign 0.3.0 >/dev/null && bad "sign should fail when cosign sign fails" || ok
+sc_run sign 0.9.0 >/dev/null && bad "sign of a missing version should fail" || ok
+# The dry run's key pair: its flags, and both files or neither.
+sc_reset
+sc_index "localhost:5000/orvanohq/orvano:0.0.0-dryrun.7"
+out="$(REGISTRY=localhost:5000/orvanohq RELEASE_IMAGES=orvano RELEASE_SIGN_KEY=/k/cosign.key RELEASE_SIGN_PUB=/k/cosign.pub \
+  sc_run sign 0.0.0-dryrun.7)" && ok || bad "key sign failed: $out"
+grep -qE '^cosign sign --yes --key /k/cosign.key --use-signing-config=false --tlog-upload=false --allow-http-registry localhost:5000/orvanohq/orvano@sha256:' \
+  "$sc/state/log" && ok || bad "key sign flags: $(grep '^cosign sign' "$sc/state/log")"
+grep -qE '^cosign verify --key /k/cosign.pub --insecure-ignore-tlog=true --allow-http-registry localhost:5000/orvanohq/orvano@sha256:' \
+  "$sc/state/log" && ok || bad "key verify flags: $(grep '^cosign verify' "$sc/state/log" | head -n 1)"
+RELEASE_SIGN_KEY=/k/cosign.key sc_run sign 0.3.0 >/dev/null && bad "a key without its public half should fail" || ok
+
+# The attestation bundle (AC-5).
+attest_sh="$scripts/release-attest.sh"
+ab="$work/attest"
+mkdir -p "$ab/rel"
+for f in orvano-cli-0.3.0-linux-x64.tar.gz orvano-cli-0.3.0-win-x64.zip orvano-deploy-0.3.0.tar.gz install.sh; do echo "$f" >"$ab/rel/$f"; done
+(cd "$ab/rel" && for f in orvano-cli-0.3.0-linux-x64.tar.gz orvano-cli-0.3.0-win-x64.zip orvano-deploy-0.3.0.tar.gz install.sh; do
+  printf '%s  %s\n' "$(sha256 "$f")" "$f"; done >SHA256SUMS)
+ab_bundle() { # statement json -> bundle file
+  jq -c -n --arg p "$(printf '%s' "$1" | base64 | tr -d '\n')" '{mediaType: "application/vnd.dev.sigstore.bundle.v0.3+json", dsseEnvelope: {payload: $p, payloadType: "application/vnd.in-toto+json"}}' >"$ab/bundle.json"
+}
+ab_statement() { # extra jq filter on the subjects
+  (cd "$ab/rel" && for f in orvano-cli-0.3.0-linux-x64.tar.gz orvano-cli-0.3.0-win-x64.zip orvano-deploy-0.3.0.tar.gz install.sh SHA256SUMS; do
+    jq -n -c --arg n "$f" --arg d "$(sha256 "$f")" '{name: $n, digest: {sha256: $d}}'; done) |
+    jq -s -c "{_type: \"https://in-toto.io/Statement/v1\", predicateType: \"https://slsa.dev/provenance/v1\", subject: (. ${1:-})}"
+}
+ab_bundle "$(ab_statement)"
+out="$("$attest_sh" 0.3.0 "$ab/bundle.json" "$ab/rel" 2>&1)" && ok || bad "release-attest failed: $out"
+cmp -s "$ab/bundle.json" "$ab/rel/orvano-0.3.0.sigstore.json" && ok || bad "the bundle was not kept as orvano-0.3.0.sigstore.json"
+rm -f "$ab/rel/orvano-0.3.0.sigstore.json"
+attest_refuses() { # name, expected text
+  local out
+  if out="$("$attest_sh" 0.3.0 "$ab/bundle.json" "$ab/rel" 2>&1)"; then bad "release-attest should refuse $1"; else ok; fi
+  grep -qF "$2" <<<"$out" && ok || bad "release-attest $1: wanted '$2', got: $out"
+  [[ -f "$ab/rel/orvano-0.3.0.sigstore.json" ]] && bad "release-attest kept a refused bundle ($1)" || ok
+}
+ab_bundle "$(ab_statement '| map(select(.name != "SHA256SUMS"))')"
+attest_refuses "a missing subject" "the subjects are not"
+ab_bundle "$(ab_statement '+ [{name: "extra.txt", digest: {sha256: "00"}}]')"
+attest_refuses "an extra subject" "the subjects are not"
+ab_bundle "$(ab_statement '| map(if .name == "install.sh" then .digest.sha256 = "00" else . end)')"
+attest_refuses "a wrong digest" "install.sh does not match"
+ab_bundle "$(ab_statement | jq -c '.predicateType = "https://spdx.dev/Document"')"
+attest_refuses "a statement that is not provenance" "not SLSA provenance"
+ab_bundle "$(ab_statement)"
+cat "$ab/bundle.json" "$ab/bundle.json" >"$ab/two.json" && mv "$ab/two.json" "$ab/bundle.json"
+attest_refuses "two entries" "holds 2 entries"
+echo '{}' >"$ab/bundle.json"
+attest_refuses "no envelope" "no DSSE envelope"
+"$attest_sh" 0.3.0 "$ab/none.json" "$ab/rel" >/dev/null 2>&1 && bad "release-attest should refuse a missing bundle" || ok
+
+# The workflow (AC-2, AC-8, AC-9): who may write and sign, the one image list, the build arguments.
+jobs_with() { # exact permission line: the jobs that hold it
+  awk -v line="$1" '/^jobs:/ { in_jobs = 1; next } in_jobs && /^  [a-z][a-z0-9-]*:$/ { job = substr($1, 1, length($1) - 1) }
+    in_jobs && $0 == line { print job }' "$workflow" | sort -u
+}
+expect_eq "only publish has id-token: write" "publish" "$(jobs_with '      id-token: write')"
+expect_eq "only publish has attestations: write" "publish" "$(jobs_with '      attestations: write')"
+expect_eq "only fresh-server reads attestations" "fresh-server" "$(jobs_with '      attestations: read')"
+expect_eq "who has packages: write" "images
+publish" "$(jobs_with '      packages: write')"
+dry_job="$(job_block images-dry-run)"
+grep -qE '^      (packages|id-token|attestations|contents): write$' <<<"$dry_job" && bad "images-dry-run may write" || ok
+grep -q 'secrets\.\|environment:\|login-action' <<<"$dry_job" && bad "images-dry-run logs in or reads a secret" || ok
+grep -q 'registry:3@sha256:[0-9a-f]\{64\}$' <<<"$dry_job" && ok || bad "the dry run registry is not pinned by digest"
+grep -q 'RELEASE_SIGN_KEY' <<<"$dry_job" && ok || bad "the dry run does not sign with a throwaway key"
+list_line="[$("$images_sh" list | paste -sd, - | sed 's/,/, /g')]"
+expect_eq "both image matrices are the list" 2 "$(grep -cxF "        image: $list_line" "$workflow")"
+expect_eq "fresh server checks the list" "$("$images_sh" list | paste -sd' ' -)" \
+  "$(job_block fresh-server | sed -n 's/^ *for image in \(.*\); do$/\1/p')"
+expect_eq "every image build passes only VERSION" "build-args: VERSION=\${{ needs.prepare.outputs.version }}
+build-args: VERSION=\${{ needs.prepare.outputs.version }}" "$(grep -E '^ +build-args:' "$workflow" | sed 's/^ *//')"
+grep -qE '^ +(secrets|secret-files|secret-envs):' "$workflow" && bad "an image build takes a secret" || ok
+expect_eq "both image builds use mode=max provenance" 2 "$(grep -cx '          provenance: mode=max' "$workflow")"
+expect_eq "both image builds pin the SBOM scanner" 2 \
+  "$(grep -cE '^          attests: type=sbom,generator=docker/buildkit-syft-scanner:[0-9.]+@sha256:[0-9a-f]{64}$' "$workflow")"
+grep -qE '^ +(sbom|provenance): (true|false)$' "$workflow" && bad "an image build still turns sbom or provenance on or off plainly" || ok
+publish_job="$(job_block publish)"
+grep -q 'release-images.sh promote "\$SHA" "\$VERSION" "\${tags\[@\]}"' <<<"$publish_job" && ok || bad "publish does not promote through the script"
+grep -q 'release-images.sh sign "\$VERSION"' <<<"$publish_job" && ok || bad "publish does not sign the images"
+awk '/name: Sign the images/ { s = NR } /name: Publish to npm/ { n = NR } END { exit !(s && n && s < n) }' <<<"$publish_job" &&
+  ok || bad "publish signs the images after npm"
+grep -q 'release-attest.sh "\$VERSION"' <<<"$publish_job" && ok || bad "publish does not keep the attestation bundle"
+expect_eq "npm publishes with provenance" 2 "$(grep -c 'npm publish "[^"]*" --tag "\$[A-Z_]*" --access public --provenance$' "$workflow")"
+grep -q 'Expected 10 assets' <<<"$publish_job" && ok || bad "publish does not count ten release assets"
+for action in sigstore/cosign-installer actions/attest; do
+  grep -qvE "uses: $action@[0-9a-f]{40} # v[0-9.]+$" < <(grep -E "uses: $action@" "$workflow") && bad "$action is not pinned by SHA" || ok
+done
+
+# Base images pinned by digest (AC-10), the --platform flags and AS clauses allowed.
+from_re='^FROM (--platform=[^ ]+ )?[a-z0-9./_-]+(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}( AS [a-z0-9_-]+)?$'
+for dockerfile in "$root"/deploy/*.Dockerfile; do
+  while IFS= read -r line; do
+    [[ "$line" =~ $from_re ]] && ok || bad "$(basename "$dockerfile"): not pinned by digest: $line"
+  done < <(grep -E '^FROM ' "$dockerfile")
+done
+for line in "FROM node:26" "FROM node:26-slim AS x" "FROM --platform=\$BUILDPLATFORM caddy:2.11 AS build" "FROM node@sha256:abc"; do
+  [[ "$line" =~ $from_re ]] && bad "the pin check accepts: $line" || ok
+done
+
+# dependabot.yml (AC-11): it parses, names only directories that exist, and keeps the ignores.
+yaml_json() {
+  if python3 -c 'import yaml' 2>/dev/null; then python3 -c 'import json, sys, yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1]))))' "$1"
+  elif command -v ruby >/dev/null; then ruby -ryaml -rjson -e 'puts JSON.generate(YAML.safe_load(File.read(ARGV[0])))' "$1"
+  else echo "no YAML reader (python3 with PyYAML, or ruby)" >&2; return 1; fi
+}
+if dep="$(yaml_json "$root/.github/dependabot.yml")"; then
+  ok
+  expect_eq "dependabot version" 2 "$(jq -r .version <<<"$dep")"
+  expect_eq "dependabot ecosystems" "docker docker-compose dotnet-sdk github-actions gradle npm nuget pub" \
+    "$(jq -r '[.updates[]."package-ecosystem"] | sort | join(" ")' <<<"$dep")"
+  while IFS= read -r dir; do
+    [[ -d "$root$dir" ]] && ok || bad "dependabot.yml names a missing directory: $dir"
+  done < <(jq -r '.updates[] | (.directory // empty), (.directories // [] | .[])' <<<"$dep")
+  expect_eq "every update is weekly on Monday with a cooldown, a group and a conventional prefix" "[]" \
+    "$(jq -c '[.updates[] | select(.schedule.interval != "weekly" or .schedule.day != "monday" or .cooldown["default-days"] != 7
+      or .cooldown["semver-major-days"] != 14 or (.groups | length) != 1 or ([.groups[]["update-types"]] != [["minor", "patch"]])
+      or (."commit-message".prefix | IN("ci", "build") | not) or ."commit-message".include != "scope") | ."package-ecosystem"]' <<<"$dep")"
+  expect_eq "actions use the ci prefix" "ci" "$(jq -r '.updates[] | select(."package-ecosystem" == "github-actions") | ."commit-message".prefix' <<<"$dep")"
+  jq -e '.updates[] | select(."package-ecosystem" == "npm") | .ignore[] | select(."dependency-name" == "starlight-llms-txt" and (has("update-types") | not))' \
+    <<<"$dep" >/dev/null && ok || bad "dependabot.yml does not ignore the patched starlight-llms-txt"
+  grep -q 'starlight-llms-txt@' "$root/pnpm-workspace.yaml" && ok || bad "the patched dependency moved; update dependabot.yml"
+  for eco in docker docker-compose; do
+    jq -e --arg e "$eco" '.updates[] | select(."package-ecosystem" == $e) | .ignore[] | select(."dependency-name" == "postgres" and ."update-types" == ["version-update:semver-major"])' \
+      <<<"$dep" >/dev/null && ok || bad "dependabot.yml does not hold postgres majors back for $eco"
+  done
+else
+  bad "dependabot.yml does not parse"
+fi
+
+# The docs page (AC-13): its commands use the identity, issuer and gh flags the workflow checks with.
+page="$root/website/src/content/docs/docs/operate/verify-a-release.mdx"
+fresh_job="$(job_block fresh-server)"
+page_identity='--certificate-identity "https://github.com/orvanohq/orvano/.github/workflows/release.yml@refs/tags/v$VERSION"'
+workflow_identity='identity="https://github.com/$REPOSITORY/.github/workflows/release.yml@refs/tags/v$VERSION"'
+grep -qF -- "$page_identity" "$page" && ok || bad "the docs page lost the exact identity"
+grep -qF -- "$workflow_identity" <<<"$fresh_job" && ok || bad "fresh-server lost the exact identity"
+expect_eq "the script's identity is the page's" "${page_identity#--certificate-identity }" \
+  "\"$(printf '%s' "$identity" | sed 's/0\.3\.0$/$VERSION/')\""
+for text in '--certificate-oidc-issuer https://token.actions.githubusercontent.com' \
+  '--signer-workflow orvanohq/orvano/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"' \
+  '--bundle "orvano-$VERSION.sigstore.json"' "--format '{{ json .SBOM }}'" "--format '{{ json .Provenance }}'" \
+  'npm audit signatures' 'dist.attestations.provenance'; do
+  grep -qF -- "$text" "$page" && ok || bad "the docs page lacks: $text"
+done
+for text in '--certificate-oidc-issuer https://token.actions.githubusercontent.com' \
+  '--signer-workflow "$REPOSITORY/.github/workflows/release.yml" --source-ref "refs/tags/v$VERSION"' \
+  '--bundle "orvano-$VERSION.sigstore.json"' 'npm audit signatures' 'dist.attestations.provenance.predicateType'; do
+  grep -qF -- "$text" <<<"$fresh_job" && ok || bad "fresh-server lacks: $text"
+done
+expect_eq "the page's image loop is the list" "$("$images_sh" list | paste -sd' ' -)" \
+  "$(sed -n 's/^for image in \(.*\); do$/\1/p' "$page")"
 
 printf '%d passed, %d failed\n' "$passed" "$failed"
 ((failed == 0))

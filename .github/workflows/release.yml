@@ -1,12 +1,14 @@
-# Releases (spec 0029). A pushed v* tag (v0.3.0-alpha.1, v0.3.0) builds and checks everything, pushes the two images
+# Releases (spec 0029). A pushed v* tag (v0.3.0-alpha.1, v0.3.0) builds and checks everything, pushes the six images
 # only under the candidate tag sha-<commit>, smoke tests the pulled candidate on amd64 and arm64, then waits in the
-# "release" environment for a reviewer. After approval it promotes the images to their version tags, publishes npm,
-# pub.dev and NuGet through OIDC, creates the GitHub Release, updates the CLI's Homebrew tap and Scoop bucket and opens
-# its winget pull request (spec 0077, with the only two stored secrets, both in the "release" environment), and checks
-# that a fresh server pulls and runs it.
+# "release" environment for a reviewer. After approval it promotes the images to their version tags and signs their
+# digests, publishes npm (with provenance), pub.dev and NuGet through OIDC, attests the release files and creates the
+# GitHub Release, updates the CLI's Homebrew tap and Scoop bucket and opens its winget pull request (spec 0077, with
+# the only two stored secrets, both in the "release" environment), and checks that a fresh server can verify, pull
+# and run it. Spec 0096: each image carries an SBOM and provenance, and signing and attesting need no stored secret.
 #
 # A manual run (version input) and a pull request that changes the release files are dry runs: the same builds and
-# publish dry runs with nothing pushed or published, and every file uploaded as the artifact release-<version>.
+# publish dry runs with nothing pushed or published (the images go only to a registry on the runner, signed there with
+# a throwaway key), and every file uploaded as the artifact release-<version>.
 # RELEASING.md is the runbook. The repo only allows actions pinned to a full commit SHA; the version is in the comment.
 name: Release
 
@@ -136,7 +138,8 @@ jobs:
           else
             echo "skip=false" >>"$GITHUB_OUTPUT"
           fi
-      # Provenance and SBOM stay off until feature 98 turns them on deliberately.
+      # Spec 0096: each platform image carries an SPDX SBOM and SLSA provenance as attestation manifests in the index,
+      # which Publish's signature then covers. mode=max records the build arguments, so VERSION stays the only one.
       - name: Build and push the candidate
         if: ${{ steps.existing.outputs.skip == 'false' }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -147,12 +150,20 @@ jobs:
           build-args: VERSION=${{ needs.prepare.outputs.version }}
           push: true
           tags: ghcr.io/orvanohq/${{ matrix.image }}:sha-${{ needs.prepare.outputs.sha }}
-          provenance: false
-          sbom: false
+          provenance: mode=max
+          attests: type=sbom,generator=docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - name: Check the candidate's SBOM and provenance
+        if: ${{ steps.existing.outputs.skip == 'false' }}
+        env:
+          IMAGE: ghcr.io/orvanohq/${{ matrix.image }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: .github/scripts/release-images.sh attestations "$IMAGE:sha-$SHA"
 
-  # A dry run: the same build with no registry access.
+  # A dry run: the same build, pushed only to a registry on this runner, where the candidate's attestations, the
+  # promotion by digest and the sign and verify steps run as on a tag (spec 0096, AC-8), with a key pair made here
+  # instead of the OIDC identity. Nothing leaves the runner: no registry login, no transparency log, no id-token.
   images-dry-run:
     name: Image ${{ matrix.image }} (dry run)
     needs: prepare
@@ -164,22 +175,73 @@ jobs:
     strategy:
       matrix:
         image: [orvano, orvano-executor, orvano-caddy, orvano-runtime-node22, orvano-runtime-dart3, orvano-runtime-dotnet10]
+    # The registry image is pinned by digest by hand: Dependabot does not update workflow service images.
+    services:
+      registry:
+        image: registry:3@sha256:41d26afe8fcc6a4207477775043700b6a3af939268b9d5b44b8af9bd6aeef2c0
+        ports:
+          - 5000:5000
+    env:
+      REGISTRY: localhost:5000/orvanohq
+      RELEASE_IMAGES: ${{ matrix.image }}
+      IMAGE: localhost:5000/orvanohq/${{ matrix.image }}
+      SHA: ${{ needs.prepare.outputs.sha }}
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Wait for the runner's registry
+        run: |
+          for _ in $(seq 1 30); do curl -fsS http://localhost:5000/v2/ >/dev/null && exit 0; sleep 1; done
+          echo "The registry on localhost:5000 never answered" >&2
+          exit 1
+      # The builder shares the runner's network to reach localhost:5000, which speaks plain HTTP.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build without pushing
+        with:
+          driver-opts: network=host
+          buildkitd-config-inline: |
+            [registry."localhost:5000"]
+              http = true
+      - name: Build and push to the runner's registry
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: deploy/${{ matrix.image }}.Dockerfile
           platforms: linux/amd64,linux/arm64
           build-args: VERSION=${{ needs.prepare.outputs.version }}
-          push: false
-          provenance: false
-          sbom: false
+          push: true
+          tags: localhost:5000/orvanohq/${{ matrix.image }}:sha-${{ needs.prepare.outputs.sha }}
+          provenance: mode=max
+          attests: type=sbom,generator=docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
           cache-from: type=gha,scope=${{ matrix.image }}
+      - name: Check the candidate, then promote it to the version
+        run: |
+          .github/scripts/release-images.sh attestations "$IMAGE:sha-$SHA"
+          .github/scripts/release-images.sh promote "$SHA" "$VERSION" "$VERSION"
+      # The same reads Fresh server check makes of a published image.
+      - name: Read the SBOM and provenance of both platforms
+        run: |
+          for what in SBOM Provenance; do
+            docker buildx imagetools inspect "$IMAGE:$VERSION" --format "{{ json .$what }}" |
+              jq -e 'has("linux/amd64") and has("linux/arm64")' >/dev/null ||
+              { echo "$IMAGE:$VERSION has no readable $what for both platforms" >&2; exit 1; }
+          done
+          echo "$IMAGE:$VERSION: SBOM and provenance readable for linux/amd64 and linux/arm64"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: Sign and verify with a throwaway key
+        env:
+          COSIGN_PASSWORD: ""
+          RELEASE_SIGN_KEY: ${{ runner.temp }}/cosign.key
+          RELEASE_SIGN_PUB: ${{ runner.temp }}/cosign.pub
+        run: |
+          (cd "$RUNNER_TEMP" && cosign generate-key-pair)
+          .github/scripts/release-images.sh sign "$VERSION"
+          .github/scripts/release-images.sh verify "$VERSION"
+          grep -q 'already signed' < <(.github/scripts/release-images.sh sign "$VERSION") ||
+            { echo "A second sign did not skip the signed image" >&2; exit 1; }
 
   smoke:
     name: Smoke test (${{ matrix.arch }})
@@ -342,6 +404,7 @@ jobs:
             .version == $v
             and (has("private") | not)
             and .publishConfig.provenance == true
+            and .repository.url == "git+https://github.com/orvanohq/orvano.git"
             and ([.types, (.exports | .. | strings)] | all(startswith("./dist/")))
           ' <<<"$manifest" >/dev/null || { echo "The packed package.json is wrong:" >&2; echo "$manifest" >&2; exit 1; }
           npm publish --dry-run --provenance=false --tag "$NPM_DIST_TAG" "$tgz"
@@ -519,10 +582,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
+    # id-token: the OIDC token npm, pub.dev, NuGet and Sigstore trust; attestations: the release files' provenance.
     permissions:
       contents: write
       packages: write
       id-token: write
+      attestations: write
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       SHA: ${{ needs.prepare.outputs.sha }}
@@ -601,34 +666,24 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      # Images first, because the fresh server check needs them. A later failure is fixed by rerunning the job.
+      # Images first, because the fresh server check needs them. A later failure is fixed by rerunning the job. The
+      # promotion keeps the candidate's index digest, so its SBOM and provenance come along (spec 0096, AC-3).
       - name: Promote the images
         run: |
-          digest_of() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest; }
-          for image in orvano orvano-executor orvano-caddy orvano-runtime-node22 orvano-runtime-dart3 orvano-runtime-dotnet10; do
-            repo="ghcr.io/orvanohq/$image"
-            candidate="$(digest_of "$repo:sha-$SHA")"
-            [[ "$candidate" == sha256:* ]] || { echo "No candidate $repo:sha-$SHA" >&2; exit 1; }
-            if existing="$(digest_of "$repo:$VERSION" 2>/dev/null)" && [[ "$existing" == sha256:* ]]; then
-              if [[ "$existing" != "$candidate" ]]; then
-                echo "$repo:$VERSION already points at $existing, not the candidate $candidate. Nothing changed." >&2
-                exit 1
-              fi
-              echo "- $repo:$VERSION already published ($existing), skipped" >>"$GITHUB_STEP_SUMMARY"
-              continue
-            fi
-            args=()
-            for tag in $IMAGE_TAGS; do args+=(-t "$repo:$tag"); done
-            docker buildx imagetools create "${args[@]}" "$repo@$candidate"
-            published="$(digest_of "$repo:$VERSION")"
-            [[ "$published" == "$candidate" ]] || { echo "$repo:$VERSION is $published, expected $candidate" >&2; exit 1; }
-            echo "- $repo: $IMAGE_TAGS ($candidate)" >>"$GITHUB_STEP_SUMMARY"
-          done
+          read -r -a tags <<<"$IMAGE_TAGS"
+          .github/scripts/release-images.sh promote "$SHA" "$VERSION" "${tags[@]}"
+      # Keyless: cosign trades this job's OIDC token for a short lived certificate naming release.yml at this tag, and
+      # signs each promoted digest, never a tag. A signature that already verifies is skipped (spec 0096, AC-4).
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: Sign the images
+        run: .github/scripts/release-images.sh sign "$VERSION"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      # Trusted publishing: npm trades this job's OIDC token for a one time publish token. Provenance comes from
-      # publishConfig.provenance.
+      # Trusted publishing: npm trades this job's OIDC token for a one time publish token. --provenance (and
+      # publishConfig.provenance) attaches the signed provenance statement (spec 0096, AC-6).
       - name: Publish to npm
         working-directory: ${{ runner.temp }}/release
         run: |
@@ -640,7 +695,7 @@ jobs:
           if [[ "$(npm view "orvano@$VERSION" version 2>/dev/null || true)" == "$VERSION" ]]; then
             echo "- npm orvano@$VERSION already published, skipped" | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            npm publish "orvano-$VERSION.tgz" --tag "$NPM_DIST_TAG" --access public
+            npm publish "orvano-$VERSION.tgz" --tag "$NPM_DIST_TAG" --access public --provenance
             echo "- npm orvano@$VERSION under $NPM_DIST_TAG" >>"$GITHUB_STEP_SUMMARY"
           fi
       - name: Set up Flutter
@@ -691,7 +746,7 @@ jobs:
             if [[ "$(npm view "$name@$VERSION" version 2>/dev/null || true)" == "$VERSION" ]]; then
               echo "- npm $name@$VERSION already published, skipped" | tee -a "$GITHUB_STEP_SUMMARY"
             else
-              npm publish "$tgz" --tag "$CLI_NPM_DIST_TAG" --access public
+              npm publish "$tgz" --tag "$CLI_NPM_DIST_TAG" --access public --provenance
               echo "- npm $name@$VERSION under $CLI_NPM_DIST_TAG" >>"$GITHUB_STEP_SUMMARY"
             fi
           done
@@ -717,12 +772,28 @@ jobs:
               --source https://api.nuget.org/v3/index.json --skip-duplicate
             echo "- NuGet Orvano.Sdk $VERSION" >>"$GITHUB_STEP_SUMMARY"
           fi
+      # One SLSA provenance statement for the eight files SHA256SUMS lists and SHA256SUMS itself, in GitHub's attestation
+      # store (gh attestation verify), and its Sigstore bundle as a release asset (spec 0096, AC-5).
+      - name: Attest the release files
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/release/orvano-cli-${{ needs.prepare.outputs.version }}-*
+            ${{ runner.temp }}/release/orvano-deploy-${{ needs.prepare.outputs.version }}.tar.gz
+            ${{ runner.temp }}/release/install.sh
+            ${{ runner.temp }}/release/SHA256SUMS
+      - name: Keep the attestation bundle
+        working-directory: ${{ runner.temp }}/release
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: .github/scripts/release-attest.sh "$VERSION" "$BUNDLE" .
       - name: Create the GitHub Release
         id: release
         working-directory: ${{ runner.temp }}/release
         run: |
-          assets=(orvano-deploy-"$VERSION".tar.gz orvano-cli-"$VERSION"-* install.sh SHA256SUMS)
-          [[ ${#assets[@]} -eq 9 ]] || { echo "Expected 9 assets, found ${#assets[@]}" >&2; exit 1; }
+          assets=(orvano-deploy-"$VERSION".tar.gz orvano-cli-"$VERSION"-* install.sh SHA256SUMS "orvano-$VERSION.sigstore.json")
+          [[ ${#assets[@]} -eq 10 ]] || { echo "Expected 10 assets, found ${#assets[@]}" >&2; exit 1; }
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             gh release upload "v$VERSION" "${assets[@]}" --clobber
             echo "- GitHub Release v$VERSION existed, assets replaced" >>"$GITHUB_STEP_SUMMARY"
@@ -769,9 +840,10 @@ jobs:
     needs: [prepare, publish]
     if: ${{ needs.prepare.outputs.dry_run == 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
+      attestations: read
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       RELEASES: https://github.com/${{ github.repository }}/releases/download
@@ -782,12 +854,46 @@ jobs:
           curl -fsSL --retry 3 -O "$RELEASES/v$VERSION/orvano-deploy-$VERSION.tar.gz"
           curl -fsSL --retry 3 -O "$RELEASES/v$VERSION/install.sh"
           curl -fsSL --retry 3 -O "$RELEASES/v$VERSION/SHA256SUMS"
+          curl -fsSL --retry 3 -O "$RELEASES/v$VERSION/orvano-cli-$VERSION-linux-x64.tar.gz"
+          curl -fsSL --retry 3 -O "$RELEASES/v$VERSION/orvano-$VERSION.sigstore.json"
           sha256sum --check --ignore-missing SHA256SUMS
           [[ "$(grep -c "install.sh\$" SHA256SUMS)" == 1 ]] || { echo "SHA256SUMS does not list install.sh" >&2; exit 1; }
           grep -qx "ORVANO_INSTALL_VERSION=\"$VERSION\"" install.sh || { echo "install.sh is not stamped with $VERSION" >&2; exit 1; }
           tar -xzf "orvano-deploy-$VERSION.tar.gz"
           cp orvano/.env.example orvano/.env
           printf 'POSTGRES_PASSWORD=%s\nORVANO_MASTER_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -base64 32)" >>orvano/.env
+      # The checks of the docs page "Verify a release" (spec 0096, AC-7, AC-13), as a self hoster runs them.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: Verify the image signatures, SBOMs and provenance
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          identity="https://github.com/$REPOSITORY/.github/workflows/release.yml@refs/tags/v$VERSION"
+          for image in orvano orvano-executor orvano-caddy orvano-runtime-node22 orvano-runtime-dart3 orvano-runtime-dotnet10; do
+            cosign verify "ghcr.io/orvanohq/$image:$VERSION" \
+              --certificate-identity "$identity" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+            for what in SBOM Provenance; do
+              docker buildx imagetools inspect "ghcr.io/orvanohq/$image:$VERSION" --format "{{ json .$what }}" |
+                jq -e 'has("linux/amd64") and has("linux/arm64")' >/dev/null ||
+                { echo "ghcr.io/orvanohq/$image:$VERSION has no readable $what for both platforms" >&2; exit 1; }
+            done
+            echo "- ghcr.io/orvanohq/$image:$VERSION is signed by $identity and carries its SBOM and provenance" >>"$GITHUB_STEP_SUMMARY"
+          done
+      - name: Verify the release files' attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          for file in "orvano-deploy-$VERSION.tar.gz" install.sh SHA256SUMS "orvano-cli-$VERSION-linux-x64.tar.gz"; do
+            gh attestation verify "$file" --repo "$REPOSITORY" \
+              --signer-workflow "$REPOSITORY/.github/workflows/release.yml" --source-ref "refs/tags/v$VERSION" >/dev/null
+            gh attestation verify "$file" --repo "$REPOSITORY" --bundle "orvano-$VERSION.sigstore.json" \
+              --signer-workflow "$REPOSITORY/.github/workflows/release.yml" --source-ref "refs/tags/v$VERSION" >/dev/null
+            echo "- $file: attested by the release workflow at v$VERSION (store and bundle)" >>"$GITHUB_STEP_SUMMARY"
+          done
       - name: Pull with no registry login
         working-directory: orvano
         run: |
@@ -828,6 +934,24 @@ jobs:
           done
           [[ "$actual" == "$VERSION" ]] || { echo "npx @orvano/cli@$VERSION --version printed '$actual'" >&2; exit 1; }
           echo "npx @orvano/cli@$VERSION prints $VERSION." >>"$GITHUB_STEP_SUMMARY"
+      # Every npm package has its provenance statement, and the installed tree's signatures verify (spec 0096, AC-7).
+      - name: Verify the npm provenance
+        run: |
+          for package in orvano @orvano/cli @orvano/cli-linux-x64 @orvano/cli-linux-arm64 @orvano/cli-darwin-arm64 \
+            @orvano/cli-darwin-x64 @orvano/cli-win32-x64 @orvano/cli-win32-arm64; do
+            type=""
+            for _ in $(seq 1 30); do
+              type="$(npm view "$package@$VERSION" dist.attestations.provenance.predicateType 2>/dev/null || true)"
+              [[ "$type" == https://slsa.dev/provenance/* ]] && break
+              sleep 10
+            done
+            [[ "$type" == https://slsa.dev/provenance/* ]] || { echo "$package@$VERSION has no provenance (got '$type')" >&2; exit 1; }
+          done
+          mkdir -p npm-signatures && cd npm-signatures
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "orvano@$VERSION" "@orvano/cli@$VERSION" >/dev/null
+          npm audit signatures
+          echo "Every Orvano npm package has provenance, and npm audit signatures passes." >>"$GITHUB_STEP_SUMMARY"
       - name: Run the CLI from Homebrew
         if: ${{ needs.prepare.outputs.cli_channels == 'true' }}
         env:
