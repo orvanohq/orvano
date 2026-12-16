@@ -132,6 +132,15 @@ const catalog = {
     area: "instance",
     page: "instanceSettings",
   }),
+  // Spec 0095, AC-5: Instance settings, Updates.
+  "updates.open": action({
+    text: "Updates",
+    keywords: ["update", "upgrade", "version", "release"],
+    scope: "any",
+    minRole: "admin",
+    area: "instance",
+    page: "instanceSettings",
+  }),
   "backups.back_up_now": action({
     text: "Back up now",
     keywords: ["backup", "snapshot", "instance"],

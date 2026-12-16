@@ -27,6 +27,7 @@ import type {
   WebhookEventType,
   SetupCheckItem,
   SetupCheckReport,
+  UpdateStatusReport,
 } from "@orvano/management";
 import type { FieldProblem, Page as ApiPage } from "orvano";
 
@@ -650,6 +651,41 @@ export const allPassedChecks: SetupCheckReport = setupReport([
   ),
 ]);
 
+/** `GET /v1/updates/status` (spec 0095): this server is up to date, so the Projects notice stays away. */
+export const upToDate: UpdateStatusReport = {
+  current_version: "0.4.1",
+  check: "on",
+  status: "up_to_date",
+  reason: null,
+  checked_at: "2026-12-15T09:00:00Z",
+  last_error: null,
+  latest: {
+    version: "0.4.1",
+    published_at: "2026-12-01T09:00:00Z",
+    prerelease: false,
+    release_url: "https://github.com/orvanohq/orvano/releases/tag/v0.4.1",
+  },
+  upgrade_commands: [],
+};
+
+/** A newer release is out: what the server answers then (spec 0095, AC-2). */
+export function updateAvailable(version: string): UpdateStatusReport {
+  return {
+    ...upToDate,
+    status: "update_available",
+    latest: {
+      version,
+      published_at: "2026-12-14T09:00:00Z",
+      prerelease: false,
+      release_url: `https://github.com/orvanohq/orvano/releases/tag/v${version}`,
+    },
+    upgrade_commands: [
+      `curl -fsSL https://get.orvano.dev | sudo sh -s -- --version ${version} --no-init`,
+      "sudo orvano server upgrade",
+    ],
+  };
+}
+
 /** `GET /v1/backups/status` (spec 0092): backups on, local, no backup yet. */
 export const sampleBackupStatus: BackupStatus = {
   enabled: true,
@@ -694,6 +730,7 @@ export class ApiMock {
     ["GET /v1/github/app", [{ status: 200, body: noGitHubApp }]],
     ["GET /v1/setup/checks", [{ status: 200, body: allPassedChecks }]],
     ["GET /v1/backups/status", [{ status: 200, body: sampleBackupStatus }]],
+    ["GET /v1/updates/status", [{ status: 200, body: upToDate }]],
     ["GET /v1/backups", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/auth_templates", [{ status: 200, body: sampleTemplates }]],
     ["GET /v1/email/messages", [{ status: 200, body: page([]) }]],

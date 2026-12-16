@@ -12,6 +12,7 @@ import { projectsItem } from "@/shell/nav";
 
 import { NewProjectDialog } from "./new-project-dialog";
 import { SetupCheckNotice } from "@/setup-check/setup-check-notice";
+import { UpdateNotice } from "@/updates/update-notice";
 import { useProjectUsageList } from "@/overview/usage";
 
 import {
@@ -54,6 +55,7 @@ export function ProjectsPage() {
         actions={newProject}
       />
       <SetupCheckNotice />
+      <UpdateNotice />
       {projects.isPending ? (
         <ProjectCardsLoading />
       ) : projects.isError ? (

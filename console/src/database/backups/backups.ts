@@ -152,12 +152,15 @@ export const dbBackupKindLabels: Record<string, string> = {
   nightly: "Nightly",
   manual: "Manual",
   pre_restore: "Before a restore",
+  pre_upgrade: "Before an upgrade",
   project: "Project",
 };
 
 /** Whether a backup is one of the instance's own, whose part for one project has no size of its own (AC-10). */
 export const isInstanceBackup = (backup: Pick<DbBackup, "kind">) =>
-  backup.kind === "nightly" || backup.kind === "manual";
+  backup.kind === "nightly" ||
+  backup.kind === "manual" ||
+  backup.kind === "pre_upgrade";
 
 /** Why a backup cannot be restored, in one sentence, or null when it can (`restorable`, AC-10). */
 export function notRestorableReason(
