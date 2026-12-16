@@ -225,6 +225,30 @@ test("Delete says what goes with the database, needs its name typed, and reads t
   ).toBeFocused();
 });
 
+test("Close and Escape give focus back to the row's Delete button", async ({
+  page,
+  api,
+}) => {
+  twoDatabases(api);
+  await page.goto(databasesPath);
+  await hydrated(page);
+  const opener = page.getByRole("button", {
+    name: "Delete database analytics",
+  });
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Delete analytics?" });
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  expect(api.sent("DELETE /v1/db/databases/analytics")).toHaveLength(0);
+});
+
 test("a busy database answers in the delete dialog and stays", async ({
   page,
   api,

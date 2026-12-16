@@ -672,6 +672,9 @@ function PaletteBody({
           key: resource.key,
           project,
           label: resource.label,
+          ...(resource.database === undefined
+            ? {}
+            : { database: resource.database }),
         }),
     };
   };
@@ -736,15 +739,26 @@ function PaletteBody({
         }
         continue;
       }
+      // A table chosen in another database is not in this one's list: it keeps its own database (spec 0094, AC-26).
+      const elsewhere =
+        item.kind === "table" &&
+        databaseOf(item.database ?? null) !== openDatabase;
       const list = listOf(item.kind);
-      const found = list.items.find((r) => r.key === item.key);
-      if (list.status === "success" && !list.capped && !found) {
+      const found = elsewhere
+        ? undefined
+        : list.items.find((r) => r.key === item.key);
+      if (!elsewhere && list.status === "success" && !list.capped && !found) {
         continue;
       }
       recentRows.push(
         resourceRow(
-          found ?? { kind: item.kind, key: item.key, label: item.label },
-          `recent:${item.kind}:${item.key}`,
+          found ?? {
+            kind: item.kind,
+            key: item.key,
+            label: item.label,
+            ...(item.database === undefined ? {} : { database: item.database }),
+          },
+          `recent:${item.kind}:${item.database ?? ""}:${item.key}`,
         ),
       );
     }
@@ -917,6 +931,9 @@ function PaletteBody({
                 key: resource.key,
                 project,
                 label: resource.label,
+                ...(resource.database === undefined
+                  ? {}
+                  : { database: resource.database }),
               }),
           };
         }),
