@@ -527,8 +527,8 @@ step "A project rows restore on A after a delete, and a schema change refused wi
 [[ "$(note_count)" == 2 ]] || fail "the delete left $(note_count) rows"
 # A dry run answers its own envelope: the status the call would have answered, and the result it would have carried.
 [[ "$(api POST "/v1/db/backups/$backup_local/restore" "${project_headers[@]}" -H 'Orvano-Dry-Run: true')" =~ ^20[01]$ \
-  && "$(jq -r '"\(.dry_run) \(.status) \(.result.replaced_tables | index("notes") != null)"' "$WORK/api.body")" == "true 201 true" ]] \
-  || fail "the dry run did not answer 201 naming notes: $(cat "$WORK/api.body")"
+  && "$(jq -r '"\(.dry_run) \(.status) \(.result.replaced_tables | index("default.notes") != null)"' "$WORK/api.body")" == "true 201 true" ]] \
+  || fail "the dry run did not answer 201 naming default.notes: $(cat "$WORK/api.body")"
 [[ "$(note_count)" == 2 ]] || fail "the dry run changed the rows"
 [[ "$(api POST "/v1/db/backups/$backup_local/restore" "${project_headers[@]}")" == 201 ]] \
   || fail "db_backup.restore did not answer 201: $(cat "$WORK/api.body")"

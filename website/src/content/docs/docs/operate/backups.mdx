@@ -115,7 +115,7 @@ A project's rows can be restored from the console while everything keeps running
 
 1. Open the project's **Database** page, then **Backups**.
 2. Pick a backup. A **Schema changed** badge means a table or column was added, removed or changed since then, and that backup cannot be restored into this project.
-3. Choose **Restore** (admins only). The dialog lists the tables whose rows are replaced and asks you to type the project's name.
+3. Choose **Restore** (admins only). The dialog lists the tables whose rows are replaced, in every database of the project, each named `<database>.<table>` (`default.notes`), and asks you to type the project's name.
 
 Orvano first backs up the project's current rows, then replaces **every row of every table** with the rows in the backup, in one transaction: either all of it happens or nothing does. Files, users, keys, functions and settings are not touched. The dialog shows the tables and rows restored and the safety backup's ID.
 
