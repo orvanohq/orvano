@@ -75,6 +75,7 @@ export const backupKindLabels: Record<string, string> = {
   nightly: "Nightly",
   manual: "Manual",
   pre_restore: "Before a restore",
+  pre_upgrade: "Before an upgrade",
   project: "Project",
 };
 

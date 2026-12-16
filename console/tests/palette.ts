@@ -203,6 +203,7 @@ export const effects: Record<PaletteActionId, Effect> = {
   "project.new": { dialog: "New project" },
   "members.invite": { dialog: "Invite member" },
   "backups.open": { focused: "Backups" },
+  "updates.open": { focused: "Updates" },
   "backups.back_up_now": { request: "POST /v1/backups" },
   "database.create": { dialog: "Create database" },
   "database.new_table": { dialog: "New table" },
