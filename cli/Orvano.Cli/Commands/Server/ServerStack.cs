@@ -9,8 +9,15 @@ namespace Orvano.Cli.Commands.Server;
 /// start, the health wait and orvano's address on the <c>edge</c> network. Every run takes <c>--env-file</c> and the
 /// scrubbed environment of <see cref="DockerChecks.KeepVariable"/>, never a value.
 /// </summary>
-internal sealed class ServerStack(CliContext context, ServerFolder folder, Redactor redactor)
+internal sealed class ServerStack(CliContext context, ServerFolder folder, Redactor redactor, string? composePath = null, string? extraEnvPath = null)
 {
+    /// <summary>
+    /// The same stack read from other files (spec 0095, AC-12): a staged <c>compose.yaml</c>, and a second env file that
+    /// Compose reads after <c>.env</c> (its values win). Same project name and directory, so only <c>pull</c> and
+    /// <c>--no-deps</c> one off <c>orvano</c> containers run this way; no relative bind is read from the staged folder.
+    /// </summary>
+    public ServerStack With(string compose, string envOverride) => new(context, folder, redactor, compose, envOverride);
+
     public static readonly IReadOnlyList<string> Services = ["caddy", "docker-socket-proxy", "orvano", "orvano-executor", "postgres"];
     public static readonly TimeSpan HealthTimeout = TimeSpan.FromSeconds(600);
     public static readonly TimeSpan HealthPoll = TimeSpan.FromSeconds(2);
@@ -24,8 +31,9 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
     [
         "compose", "--project-name", ServerProbe.Project,
         "--project-directory", folder.Dir,
-        "--file", folder.ComposePath,
+        "--file", composePath ?? folder.ComposePath,
         "--env-file", folder.EnvPath,
+        .. extraEnvPath is null ? Array.Empty<string>() : ["--env-file", extraEnvPath],
         .. rest,
     ];
 
@@ -101,7 +109,8 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
         }
     }
 
-    private async Task<IReadOnlyList<ComposeService>> ServicesAsync(CancellationToken cancellationToken)
+    /// <summary>Every service's state, health, image and age from <c>ps --all --format json</c>.</summary>
+    public async Task<IReadOnlyList<ComposeService>> ServicesAsync(CancellationToken cancellationToken)
     {
         var ps = await RunAsync(Compose("ps", "--all", "--format", "json"), passThrough: false, cancellationToken).ConfigureAwait(false);
         if (!ps.Succeeded)
@@ -153,9 +162,10 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
     /// <paramref name="source"/>, when set, is mounted read only at <see cref="SourceMount"/>; without
     /// <paramref name="withDependencies"/> nothing else starts (<c>--no-deps</c>).
     /// </summary>
-    public IReadOnlyList<string> RunArguments(IReadOnlyList<string> command, string? source, bool withDependencies) =>
+    public IReadOnlyList<string> RunArguments(IReadOnlyList<string> command, string? source, bool withDependencies, string? name = null) =>
         Compose([
             "run", "--rm", .. withDependencies ? Array.Empty<string>() : ["--no-deps"], "-T",
+            .. name is null ? Array.Empty<string>() : ["--name", name],
             .. source is null ? Array.Empty<string>() : ["--volume", $"{source}:{SourceMount}:ro"],
             "--entrypoint", "dotnet", "orvano", "Orvano.Host.dll", .. command,
         ]);
@@ -205,6 +215,35 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
     {
         using var lines = new BackupLines(onStage);
         var run = await DockerChecks.RunAsync(Host, arguments, cancellationToken, outputTo: lines).ConfigureAwait(false);
+        return Outcome(run, lines);
+    }
+
+    /// <summary>
+    /// <see cref="RunBackupCommandAsync"/> with a deadline (spec 0095, AC-13): past <paramref name="timeout"/> the one off
+    /// container named <paramref name="name"/> is killed, and the outcome has no result and <see cref="TimedOutExitCode"/>.
+    /// </summary>
+    public async Task<BackupOutcome> RunTimedCommandAsync(IReadOnlyList<string> arguments, string name, TimeSpan timeout, Action<string> onStage, CancellationToken cancellationToken)
+    {
+        using var lines = new BackupLines(onStage);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(timeout);
+        try
+        {
+            var run = await DockerChecks.RunAsync(Host, arguments, deadline.Token, outputTo: lines).ConfigureAwait(false);
+            return Outcome(run, lines);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            await DockerChecks.RunAsync(Host, ["rm", "--force", name], CancellationToken.None).ConfigureAwait(false);
+            return new BackupOutcome(TimedOutExitCode, $"no end within {timeout.TotalMinutes.ToString("0", CultureInfo.InvariantCulture)} minutes", null, null);
+        }
+    }
+
+    /// <summary>The exit code a timed out command reports (no process ends with it).</summary>
+    public const int TimedOutExitCode = -2;
+
+    private BackupOutcome Outcome(ProcessResult run, BackupLines lines)
+    {
         lines.Flush();
         if (!run.Started)
         {

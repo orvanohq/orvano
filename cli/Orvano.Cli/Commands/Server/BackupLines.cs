@@ -36,6 +36,9 @@ internal sealed class BackupLines(Action<string> onStage) : TextWriter
         "store_check" => "Checking the file store",
         "reconcile" => "Recording the backups and the restore",
         "done" => "Done",
+        "lock" => "Waiting for any backup or restore to end",
+        "migrate" => "Running the database migrations",
+        "record" => "Recording the upgrade",
         _ => Printable(stage),
     };
 

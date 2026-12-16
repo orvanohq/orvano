@@ -24,10 +24,13 @@ internal sealed partial class ServerFolder(CliHost host, string dir)
     public const UnixFileMode SecretMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     public const UnixFileMode SharedMode = SecretMode | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
 
-    [GeneratedRegex(@"^(\.env|compose\.yaml|Caddyfile)\.[0-9a-f]{32}\.tmp$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(\.env|compose\.yaml|Caddyfile|upgrade\.json|\.orvano-release\.json|upgrade\.env)\.[0-9a-f]{32}\.tmp$", RegexOptions.CultureInvariant)]
     private static partial Regex OwnTemp();
 
     public string Dir { get; } = dir;
+
+    /// <summary>The host the folder's writes go through (modes, clock).</summary>
+    public CliHost Host => host;
 
     public string EnvPath => Path.Combine(Dir, EnvFile);
 
@@ -47,7 +50,7 @@ internal sealed partial class ServerFolder(CliHost host, string dir)
             throw CliErrors.InputInvalid($"--dir {Dir} is a link.", "Pass the real folder, not a link to it.");
         }
 
-        foreach (var name in new[] { EnvFile, ComposeFile, CaddyFile, LockFile })
+        foreach (var name in new[] { EnvFile, ComposeFile, CaddyFile, LockFile, UpgradeFiles.RecordFile, UpgradeFiles.ReleaseFile, UpgradeFiles.PreviousFolder, UpgradeFiles.StagingFolder })
         {
             var path = Path.Combine(Dir, name);
             if (IsLink(path))
@@ -143,7 +146,7 @@ internal sealed partial class ServerFolder(CliHost host, string dir)
     /// </remarks>
     public bool HoldsOnlyOwnFiles() =>
         !Exists || Directory.EnumerateFileSystemEntries(Dir)
-            .All(path => Path.GetFileName(path) is LockFile or ComposeFile or CaddyFile || OwnTemp().IsMatch(Path.GetFileName(path))
+            .All(path => Path.GetFileName(path) is LockFile or ComposeFile or CaddyFile or UpgradeFiles.ReleaseFile || OwnTemp().IsMatch(Path.GetFileName(path))
                 || (Path.GetFileName(path) == BackupsFolder && Directory.Exists(path) && !IsLink(path)));
 
     /// <summary>A file written whole or not at all: a new temporary file, its mode set explicitly, then a move.</summary>
