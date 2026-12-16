@@ -1268,7 +1268,22 @@ grep -q 'release-images.sh promote "\$SHA" "\$VERSION" "\${tags\[@\]}"' <<<"$pub
 grep -q 'release-images.sh sign "\$VERSION"' <<<"$publish_job" && ok || bad "publish does not sign the images"
 awk '/name: Sign the images/ { s = NR } /name: Publish to npm/ { n = NR } END { exit !(s && n && s < n) }' <<<"$publish_job" &&
   ok || bad "publish signs the images after npm"
-grep -q 'release-attest.sh "\$VERSION"' <<<"$publish_job" && ok || bad "publish does not keep the attestation bundle"
+grep -qxF '          "$GITHUB_WORKSPACE/.github/scripts/release-attest.sh" "$VERSION" "$BUNDLE" .' <<<"$publish_job" &&
+  ok || bad "publish does not keep the attestation bundle through the checkout's script"
+# A step that moves its working directory cannot name a repository script by a relative path (it would exit 127).
+relative_script_steps() { # workflow file: "line: text" of each such script reference
+  awk 'function flush() { if (moved) for (i = 1; i <= n; i++) print refs[i]; moved = 0; n = 0 }
+    /^      - / || /^  [^ ]/ || /^[^ ]/ { flush() }
+    /^ +working-directory:/ && !/working-directory: \.$/ { moved = 1 }
+    /\.github\/scripts\// && !/GITHUB_WORKSPACE/ { refs[++n] = FNR ": " $0 }
+    END { flush() }' "$1"
+}
+for wf in "$root"/.github/workflows/*.yml; do
+  expect_eq "$(basename "$wf"): no relative script in a moved step" "" "$(relative_script_steps "$wf")"
+done
+bad_wf="$work/relative-script.yml"
+sed 's#"\$GITHUB_WORKSPACE/.github/scripts/release-attest.sh"#.github/scripts/release-attest.sh#' "$workflow" >"$bad_wf"
+[[ -n "$(relative_script_steps "$bad_wf")" ]] && ok || bad "the relative script check misses a moved step"
 expect_eq "npm publishes with provenance" 2 "$(grep -c 'npm publish "[^"]*" --tag "\$[A-Z_]*" --access public --provenance$' "$workflow")"
 grep -q 'Expected 10 assets' <<<"$publish_job" && ok || bad "publish does not count ten release assets"
 for action in sigstore/cosign-installer actions/attest; do
