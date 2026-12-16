@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Orvano.Wire.Ids;
@@ -29,6 +30,9 @@ public sealed class BackupEndpointTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(JsonValueKind.String, before.GetProperty("next_run_at").ValueKind);
         Assert.Equal(JsonValueKind.Null, before.GetProperty("last_succeeded").ValueKind);
         Assert.Equal(("passed", "backup_pending"), await DatabaseCheckAsync(client, admin));
+        // That check started before this point, so once the stopwatch passes Setup:Checks:MinIntervalSeconds (1 s here)
+        // the next max_age=0 read runs the check again instead of answering this run (spec 0091).
+        var sinceFirstCheck = Stopwatch.StartNew();
 
         using var created = await client.SendAsync(Request(HttpMethod.Post, "/v1/backups", admin), Cancel);
         var queued = await JsonAsync(created, HttpStatusCode.Created, Cancel);
@@ -58,6 +62,12 @@ public sealed class BackupEndpointTests(PostgresFixture postgres) : IClassFixtur
         var after = await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, "/v1/backups/status", admin), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal(JsonValueKind.Null, after.GetProperty("running").ValueKind);
         Assert.Equal(id, after.GetProperty("last_succeeded").GetProperty("id").GetString());
+        var interval = TimeSpan.FromSeconds(1.1);
+        if (sinceFirstCheck.Elapsed < interval)
+        {
+            await Task.Delay(interval - sinceFirstCheck.Elapsed, Cancel);
+        }
+
         Assert.Equal(("passed", "backup_ok"), await DatabaseCheckAsync(client, admin));
 
         await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Get, $"/v1/backups/{BackupId.New()}", admin), Cancel), HttpStatusCode.NotFound, "backup.not_found");
