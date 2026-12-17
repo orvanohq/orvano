@@ -317,4 +317,30 @@ test.describe("Agent sign in consent (spec 0063, AC-22)", () => {
     ).toBeVisible();
     await axe(page);
   });
+
+  // covers: spec 0097, SR-02 (the page approved a request the browser no longer holds)
+  test("a changed request says nothing was approved and to reload", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/agent_authorization", { status: 200, body: registered });
+    api.set(
+      "POST /v1/agent_authorization/approve",
+      problem(
+        409,
+        "agent_authorization.changed",
+        "The sign in request waiting in this browser is not the one this page showed.",
+      ),
+    );
+    await page.goto(path("/authorize/"));
+    await hydrated(page);
+    await page.getByRole("button", { name: "Allow access" }).click();
+
+    const alert = page
+      .getByRole("alert")
+      .filter({ hasText: "Another sign in started in this browser" });
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText("Nothing was approved");
+    await axe(page);
+  });
 });
