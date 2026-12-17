@@ -136,7 +136,14 @@ internal sealed partial class UpdateChecker(
             _lastError = answer.Error;
         }
 
-        LogFailed(logger, answer.Error, answer.Status);
+        if (answer.Status is { } status)
+        {
+            LogFailed(logger, answer.Error, status);
+        }
+        else
+        {
+            LogFailedNoAnswer(logger, answer.Error);
+        }
     }
 
     /// <summary>One request's outcome: an error code or a good answer (a <c>304</c>, or the newest candidate and the <c>ETag</c>).</summary>
@@ -302,7 +309,10 @@ internal sealed partial class UpdateChecker(
         new(current.Value, check, UpdateValues.Unknown, reason, checkedAt, error, null, []);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The update check failed: {Error} (status {Status}). The last good result is kept.")]
-    private static partial void LogFailed(ILogger logger, string error, int? status);
+    private static partial void LogFailed(ILogger logger, string error, int status);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The update check failed: {Error} (no answer). The last good result is kept.")]
+    private static partial void LogFailedNoAnswer(ILogger logger, string error);
 
     /// <summary>A release the server may move to.</summary>
     internal sealed record Candidate(ReleaseVersion Version, DateTimeOffset? PublishedAt);

@@ -237,6 +237,12 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
             await DockerChecks.RunAsync(Host, ["rm", "--force", name], CancellationToken.None).ConfigureAwait(false);
             return new BackupOutcome(TimedOutExitCode, $"no end within {timeout.TotalMinutes.ToString("0", CultureInfo.InvariantCulture)} minutes", null, null);
         }
+        catch (OperationCanceledException)
+        {
+            // Ctrl-C: the container would go on without its client, so it goes too; a resume runs the command again.
+            await DockerChecks.RunAsync(Host, ["rm", "--force", name], CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <summary>The exit code a timed out command reports (no process ends with it).</summary>

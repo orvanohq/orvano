@@ -1,6 +1,10 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Orvano.Modules.Backups.Commands;
+using Orvano.Modules.Backups.Engine;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
@@ -66,6 +70,38 @@ public sealed class InstanceCommandTests(PostgresFixture postgres) : IClassFixtu
         (exit, lines) = await RunAsync(host, "instance", "migrate", "--from", "0.1.0", "--backup", Backup);
         Assert.Equal(1, exit);
         Assert.Equal("restore_unfinished", Error(lines).GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task A_run_a_crash_left_running_is_no_running_backup_and_backup_create_ends_it()
+    {
+        var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+
+        // A pre_upgrade backup whose process was killed: its row says running, but nothing holds the run lock.
+        var stale = BackupId.New();
+        await ExecuteAsync(owner, """
+            INSERT INTO backups.runs (id, kind, status, target, created_at, started_at, orvano_version)
+            VALUES ($1, 'pre_upgrade', 'running', 'local', now() - interval '1 hour', now() - interval '1 hour', '0.3.0')
+            """, Cancel, stale.Value);
+        var (exit, lines) = await RunAsync(host, "instance", "status");
+        Assert.True(exit == 0, string.Join('\n', lines));
+        Assert.False(Result(lines).GetProperty("backups").GetProperty("running").GetBoolean());
+
+        // A live backup or restore holds the run lock, and only that counts as running (AC-11, backup_running).
+        var held = await BackupLocks.TryTakeRunAsync(host.Services.GetRequiredService<NpgsqlDataSource>(), Cancel);
+        Assert.NotNull(held);
+        await using (held)
+        {
+            (exit, lines) = await RunAsync(host, "instance", "status");
+            Assert.Equal(0, exit);
+            Assert.True(Result(lines).GetProperty("backups").GetProperty("running").GetBoolean());
+        }
+
+        // The resumed upgrade's backup create ends the stale run as interrupted before its own.
+        (exit, lines) = await RunAsync(host, "backup", "create", "--kind", "pre_upgrade");
+        Assert.True(exit == 0, string.Join('\n', lines));
+        Assert.Equal(["failed interrupted"], await ColumnAsync(owner, "SELECT status || ' ' || failure_reason FROM backups.runs WHERE id = $1", Cancel, stale.Value));
     }
 
     [Fact]

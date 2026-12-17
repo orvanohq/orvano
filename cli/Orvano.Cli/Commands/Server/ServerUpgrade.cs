@@ -43,6 +43,9 @@ internal static class ServerUpgrade
         var session = await ServerBackups.OpenAsync(context, redactor, dir, "upgrade", cancellationToken).ConfigureAwait(false);
         var folder = session.Folder;
         var stack = session.Stack;
+
+        // The folder lock comes before every check, so two runs cannot both pass them (a dry run reads only).
+        using var lockHeld = context.DryRun ? null : ServerBackups.Lock(session);
         var current = Pinned(session);
         var to = target.ToString();
         var record = UpgradeFiles.ReadRecord(folder);
@@ -58,7 +61,6 @@ internal static class ServerUpgrade
                 return;
             }
 
-            using var held = ServerBackups.Lock(session);
             await new UpgradeRun(context, session, flags, from, to, record).RollBackAsync("the rollback did not end and was run again", cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -166,7 +168,6 @@ internal static class ServerUpgrade
             return;
         }
 
-        using var lockHeld = ServerBackups.Lock(session);
         var stagingRoot = Path.Combine(folder.Dir, UpgradeFiles.StagingFolder);
         try
         {
@@ -302,9 +303,8 @@ internal static class ServerUpgrade
             return;
         }
 
-        using var held = ServerBackups.Lock(session);
         var run = new UpgradeRun(context, session, new UpgradeFlags(true, true, false, DefaultMigrateTimeout), record.FromVersion, record.ToVersion, record);
-        await run.StartAsync(0, cancellationToken).ConfigureAwait(false);
+        await run.StartAsync(null, cancellationToken).ConfigureAwait(false);
     }
 
     internal static void PrintPlan(CliContext context, ServerFolder folder, string from, string to, IReadOnlyList<IReadOnlyList<string>> commands, IReadOnlyList<string> steps)
@@ -418,8 +418,9 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
             UpgradeFiles.SavePrevious(Folder, from);
             Folder.Write(ServerFolder.ComposeFile, ServerAssets.Compose, ServerFolder.SharedMode);
             Folder.Write(ServerFolder.CaddyFile, ServerAssets.Caddyfile, ServerFolder.SharedMode);
+            // The settings staged in upgrade.env, so a generated secret is the one the redactor already holds.
             var env = File.ReadAllText(Folder.EnvPath);
-            var added = UpgradeFiles.Additions(Encoding.UTF8.GetString(ServerAssets.EnvExample), env);
+            var added = additions;
             var rewritten = UpgradeFiles.Rewrite(env, to, added, $"Added by orvano server upgrade from {from} to {to} on {context.Host.Time.GetUtcNow():yyyy-MM-dd}.");
             Folder.Write(ServerFolder.EnvFile, Encoding.UTF8.GetBytes(rewritten), ServerFolder.SecretMode);
             UpgradeFiles.WriteRelease(Folder, to);
@@ -430,7 +431,7 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
         }
 
         // Step 6: the migrations, by the new image.
-        var applied = 0;
+        int? applied = null;
         if (!UpgradeStages.AtLeast(_record.Stage, UpgradeStages.Migrated))
         {
             var name = $"orvano-upgrade-migrate-{Guid.NewGuid():N}";
@@ -466,7 +467,8 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
     }
 
     /// <summary>Step 7 and 8: start the stack, wait for it, record the upgrade and print the result.</summary>
-    public async Task StartAsync(int applied, CancellationToken cancellationToken)
+    /// <remarks><paramref name="applied"/> is null when the migrations ran in an earlier run, which did not keep the count.</remarks>
+    public async Task StartAsync(int? applied, CancellationToken cancellationToken)
     {
         context.Output.Notice($"Starting Orvano {to}.");
         try
@@ -490,7 +492,11 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
         context.Output.Result(result, ServerJsonContext.Default.ServerUpgradeResult, text =>
         {
             text.WriteLine($"Orvano is upgraded from {from} to {to} and running at {session.Url}");
-            text.WriteLine($"  Migrations applied: {applied.ToString(CultureInfo.InvariantCulture)}");
+            if (applied is { } count)
+            {
+                text.WriteLine($"  Migrations applied: {count.ToString(CultureInfo.InvariantCulture)}");
+            }
+
             text.WriteLine($"  Backup before the upgrade: {result.BackupId}{(result.BackupExpiresAt is null ? "" : $" (kept until {result.BackupExpiresAt})")}");
             text.WriteLine($"Undo it with {result.RollbackCommand} while that backup is kept. Everything written after the upgrade is lost then.");
         });
@@ -508,11 +514,15 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
         context.Output.Notice($"The migrations failed: {why} Rolling back to Orvano {from}.");
         try
         {
-            await Stack.StopOrvanoAsync(cancellationToken).ConfigureAwait(false);
-            if (UpgradeFiles.HasPrevious(Folder, from))
+            // Without the old files the old images would start on the new compose.yaml: stop instead.
+            if (!UpgradeFiles.HasPrevious(Folder, from))
             {
-                UpgradeFiles.RestorePrevious(Folder, from);
+                throw UpgradeErrors.RollbackFailed($"{UpgradeFiles.PreviousDir(Folder, from)} does not hold the {from} compose.yaml and Caddyfile, so they cannot be put back.",
+                    $"Put the {from} compose.yaml and Caddyfile into {UpgradeFiles.PreviousDir(Folder, from)}, then run {session.Command("upgrade")} again to finish the rollback, which restores backup {id}.");
             }
+
+            await Stack.StopOrvanoAsync(cancellationToken).ConfigureAwait(false);
+            UpgradeFiles.RestorePrevious(Folder, from);
 
             var env = File.ReadAllText(Folder.EnvPath);
             Folder.Write(ServerFolder.EnvFile, Encoding.UTF8.GetBytes(UpgradeFiles.Rewrite(env, from, [], null)), ServerFolder.SecretMode);

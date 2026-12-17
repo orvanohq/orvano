@@ -183,6 +183,9 @@ internal sealed class TestCli : IDisposable
 
     private CancellationTokenSource? _stop;
 
+    /// <summary>Stops the run now, as Ctrl+C would (from inside a fake answer).</summary>
+    public void Interrupt() => _stop?.Cancel();
+
     public async Task<int> RunAsync(params string[] args)
     {
         using var output = new StringWriter();

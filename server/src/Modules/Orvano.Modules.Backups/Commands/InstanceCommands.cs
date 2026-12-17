@@ -163,8 +163,15 @@ internal static class InstanceCommands
     {
         try
         {
+            // Running means a live backup or restore holds the run lock now; a row a crash left running does not count (backup create ends it).
+            var running = true;
+            if (await BackupLocks.TryTakeRunAsync(database, cancellationToken).ConfigureAwait(false) is { } held)
+            {
+                running = false;
+                await held.DisposeAsync().ConfigureAwait(false);
+            }
+
             await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            var running = await RunStore.AnyOpenAsync(connection, null, cancellationToken).ConfigureAwait(false);
             var succeeded = await RunStore.NewestInstanceAsync(connection, RunStatuses.Succeeded, cancellationToken).ConfigureAwait(false);
             var failed = await RunStore.NewestInstanceAsync(connection, RunStatuses.Failed, cancellationToken).ConfigureAwait(false);
             return new BackupFacts(running, succeeded, failed, succeeded?.TotalBytes);
