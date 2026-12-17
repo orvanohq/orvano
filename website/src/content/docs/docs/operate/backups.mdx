@@ -70,6 +70,8 @@ sudo orvano server backups
 
 `orvano server backup` backs up now and prints the new backup's ID. `orvano server backups` lists them, newest first, and says which ones this server can restore.
 
+Each backup has a kind: `nightly`, `manual` (yours), `pre_restore` (the safety backup a restore takes first) and `pre_upgrade` (the one `orvano server upgrade` takes before it changes anything, shown as **Before an upgrade** in the console). A `pre_upgrade` backup is kept for at least 14 days, so you can roll an upgrade back for two weeks; see [Upgrades](/docs/operate/upgrades/).
+
 Only one backup or restore runs at a time. A second one waits, or answers `backup.in_progress`.
 
 ## Restore a whole server

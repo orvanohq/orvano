@@ -1,0 +1,112 @@
+---
+title: Upgrades
+description: How Orvano tells you a new release is out, how to upgrade a server with one command, what the upgrade refuses and why, how to roll it back, and how to check a server's health.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Orvano checks once a day whether a newer release is out and tells admins in the console. Upgrading is two commands on the server: update the CLI, then run `orvano server upgrade`. It backs up first, refuses whenever the move is not safe, and rolls itself back if the database migration fails. `orvano server rollback` undoes an upgrade that went through, and `orvano server status` tells you whether every part of the server is healthy.
+
+The examples use the server folder `/opt/orvano` that `orvano server init` makes. Put your own in its place with `--dir`.
+
+## The update check
+
+Once a day (the first time a few minutes after Orvano starts), Orvano asks GitHub for the list of Orvano releases. The request carries only three fixed headers (`Accept`, `X-GitHub-Api-Version` and `User-Agent: orvano-update-check`): no version, domain, instance ID, project count or anything else about your server. Orvano keeps the answer in memory only and compares the newest release with the version it runs. A stable server compares with stable releases; a server running a prerelease (an alpha or beta) also sees newer prereleases.
+
+Admins see the result in two places:
+
+- **Instance settings**, section **Updates**: the version you run, the newest release with a link to its notes, and the two commands that upgrade to it. **Check now** asks GitHub again (at most once a minute).
+- A notice on the **Projects** page, "Orvano 0.5.0 is available", until you dismiss it. It comes back only when an even newer release appears.
+
+From code or a script, read the same answer with `update.get_status` (admins only; `orvano updates status` in the CLI):
+
+<Sample file="typescript/update-status.ts" />
+
+| Setting in `.env`               | Default                | What it does                                                                                                     |
+| ------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_UPDATE_CHECK`           | `true`                 | `false` turns the check off: Orvano never sends the request, and the Updates section links to the releases page. |
+| `ORVANO_UPDATE_FEED_URL`        | GitHub's releases list | Another address that answers the same JSON, such as a mirror inside your network.                                |
+| `ORVANO_UPDATE_FEED_ALLOW_HTTP` | `false`                | Lets that address be plain `http`, for a mirror on a private network.                                            |
+
+After you change `.env`, run `sudo docker compose up -d` in `/opt/orvano`.
+
+When a check fails (no network, a GitHub rate limit), Orvano keeps the last answer and tries again within the hour. After 7 days without a good answer the status turns `unknown` with the reason `stale`.
+
+## Upgrade a server
+
+Run these on the server, in order. The Updates section shows them with the right version filled in:
+
+```sh
+curl -fsSL https://get.orvano.dev | sudo sh -s -- --version 0.5.0 --no-init
+sudo orvano server upgrade
+```
+
+The first command installs the CLI of the new version and nothing else. If you installed the CLI with Homebrew, Scoop, winget or npm, update it with that tool instead. The second command always upgrades to **the CLI's own version**: the CLI carries that version's `compose.yaml`, `Caddyfile` and `.env.example`.
+
+Run it inside `tmux` or `screen`, so a lost connection does not cut it short. If it is cut short anyway, run `sudo orvano server upgrade` again: it picks up where it stopped.
+
+The upgrade shows its plan and asks you to type `upgrade` (`--yes` skips that in a script; `--dry-run` shows the plan and changes nothing). Then it:
+
+1. Pulls the new images while Orvano keeps running.
+2. Stops Orvano and takes a **backup** of the kind `pre_upgrade`, so nothing is written after it.
+3. Keeps the old `compose.yaml` and `Caddyfile` in `previous/<old version>/`, writes the new ones, sets `ORVANO_VERSION` in `.env` and adds any setting the new `.env.example` has that your `.env` lacks. A setting you commented out stays commented out.
+4. Runs the new version's database migrations.
+5. Starts every service on the new version and waits until they are healthy.
+
+It ends with the backup's ID, how long it is kept, and the rollback command. The audit log gets `instance.upgraded`.
+
+### Downtime
+
+Orvano is stopped from step 2 to step 5: usually a few minutes, longer when the backup is large. Meanwhile Caddy answers `502` for the API, the console, functions and server rendered sites, and function calls in flight end. Static sites on the sites domain are served by Orvano too, so they are down as well. Pick a quiet moment.
+
+### What the upgrade refuses
+
+Before it changes anything, the upgrade checks that the move is safe. Each refusal changes nothing and says how to go on:
+
+| Code and reason                             | Why                                                                                                                                                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cli.upgrade_downgrade`                     | The CLI is older than the server. An upgrade only moves forward; to go back, use `orvano server rollback`.                                                                                                         |
+| `cli.upgrade_blocked`, `local_changes`      | You changed `compose.yaml` or `Caddyfile` since `server init` or the last upgrade wrote them. Move your changes to `compose.override.yaml`, or pass `--replace-local-changes` (the old files stay in `previous/`). |
+| `cli.upgrade_blocked`, `stack_unhealthy`    | A service is not running or not healthy. Fix it first (`orvano server status` shows which), so a failure is never blamed on the upgrade.                                                                           |
+| `cli.upgrade_blocked`, `version_mismatch`   | The running containers are not on the version `.env` pins. Run `sudo docker compose up -d` in the folder first.                                                                                                    |
+| `cli.upgrade_blocked`, `upgrade_unfinished` | An earlier upgrade did not finish. Run that version's upgrade again, or roll it back.                                                                                                                              |
+| `cli.upgrade_blocked`, `restore_unfinished` | A restore did not finish. Finish it with `orvano server restore`, or give it up with `--abandon`.                                                                                                                  |
+| `cli.upgrade_blocked`, `backup_running`     | A backup or restore is running. Wait for it to end.                                                                                                                                                                |
+| `cli.upgrade_blocked`, `low_disk`           | The backup folder lacks room for the backup. The message names the folder and both sizes.                                                                                                                          |
+| `cli.upgrade_version_skip`                  | The new version cannot take a database from yours directly. Upgrade to the version the message names first.                                                                                                        |
+| `cli.upgrade_baseline_changed`              | The new version cannot migrate this database in place (see [Before v1.0](#before-v10)), or the database was migrated by a newer Orvano.                                                                            |
+| `cli.server_images_unavailable`             | The new images cannot be pulled yet. A release can be listed a little before its images are ready; try again in a few minutes.                                                                                     |
+
+### When the upgrade fails
+
+- **The backup fails**: Orvano starts again on the old version, and the command fails with `cli.upgrade_failed` and the backup's reason. Nothing else changed.
+- **The migration fails**: the upgrade rolls itself back. The old files and version come back, the `pre_upgrade` backup is restored, and Orvano starts on the old version with the database exactly as it was before the upgrade. Nothing is lost, because Orvano was stopped since that backup. Pass `--no-rollback` to keep the stack stopped instead, for example to look at the database first; then roll back with `sudo orvano server rollback`.
+- **The new version does not become healthy**: the upgrade does not roll back on its own, because the new version may already have served requests and a slow start may still recover. Check `sudo orvano server status`, then wait, fix the cause, or roll back.
+
+`/opt/orvano/upgrade.json` records every step of the last upgrade, without any secret.
+
+## Roll an upgrade back
+
+```sh
+sudo orvano server rollback
+```
+
+It brings back the previous version and restores the `pre_upgrade` backup the upgrade took. **Everything written since that backup is lost**: rows, users, uploaded files, deployments, settings. Roll back soon after an upgrade, and prefer it to fixing data by hand only when the new version does not work for you.
+
+It asks you to type `rollback` (or `--yes`), then pulls the old images, stops Orvano, puts back the old `compose.yaml`, `Caddyfile` and version, restores the backup the same way `orvano server restore` does (with its own safety backup of the newer state first) and starts the stack. Functions and Next.js sites are rebuilt from their kept sources on the old runtimes, as after any restore.
+
+Only the last upgrade can be rolled back, and only while its backup is kept: at least 14 days (`ORVANO_BACKUP_RETENTION_DAYS` when that is longer). Otherwise `cli.rollback_unavailable` says why, and you can still restore any backup of the old version with `orvano server restore` after installing that version.
+
+## Check a server
+
+```sh
+sudo orvano server status
+```
+
+It reports the version `.env` pins and the CLI's own version (and suggests an upgrade when the CLI is newer), each service's state, health and image, the database and its migrations, the last backups, and the last upgrade with its rollback command while that is still possible. It ends with one verdict and exits `0` when the server is healthy, or `9` (`cli.server_unhealthy`) naming what is wrong. It never sends anything off the server, so you can run it from a monitoring job. `--json` prints the same as one document.
+
+## Before v1.0
+
+Until the first beta, Orvano may still rebuild a database schema's first migration instead of adding a new one. An upgrade between two alpha versions across such a change is refused with `cli.upgrade_baseline_changed` and nothing changed. The way across is a fresh install of the new version: back up your data the way your app needs, install the new version on a new folder or server, and move your data over. From the first beta on, every schema change adds a migration, and every upgrade from a beta or later runs in place.
+
+The first version that `orvano server upgrade` can start from is the first release that includes it; a server installed before that moves to it by a fresh install.

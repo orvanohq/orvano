@@ -51,6 +51,7 @@ export const sidebar = [
     label: "Operate",
     items: [
       { slug: "docs/operate/backups" },
+      { slug: "docs/operate/upgrades" },
       { slug: "docs/operate/verify-a-release" },
     ],
   },
