@@ -75301,7 +75301,7 @@
         "tags": [
           "user"
         ],
-        "summary": "Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change.",
+        "summary": "Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change. An agent token may change labels and blocking only.",
         "operationId": "user.update",
         "parameters": [
           {
@@ -76252,7 +76252,7 @@
         "tags": [
           "user"
         ],
-        "summary": "Start a session for a user your backend has already checked (custom sign in). The answer holds the user's access token and refresh token; hand them to the user's app.",
+        "summary": "Start a session for a user your backend has already checked (custom sign in). The answer holds the user's access token and refresh token; hand them to the user's app. An API key only: agent tokens are refused.",
         "operationId": "user.create_session",
         "parameters": [
           {
