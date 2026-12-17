@@ -1,7 +1,7 @@
 # 0097. Security review and threat model
 
 **Date**: 2026-12-16
-**Status**: Proposed
+**Status**: Accepted
 
 ## Summary
 
