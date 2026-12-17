@@ -12,8 +12,10 @@ using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Permissions;
 using Orvano.Modules.Auth.SigningKeys;
 using Orvano.Modules.Auth.UserSessions;
+using Orvano.Wire;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
@@ -29,7 +31,7 @@ namespace Orvano.Modules.Auth.Users;
 internal static partial class UserEndpoints
 {
     private const string CreateTool = """
-        Create a real end user of the project, for testing the app: email (optional, 3 to 254 characters, unique in the project ignoring case) and labels (optional, at most 20, each 1 to 36 lowercase letters, digits, _ and -). The user has no password and no session; the app signs them in through its own sign in methods (get_auth_config shows which are on), such as a magic link or passcode sent to that email. Label it test so it is easy to find and remove. Labels can be principals in table and bucket rules (label:staff), so a label gives the user what those rules give it. Answers the user: its id (usr_...), email, email_verified, labels and created_at. Try it first with dry_run: true; list users with list_users.
+        Create a real end user of the project, for testing the app: email (optional, 3 to 254 characters, unique in the project ignoring case) and labels (optional, at most 20, each 1 to 36 lowercase letters, digits, _ and -). The user has no password and no session; the app signs them in through its own sign in methods (get_auth_config shows which are on), such as a magic link or passcode sent to that email. Labels can be principals in table and bucket rules (label:staff), so a label gives the user what those rules give it; an agent token needs the admin scope to give labels (agent.approval_required otherwise), and may always remove them. Answers the user: its id (usr_...), email, email_verified, labels and created_at. Try it first with dry_run: true; list users with list_users.
         """;
 
     public static void Map(RouteGroupBuilder users)
@@ -40,7 +42,7 @@ internal static partial class UserEndpoints
             .RequiresScope(ApiScopes.AuthWrite)
             .WithName("user.create")
             .WithSummary("Create an end user of the project, with an optional email. Users from sign in methods are created by those methods.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserEmailTaken)
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserEmailTaken, AccessErrors.AgentApprovalRequired)
             .McpTool("create_test_user", "Create a test user", CreateTool);
 
         users.MapGet("/{user_id}", GetAsync)
@@ -68,6 +70,7 @@ internal static partial class UserEndpoints
         CreateUserRequest request,
         NpgsqlDataSource database,
         ITenantContext tenant,
+        HttpContext http,
         IOutboxWriter outbox,
         IAuditWriter audit,
         ChangeCommitter committer,
@@ -94,6 +97,11 @@ internal static partial class UserEndpoints
             return PlatformErrors.ValidationFailed.Problem([.. errors]);
         }
 
+        if (labels is { Count: > 0 } && IsAgentUnderRules(tenant, http))
+        {
+            return UserLabels.AgentMayNotAdd();
+        }
+
         var (projectId, organizationId) = Tenant(tenant);
         var user = User.Create(projectId, email, time.GetUtcNow(), labels: labels);
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -117,6 +125,10 @@ internal static partial class UserEndpoints
 
         return ApiResults.Created($"/v1/users/{user.Id}", UserBody.From(user));
     }
+
+    /// <summary>An agent token without <c>admin</c> (spec 0097, SR-25): it may not add labels.</summary>
+    internal static bool IsAgentUnderRules(ITenantContext tenant, HttpContext http) =>
+        tenant.Actor.Type == ActorType.Agent && http.CallerScopesOf()?.Contains(PermissionScopes.Admin) != true;
 
     private static async Task<Results<Ok<UserBody>, ProblemResult>> GetAsync(
         [FromRoute(Name = "user_id")] UserId userId,

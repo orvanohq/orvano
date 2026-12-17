@@ -282,7 +282,7 @@ The MCP tools are `list_room_rules`, `create_room_rule`, `update_room_rule` and 
 The console table editor, a server key and an `admin` agent token all skip rules, so they prove nothing. Test as the callers the rules name:
 
 - As a guest: an agent token without `admin` reads as a guest, so `query_rows` shows exactly what guests see.
-- As a user: `create_test_user` (MCP) makes a real user with an email and `labels`; label it `test`. Sign in as that user through the app's own sign in method, then read and write as the app does.
+- As a user: `create_test_user` (MCP) makes a real user with an email and `labels` (giving labels needs the agent token's `admin` scope); label it `test`. Sign in as that user through the app's own sign in method, then read and write as the app does.
 - Try the rows a user must not reach too: another user's row should be missing, not forbidden.
 
 For more, read `get_doc database/permissions`, `get_doc storage/permissions` and `get_doc realtime/room-rules`.

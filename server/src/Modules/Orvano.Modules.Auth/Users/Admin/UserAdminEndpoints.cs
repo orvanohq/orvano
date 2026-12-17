@@ -44,8 +44,8 @@ internal static class UserAdminEndpoints
         users.MapPatch("/{user_id}", UpdateAsync)
             .RequiresScope(ApiScopes.AuthWrite)
             .WithName("user.update")
-            .WithSummary("Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change. An agent token may change labels and blocking only.")
-            .WithErrors([.. ProjectCodes, AuthErrors.UserNotFound, AuthErrors.UserEmailTaken, AuthErrors.Busy]);
+            .WithSummary("Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change. An agent token may change blocking and remove labels; adding a label needs its admin scope.")
+            .WithErrors([.. ProjectCodes, AuthErrors.UserNotFound, AuthErrors.UserEmailTaken, AuthErrors.Busy, AccessErrors.AgentApprovalRequired]);
 
         users.MapDelete("/{user_id}", DeleteAsync)
             .RequiresScope(ApiScopes.AuthWrite)
@@ -153,11 +153,12 @@ internal static class UserAdminEndpoints
         [FromRoute(Name = "user_id")] UserId userId,
         UpdateUserRequest request,
         ITenantContext tenant,
+        HttpContext http,
         UserAdmin users,
         CancellationToken cancellationToken)
     {
         // Spec 0097, SR-01: an agent never sets how a person signs in (a password, or the email a link or code goes to),
-        // which would let it act as that user after its own token ends. Labels and blocking stay open to it (spec 0067).
+        // which would let it act as that user after its own token ends. Blocking and removing labels stay open to it (spec 0067); adding a label needs admin (SR-25).
         if (tenant.Actor.Type == ActorType.Agent && (request.Password.HasValue || request.Email.HasValue || request.EmailVerified.HasValue))
         {
             return PlatformErrors.AuthForbidden.Problem(
@@ -166,7 +167,8 @@ internal static class UserAdminEndpoints
         }
 
         var (projectId, organizationId) = UserEndpoints.Tenant(tenant);
-        return await users.UpdateAsync(projectId, organizationId, userId, request, cancellationToken).ConfigureAwait(false);
+        return await users.UpdateAsync(projectId, organizationId, userId, request, cancellationToken,
+            mayAddLabels: !UserEndpoints.IsAgentUnderRules(tenant, http)).ConfigureAwait(false);
     }
 
     private static Task<Results<NoContent, ProblemResult>> DeleteAsync(

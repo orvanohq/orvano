@@ -31,16 +31,22 @@ public sealed class McpAppToolTests(PostgresFixture postgres, MailpitFixture mai
         var (_, token) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: [ApiScopes.AuthRead, ApiScopes.AuthWrite]);
         await using var mcp = await host.McpAsync(token, Cancel);
 
-        var dry = await mcp.CallToolAsync("create_test_user", Args(("email", "tester@example.com"), ("labels", new[] { "test" }), ("dry_run", true)), cancellationToken: Cancel);
+        var dry = await mcp.CallToolAsync("create_test_user", Args(("email", "tester@example.com"), ("dry_run", true)), cancellationToken: Cancel);
         Assert.False(dry.IsError, dry.Text());
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.users", Cancel));
 
-        var made = await mcp.CallToolAsync("create_test_user", Args(("email", "tester@example.com"), ("labels", new[] { "test" })), cancellationToken: Cancel);
+        // Spec 0097, SR-25: labels are rule principals, so giving one needs the admin scope.
+        var labelled = await mcp.CallToolAsync("create_test_user", Args(("email", "tester@example.com"), ("labels", new[] { "test" })), cancellationToken: Cancel);
+        Assert.True(labelled.IsError);
+        Assert.Contains("agent.approval_required", labelled.Text(), StringComparison.Ordinal);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.users", Cancel));
+
+        var made = await mcp.CallToolAsync("create_test_user", Args(("email", "tester@example.com")), cancellationToken: Cancel);
         Assert.False(made.IsError, made.Text());
         Assert.Equal("tester@example.com", made.Structured().GetProperty("email").GetString());
         Assert.False(made.Structured().GetProperty("has_password").GetBoolean());
 
-        var listed = await mcp.CallToolAsync("list_users", Args(("label", "test")), cancellationToken: Cancel);
+        var listed = await mcp.CallToolAsync("list_users", Args(("search", "tester@")), cancellationToken: Cancel);
         Assert.False(listed.IsError, listed.Text());
         Assert.Equal("tester@example.com", Assert.Single(listed.Structured().GetProperty("data").EnumerateArray()).GetProperty("email").GetString());
 

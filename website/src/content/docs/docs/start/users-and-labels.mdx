@@ -46,7 +46,7 @@ The same operations sit behind these endpoints, which take `Orvano-Project` like
 
 ## From an agent
 
-An [agent token](/docs/start/agent-tokens/) lists users with `auth.read` (the MCP tool `list_users`) and creates them with `auth.write` (`create_test_user`), handy for test accounts. It reads the sign in methods with `auth.read` (`get_auth_config`) and changes them with `auth.write` (`configure_auth`); turning a method or sign up on or off also needs the `admin` scope, since it decides who may sign in. Users' names and emails are data written by your users, and the tools tell the agent so.
+An [agent token](/docs/start/agent-tokens/) lists users with `auth.read` (the MCP tool `list_users`) and creates them with `auth.write` (`create_test_user`), handy for test accounts. It reads the sign in methods with `auth.read` (`get_auth_config`) and changes them with `auth.write` (`configure_auth`); turning a method or sign up on or off also needs the `admin` scope, since it decides who may sign in. An agent never sets a user's password, email or verified state, and never starts a session for a user; it may block a user and remove labels, but giving a user a label also needs the `admin` scope, since a label gives that user what your rules give it. Users' names and emails are data written by your users, and the tools tell the agent so.
 
 ## Labels
 

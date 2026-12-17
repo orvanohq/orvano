@@ -317,7 +317,8 @@ public sealed class ApiStartupTests
             ["agent_token.limit_reached"] = 409,
             ["agent_token.dry_run_only"] = 403,
             ["agent.approval_required"] = 403,
-            // Spec 0063: the consent page's two answers.
+            // Spec 0063: the consent page's answers; spec 0097 adds changed.
+            ["agent_authorization.changed"] = 409,
             ["agent_authorization.decided"] = 409,
             ["agent_authorization.not_found"] = 404,
             ["agent_token.invalid"] = 401,
