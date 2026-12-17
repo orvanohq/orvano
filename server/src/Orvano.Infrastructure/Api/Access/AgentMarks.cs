@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -24,6 +25,21 @@ public sealed class AgentSelfRevokeMetadata
     public static readonly AgentSelfRevokeMetadata Instance = new();
 
     private AgentSelfRevokeMetadata()
+    {
+    }
+}
+
+/// <summary>
+/// Marks a <c>client</c> or <c>server</c> endpoint no agent token may call, whatever its scopes (spec 0097, SR-01): the
+/// <c>Authorize</c> stage answers <c>403</c> <c>auth.forbidden</c> before the handler, dry run or not. For an operation whose
+/// answer hands out a credential for someone else (a user's session) that an agent must never hold.
+/// </summary>
+public sealed class RefusesAgentsMetadata
+{
+    /// <summary>The one instance.</summary>
+    public static readonly RefusesAgentsMetadata Instance = new();
+
+    private RefusesAgentsMetadata()
     {
     }
 }
@@ -66,6 +82,14 @@ public static class AgentConventions
         return builder.WithMetadata(new AllowsAgentsMetadata(null));
     }
 
+    /// <summary>No agent token may call this endpoint (see <see cref="RefusesAgentsMetadata"/>).</summary>
+    public static TBuilder RefusesAgents<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithMetadata(RefusesAgentsMetadata.Instance);
+    }
+
     /// <summary>Marks <c>agent_token.revoke_current</c> (see <see cref="AgentSelfRevokeMetadata"/>).</summary>
     public static TBuilder AgentSelfRevoke<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder
@@ -103,14 +127,35 @@ public static class AgentCoverage
         foreach (var endpoint in sources.SelectMany(s => s.Endpoints).OfType<RouteEndpoint>())
         {
             var marks = endpoint.Metadata.GetOrderedMetadata<AllowsAgentsMetadata>();
+            var route = "/" + (endpoint.RoutePattern.RawText ?? "").TrimStart('/');
+            var methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [];
+            var name = $"{string.Join(",", methods)} {route}";
+            var surface = endpoint.Metadata.GetMetadata<SurfaceMetadata>()?.Surface;
+            var refuses = endpoint.Metadata.GetMetadata<RefusesAgentsMetadata>() is not null;
+            if (refuses && surface is not (ApiSurface.Client or ApiSurface.Server))
+            {
+                violations.Add($"{name} refuses agents but is not a client or server endpoint. A management endpoint refuses them by having no agent mark.");
+            }
+
+            // Spec 0097, SR-01: a secret shown once never reaches an agent. Where an agent can call the operation (a
+            // client or server endpoint that needs a caller, or a management endpoint with an agent mark), the handler
+            // withholds the secret from it (.WithholdsSecretFromAgents()) or the endpoint refuses agents.
+            var reachable = surface is ApiSurface.Client or ApiSurface.Server
+                ? endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null
+                : marks.Count > 0;
+            if (reachable
+                && !refuses
+                && endpoint.Metadata.GetMetadata<SecretResponseMetadata>() is not null
+                && endpoint.Metadata.GetMetadata<SecretWithheldFromAgentsMetadata>() is null)
+            {
+                violations.Add($"{name} answers a secret shown once and an agent can call it. Add .WithholdsSecretFromAgents() (and answer an agent null) or .RefusesAgents().");
+            }
+
             if (marks.Count == 0)
             {
                 continue;
             }
 
-            var route = "/" + (endpoint.RoutePattern.RawText ?? "").TrimStart('/');
-            var methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [];
-            var name = $"{string.Join(",", methods)} {route}";
             if (marks.Count > 1)
             {
                 violations.Add($"{name} carries {marks.Count} agent marks. Keep exactly one.");
@@ -139,6 +184,13 @@ public static class AgentCoverage
             if (marks[^1].Scope is { } scope && ApiScopes.IsRead(scope) && methods.Any(ApiPaths.IsMutating))
             {
                 violations.Add($"{name} makes a change and allows agents with the read scope {scope}. A change needs a write scope.");
+            }
+
+            // Spec 0097, SR-11: a change takes a write scope, so a mark with no scope sits only on a read (or on the
+            // token's own revoke, the one change any agent may make).
+            if (marks[^1].Scope is null && methods.Any(ApiPaths.IsMutating) && endpoint.Metadata.GetMetadata<AgentSelfRevokeMetadata>() is null)
+            {
+                violations.Add($"{name} makes a change and allows agents with no scope. A change needs a write scope: use .AllowsAgents(ApiScopes.<Scope>).");
             }
         }
 

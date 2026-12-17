@@ -92,6 +92,9 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface? Surfac
     /// <summary>The endpoint is <c>agent_token.revoke_current</c>, the one change an agent may always make (spec 0033).</summary>
     public bool AgentSelfRevoke => Endpoint.Metadata.GetMetadata<AgentSelfRevokeMetadata>() is not null;
 
+    /// <summary>An endpoint no agent token may call, whatever its scopes (spec 0097, SR-01).</summary>
+    public bool RefusesAgents => Endpoint.Metadata.GetMetadata<RefusesAgentsMetadata>() is not null;
+
     // Routing's own 405 endpoint is no RouteEndpoint and carries no surface: it passes, so spec 0006's answer stays.
     public static V1Endpoint? Of(HttpContext context) =>
         ApiPaths.MatchedV1Endpoint(context) is { } endpoint
@@ -330,7 +333,11 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
                 return;
             }
 
-            if (endpoint.RequiresSession || (endpoint.Surface == ApiSurface.Management && endpoint.AllowsAgents is null))
+            // Spec 0097: SR-01 adds .RefusesAgents(), and SR-10 an untagged /v1 route, which every other caller is refused on too.
+            if (endpoint.RequiresSession
+                || endpoint.RefusesAgents
+                || (endpoint.Surface is null && endpoint.Endpoint is RouteEndpoint)
+                || (endpoint.Surface == ApiSurface.Management && endpoint.AllowsAgents is null))
             {
                 await writer.WriteAsync(context, PlatformErrors.AuthForbidden, AgentNotAllowed).ConfigureAwait(false);
                 return;

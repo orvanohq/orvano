@@ -51,9 +51,10 @@ internal static partial class UserEndpoints
 
         users.MapPost("/{user_id}/sessions", CreateSessionAsync)
             .RequiresScope(ApiScopes.AuthWrite)
+            .RefusesAgents()
             .WithSecretResponse()
             .WithName("user.create_session")
-            .WithSummary("Start a session for a user your backend has already checked (custom sign in). The answer holds the user's access token and refresh token; hand them to the user's app.")
+            .WithSummary("Start a session for a user your backend has already checked (custom sign in). The answer holds the user's access token and refresh token; hand them to the user's app. An API key only: agent tokens are refused.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserNotFound, AuthErrors.UserBlocked);
 
         users.MapDelete("/{user_id}/sessions", EndSessionsAsync)
