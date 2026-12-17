@@ -706,8 +706,12 @@ site_get() { # path; prints "<status code> <body>" from https://smoke.sites.loca
 [[ "$(site_get /some/deep/link)" == "200 <html>smoke site</html>" ]] || fail "a deep link did not reach the fallback: '$(site_get /some/deep/link)'"
 [[ "$(site_get /__orvano/env.js)" == '200 window.__ORVANO_ENV__ = Object.freeze({"API_URL":"https://api.example.com","ORVANO_ENVIRONMENT":"production"});' ]] \
   || fail "env.js answered '$(site_get /__orvano/env.js)'"
-[[ "$(curl -sS --max-time 10 --cacert "$ROOT_CERT" --connect-to "localhost:443:127.0.0.1:$HTTPS_PORT" -o /dev/null -w '%{http_code}' \
-  'https://localhost/sites/tls/ask?domain=smoke.sites.localhost')" == 404 ]] || fail "the TLS ask endpoint answered on the public address"
+# Spec 0097, SR-09: orvano's routing also takes a trailing slash, so Caddy refuses every path under the ask, not only
+# the exact one.
+for ask in /sites/tls/ask /sites/tls/ask/ /Sites/TLS/Ask; do
+  [[ "$(curl -sS --max-time 10 --cacert "$ROOT_CERT" --connect-to "localhost:443:127.0.0.1:$HTTPS_PORT" -o /dev/null -w '%{http_code}' \
+    "https://localhost$ask?domain=smoke.sites.localhost")" == 404 ]] || fail "the TLS ask endpoint answered on the public address at $ask"
+done
 pass "a site deployed with promote -> its page, a deep link and env.js on https://smoke.sites.localhost; /sites/tls/ask -> 404 from outside"
 
 # Spec 0087, AC-21: the GitHub link and alias reads answer on a site with no link (the smoke has no GitHub App).
