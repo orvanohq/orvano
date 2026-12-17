@@ -83,7 +83,7 @@ export class UserServerService {
    * Create an end user of the project, with an optional email. Users from sign in methods are created by those methods.
    *
    * Needs the scope auth.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
    */
   create(
     body: CreateUserRequest = {},
@@ -131,10 +131,10 @@ export class UserServerService {
   }
 
   /**
-   * Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change. An agent token may change labels and blocking only.
+   * Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change. An agent token may change blocking and remove labels; adding a label needs its admin scope.
    *
    * Needs the scope auth.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
    */
   update(
     userId: UserId,
@@ -339,7 +339,7 @@ export class UserServerDryRun {
    * Create an end user of the project, with an optional email. Users from sign in methods are created by those methods.
    *
    * Needs the scope auth.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
    */
   create(
     body: CreateUserRequest = {},
@@ -362,10 +362,10 @@ export class UserServerDryRun {
   }
 
   /**
-   * Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change. An agent token may change labels and blocking only.
+   * Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change. An agent token may change blocking and remove labels; adding a label needs its admin scope.
    *
    * Needs the scope auth.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
    */
   update(
     userId: UserId,

@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Errors;
 using Orvano.Wire.Errors;
 
 namespace Orvano.Modules.Auth.Users;
@@ -12,6 +14,15 @@ namespace Orvano.Modules.Auth.Users;
 /// </summary>
 internal static partial class UserLabels
 {
+    /// <summary>
+    /// Spec 0097, SR-25: an agent token without <c>admin</c> may remove a user's labels but never add one. A label is a
+    /// principal in table and bucket rules, so adding one to a user whose email the agent chose would give a person
+    /// rule privileges the token's own scopes never held, for as long as that person's session lives.
+    /// </summary>
+    public static ProblemResult AgentMayNotAdd() =>
+        AccessErrors.AgentApprovalRequired.Problem(
+            "Giving a user a label gives them what the project's rules give that label, and this agent token does not hold the admin scope. It may remove labels; a person adds them.");
+
     /// <summary>The most labels one user holds.</summary>
     public const int MaxPerUser = 20;
 

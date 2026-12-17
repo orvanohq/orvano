@@ -74930,7 +74930,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent.approval_required, agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -75033,12 +75033,13 @@
         "x-mcp": {
           "tool": "create_test_user",
           "title": "Create a test user",
-          "description": "Create a real end user of the project, for testing the app: email (optional, 3 to 254 characters, unique in the project ignoring case) and labels (optional, at most 20, each 1 to 36 lowercase letters, digits, _ and -). The user has no password and no session; the app signs them in through its own sign in methods (get_auth_config shows which are on), such as a magic link or passcode sent to that email. Label it test so it is easy to find and remove. Labels can be principals in table and bucket rules (label:staff), so a label gives the user what those rules give it. Answers the user: its id (usr_...), email, email_verified, labels and created_at. Try it first with dry_run: true; list users with list_users.",
+          "description": "Create a real end user of the project, for testing the app: email (optional, 3 to 254 characters, unique in the project ignoring case) and labels (optional, at most 20, each 1 to 36 lowercase letters, digits, _ and -). The user has no password and no session; the app signs them in through its own sign in methods (get_auth_config shows which are on), such as a magic link or passcode sent to that email. Labels can be principals in table and bucket rules (label:staff), so a label gives the user what those rules give it; an agent token needs the admin scope to give labels (agent.approval_required otherwise), and may always remove them. Answers the user: its id (usr_...), email, email_verified, labels and created_at. Try it first with dry_run: true; list users with list_users.",
           "read_only": false,
           "destructive": false,
           "idempotent": false
         },
         "x-orvano-errors": [
+          "agent.approval_required",
           "agent_token.dry_run_only",
           "agent_token.expired",
           "agent_token.invalid",
@@ -75302,7 +75303,7 @@
         "tags": [
           "user"
         ],
-        "summary": "Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change. An agent token may change labels and blocking only.",
+        "summary": "Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change. An agent token may change blocking and remove labels; adding a label needs its admin scope.",
         "operationId": "user.update",
         "parameters": [
           {
@@ -75410,7 +75411,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent.approval_required, agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -75535,6 +75536,7 @@
         },
         "x-orvano-scope": "auth.write",
         "x-orvano-errors": [
+          "agent.approval_required",
           "agent_token.dry_run_only",
           "agent_token.expired",
           "agent_token.invalid",

@@ -144,10 +144,11 @@ internal sealed partial class UserAdmin(
     /// <summary>
     /// AC-3 to AC-7: changes any subset of the email, the verified state, the password, the labels and the block. Checks
     /// run in the spec's order: the body's shape, the user, the password rules, the cross field rules, then the email's
-    /// uniqueness. A body that changes nothing writes nothing.
+    /// uniqueness. A body that changes nothing writes nothing. With <paramref name="mayAddLabels"/> false (an agent
+    /// without <c>admin</c>, spec 0097, SR-25) the new labels must be a subset of the locked row's.
     /// </summary>
     public async Task<Results<Ok<UserBody>, ProblemResult>> UpdateAsync(ProjectId projectId, OrganizationId organizationId, UserId userId,
-        UpdateUserRequest request, CancellationToken cancellationToken)
+        UpdateUserRequest request, CancellationToken cancellationToken, bool mayAddLabels = true)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -229,6 +230,11 @@ internal sealed partial class UserAdmin(
         if (user is null)
         {
             return SessionStarter.UserNotFound(userId);
+        }
+
+        if (!mayAddLabels && newLabels is not null && newLabels.Except(user.Labels, StringComparer.Ordinal).Any())
+        {
+            return UserLabels.AgentMayNotAdd();
         }
 
         if (settingPassword && !string.Equals(user.EmailNormalized, checkedEmailNormalized, StringComparison.Ordinal))

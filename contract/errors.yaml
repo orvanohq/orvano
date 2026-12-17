@@ -78,7 +78,7 @@ errors:
   - code: "agent.approval_required"
     status: 403
     title: "A person must approve this"
-    description: "An agent token may not make this change: it is an admin only change (room rules, bucket rules or `public`, webhooks, email sends and topics, opening a function's invoke rule or changing the code it runs) that the token's scopes do not cover. The `detail` names the reason. Nothing ran. A migration that drops data or changes rules no longer answers this: it waits for a person's approval instead (spec 0061)."
+    description: "An agent token may not make this change: it is an admin only change (room rules, bucket rules or `public`, webhooks, email sends and topics, opening a function's invoke rule or changing the code it runs, giving a user a label) that the token's scopes do not cover. The `detail` names the reason. Nothing ran. A migration that drops data or changes rules no longer answers this: it waits for a person's approval instead (spec 0061)."
     default_hint: "A person must make this change in the console, or give the agent a token with the admin scope where that is enough."
     docs_path: "/docs/start/agent-tokens/"
     type: "https://orvano.dev/errors/agent.approval_required"
