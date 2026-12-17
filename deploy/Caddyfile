@@ -61,7 +61,7 @@
 	# route keeps the order written: the certificate check (spec 0076) is for Caddy alone, on the internal network,
 	# so the public address refuses it before anything reaches orvano.
 	route {
-		respond /sites/tls/ask 404
+		respond /sites/tls/ask* 404
 		reverse_proxy orvano:8080 {
 			# Spec 0083: only the custom domain block below may mark a request as a custom domain's.
 			header_up -Orvano-Custom-Domain
@@ -80,7 +80,7 @@
 	import sites_tls_{$ORVANO_SITES_TLS:on_demand}
 	encode zstd gzip
 	route {
-		respond /sites/tls/ask 404
+		respond /sites/tls/ask* 404
 		reverse_proxy orvano:8080 {
 			header_up -Orvano-Custom-Domain
 			flush_interval -1
@@ -102,7 +102,7 @@ https:// {
 	}
 	encode zstd gzip
 	route {
-		respond /sites/tls/ask 404
+		respond /sites/tls/ask* 404
 		reverse_proxy orvano:8080 {
 			header_up Orvano-Custom-Domain 1
 			flush_interval -1
