@@ -53,6 +53,7 @@ export const sidebar = [
       { slug: "docs/operate/backups" },
       { slug: "docs/operate/upgrades" },
       { slug: "docs/operate/verify-a-release" },
+      { slug: "docs/operate/security" },
     ],
   },
   {

@@ -400,8 +400,8 @@ test.describe("AC-6: the docs home", () => {
   // spec 0089 adds Install on a server before Install a release, and Coolify and Dokploy after it.
   // spec 0093 adds Monitoring after Check your server; spec 0092 adds the Operate group with Backups and restore.
   // spec 0094 adds Databases at the head of Database.
-  // spec 0095 adds Upgrades after Backups and restore; spec 0096 adds Verify a release after Upgrades.
-  test("the sidebar starts with Start here, holding Overview, Install on a server, Install a release, Coolify and Dokploy, Known gaps in the alpha, Check your server, Monitoring, Function sandbox, First run, Setup check, Members and roles, Projects and platforms, The project overview, The command palette, API keys, Agent tokens, MCP server, MCP sign in with OAuth, MCP resources and prompts, Local MCP server, Skills for coding agents, Docs for agents, Approvals, The AI area, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Operate (Backups and restore, Upgrades, Verify a release), then Database (Databases first), then Storage, then Realtime, then Functions, then Sites, then Webhooks, then CLI (quickstart, start a project, config as code, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
+  // spec 0095 adds Upgrades after Backups and restore; spec 0096 adds Verify a release after Upgrades; spec 0097 adds Security after it.
+  test("the sidebar starts with Start here, holding Overview, Install on a server, Install a release, Coolify and Dokploy, Known gaps in the alpha, Check your server, Monitoring, Function sandbox, First run, Setup check, Members and roles, Projects and platforms, The project overview, The command palette, API keys, Agent tokens, MCP server, MCP sign in with OAuth, MCP resources and prompts, Local MCP server, Skills for coding agents, Docs for agents, Approvals, The AI area, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Operate (Backups and restore, Upgrades, Verify a release, Security), then Database (Databases first), then Storage, then Realtime, then Functions, then Sites, then Webhooks, then CLI (quickstart, start a project, config as code, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -462,6 +462,7 @@ test.describe("AC-6: the docs home", () => {
       "Backups and restore",
       "Upgrades",
       "Verify a release",
+      "Security",
       "Databases",
       "Tables and migrations",
       "Permissions",
@@ -691,6 +692,37 @@ async function expectRing(
 }
 
 // Spec 0088, AC-20: the command palette page lists every action of the console's catalog, with its lowest role.
+test.describe("the security page (spec 0097, AC-7)", () => {
+  test("has its heading, links SECURITY.md and the threat model, and is in the Operate group", async ({
+    page,
+  }) => {
+    await page.goto("/docs/operate/security/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Security",
+    );
+    await expect(
+      page.locator(
+        'main a[href="https://github.com/orvanohq/orvano/blob/main/SECURITY.md"]',
+      ),
+    ).toHaveText("SECURITY.md");
+    await expect(
+      page.locator(
+        'main a[href="https://github.com/orvanohq/orvano/blob/main/docs/security/threat-model.md"]',
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "What stays your job" }),
+    ).toBeVisible();
+
+    await page.goto("/docs/operate/upgrades/");
+    await page
+      .locator(".sidebar-content")
+      .getByRole("link", { name: "Security", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/docs\/operate\/security\/$/);
+  });
+});
+
 test.describe("the command palette page", () => {
   test("lists every palette action with its lowest role", async ({ page }) => {
     const source = readFileSync(

@@ -1,0 +1,48 @@
+---
+title: Security
+description: What Orvano defends on your server, what stays your job, and how to report a vulnerability.
+---
+
+Orvano runs other people's code, holds your users' data and hands out credentials to people, apps and AI agents. This page says, in plain words, what Orvano defends and what stays your job when you run it. The full threat model, with every boundary, its threats, its controls and the tests that prove them, is [`docs/security/threat-model.md`](https://github.com/orvanohq/orvano/blob/main/docs/security/threat-model.md) in the repository.
+
+## Report a vulnerability
+
+Report it privately, never in a public issue. [SECURITY.md](https://github.com/orvanohq/orvano/blob/main/SECURITY.md) says how, what to include and what happens next.
+
+## What Orvano defends
+
+Each line is one trust boundary of the threat model.
+
+- **The internet to Caddy.** HTTPS on every host, certificates only for names you verified, and nothing but Caddy's ports open.
+- **Caddy to Orvano.** Forwarded addresses are trusted only from Caddy, and a site or custom domain host never reaches the API, the console or MCP.
+- **The console.** Session cookies are `__Host-` cookies, every change needs the console's own origin and a CSRF header, and every member's role is checked on every request.
+- **Projects.** A key, a user, an agent or a function key works only in its own project, whatever header it sends.
+- **Your app's users.** Sign in codes and links work once, refresh tokens rotate and a reused one ends the session, and sign in answers never say whether an account exists.
+- **API keys.** Each key holds only the scopes you gave it and never reaches the console's endpoints.
+- **AI agents.** An agent token is limited by its scopes and by its issuer's current role, never sees a secret shown once, never holds a user's credentials, and never deletes anything until a person approves it. You approve an agent's sign in only for the request the page showed you.
+- **Function calls.** The invoke rule is checked before any secret opens, and a function key works only for its own call.
+- **Realtime.** An event reaches a subscriber only if the REST API would show them that row or file.
+- **Database rules.** Your tables are protected by row level security under each project's own role; no SQL is built from request text, and the SQL console only reads.
+- **The sandbox.** Code you deploy runs in a locked down container on its own network, reaches the internet only through an allowlisted proxy, and never reaches the Docker socket.
+- **Builds.** Uploaded sources are checked file by file, and a build gets no secret.
+- **Sites and custom domains.** A site is served on its own host, apart from the API, and sets no cookie.
+- **Outbound requests.** A webhook or any other URL a project gives never reaches your private network or the cloud metadata address.
+- **Storage.** Every file action follows the bucket's rules, every download is an attachment, and signed links cover exactly one file.
+- **Backups and upgrades.** Backups are encrypted as they stream, and an upgrade backs up first and rolls back on its own.
+- **Releases.** Every release is signed and attested, so you can check what you run (see [Verify a release](/docs/operate/verify-a-release/)).
+- **Email.** Email links are signed, and an opt out belongs to the user alone.
+- **Logs and telemetry.** Credentials are scrubbed from logs, and exported traces and metrics carry only allowlisted fields.
+- **Secrets.** Stored secrets are encrypted under your master key, and Orvano reaches Postgres as a login row level security applies to.
+
+## What stays your job
+
+- Keep the master key and the backup key off the server's own backups, in a secret store, and never commit them.
+- Keep the server, its kernel and Docker patched, SSH locked down, and only Caddy's ports open. Compose publishes only those.
+- Run the sandbox under gVisor (`runsc`) where your host supports it. See [Function sandbox](/docs/start/function-sandbox/).
+- Leave `Webhooks:AllowPrivateRanges` off, and put `Sites:BaseUrl` on its own domain, apart from your instance host.
+- Verify each release before you upgrade, and back up before every upgrade. See [Upgrades](/docs/operate/upgrades/).
+- Review the audit log, member roles and agent tokens from time to time.
+
+## Known limits
+
+Orvano is in alpha. A security review against the threat model fixed every high finding before the public beta. The medium and low ones left are tracked in the repository's scope and fixed release by release. An external penetration test is planned before any hosted offering. See also [Known gaps in the alpha](/docs/start/known-gaps/).
