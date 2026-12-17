@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Backups.Engine;
+using Orvano.Modules.Backups.Jobs;
 using Orvano.Modules.Backups.Persistence;
 using Orvano.Modules.Backups.Restore;
 using Orvano.Modules.Backups.Targets;
@@ -122,6 +123,9 @@ public static class BackupCommands
         {
             lines.Stage("backup");
             var runner = provider.GetRequiredService<BackupRunner>();
+
+            // A run a crash left behind (a killed upgrade, say) ends as failed first, as the backup job does.
+            await BackupCleanup.FailInterruptedAsync(database, runner, except: null, cancellationToken).ConfigureAwait(false);
             var outcome = await runner.RunAsync(new BackupRequest(BackupId.New(), command.Kind, null, Queued: false, RequestedBy.Cli), cancellationToken).ConfigureAwait(false);
             var run = outcome.Run!;
             if (!outcome.Succeeded)

@@ -412,6 +412,67 @@ public sealed class ServerUpgradeCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Ctrl_c_during_the_migrations_removes_their_container_and_a_rerun_migrates_again()
+    {
+        ScriptStatus();
+        ScriptBackup();
+        _cli.Docker.On("instance migrate", _ =>
+        {
+            _cli.Interrupt();
+            throw new OperationCanceledException();
+        });
+
+        Assert.NotEqual(0, await RunAsync("server", "upgrade", "--yes", "--json"));
+        Assert.Contains(Lines, line => line.StartsWith("rm --force orvano-upgrade-migrate-", StringComparison.Ordinal));
+        Assert.Equal("running", (string?)Record["status"]);
+        Assert.Equal("swapped", (string?)Record["stage"]);
+
+        // The rerun keeps the backup (orvano stayed stopped) and runs the migrations again.
+        _cli.Docker.Runs.Clear();
+        _cli.Docker.Running = false;
+        ScriptMigrate();
+        Assert.True(await RunAsync("server", "upgrade", "--yes", "--json") == 0, _cli.Error);
+        Assert.DoesNotContain(Lines, line => line.Contains("backup create", StringComparison.Ordinal));
+        Assert.Equal("succeeded", (string?)Record["status"]);
+    }
+
+    [Fact]
+    public async Task The_automatic_rollback_stops_when_the_old_files_are_gone()
+    {
+        ScriptStatus();
+        ScriptBackup();
+        ScriptRestore();
+        _cli.Docker.On("instance migrate", _ =>
+        {
+            Directory.Delete(Path.Combine(Dir, "previous", "0.3.0"), recursive: true);
+            return new ProcessResult(1, """{"error":{"reason":"migration_failed","message":"It failed."}}""" + "\n", "");
+        });
+
+        Assert.Equal(ExitCodes.Failed, await RunAsync("server", "upgrade", "--yes", "--json"));
+
+        Assert.Equal("cli.rollback_failed", (string?)_cli.ErrorJson["error"]!["code"]);
+        Assert.Contains(Backup, (string?)_cli.ErrorJson["error"]!["hint"], StringComparison.Ordinal);
+        Assert.DoesNotContain(Lines, line => line.Contains("backup restore", StringComparison.Ordinal));
+        Assert.True(IndexOf("up --detach --remove-orphans") < 0, string.Join('\n', Lines));
+        Assert.Equal("rolling_back", (string?)Record["stage"]);
+    }
+
+    [Fact]
+    public void Saving_the_old_files_keeps_their_folder_even_below_three_newer_ones()
+    {
+        var folder = new ServerFolder(_cli.Host(TextWriter.Null, TextWriter.Null), Dir);
+        foreach (var version in new[] { "0.5.0", "0.6.0", "0.7.0" })
+        {
+            Directory.CreateDirectory(Path.Combine(Dir, "previous", version));
+        }
+
+        UpgradeFiles.SavePrevious(folder, "0.3.0");
+
+        Assert.True(UpgradeFiles.HasPrevious(folder, "0.3.0"));
+        Assert.Equal(["0.3.0", "0.6.0", "0.7.0"], Directory.EnumerateDirectories(Path.Combine(Dir, "previous")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task No_rollback_leaves_orvano_stopped_on_the_new_files()
     {
         ScriptStatus();
@@ -450,6 +511,9 @@ public sealed class ServerUpgradeCommandTests : IDisposable
         Assert.Equal(0, await RunAsync("server", "upgrade", "--yes", "--json"));
         Assert.Equal("succeeded", (string?)Record["status"]);
         Assert.DoesNotContain(Lines, line => line.Contains("instance migrate", StringComparison.Ordinal));
+
+        // An earlier run applied the migrations, so this one does not claim a count.
+        Assert.Null(_cli.OutJson["migrations_applied"]);
     }
 
     [Fact]

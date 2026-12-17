@@ -157,7 +157,8 @@ internal static partial class UpgradeFiles
             .Where(entry => entry.Version is not null && new FileInfo(entry.Path).LinkTarget is null)
             .OrderByDescending(entry => entry.Version)
             .ToList();
-        foreach (var old in versions.Skip(KeepPrevious))
+        // The folder just written is always kept, whatever its version: a rollback needs it.
+        foreach (var old in versions.Where(entry => !string.Equals(Path.GetFileName(entry.Path), version, StringComparison.Ordinal)).Skip(KeepPrevious - 1))
         {
             Directory.Delete(old.Path, recursive: true);
         }

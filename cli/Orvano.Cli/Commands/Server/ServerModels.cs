@@ -107,7 +107,7 @@ internal sealed record InstanceMigrated(int MigrationsApplied, string? State);
 
 // ---- What orvano server upgrade, rollback and status print with --json (spec 0095, AC-11 to AC-17) --------------
 
-internal sealed record ServerUpgradeResult(string FromVersion, string ToVersion, string? BackupId, string? BackupExpiresAt, int MigrationsApplied, string RollbackCommand);
+internal sealed record ServerUpgradeResult(string FromVersion, string ToVersion, string? BackupId, string? BackupExpiresAt, int? MigrationsApplied, string RollbackCommand);
 
 internal sealed record ServerUpgradeCurrent(string Version, bool AlreadyRunning);
 
