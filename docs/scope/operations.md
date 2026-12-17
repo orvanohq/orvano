@@ -110,10 +110,19 @@ Spec [0096](../specs/0096-supply-chain-hardening/index.md) · code in `.github/w
   - [x] The docs page, `RELEASING.md` and the `AGENTS.md` lines (AC-13, AC-14)
 - [ ] Verify it: `/check verify supply chain hardening` (local checks pass, see `verify.md`; tick after the pull request's release dry run passes, and the tag steps after the first tag)
 
-### 99. Security review & threat model · needs a decision · Beta
+### 99. Security review & threat model · in-progress · Beta
 A written threat model and a review of every security critical area against it, before strangers run this on their servers.
 **Done when:** the threat model covers auth, tenant isolation, RLS, the function sandbox, agent tokens and the approval queue, cookies and uploaded files; each area is reviewed against it; every high finding is fixed and has a test.
-- [ ] Design it (spec): `/architect security review & threat model`
+Spec [0097](../specs/0097-security-review-threat-model/index.md) · code in `docs/security/threat-model.md`, `website/src/content/docs/docs/operate/security.mdx`, `SECURITY.md`, `server/tests/Orvano.ArchitectureTests/ThreatModelDriftTests.cs`. Decided: STRIDE per trust boundary (B1 to B20) with an asset register and attacker levels; severity Critical, High, Medium, Low, where a high finding crosses a project, an account, the sandbox, a role or a secret; every high fixed here with a test that fails first; unfixed findings carry no exploit detail.
+- [x] Design it (spec): `/architect security review & threat model`
+- [ ] Build it: `/develop security review & threat model`
+  - [ ] The threat model and its drift test (AC-1, AC-2, AC-3)
+  - [ ] Review and fix auth, the API surfaces, tenant SQL and agents (B3 to B7, B10) (AC-3 to AC-6, AC-10)
+  - [ ] Review and fix function calls, the sandbox, builds, sites, realtime and storage (B8, B9, B11 to B13, B15) (AC-3 to AC-6, AC-10)
+  - [ ] Review and fix the edge, outbound, backups, the release, email, logs and secrets (B1, B2, B14, B16 to B20) (AC-3 to AC-6, AC-10)
+  - [ ] The public security page and `SECURITY.md` (AC-7, AC-8, AC-9)
+- [ ] Verify it: `/check verify security review & threat model`
+- [ ] Test it: `/test security review & threat model`
 
 ## M11 (Phase 3: Launch)
 
