@@ -13,6 +13,7 @@ using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Ai.AgentTokens;
 using Orvano.Modules.Ai.Persistence;
 using Orvano.Wire;
@@ -43,8 +44,8 @@ internal static partial class AgentAuthorizationEndpoints
             .RequiresProject()
             .WithSecretResponse()
             .WithName("agent_authorization.approve")
-            .WithSummary("Approve the MCP client sign in waiting in this browser: the client gets an agent token in this project with the name, scopes, lifetime and dry run switch chosen here. Answers where to send the browser.")
-            .WithErrors(OAuthErrors.NotFound, OAuthErrors.Decided, AiErrors.AgentTokenLimitReached, AccessErrors.CsrfFailed);
+            .WithSummary("Approve the MCP client sign in waiting in this browser: the client gets an agent token in this project with the name, scopes, lifetime and dry run switch chosen here. Send the request_tag the read answered, so only the request the person saw is approved. Answers where to send the browser.")
+            .WithErrors(OAuthErrors.NotFound, OAuthErrors.Decided, OAuthErrors.Changed, AiErrors.AgentTokenLimitReached, AccessErrors.CsrfFailed);
 
         group.MapPost("/deny", DenyAsync)
             .RequiresSession()
@@ -54,7 +55,8 @@ internal static partial class AgentAuthorizationEndpoints
     }
 
     private static async Task<Results<Ok<AgentAuthorizationRequestBody>, ProblemResult>> GetAsync(
-        HttpContext context, NpgsqlDataSource database, ITenantContext tenant, IOptionsMonitor<AiOptions> options, TimeProvider time, CancellationToken cancellationToken)
+        HttpContext context, NpgsqlDataSource database, ITenantContext tenant, IKeyedHash keyedHash, IOptionsMonitor<AiOptions> options, TimeProvider time,
+        CancellationToken cancellationToken)
     {
         if (!OAuthEndpoints.IsEnabled(options.CurrentValue))
         {
@@ -95,7 +97,8 @@ internal static partial class AgentAuthorizationEndpoints
             AgentAuthorizationRequestBody.Ip(tenant.ClientIp),
             request.CreatedAt,
             request.ExpiresAt,
-            request.Status));
+            request.Status,
+            OAuthSecrets.ConsentTag(keyedHash, request.HandleHash)));
     }
 
     private static async Task<Results<Ok<AgentAuthorizationDecisionBody>, ProblemResult>> ApproveAsync(
@@ -108,6 +111,7 @@ internal static partial class AgentAuthorizationEndpoints
         IAuditWriter audit,
         IDryRunContext dryRun,
         PublicUrl publicUrl,
+        IKeyedHash keyedHash,
         IOptionsMonitor<AiOptions> options,
         AiMetrics metrics,
         TimeProvider time,
@@ -141,6 +145,13 @@ internal static partial class AgentAuthorizationEndpoints
         if (AgentAuthCookie.HashOf(context.Request) is not { } hash)
         {
             return NotFound();
+        }
+
+        // Spec 0097, SR-02: the cookie names the request waiting in this browser now, which a later sign in started in
+        // the same browser replaces. Approve only the request the page read.
+        if (!OAuthSecrets.ConsentTagMatches(keyedHash, hash, body.RequestTag))
+        {
+            return OAuthErrors.Changed.Problem("The sign in request waiting in this browser is not the one this page showed.");
         }
 
         var lifetime = (int)(grant.ExpiresAt - now).TotalSeconds;

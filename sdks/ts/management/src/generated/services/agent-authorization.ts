@@ -41,11 +41,11 @@ export class AgentAuthorizationService {
   }
 
   /**
-   * Approve the MCP client sign in waiting in this browser: the client gets an agent token in this project with the name, scopes, lifetime and dry run switch chosen here. Answers where to send the browser.
+   * Approve the MCP client sign in waiting in this browser: the client gets an agent token in this project with the name, scopes, lifetime and dry run switch chosen here. Send the request_tag the read answered, so only the request the person saw is approved. Answers where to send the browser.
    *
    * Needs the role developer.
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.limit_reached`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_authorization.changed`, `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.limit_reached`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   approve(
     body: ApproveAgentAuthorizationRequest,
@@ -99,11 +99,11 @@ export class AgentAuthorizationDryRun {
   }
 
   /**
-   * Approve the MCP client sign in waiting in this browser: the client gets an agent token in this project with the name, scopes, lifetime and dry run switch chosen here. Answers where to send the browser.
+   * Approve the MCP client sign in waiting in this browser: the client gets an agent token in this project with the name, scopes, lifetime and dry run switch chosen here. Send the request_tag the read answered, so only the request the person saw is approved. Answers where to send the browser.
    *
    * Needs the role developer.
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.limit_reached`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_authorization.changed`, `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.limit_reached`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   approve(
     body: ApproveAgentAuthorizationRequest,

@@ -91,6 +91,11 @@ export function explain(error: unknown): FormMessage {
           title: "This sign in request has ended",
           body: "Start again from your app.",
         };
+      case "agent_authorization.changed":
+        return {
+          title: "Another sign in started in this browser",
+          body: "Nothing was approved. Reload this page to see which app is asking now, then answer again.",
+        };
       case "agent_authorization.decided":
         return {
           title: "This sign in request was already answered",

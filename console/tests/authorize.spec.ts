@@ -34,6 +34,7 @@ const registered: AgentAuthorizationRequest = {
   created_at: new Date(Date.now() - 2 * 60_000).toISOString(),
   expires_at: new Date(Date.now() + 8 * 60_000).toISOString(),
   status: "pending",
+  request_tag: "dGFnLW9mLXRoZS1yZXF1ZXN0LXNob3duLW9uLXRoZS1wYWdl",
 };
 
 const published: AgentAuthorizationRequest = {
@@ -212,6 +213,7 @@ test.describe("Agent sign in consent (spec 0063, AC-22)", () => {
     expect(sent[0].headers["orvano-project"]).toBe(sampleProject.id);
     expect(sent[0].headers["orvano-csrf"]).toBeTruthy();
     expect(sent[0].body).toEqual({
+      request_tag: registered.request_tag,
       name: "Claude Code",
       scopes: ["database.read", "storage.write"],
       expires_in_seconds: 28800,

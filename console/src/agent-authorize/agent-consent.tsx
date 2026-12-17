@@ -329,6 +329,7 @@ function ApproveForm({
     setMessage(null);
     try {
       const decision = await approve(values.project, {
+        request_tag: request.request_tag,
         name: values.name,
         scopes: values.scopes,
         expires_in_seconds: Number(values.lifetime),

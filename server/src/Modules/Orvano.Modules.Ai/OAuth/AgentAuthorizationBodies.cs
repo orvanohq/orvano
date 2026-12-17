@@ -27,6 +27,7 @@ internal sealed record AgentAuthorizationClientBody(OAuthClientId Id, string Cli
 /// <param name="CreatedAt">When the sign in started.</param>
 /// <param name="ExpiresAt">Until when it can be answered.</param>
 /// <param name="Status">Always <c>pending</c>: only a waiting request gets this answer.</param>
+/// <param name="RequestTag">Names this request without revealing it. Send it back as <c>request_tag</c> when you approve: Orvano refuses the approve when the request waiting in this browser is no longer this one.</param>
 internal sealed record AgentAuthorizationRequestBody(
     AgentAuthorizationClientBody Client,
     string? ClientHost,
@@ -41,7 +42,8 @@ internal sealed record AgentAuthorizationRequestBody(
     string? ApproverIp,
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
-    string Status)
+    string Status,
+    string RequestTag)
 {
     public static string? Ip(IPAddress? address) => address?.IsIPv4MappedToIPv6 == true ? address.MapToIPv4().ToString() : address?.ToString();
 }
@@ -49,6 +51,11 @@ internal sealed record AgentAuthorizationRequestBody(
 /// <summary>What the person allows the MCP client: the agent token it gets in the project in <c>Orvano-Project</c>.</summary>
 internal sealed class ApproveAgentAuthorizationRequest
 {
+    /// <summary>The <c>request_tag</c> from <c>agent_authorization.get</c>: the request this approve is for.</summary>
+    [Required]
+    [StringLength(64)]
+    public required string RequestTag { get; init; }
+
     /// <summary>The agent's name: 1 to 63 characters after trimming, no control characters.</summary>
     [Required(AllowEmptyStrings = true)]
     public required string Name { get; init; }

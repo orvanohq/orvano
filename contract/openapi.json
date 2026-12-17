@@ -2404,7 +2404,7 @@
         "tags": [
           "agent_authorization"
         ],
-        "summary": "Approve the MCP client sign in waiting in this browser: the client gets an agent token in this project with the name, scopes, lifetime and dry run switch chosen here. Answers where to send the browser.",
+        "summary": "Approve the MCP client sign in waiting in this browser: the client gets an agent token in this project with the name, scopes, lifetime and dry run switch chosen here. Send the request_tag the read answered, so only the request the person saw is approved. Answers where to send the browser.",
         "operationId": "agent_authorization.approve",
         "requestBody": {
           "content": {
@@ -2517,7 +2517,7 @@
             }
           },
           "409": {
-            "description": "agent_authorization.decided, agent_token.limit_reached",
+            "description": "agent_authorization.changed, agent_authorization.decided, agent_token.limit_reached",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -2570,6 +2570,7 @@
         },
         "x-orvano-role": "developer",
         "x-orvano-errors": [
+          "agent_authorization.changed",
           "agent_authorization.decided",
           "agent_authorization.not_found",
           "agent_token.expired",
@@ -80476,7 +80477,8 @@
           "approver_ip",
           "created_at",
           "expires_at",
-          "status"
+          "status",
+          "request_tag"
         ],
         "type": "object",
         "properties": {
@@ -80538,6 +80540,9 @@
             "format": "date-time"
           },
           "status": {
+            "type": "string"
+          },
+          "request_tag": {
             "type": "string"
           }
         },
@@ -81090,11 +81095,17 @@
       },
       "ApproveAgentAuthorizationRequest": {
         "required": [
+          "request_tag",
           "name",
           "scopes"
         ],
         "type": "object",
         "properties": {
+          "request_tag": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },

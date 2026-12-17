@@ -106,7 +106,7 @@ public sealed class AgentOAuthHygieneTests(PostgresFixture postgres) : IClassFix
         async Task<string> ApproveAsync(string handle)
         {
             using var response = await SendAsync(Consent(HttpMethod.Post, "/v1/agent_authorization/approve", admin, handle, project,
-                new { name = "Claude Code", scopes = new[] { "database.read" } }));
+                Tagged(host, handle, new { name = "Claude Code", scopes = new[] { "database.read" } })));
             var code = QueryOf((await JsonOf(response)).GetProperty("redirect_to").GetString()!)["code"];
             secrets.Add(code);
             return code;

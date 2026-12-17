@@ -3,7 +3,11 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Infrastructure.Secrets;
+using Orvano.Modules.Ai.OAuth;
 using static Orvano.IntegrationTests.AuthTestSupport;
 
 namespace Orvano.IntegrationTests;
@@ -94,12 +98,37 @@ public static class AgentOAuthTestSupport
         return request;
     }
 
-    /// <summary>Approves the browser's request in <paramref name="project"/> and answers <c>redirect_to</c>.</summary>
+    /// <summary>
+    /// The <c>request_tag</c> of the request with <paramref name="handle"/> on <paramref name="host"/> (spec 0097,
+    /// SR-02), computed as the server does, so a test can approve a request that <c>agent_authorization.get</c> no
+    /// longer answers (decided or expired).
+    /// </summary>
+    public static string TagOf(OrvanoAppFactory host, string handle) =>
+        OAuthSecrets.ConsentTag(host.Services.GetRequiredService<IKeyedHash>(), OAuthSecrets.HashOf(handle) ?? throw new ArgumentException("Not a handle.", nameof(handle)));
+
+    /// <summary>An approve body: <paramref name="grant"/> with the <c>request_tag</c> of <paramref name="handle"/>.</summary>
+    public static JsonObject Tagged(OrvanoAppFactory host, string handle, object grant)
+    {
+        var body = JsonSerializer.SerializeToNode(grant)!.AsObject();
+        body["request_tag"] = TagOf(host, handle);
+        return body;
+    }
+
+    /// <summary>
+    /// Approves the browser's request in <paramref name="project"/> as the console page does (it reads the request,
+    /// then approves with its <c>request_tag</c>) and answers <c>redirect_to</c>.
+    /// </summary>
     public static async Task<string> ApproveAsync(this HttpClient client, TestSession session, string handle, string project, CancellationToken cancellationToken,
         string name = "Claude Code", string[]? scopes = null, long? expiresInSeconds = null)
     {
+        string tag;
+        using (var read = await client.SendAsync(Consent(HttpMethod.Get, "/v1/agent_authorization", session, handle), cancellationToken))
+        {
+            tag = (await JsonAsync(read, HttpStatusCode.OK, cancellationToken)).GetProperty("request_tag").GetString()!;
+        }
+
         using var request = Consent(HttpMethod.Post, "/v1/agent_authorization/approve", session, handle, project,
-            new { name, scopes = scopes ?? ["database.read", "database.write"], expires_in_seconds = expiresInSeconds });
+            new { request_tag = tag, name, scopes = scopes ?? ["database.read", "database.write"], expires_in_seconds = expiresInSeconds });
         using var response = await client.SendAsync(request, cancellationToken);
         var body = await JsonAsync(response, HttpStatusCode.OK, cancellationToken);
         Assert.Equal("approved", body.GetProperty("status").GetString());

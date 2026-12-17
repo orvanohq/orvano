@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using Orvano.Infrastructure.Secrets;
 
 namespace Orvano.Modules.Ai.OAuth;
 
@@ -35,6 +36,19 @@ internal static class OAuthSecrets
         Span<byte> bytes = stackalloc byte[32];
         return Base64Url.TryDecodeFromChars(value, bytes, out var written) && written == 32 ? SHA256.HashData(bytes) : null;
     }
+
+    /// <summary>
+    /// The tag of one sign in request (spec 0097, SR-02): base64url of the <see cref="IKeyedHash"/> purpose
+    /// <c>ai.oauth.consent</c> over the request's stored handle hash, 43 characters. <c>agent_authorization.get</c>
+    /// answers it and approve must send it back, so a person approves only the request their page showed, even when the
+    /// browser's cookie was replaced by a later sign in. It names the request without revealing its handle.
+    /// </summary>
+    public static string ConsentTag(IKeyedHash keyedHash, byte[] handleHash) =>
+        Base64Url.EncodeToString(keyedHash.Compute("ai.oauth.consent", handleHash));
+
+    /// <summary>Whether <paramref name="sent"/> is the tag of the request with <paramref name="handleHash"/>, compared in fixed time.</summary>
+    public static bool ConsentTagMatches(IKeyedHash keyedHash, byte[] handleHash, string? sent) =>
+        sent is not null && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(ConsentTag(keyedHash, handleHash)), Encoding.ASCII.GetBytes(sent));
 
     /// <summary>A PKCE challenge or verifier: 43 to 128 characters of <c>[A-Za-z0-9-._~]</c> (RFC 7636).</summary>
     public static bool IsPkceValue(string? value) =>
