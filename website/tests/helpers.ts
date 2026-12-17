@@ -30,6 +30,7 @@ export const pages = [
   ["Check your server", "/docs/start/check-your-server/"],
   ["Monitoring", "/docs/start/monitoring/"],
   ["Upgrades", "/docs/operate/upgrades/"],
+  ["Security", "/docs/operate/security/"],
   ["Docs for agents", "/docs/start/docs-for-agents/"],
   ["The command palette", "/docs/start/command-palette/"],
   ["CLI quickstart", "/docs/cli/quickstart/"],
