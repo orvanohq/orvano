@@ -5,7 +5,8 @@ namespace Orvano.ArchitectureTests;
 /// <summary>
 /// The threat model (<c>docs/security/threat-model.md</c>, spec 0097, AC-3) names, for every threat, the test that proves its
 /// control. This keeps those names honest: every <c>`…Tests`</c> it names is a test class under <c>server/tests</c>, every
-/// <c>`…​.sh`</c> script it names exists, and every finding spec 0097 marks <c>fixed</c> names a test method that exists. A
+/// <c>`…​.sh`</c> script it names exists, and every finding spec 0097 marks <c>fixed</c> names a test method (or, for a fix outside the .NET code, a CI script)
+/// that exists. A
 /// renamed or deleted test fails here instead of leaving the model pointing at nothing.
 /// </summary>
 public sealed partial class ThreatModelDriftTests
@@ -50,11 +51,15 @@ public sealed partial class ThreatModelDriftTests
         var problems = new List<string>();
         foreach (var (id, evidence) in FixedFindings(spec))
         {
+            // A fix outside the .NET code (the Caddyfile) is proved by a step of a CI script instead, named by its path.
             var tests = TestMethods(evidence).ToList();
-            if (tests.Count == 0)
+            var scripts = ScriptNames(evidence).ToList();
+            if (tests.Count == 0 && scripts.Count == 0)
             {
-                problems.Add($"{id}: names no `Class.Method` test");
+                problems.Add($"{id}: names no `Class.Method` test and no `.sh` script");
             }
+
+            problems.AddRange(scripts.Where(script => !File.Exists(Path.Combine(root, script))).Select(script => $"{id}: no script {script}"));
 
             foreach (var (type, method) in tests)
             {

@@ -116,13 +116,32 @@ A written threat model and a review of every security critical area against it, 
 Spec [0097](../specs/0097-security-review-threat-model/index.md) · code in `docs/security/threat-model.md`, `website/src/content/docs/docs/operate/security.mdx`, `SECURITY.md`, `server/tests/Orvano.ArchitectureTests/ThreatModelDriftTests.cs`. Decided: STRIDE per trust boundary (B1 to B20) with an asset register and attacker levels; severity Critical, High, Medium, Low, where a high finding crosses a project, an account, the sandbox, a role or a secret; every high fixed here with a test that fails first; unfixed findings carry no exploit detail.
 - [x] Design it (spec): `/architect security review & threat model`
 - [ ] Build it: `/develop security review & threat model`
-  - [ ] The threat model and its drift test (AC-1, AC-2, AC-3)
-  - [ ] Review and fix auth, the API surfaces, tenant SQL and agents (B3 to B7, B10) (AC-3 to AC-6, AC-10)
-  - [ ] Review and fix function calls, the sandbox, builds, sites, realtime and storage (B8, B9, B11 to B13, B15) (AC-3 to AC-6, AC-10)
-  - [ ] Review and fix the edge, outbound, backups, the release, email, logs and secrets (B1, B2, B14, B16 to B20) (AC-3 to AC-6, AC-10)
+  - [x] The threat model and its drift test (AC-1, AC-2, AC-3)
+  - [x] Review and fix auth, the API surfaces, tenant SQL and agents (B3 to B7, B10) (AC-3 to AC-6, AC-10)
+  - [x] Review and fix function calls, the sandbox, builds, sites, realtime and storage (B8, B9, B11 to B13, B15) (AC-3 to AC-6, AC-10)
+  - [x] Review and fix the edge, outbound, backups, the release, email, logs and secrets (B1, B2, B14, B16 to B20) (AC-3 to AC-6, AC-10)
   - [ ] The public security page and `SECURITY.md` (AC-7, AC-8, AC-9)
 - [ ] Verify it: `/check verify security review & threat model`
 - [ ] Test it: `/test security review & threat model`
+
+**Follow ups from spec 0097** (medium and low findings, by the invariant each weakens; the spec's *Findings* has the rest):
+- [ ] SR-03 (Medium): one caller's refused credentials never limit another caller
+- [ ] SR-04 (Medium): a project's SQL console touches only that project
+- [ ] SR-05 (Medium): a tenant URL never reaches the server itself
+- [ ] SR-06 (Medium): per address limits count each client on its own
+- [ ] SR-07 (Medium): a build never uses more than its caps
+- [ ] SR-08 (Medium): one project cannot starve another's transforms
+- [ ] SR-12 (Low): a revoked agent's approval never runs
+- [ ] SR-13 (Low): console sign in resists guessing from any angle
+- [ ] SR-14 (Low): one caller never sees another's stored answer
+- [ ] SR-17 (Low): a channel answers like its REST twin
+- [ ] SR-19 (Low): one list of denied ranges
+- [ ] SR-20 (Low): two independent checks on every container create
+- [ ] SR-21 (Low): the shipped stack runs least privilege on pinned images
+- [ ] SR-22 (Low): only Caddy may set a forwarded address
+- [ ] SR-23 (Low): every value a delivery acts on is signed
+- [ ] SR-24 (Low): no known advisory in any dependency
+- [ ] SR-26 (Low): an agent never lets in a person the project's own sign up rules would refuse
 
 ## M11 (Phase 3: Launch)
 
