@@ -153,7 +153,11 @@ api() { # method, path, extra curl arguments... Prints the status code; headers 
 
 wait_ready() { # Docker picks the ports again on every up, and a restore keeps Caddy's root certificate in its volume
   use_stack
-  root_cert() { stack_compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$ROOT_CERT" >/dev/null 2>&1; }
+  # Compose runs as root here, and Caddy keeps root.crt at 0600: hand the copy to the user curl runs as.
+  root_cert() {
+    stack_compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$ROOT_CERT" >/dev/null 2>&1 &&
+      as_root chown "$(id -u):$(id -g)" "$ROOT_CERT"
+  }
   poll_until 30000 "Caddy's root certificate" root_cert
   ready() { [[ "$(api GET /readyz)" == 200 ]]; }
   poll_until 180000 "/readyz through Caddy" ready
