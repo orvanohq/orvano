@@ -86,6 +86,48 @@ public sealed class AgentOAuthConsentTests(PostgresFixture postgres) : IClassFix
         Assert.Equal("Approve this in the console in your browser.", problem.GetProperty("detail").GetString());
     }
 
+    // Spec 0097, SR-02: a later sign in in the same browser replaces the cookie; approve stays bound to what was read.
+    [Fact]
+    public async Task Approve_takes_only_the_request_the_page_read_even_after_the_browsers_cookie_changed()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var (_, shown) = await client.PendingAsync(Cancel);
+        string tag;
+        using (var read = await client.SendAsync(Consent(HttpMethod.Get, Get, admin, shown), Cancel))
+        {
+            tag = (await JsonAsync(read, HttpStatusCode.OK, Cancel)).GetProperty("request_tag").GetString()!;
+        }
+
+        Assert.Equal(TagOf(host, shown), tag);
+        Assert.DoesNotContain(shown, tag, StringComparison.Ordinal);
+
+        // Another sign in starts in the same browser, so the cookie now names it; the page still holds the first tag.
+        var (_, swapped) = await client.PendingAsync(Cancel);
+        using (var approve = await client.SendAsync(Consent(HttpMethod.Post, Approve, admin, swapped, project,
+            new { request_tag = tag, name = "Claude Code", scopes = new[] { "database.read" } }), Cancel))
+        {
+            await ApiTestHost.ProblemAsync(approve, HttpStatusCode.Conflict, "agent_authorization.changed");
+        }
+
+        // No tag at all is a validation failure; neither request was decided and no code exists.
+        using (var untagged = await client.SendAsync(Consent(HttpMethod.Post, Approve, admin, swapped, project, Grant), Cancel))
+        {
+            var problem = await ApiTestHost.ProblemAsync(untagged, HttpStatusCode.BadRequest, "request.validation_failed");
+            Assert.Contains(problem.GetProperty("errors").EnumerateArray(), e => e.GetProperty("field").GetString() == "request_tag");
+        }
+
+        Assert.Equal(["pending", "pending"], await ColumnAsync(owner, "SELECT status FROM ai.oauth_requests", Cancel));
+        Assert.Empty(await ColumnAsync(owner, "SELECT 1::text FROM ai.oauth_codes", Cancel));
+        Assert.Empty(await ColumnAsync(owner, "SELECT 1::text FROM core.outbox_events WHERE type LIKE 'agent_authorization.%'", Cancel));
+
+        // The page reads the request again and approves what it now shows.
+        Assert.StartsWith(RedirectUri, await client.ApproveAsync(admin, swapped, project, Cancel), StringComparison.Ordinal);
+        Assert.Equal(["approved", "pending"], await ColumnAsync(owner, "SELECT status FROM ai.oauth_requests ORDER BY status", Cancel));
+    }
+
     // covers: AC-11
     [Fact]
     public async Task Approve_checks_the_grant_like_agent_token_create()
@@ -97,7 +139,7 @@ public sealed class AgentOAuthConsentTests(PostgresFixture postgres) : IClassFix
         var (_, handle) = await client.PendingAsync(Cancel);
 
         using var bad = await client.SendAsync(Consent(HttpMethod.Post, Approve, admin, handle, project,
-            new { name = "", scopes = new[] { "nope" }, expires_in_seconds = 10 }), Cancel);
+            new { request_tag = TagOf(host, handle), name = "", scopes = new[] { "nope" }, expires_in_seconds = 10 }), Cancel);
         var problem = await ApiTestHost.ProblemAsync(bad, HttpStatusCode.BadRequest, "request.validation_failed");
         var fields = problem.GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("field").GetString()).Order(StringComparer.Ordinal);
         Assert.Equal(["expires_in_seconds", "name", "scopes"], fields);
@@ -133,7 +175,7 @@ public sealed class AgentOAuthConsentTests(PostgresFixture postgres) : IClassFix
             await ColumnAsync(owner, "SELECT r.status || ' ' || (r.decided_by = a.id)::text || ' ' || (r.decided_at IS NOT NULL)::text FROM ai.oauth_requests r JOIN auth.accounts a ON a.email = 'grace@orvano.example.com' WHERE r.status <> 'pending'", Cancel));
         Assert.Equal(["agent_authorization.denied account -"],
             await ColumnAsync(owner, "SELECT action || ' ' || actor_type || ' ' || coalesce(project_id::text, '-') FROM core.audit_events WHERE action LIKE 'agent_authorization.%'", Cancel));
-        using (var again = await client.SendAsync(Consent(HttpMethod.Post, Approve, admin, denied, project, Grant), Cancel))
+        using (var again = await client.SendAsync(Consent(HttpMethod.Post, Approve, admin, denied, project, Tagged(host, denied, Grant)), Cancel))
         {
             var problem = await ApiTestHost.ProblemAsync(again, HttpStatusCode.Conflict, "agent_authorization.decided");
             Assert.Contains("denied", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
@@ -149,14 +191,14 @@ public sealed class AgentOAuthConsentTests(PostgresFixture postgres) : IClassFix
         await ExecuteAsync(owner, "UPDATE ai.oauth_requests SET expires_at = now() - interval '1 second' WHERE status = 'pending'", Cancel);
         foreach (var path in (string[])[Approve, Deny])
         {
-            using var response = await client.SendAsync(Consent(HttpMethod.Post, path, admin, expired, project, Grant), Cancel);
+            using var response = await client.SendAsync(Consent(HttpMethod.Post, path, admin, expired, project, Tagged(host, expired, Grant)), Cancel);
             await ApiTestHost.ProblemAsync(response, HttpStatusCode.NotFound, "agent_authorization.not_found");
         }
 
         // The project's token limit is checked at approve and nothing changes.
         await client.IssueAgentTokenAsync(admin, project, Cancel);
         var (_, full) = await client.PendingAsync(Cancel);
-        using (var limited = await client.SendAsync(Consent(HttpMethod.Post, Approve, admin, full, project, Grant), Cancel))
+        using (var limited = await client.SendAsync(Consent(HttpMethod.Post, Approve, admin, full, project, Tagged(host, full, Grant)), Cancel))
         {
             await ApiTestHost.ProblemAsync(limited, HttpStatusCode.Conflict, "agent_token.limit_reached");
         }
@@ -177,7 +219,7 @@ public sealed class AgentOAuthConsentTests(PostgresFixture postgres) : IClassFix
 
         foreach (var path in (string[])[Approve, Deny])
         {
-            using var dry = Consent(HttpMethod.Post, path, admin, handle, project, Grant);
+            using var dry = Consent(HttpMethod.Post, path, admin, handle, project, Tagged(host, handle, Grant));
             dry.Headers.Add("Orvano-Dry-Run", "true");
             using var response = await client.SendAsync(dry, Cancel);
             var envelope = await JsonAsync(response, HttpStatusCode.OK, Cancel);
@@ -191,13 +233,13 @@ public sealed class AgentOAuthConsentTests(PostgresFixture postgres) : IClassFix
         Assert.Empty(await ColumnAsync(owner, "SELECT 1::text FROM core.outbox_events WHERE type LIKE 'agent_authorization.%'", Cancel));
 
         // An approve replay cannot show its code again; a deny replay replays.
-        using (var first = Consent(HttpMethod.Post, Approve, admin, handle, project, Grant))
+        using (var first = Consent(HttpMethod.Post, Approve, admin, handle, project, Tagged(host, handle, Grant)))
         {
             first.Headers.Add("Idempotency-Key", "approve-1");
             Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(first, Cancel)).StatusCode);
         }
 
-        using (var replay = Consent(HttpMethod.Post, Approve, admin, handle, project, Grant))
+        using (var replay = Consent(HttpMethod.Post, Approve, admin, handle, project, Tagged(host, handle, Grant)))
         {
             replay.Headers.Add("Idempotency-Key", "approve-1");
             await ApiTestHost.ProblemAsync(await client.SendAsync(replay, Cancel), HttpStatusCode.Conflict, "idempotency.response_unavailable");

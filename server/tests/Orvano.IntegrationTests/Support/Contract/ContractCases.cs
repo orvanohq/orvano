@@ -297,7 +297,7 @@ public static class ContractCases
                 var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
                 var (_, handle) = await c.Client.PendingAsync(ct);
                 return await c.Client.SendAsync(AgentOAuthTestSupport.Consent(HttpMethod.Post, "/v1/agent_authorization/approve", admin, handle, project,
-                    new { name = "Claude Code", scopes = new[] { "database.read" }, expires_in_seconds = 3600, dry_run_only = false }), ct);
+                    AgentOAuthTestSupport.Tagged(c.Factory, handle, new { name = "Claude Code", scopes = new[] { "database.read" }, expires_in_seconds = 3600, dry_run_only = false })), ct);
             },
             ["agent_authorization.deny"] = async (c, ct) =>
             {

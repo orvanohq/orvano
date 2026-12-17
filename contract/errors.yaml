@@ -82,6 +82,13 @@ errors:
     default_hint: "A person must make this change in the console, or give the agent a token with the admin scope where that is enough."
     docs_path: "/docs/start/agent-tokens/"
     type: "https://orvano.dev/errors/agent.approval_required"
+  - code: "agent_authorization.changed"
+    status: 409
+    title: "Sign in request changed"
+    description: "The sign in request waiting in this browser is not the one the page showed: another sign in started in this browser since."
+    default_hint: "Nothing was approved. Reload the page, check which app is asking, and answer again."
+    docs_path: "/docs/start/mcp-oauth/"
+    type: "https://orvano.dev/errors/agent_authorization.changed"
   - code: "agent_authorization.decided"
     status: 409
     title: "Sign in request already answered"

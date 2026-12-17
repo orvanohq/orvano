@@ -100,6 +100,7 @@ export type AgentAuthorizationRequest = {
   created_at: string;
   expires_at: string;
   status: string;
+  request_tag: string;
 };
 
 export type AgentToken = {
@@ -207,6 +208,7 @@ export type ApprovalPreview = {
 };
 
 export type ApproveAgentAuthorizationRequest = {
+  request_tag: string;
   name: string;
   scopes: (
     | "auth.read"

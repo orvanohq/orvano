@@ -20,5 +20,11 @@ internal static class OAuthErrors
         "This request was approved or denied already, perhaps by an answer that was lost on the way back. Start the sign in again from your MCP client.",
         Docs);
 
-    public static IReadOnlyList<ErrorDefinition> All { get; } = [NotFound, Decided];
+    // Spec 0097, SR-02.
+    public static readonly ErrorDefinition Changed = new("agent_authorization.changed", 409, "Sign in request changed",
+        "The sign in request waiting in this browser is not the one the page showed: another sign in started in this browser since.",
+        "Nothing was approved. Reload the page, check which app is asking, and answer again.",
+        Docs);
+
+    public static IReadOnlyList<ErrorDefinition> All { get; } = [NotFound, Decided, Changed];
 }

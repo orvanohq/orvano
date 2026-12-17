@@ -123,5 +123,6 @@ On the **Connected agents** list (the AI area's **Agents** tab), the **Source** 
 | ------ | ------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `404`  | `agent_authorization.not_found` | The sign in request ended or was already answered. Start again from your client                    |
 | `409`  | `agent_authorization.decided`   | The request was approved or denied already, perhaps by an answer lost on the way back. Start again |
+| `409`  | `agent_authorization.changed`   | Another sign in started in this browser after the page loaded. Nothing was approved. Reload        |
 
 The OAuth routes answer with OAuth's own errors (`invalid_request`, `invalid_client`, `invalid_grant` and so on), as the standard says. An error the client should not see, such as a return address that does not match, shows on the consent page instead, and the browser is never sent to that address. Every code has its own entry on the [errors page](/docs/api/errors/).
