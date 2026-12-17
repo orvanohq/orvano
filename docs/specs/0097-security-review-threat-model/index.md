@@ -162,10 +162,36 @@ This feature changes code only where a finding needs a fix. Each fix keeps to th
 
 ## Findings
 
-Filled in by `/develop`, one row per confirmed finding. Status is `fixed` (with its test, `red before fix`), `follow up` (medium or low, see *Follow-up*), `accepted` (medium or low only, with the reason) or `reported privately` (AC-10).
+Filled in by `/develop`, one row per confirmed finding. A finding not yet fixed shows only its ID, severity, boundary and the invariant it weakens; what is weak and where stays out of the public tree until the fix ships (AC-10). Status is `fixed` (with its test, `red before fix`), `follow up` (medium or low, see *Follow-up*), `accepted` (medium or low only, with the reason) or `reported privately` (AC-10).
 
 | ID | Severity | Boundary | What is weak | Location | Status | Evidence |
 |---|---|---|---|---|---|---|
+| SR-01 | High | B7 | An agent token could get or set an end user's credentials: `user.create_session` answered it a user's tokens, and `user.update` let it set a user's password, email or verified state, so it could act as that user after its own token ended. Now `.RefusesAgents()` and a handler check; `AgentCoverage` refuses any endpoint an agent can reach that answers a secret shown once without `.WithholdsSecretFromAgents()` or `.RefusesAgents()` | `Users/UserEndpoints.cs`, `Users/Admin/UserAdminEndpoints.cs`, `Access/AgentMarks.cs` | fixed | `AgentEndUserCredentialTests.An_agent_never_starts_a_session_for_an_end_user`, `AgentEndUserCredentialTests.An_agent_never_sets_an_end_users_password_or_email`, `AgentEndUserCredentialTests.An_agent_never_removes_an_end_users_password_or_email`, `AgentMarkRuleTests.A_secret_an_agent_can_reach_a_scopeless_agent_change_and_a_refusal_off_client_and_server_are_reported`, red before fix |
+| SR-02 | High (rounded up) | B7 | The consent approve was bound only to the browser's request cookie, which a later sign in in the same browser replaces, so a person could approve a request other than the one the page showed. Now `agent_authorization.get` answers a `request_tag` (an `IKeyedHash` of the request) and approve refuses another with `409` `agent_authorization.changed` | `OAuth/AgentAuthorizationEndpoints.cs` | fixed | `AgentOAuthConsentTests.Approve_takes_only_the_request_the_page_read_even_after_the_browsers_cookie_changed`, red before fix |
+| SR-03 | Medium | B4, B11 | withheld until fixed | withheld until fixed | follow up | the invariant: one caller's refused credentials never limit another caller |
+| SR-04 | Medium | B10 | withheld until fixed | withheld until fixed | follow up | the invariant: a project's SQL console touches only that project |
+| SR-05 | Medium | B14 | withheld until fixed | withheld until fixed | follow up | the invariant: a tenant URL never reaches the server itself |
+| SR-06 | Medium | B1, B2 | withheld until fixed | withheld until fixed | follow up | the invariant: per address limits count each client on its own |
+| SR-07 | Medium | B11, B12 | withheld until fixed | withheld until fixed | follow up | the invariant: a build never uses more than its caps |
+| SR-08 | Medium | B15 | withheld until fixed | withheld until fixed | follow up | the invariant: one project cannot starve another's transforms |
+| SR-09 | Low | B1, B13 | Caddy refused the TLS ask on the public address by its exact path only, while `orvano`'s routing also takes a trailing slash. Now every path under it | `deploy/Caddyfile` | fixed | `deploy/smoke-test.sh` (the TLS ask paths step) |
+| SR-10 | Low | B4 | An agent token passed `Authorize` on a `/v1` route with no surface tag, which every other credential is refused on | `Sessions/AuthStages.cs` | fixed | `AgentMarkRuleTests.An_agent_is_refused_by_a_v1_route_with_no_surface_tag`, red before fix |
+| SR-11 | Low | B7 | `AgentCoverage` accepted an agent mark with no scope on a change | `Access/AgentMarks.cs` | fixed | `AgentMarkRuleTests.A_secret_an_agent_can_reach_a_scopeless_agent_change_and_a_refusal_off_client_and_server_are_reported` |
+| SR-12 | Low | B7 | withheld until fixed | withheld until fixed | follow up | the invariant: a revoked agent's approval never runs |
+| SR-13 | Low | B3 | withheld until fixed | withheld until fixed | follow up | the invariant: console sign in resists guessing from any angle |
+| SR-14 | Low | B4 | withheld until fixed | withheld until fixed | follow up | the invariant: one caller never sees another's stored answer |
+| SR-15 | Low | B10 | The SQL console's login can read the instance's system catalog | `Database/ProjectSqlLogin.cs` | accepted | spec 0039 accepts it: the catalog holds names, never rows or values |
+| SR-16 | Low | B10 | A unique or foreign key error can tell a caller that a row they may not read exists | `Rows/RowErrors.cs` | accepted | inherent to constraints under RLS; the same holds in every RLS backend |
+| SR-17 | Low | B9 | withheld until fixed | withheld until fixed | follow up | the invariant: a channel answers like its REST twin |
+| SR-18 | Low | B15 | A bucket's MIME allow list trusts the declared type when the bytes have no known signature | `Files/MimeTypes.cs` | accepted | every download is an attachment with `nosniff` and a sandbox CSP, so the declared type never runs |
+| SR-19 | Low | B14 | withheld until fixed | withheld until fixed | follow up | the invariant: one list of denied ranges |
+| SR-20 | Low | B11 | withheld until fixed | withheld until fixed | follow up | the invariant: two independent checks on every container create |
+| SR-21 | Low | B1, B17 | withheld until fixed | withheld until fixed | follow up | the invariant: the shipped stack runs least privilege on pinned images |
+| SR-22 | Low | B2, B8 | withheld until fixed | withheld until fixed | follow up | the invariant: only Caddy may set a forwarded address |
+| SR-23 | Low | B12 | withheld until fixed | withheld until fixed | follow up | the invariant: every value a delivery acts on is signed |
+| SR-24 | Low | B17 | withheld until fixed | withheld until fixed | follow up | the invariant: no known advisory in any dependency |
+| SR-25 | High | B5, B7 | An agent token without `admin` could give a user a label, a principal in table and bucket rules, on create or update, so a person signing in as a user whose email the agent chose held rule privileges the token never had, after the token ended. Found by the fresh model review. Now an agent without `admin` may remove labels but never add one (`agent.approval_required`) | `Users/UserEndpoints.cs`, `Users/Admin/UserAdmin.cs` | fixed | `AgentEndUserCredentialTests.An_agent_without_admin_never_gives_a_user_a_label_but_may_remove_one`, red before fix |
+| SR-26 | Low | B5, B7 | withheld until fixed | withheld until fixed | follow up | the invariant: an agent never lets in a person the project's own sign up rules would refuse |
 
 ## Build plan
 
@@ -199,6 +225,23 @@ Tracer Bullet: the model first (it is the yardstick), then one review and fix pa
 ## Follow-up
 
 - [ ] An external pen test before a hosted cloud launch (already on the scope's Deferred list).
+- [ ] SR-03: one caller's refused credentials never limit another caller.
+- [ ] SR-04: a project's SQL console touches only that project.
+- [ ] SR-05: a tenant URL never reaches the server itself.
+- [ ] SR-06: per address limits count each client on its own.
+- [ ] SR-07: a build never uses more than its caps.
+- [ ] SR-08: one project cannot starve another's transforms.
+- [ ] SR-12: a revoked agent's approval never runs.
+- [ ] SR-13: console sign in resists guessing from any angle.
+- [ ] SR-14: one caller never sees another's stored answer.
+- [ ] SR-17: a channel answers like its REST twin.
+- [ ] SR-19: one list of denied ranges.
+- [ ] SR-20: two independent checks on every container create.
+- [ ] SR-21: the shipped stack runs least privilege on pinned images.
+- [ ] SR-22: only Caddy may set a forwarded address.
+- [ ] SR-23: every value a delivery acts on is signed.
+- [ ] SR-24: no known advisory in any dependency.
+- [ ] SR-26: an agent never lets in a person the project's own sign up rules would refuse.
 
 ## Rationale
 
