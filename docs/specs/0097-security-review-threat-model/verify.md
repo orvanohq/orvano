@@ -8,7 +8,7 @@ These steps prove the review's output on a real Orvano and in the repository. Ru
 - [x] `POST /v1/users/<user>/sessions` with the agent token → `403` `auth.forbidden`, and no `access_token` in the body → AC-5
 - [x] The same with the server key → `201` with an `access_token` (keys keep the operation) → AC-5
 - [x] `PATCH /v1/users/<user>` with the agent token and `{"password": "…"}`, then `{"email": "…"}` → `403` `auth.forbidden` each → AC-5
-- [x] `PATCH /v1/users/<user>` with the agent token and `{"labels": ["vip"]}` → `200`, labels `["vip"]` → AC-5
+- [ ] `PATCH /v1/users/<user>` with the agent token and `{"labels": ["vip"]}` → `403` `agent.approval_required` (SR-25); the same with `{"labels": []}` → `200` → AC-5
 
 ## Live: the consent binding (SR-02)
 
@@ -23,7 +23,7 @@ These steps prove the review's output on a real Orvano and in the repository. Ru
 - [x] `docs/security/threat-model.md` has the scope, assets, attackers, severity, the coverage table and sections B1 to B20 with `Kind | Threat | Control | Proof` rows → AC-1, AC-2
 - [x] `rationale.md` *Review coverage* has an `Invariant | Enforced by | Result` table for each boundary group, covering B1 to B20 → AC-3
 - [x] `dotnet test --project server/tests/Orvano.ArchitectureTests -- --filter-class "*ThreatModelDriftTests"` → 6 passed → AC-3
-- [x] The spec's *Findings* has SR-01 to SR-24; every `fixed` row names its test, both High rows say `red before fix`, and no row that is not fixed says how to exploit it → AC-4, AC-5, AC-10
+- [x] The spec's *Findings* has SR-01 to SR-26; every `fixed` row names its test, every High row says `red before fix`, and a row that is not fixed shows only its ID, severity, boundary and invariant → AC-4, AC-5, AC-10
 - [x] Every finding not fixed is in the spec's *Follow-up* and on feature 99 in `docs/scope/operations.md`; `accepted` only on Low rows → AC-6
 - [x] `dotnet test --project server/tests/Orvano.IntegrationTests -- --filter-class "*AgentEndUserCredentialTests" --filter-class "*AgentMarkRuleTests" --filter-class "*AgentOAuthConsentTests"` → all pass → AC-5
 - [x] Build the docs and run `pnpm --filter @orvano/website test:e2e -g "security|Security|sidebar starts"` → the page test, the axe scans in both themes and the sidebar test pass → AC-7
