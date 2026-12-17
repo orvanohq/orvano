@@ -63,13 +63,13 @@ Safe upgrades with a way back.
 **Done when:** `orvano server upgrade` takes a backup, pulls new images, runs platform migrations and restarts; rollback (restore that backup and pin the previous tag) is tested; the console shows when an update exists; `orvano server status` reports health.
 Spec [0095](../specs/0095-upgrades-update-notice/index.md). Decided: the CLI on the server runs the upgrade to its own version with the images' own commands (`instance status`, `instance migrate`, spec 0092's backup and restore), `orvano` stopped from before a `pre_upgrade` backup by the old image until the new version starts; a failed migration rolls back on its own; `server rollback` restores that backup and pins the old tag (no down migrations); the migration path rule refuses a database a version does not fully know, at upgrade, startup and restore; the update check reads GitHub's public releases list once a day with nothing about the server sent, can be turned off, and shows to admins in Instance settings and a Projects notice.
 - [x] Design it (spec): `/architect upgrades & update notice`
-- [ ] Build it: `/develop upgrades & update notice`
-  - [ ] The thread: `ReleaseVersion`, `MigrationPath` with the startup refusal and fingerprints, `pre_upgrade`, `instance status` and `instance migrate`, `server upgrade`'s happy path (AC-6 to AC-10, AC-12, AC-15)
-  - [ ] Refusals, failures, the automatic rollback, `server rollback`, resume and `server status` (AC-11, AC-13, AC-14, AC-16 to AC-18)
-  - [ ] The update check, `update.get_status`, contract, SDKs, CLI and Compose (AC-1 to AC-3, AC-19)
-  - [ ] The console: Updates section, Projects notice, palette, `pre_upgrade` label (AC-4, AC-5)
-  - [ ] The upgrade proof and its CI job, docs, errors, secrets sweep (AC-20 to AC-23)
-- [ ] Verify it: `/check verify upgrades & update notice`
+- [x] Build it: `/develop upgrades & update notice`
+  - [x] The thread: `ReleaseVersion`, `MigrationPath` with the startup refusal and fingerprints, `pre_upgrade`, `instance status` and `instance migrate`, `server upgrade`'s happy path (AC-6 to AC-10, AC-12, AC-15)
+  - [x] Refusals, failures, the automatic rollback, `server rollback`, resume and `server status` (AC-11, AC-13, AC-14, AC-16 to AC-18)
+  - [x] The update check, `update.get_status`, contract, SDKs, CLI and Compose (AC-1 to AC-3, AC-19)
+  - [x] The console: Updates section, Projects notice, palette, `pre_upgrade` label (AC-4, AC-5)
+  - [x] The upgrade proof and its CI job, docs, errors, secrets sweep (AC-20 to AC-23)
+- [x] Verify it: `/check verify upgrades & update notice`
 - [ ] Test it: `/test upgrades & update notice`
 
 ### 96. Backups & restore · done · Beta
