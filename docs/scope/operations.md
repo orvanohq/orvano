@@ -70,7 +70,7 @@ Spec [0095](../specs/0095-upgrades-update-notice/index.md). Decided: the CLI on 
   - [x] The console: Updates section, Projects notice, palette, `pre_upgrade` label (AC-4, AC-5)
   - [x] The upgrade proof and its CI job, docs, errors, secrets sweep (AC-20 to AC-23)
 - [x] Verify it: `/check verify upgrades & update notice`
-- [ ] Test it: `/test upgrades & update notice`
+- [x] Test it: `/test upgrades & update notice`
 
 ### 96. Backups & restore · done · Beta
 Nightly backups for the instance and for each project database, and a restore that is proven to work.
