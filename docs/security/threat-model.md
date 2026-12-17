@@ -1,0 +1,312 @@
+# Orvano threat model
+
+This is the living threat model for Orvano (spec [0097](../specs/0097-security-review-threat-model/index.md)). It says what Orvano defends, against whom, where the trust boundaries are, and for each boundary which control stops each threat and which test proves the control. A change that adds a trust boundary or widens one (a new credential kind, a new outbound path, a new place tenant code runs, a new cookie, a new public host) updates this file in the same pull request.
+
+The self hoster's short version is the docs page [`/docs/operate/security/`](../../website/src/content/docs/docs/operate/security.mdx). How to report a vulnerability is in [`SECURITY.md`](../../SECURITY.md).
+
+## Scope and assumptions
+
+- **In scope**: the `orvano` server and every module, `orvano-executor` and the sandbox it runs, the Compose and Caddy setup in `deploy/`, `deploy/install.sh`, the console, the CLI, the SDKs (as clients), the release workflow and what it publishes.
+- **Out of scope**: the operator (T7) and the server's own OS, Docker engine and kernel (the operator's job, see *Operator duties*); the SMTP server, S3 service, DNS provider and GitHub themselves; a tenant's own app logic and the rules a tenant writes (a project that marks a table public gets a public table).
+- **Assumptions**: Postgres, Caddy and the Docker engine behave as documented; the master key never leaves the server and its secret store; TLS terminates at Caddy and the only published ports are Caddy's.
+
+## Assets
+
+| ID | Asset | Where it lives |
+|---|---|---|
+| A1 | Tenant data | project schemas (one per database), file blobs (disk or S3), `core.events` |
+| A2 | Platform state | `core`, `auth`, `ai`, `functions`, `sites` and the other module schemas: members, roles, keys, approvals, deployments |
+| A3 | Secrets at rest | the master key, the database password, function and site secrets (sealed with `ISecretProtector`), webhook signing secrets, the GitHub App key, SMTP and S3 passwords, backup data keys |
+| A4 | Credentials in flight | console session cookies, user access and refresh tokens, API keys, agent tokens, function keys, signed links, OAuth codes and verifiers, CLI login codes, resume cursors |
+| A5 | The host | the `orvano`, `orvano-executor`, Postgres and Caddy containers, the Docker socket, the server |
+| A6 | Availability | request capacity, the job queue, disk, executor capacity |
+| A7 | Audit trail | `core.audit_events` (append only) |
+| A8 | Release integrity | images, CLI archives, `deploy/install.sh`, SDK packages |
+
+## Attackers
+
+| ID | Attacker | Holds | Trusted for |
+|---|---|---|---|
+| T0 | Anyone on the internet | nothing | nothing |
+| T1 | An end user of some project, or a guest | a user session, or none | their own rows and files, by that project's rules |
+| T2 | A holder of one project's API key | a `client` or `server` key with scopes | that project, within the key's scopes |
+| T3 | An agent | an agent token (`ora_`), by hand or through MCP OAuth | that project, within its scopes, capped by its issuer's live role, never a destructive or rules change without a person's approval |
+| T4 | A console member | a member session with a role (`viewer`, `developer`, `admin`) | the instance's projects at that role; an `admin` is trusted inside the projects, never over the host |
+| T5 | Tenant code | a function or a Next.js site running in the sandbox, with the function key of its call | its own project's API through that key; nothing on the host or other networks |
+| T6 | A tenant chosen address | a webhook URL, a custom domain, an OAuth client's metadata URL, a GitHub delivery | nothing |
+| T7 | The operator | the server shell, the Compose environment, the master key | everything (outside the model) |
+
+## Severity
+
+| Level | Means |
+|---|---|
+| Critical | A T0 caller (no credential) can cross a project boundary, take over an account or the instance, run code outside the sandbox, or read an A3 secret. |
+| High | The same impacts reachable by a T1 to T6 attacker, or a bypass of a root `AGENTS.md` rule that guards a boundary (role, scope, agent mark, approval, RLS, sandbox wall, outbound guard, secret redaction, cookie rule) with real impact. A credential or secret reaching a log, event, audit row or answer that a less trusted party reads is High. |
+| Medium | Needs an unlikely precondition (an `admin` acting against their own instance, a non default operator setting, a narrow race), leaks only metadata of another project (existence, counts, IDs), or lets one tenant degrade the instance beyond its limits. |
+| Low | Defense in depth or hardening with no direct impact. |
+
+A high finding (Critical or High) is fixed before the change that finds it merges, with a test that fails first. A finding that cannot be fixed at once is reported privately and recorded publicly only by its ID and severity.
+
+## Coverage of the security critical areas
+
+| Area | Boundaries |
+|---|---|
+| Auth (members, end users, keys) | B3, B4, B5, B6 |
+| Tenant isolation and RLS | B4, B9, B10, B15 |
+| The function sandbox | B8, B11, B12 |
+| Agent tokens and the approval queue | B7 |
+| Cookies | B3, B13 |
+| Uploaded files | B12, B15 |
+| Outbound requests (SSRF) | B14 |
+| Operating it (backups, upgrades, release) | B1, B2, B16, B17 |
+| Email and anonymous signed links | B18 |
+| Logs, telemetry and secrets | B19, B20 |
+
+## Trust boundaries
+
+Each section names what crosses the boundary, then one row per threat, `Kind | Threat | Control | Proof`: the STRIDE kind (S spoofing, T tampering, R repudiation, I information disclosure, D denial of service, E elevation of privilege), the threat and who tries it, the control (the rule and the code that enforces it) and the test class that would fail if the control went away. A kind with no real threat at a boundary is left out. A finding ID (`SR-NN`, see spec 0097's *Findings*) marks a control that was missing or weak when reviewed; a control with no test is itself a finding. `ThreatModelDriftTests` fails when a test class named here does not exist.
+
+### B1. The internet to Caddy
+
+What crosses: every request, on the instance host (`Api:PublicUrl`), the sites wildcard (`Sites:BaseUrl`), function domains and custom domains.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| S | A request claims to come from a custom domain host by sending `Orvano-Custom-Domain` itself | the instance and sites blocks strip the header; only the catch all block sets it (spec 0083) | `deploy/smoke-test.sh`, `DomainRoutingTests` |
+| I | Traffic read in transit | TLS on every block, HSTS on the instance host, certificates only for verified names (TLS ask) | `DomainTests`, `deploy/smoke-test.sh` |
+| I | Metrics scraped from the public port | Prometheus answers only on its own port, which no Caddy block forwards and Compose never publishes (spec 0093) | `TelemetryPortTests` |
+| D | Flooding the instance | Caddy limits, the API rate limiter (spec 0013), body size caps per endpoint | `ApiRateLimitTests` |
+
+### B2. Caddy to `orvano`
+
+What crosses: the forwarded request, with the client address and the original host.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| S | A forged `X-Forwarded-For` picks someone else's rate limit or throttle bucket | forwarded headers are trusted only from Caddy's address on the Compose network | `ForwardingTests` |
+| E | A request on a site or custom host reaches an API, console or MCP route | the host branches run only stages 2 to 4 and their own handler (`AddApiHostBranch`, specs 0076, 0083) | `SiteIsolationTests`, `DomainRoutingTests` |
+
+### B3. The console session
+
+What crosses: a member's sign in, their `__Host-` session cookie, CLI logins.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| S | Password guessing | sign in throttle, breached password check, hashing with upgrade on sign in (specs 0010, 0018) | `SignInTests`, `BreachedPasswordTests`, `AuthLimitTests` |
+| S | A stolen session cookie used from elsewhere | `__Host-` cookies, `Secure`, `HttpOnly`, `SameSite`; sessions end on password change and sign out | `HostOnlyCookieTests`, `SessionTests`, `ChangePasswordTests` |
+| T | Cross site request forgery with the member's cookie | cookie authenticated changes require the console's own origin and a non simple request | `CorsTests`, `WebOriginsAllowListTests` |
+| E | A member acts above their role | every `management` endpoint has exactly one access mark, and the role is checked on every request (spec 0011) | `RoleCoverageTests`, `RoleMatrixTests`, `MemberRulesTests` |
+| E | A CLI login approved by the wrong person, or reused | single use codes, the approving member's own session, ended with the account's sessions (spec 0031) | `CliLoginTests` |
+| R | A member denies a change | every event writes its audit row in the same transaction; `core.audit_events` is append only (spec 0014) | `AuditCoverageTests`, `AuditImmutabilityTests`, `AuditTableAllowListTests` |
+
+### B4. The API surfaces and `Orvano-Project`
+
+What crosses: every `/v1` request on `client`, `server` and `management`, with the project named by the `Orvano-Project` header.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| E | A credential of project A acts in project B by naming B in the header | `.RequiresProject()` binds the header to the caller's project for keys, users, agents and function keys; members are checked against the instance role (spec 0012) | `ProjectWallTests`, `TenancyTests`, `PipelineAccessTests` |
+| E | An endpoint without an access or scope mark | `AccessCoverage` and `ScopeCoverage` fail the build | `RoleCoverageTests`, `ScopeCoverageTests` |
+| T | A replayed `Idempotency-Key` returns another caller's stored answer | the stored answer is keyed by caller and project as well as the key (spec 0007) | `PasswordIdempotencyTests`, `ApiPipelineTests` |
+| I | Error answers leak internals | problem+json with a stable `code` and `hint`, no exception text | `ApiPipelineTests` |
+
+### B5. End users and guests
+
+What crosses: a project's users signing in (password, magic link, passcode, OAuth, native ID tokens), their access and refresh tokens, and guests.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| S | Account takeover by guessing a passcode or replaying a magic link | single use tokens, passcode failure counter, expiry (specs 0021, 0018) | `PasscodeTests`, `MagicLinkTests`, `PasswordlessRaceTests` |
+| S | An ID token from another app, or a replayed one, signs in | audience and issuer checks, used ID token rows (spec 0025) | `IdTokenSignInTests` |
+| S | OAuth login CSRF or code injection | `auth.oauth_flows` state bound to the browser, PKCE, single use (spec 0022) | `OAuthCallbackTests`, `OAuthRaceTests` |
+| S | A stolen refresh token used after rotation | rotation with reuse detection ends the family (spec 0016) | `RefreshTests` |
+| I | Sign in answers tell whether an email has an account | the same answer for unknown and wrong (spec 0018) | `AuthLimitLeakTests`, `PasswordLeakTests`, `PasswordlessLeakTests` |
+| E | A user reads or writes rows or files the rules deny | `PermissionRules` and RLS (B10), `StorageAccess` (B15) | `PermissionIsolationTests`, `StoragePermissionsTests` |
+
+### B6. API keys
+
+What crosses: `client` and `server` keys on the `client` and `server` surfaces.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| S | A key guessed or read from the database | 240 bit secrets, stored only as a hash, looked up by hash (spec 0013) | `ApiKeyEndpointsTests`, `FindApiKeyAllowListTests` |
+| E | A key does more than its scopes | `.RequiresScope(...)` on every endpoint, `403` `auth.scope_required` (spec 0013) | `ScopeCoverageTests`, `ApiKeyEndpointsTests` |
+| E | A key reaches `management` | keys are refused on `management` | `PipelineAccessTests` |
+
+### B7. Agent tokens, MCP, agent OAuth and the approval queue
+
+What crosses: agent tokens (`ora_`) on `/v1` and `/mcp`, the agent OAuth flow, and approvals.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| E | An agent reaches a `management` endpoint without `.AllowsAgents` | `AgentCoverage.Check` (spec 0033) | `AgentTokenScenarioTests`, `AgentTokenRefusalTests` |
+| E | An agent outlives its issuer's role | `AgentCap` checks the issuer's live role on every call and at approval (specs 0033, 0061) | `AgentTokenThreadTests`, `ApprovalScenarioTests` |
+| E | An agent runs a destructive change itself | the owning module answers `pending_approval`; only a person approves; the plan digest is checked inside the target's locks (spec 0061) | `ApprovalQueueTests`, `ApprovalLifecycleTests`, `McpDeleteApprovalTests` |
+| E | An MCP tool takes a second code path | each tool call runs the `/v1` pipeline in process (`McpToolRunner`), `mcp_tool` set only from `McpToolCallFeature` (specs 0035, 0080) | `McpAccessTests`, `McpToolMatrixTests`, `McpToolFeatureAllowListTests`, `InProcessApiAllowListTests` |
+| I | An agent reads a secret shown once | `.WithholdsSecretFromAgents()` answers `null`, enforced by `McpTools.Lint` (spec 0067) | `McpToolTests`, `SecretLeakTests` |
+| S | An OAuth client steals a code by a lookalike redirect | redirect URIs matched exactly (only a loopback port may differ), PKCE `S256` only (spec 0063) | `AgentOAuthAuthorizeTests`, `AgentOAuthTokenTests` |
+| S | A code replayed | single use, a second exchange revokes the token (spec 0063) | `AgentOAuthTokenTests`, `AgentOAuthLifecycleTests` |
+| E | Consent given by a CLI login | `.RefusesCliLogin()` on consent (spec 0063) | `AgentOAuthConsentTests` |
+
+### B8. `/fn`, function calls and function keys
+
+What crosses: calls to functions over `/fn` and `function.invoke`, and the function key (`orf_`) a call hands its code.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| S | A caller picks its identity by a header | the caller comes only from a verified credential (`ICredentialCheck`, spec 0062) | `FunctionKeyCallerTests`, `CredentialCheckParityTests` |
+| E | A function key used in another project, after its call, or on `management` | an `IKeyedHash` over project, function, run, depth and expiry; refused on `management` (spec 0062) | `FunctionKeyCallerTests`, `FunctionCallTests` |
+| I | A secret opened for a caller who may not invoke | the `invoke` rule is checked before any secret opens (spec 0062) | `FunctionCallTests` |
+| I | A key or token reaches a run's logs or answer | redacted from the answer and the logs (spec 0062) | `FunctionCallLeakTests` |
+| D | One function exhausts the executor | run limits lowered to `Functions:Runs` on every call, enforced by the executor (spec 0060) | `FunctionRunLimitsTests`, `ConcurrencyTests` |
+
+### B9. Realtime
+
+What crosses: WebSocket connections, row and file events, presence, broadcast and resume cursors.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| S | A socket identifies differently from REST | one check method per credential kind (`ICredentialCheck`) | `CredentialCheckParityTests`, `RealtimeAuthTests` |
+| I | A subscriber receives a row it may not read | `PermissionRules.CanRead` per subscriber at the event's place in the log (spec 0042) | `RealtimeIsolationTests`, `RealtimeStoragePermissionsTests` |
+| I | A resume crosses a rules change or a revoked key | `ResumeCursor` binds project and credential, and stops at changes (spec 0046) | `RealtimeResumeIsolationTests`, `ResumeCursorTests` |
+| E | Joining or sending to a room the rules deny | room rules, longest prefix (spec 0044) | `RealtimeRoomsTests`, `RoomRuleEndpointTests` |
+| I | The inspector reached by an agent or viewer | `management` only, developer and up, no agent mark, audit row per open (spec 0050) | `RealtimeInspectorAccessTests` |
+
+### B10. Tenant SQL, RLS, migrations and the SQL console
+
+What crosses: every row read and write, each run under the project's role with RLS and the caller's claims; migrations; the read only SQL console.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| E | A request runs tenant SQL outside the caller's role | `ICallerDatabase` only, `MigrationApplier` the only direct `ITenantDatabase` user (spec 0030) | `TenantAccessAllowListTests`, `PermissionCallerTests` |
+| T | SQL injection through filters, ordering or names | parameterised SQL, quoted identifiers checked against the schema document | `RowsHardeningTests`, `RowsQueryTests`, `RowQueryUnitTests` |
+| E | Rules changed outside `set_rules` | rules change only through the migration operation (spec 0030) | `PermissionRulesTests`, `DdlAllowListTests` |
+| E | The SQL console writes, or reads another project | its own read only login `prj_<s>_sql`, the project's schemas only (spec 0039) | `SqlConsoleAccessTests`, `SqlWallTests`, `SqlLoginCatalogTests`, `ProjectSqlLoginAllowListTests` |
+| E | One project names another's database | `DatabaseDirectory` finds a name only in the caller's project (spec 0094) | `DatabaseIsolationTests` |
+| I | Platform schemas read from tenant SQL | project roles have no grant on platform schemas | `DbSafetyTests`, `TransactionsIsolationTests` |
+
+### B11. The executor and the sandbox
+
+What crosses: `orvano` asks `orvano-executor` to build and run tenant code; that code runs in containers with egress only through the proxy.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| E | Tenant code escapes the container | every create body from `SandboxPolicy` and checked against the canonical one; Docker only through `docker-socket-proxy` (spec 0053) | `SandboxPolicyTests`, `EscapeTests`, `SocketProxyTests` |
+| I | Tenant code reaches `orvano`, Postgres, the executor or another project | each project on its own internal network with no DNS; egress only through the proxy with its allowlist and denied ranges | `IsolationTests`, `EgressRuleTests` |
+| D | Tenant code exhausts the host | memory, CPU, pids and time limits in `SandboxPolicy`; run limits per call | `FunctionRunLimitsTests`, `RunPoolTests` |
+| S | Something other than `orvano` drives the executor | the executor's API is on the internal network only, authenticated by its shared token | `ApiRouteTests` |
+
+### B12. Builds and source archives
+
+What crosses: uploaded function and site sources, and GitHub archives.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| T | Archive slip, links or device files write outside the source folder | `SourcePackage` and `SourceArchive` check every entry through the shared `SourcePaths`; `SiteArchive` for sites (specs 0055, 0076) | `SourceArchiveTests`, `SourcePackageTests`, `SiteArchiveTests` |
+| D | Archive bombs | caps on entries, sizes and ratio | `SiteArchiveTests`, `SiteLimitsTests` |
+| E | A build picks its own base image or reads our secrets | base image only from `FunctionRuntimes`; no secret and no environment of ours (spec 0055) | `FunctionBuildSecurityTests` |
+| I | Build logs or sources reach logs, events or audit rows | none of them does (spec 0055) | `FunctionBuildTests` |
+
+### B13. Site hosts and custom domain hosts
+
+What crosses: requests to tenant sites (static and Next.js) and to custom domains.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| E | A tenant site reads or sets an Orvano cookie, or calls the API as a member | sites only on their own host apart from `Api:PublicUrl`; every Orvano cookie is `__Host-`; no site answer sets a cookie (spec 0076) | `SiteIsolationTests`, `HostOnlyCookieTests`, `SsrHeadersTests` |
+| S | A domain claimed without proof | verified by the TXT record, through `DomainDns` only, one holder per name (spec 0083) | `DomainTests`, `DomainDnsAllowListTests` |
+| D | Certificate requests for unverified names | the TLS ask answers only for verified names, only to Orvano's own network | `DomainTests` |
+| I | Site env values or secrets reach an agent or a log | `env_withheld` for agents (spec 0090), no env value in logs (spec 0082) | `SiteAgentTests`, `SiteEnvTests` |
+
+### B14. Outbound requests
+
+What crosses: requests Orvano makes to addresses a tenant chose: webhooks, OAuth client metadata, GitHub, SMTP, the update check, telemetry exporters.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| E | Server side request forgery into the host network or cloud metadata | `GuardedConnector`: one lookup, every address checked by `OutboundAddressRule`, connect only to a checked address, no proxy, no redirect (spec 0057) | `WebhookSecurityTests`, `OutboundGuardAllowListTests` |
+| I | A webhook secret or signature kept in the delivery log | `LogRedaction` (spec 0058) | `WebhookDeliveryTests` |
+| I | Traces carry tenant URLs or secrets | `Orvano.Untraced` on tenant addresses, the span and log scrubbers (spec 0093) | `TelemetrySpanLeakTests`, `TelemetryLogLeakTests` |
+| T | A forged GitHub delivery | HMAC checked with a constant time compare before anything is read (spec 0066) | `GitHubWebhookTests` |
+
+### B15. Storage, uploads, signed links and transforms
+
+What crosses: uploaded files, downloads, signed links, resumable uploads and image transforms.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| E | A caller reads or changes a file the bucket rules deny | `StorageAccess` on every file action (spec 0043) | `StoragePermissionsTests`, `StorageFileTests` |
+| S | A forged or extended signed link | `IKeyedHash` over the blob and expiry; replace, delete, expiry or a master key rotation voids it (spec 0043) | `StorageLinkTests`, `SignedLinkUnitTests` |
+| E | An uploaded file runs script on an Orvano origin (stored XSS) | answers carry `X-Content-Type-Options: nosniff`, a restrictive CSP and `attachment` for active types | `StorageFileTests` |
+| E | Someone else appends to a resumable upload | bound to its creator; others get `404` (spec 0045) | `ResumableUploadSecurityTests` |
+| D | A decompression bomb through a transform | header size caps before decode (spec 0049) | `ImageTransformSecurityTests` |
+| E | A file column points at a file the writer may not read | `IFileReferences` with `StorageAccess` (spec 0051) | `FileColumnIsolationTests` |
+
+### B16. Backups, restore and upgrades
+
+What crosses: backup archives to disk or S3, and restores and upgrades run by the operator.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| I | A backup read at rest | streamed encryption under a fresh data key wrapped by the master key (spec 0092) | `BackupCryptoUnitTests`, `BackupEngineTests` |
+| T | A tampered backup restored | authenticated encryption, `verify` before restore | `BackupRestoreTests` |
+| E | A project restore by an agent or a non admin | admin people only (spec 0092) | `DbBackupTests`, `BackupEndpointTests` |
+| T | An upgrade on a database a version does not know | `MigrationPath` refuses (spec 0095) | `UpgradeRuleUnitTests` |
+
+### B17. The release and the supply chain
+
+What crosses: source to images, archives and packages, and those to self hosters.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| T | A poisoned image or archive | keyless signatures on promoted digests, attestations, SBOM, digest pinned bases (spec 0096) | `.github/scripts/release-test.sh` |
+| E | A pull request reads release secrets | only `Publish` reads the `release` secrets, after approval; untrusted pull requests run no secret job (spec 0029) | `release-check` (`actionlint`), `release-test.sh` |
+| T | An unsigned or unreviewed commit | DCO check, Dependabot exception only for verified bot commits | `check-dco-test.sh` |
+
+### B18. Email and anonymous signed links
+
+What crosses: emails Orvano sends for a project (auth emails, topic sends, app templates) and the anonymous links in them (unsubscribe, magic links, resets).
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| T | Header or template injection through a subject, a name or a variable | values rendered once and HTML encoded, never read as a template; header values checked (specs 0054, 0056) | `TemplateSendTests`, `EmailTemplateUnitTests` |
+| E | A key, member or agent subscribes an opted out user again | an opt out is the user's alone (spec 0054) | `TopicSubscriptionTests`, `UnsubscribeTests` |
+| S | A forged unsubscribe link, or one that acts on a `GET` | `UnsubscribeToken` is an `IKeyedHash` over project, topic and user; the `GET` changes nothing (spec 0054) | `UnsubscribeTests` |
+| E | A send outlives its creator's right to send | `SendDispatch` asks `IActorStanding` again at fan out (spec 0056) | `ScheduledSendTests` |
+| I | A recipient's address in a stored SMTP error | `RecipientRedaction` (spec 0056) | `EmailSendLeakTests` |
+| E | A project's own SMTP host points into the host network | the private host check in `SmtpSender`, off unless `Email:Smtp:AllowPrivateHosts` | `ProjectSmtpSettingsTests` |
+
+### B19. Logs, telemetry and metrics
+
+What crosses: the tenant log stream a project's members read, and the spans, metrics and logs an operator exports.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| I | A credential in a log entry a member reads | entries only through `TenantLogEntry` builders, every field through `CredentialPatterns` (spec 0065) | `CredentialPatternsCasesTests`, `LogStreamTests` |
+| I | One project's entries in another's search | `logs.entries` behind the project wall, the project only from `TenantLogProject` (spec 0065) | `LogSearchTests`, `TenantLogProjectAllowListTests` |
+| I | A span, metric or exported log carries a secret, a tenant URL or a request ID | `SpanScrubber`, `MetricViews`, `LogScrubber` before every exporter (spec 0093) | `TelemetrySpanLeakTests`, `TelemetryMetricLeakTests`, `TelemetryLogLeakTests` |
+| D | One project floods the log stream | per project minute and day shares, drops with a notice (spec 0065) | `TenantLogUnitTests` |
+
+### B20. Secrets, keys and the database connection
+
+What crosses: every secret Orvano stores, the keys it derives, and the logins it uses for Postgres.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| I | A database dump reveals stored secrets | envelope encryption under data keys wrapped by the master key, `AesGcm` only in `Secrets/` (spec 0009) | `SecretProtectorTests`, `SecretsAllowListTests` |
+| I | A dump reveals short codes or tokens | long tokens as SHA-256, short codes as `IKeyedHash`, compared in fixed time (specs 0013, 0021) | `PasscodeTests`, `SecretsUnitTests` |
+| T | A rotation leaves data under an old key | `secrets.rewrap`, the startup key check (spec 0009) | `MasterKeyRotationTests`, `DataKeyTests` |
+| E | The app login bypasses RLS | `orvano` runs as the `<owner>_app` login; only the files in `OwnerDataSourceAllowListTests` use the owner (spec 0005) | `OwnerDataSourceAllowListTests`, `ProjectWallTests` |
+| R | The audit trail edited or truncated | triggers refuse update, truncate and delete for every role (spec 0014) | `AuditImmutabilityTests` |
+
+## Operator duties
+
+What stays your job when you run Orvano:
+
+- Keep the master key and the backup key off the server's own backups, in a secret store, and never commit them.
+- Keep the server, its kernel and Docker patched, SSH locked down, and only Caddy's ports open (Compose publishes only those).
+- Run the sandbox under gVisor (`runsc`) where your host supports it.
+- Leave `Webhooks:AllowPrivateRanges` off, and put `Sites:BaseUrl` on its own domain, apart from the instance host.
+- Verify each release before you upgrade (`/docs/operate/verify-a-release/`), and back up before every upgrade.
+- Review the audit log, member roles and agent tokens from time to time.
+- Report vulnerabilities privately (`SECURITY.md`).
