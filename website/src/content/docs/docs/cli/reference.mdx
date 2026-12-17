@@ -312,6 +312,14 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 | `cli.backup_in_progress`         | 7    | Wait for the other backup or restore to end                                                                         |
 | `cli.backup_target_unavailable`  | 9    | Check the backup folder or the `ORVANO_BACKUP_S3_*` settings in `.env`                                              |
 | `cli.backup_bad_input`           | 2    | Check the backup ID and the `--from` folder                                                                         |
+| `cli.upgrade_downgrade`          | 6    | An upgrade only moves forward: install the CLI of the version the server runs, or a newer one                       |
+| `cli.upgrade_version_skip`       | 6    | Upgrade to the version the message names first, then to this one                                                    |
+| `cli.upgrade_baseline_changed`   | 6    | Install the new version afresh and restore a backup; see [Upgrades](/docs/operate/upgrades/)                        |
+| `cli.upgrade_blocked`            | 7    | Fix what the reason names (local changes, an unhealthy stack, low disk...), then run it again                       |
+| `cli.upgrade_failed`             | 1    | Read the step and reason; `sudo orvano server status` shows where the server stands                                 |
+| `cli.rollback_unavailable`       | 7    | Restore a backup of the old version with `sudo orvano server restore`                                               |
+| `cli.rollback_failed`            | 1    | Run the printed restore command; Orvano stays stopped until it succeeds                                             |
+| `cli.server_unhealthy`           | 9    | Fix what the report names, then run `sudo orvano server status` again                                               |
 | `cli.restore_failed`             | 1    | Read the reason; the message names the safety backup that holds the rows as they were                               |
 
 The server's own codes for CLI sign in (`auth.cli_login_*` and `auth.cli_token_invalid`) are on the [errors page](/docs/api/errors/).
