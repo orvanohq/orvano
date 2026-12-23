@@ -213,7 +213,7 @@ What crosses: `orvano` asks `orvano-executor` to build and run tenant code; that
 | I | Tenant code reaches `orvano`, Postgres, the executor or another project | each project on its own internal network with no DNS; egress only through the proxy with its allowlist and denied ranges | `IsolationTests`, `EgressRuleTests` |
 | D | Tenant code exhausts the host | memory, CPU, pids and time limits in `SandboxPolicy`; run limits per call | `FunctionRunLimitsTests`, `RunPoolTests` |
 | S | Something other than `orvano` drives the executor | the executor's API is on the internal network only, authenticated by its shared token | `ApiRouteTests` |
-| E | A container create body differs from the policy | `SandboxPolicy` checks every body (spec 0053), then `docker-guard`, a process of its own, checks every Docker request by its own code (spec 0101) (SR-20, fixed) | `SandboxPolicyTests`, `DockerGuardTests`, `SocketProxyTests` |
+| E | A container create body differs from the policy | `SandboxPolicy` checks every body (spec 0053), then `docker-guard`, a process of its own, checks every Docker request by its own code (spec 0101) and lets the executor pull only the images this server is set to build with (spec 0102) (SR-20, fixed) | `SandboxPolicyTests`, `DockerGuardTests`, `SocketProxyTests` |
 
 ### B12. Builds and source archives
 

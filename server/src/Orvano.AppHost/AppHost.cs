@@ -26,6 +26,7 @@ builder.AddContainer("docker-socket-proxy", "wollomatic/socket-proxy", "1.14.0")
 
 builder.AddDockerfile("docker-guard", repoRoot, "deploy/orvano-executor.Dockerfile")
     .WithArgs("docker-guard")
+    .WithEnvironment("Guard__RuntimeRegistry", "orvano-dev")
     // The image's health check asks the executor's port, which this process does not open.
     .WithContainerRuntimeArgs("--no-healthcheck", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true");
 

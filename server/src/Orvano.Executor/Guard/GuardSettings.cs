@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Orvano.Wire.Functions;
 
 namespace Orvano.Executor.Guard;
 
@@ -18,6 +19,22 @@ internal sealed partial class GuardSettings
 
     /// <summary>The one container runtime let through beside <c>runc</c> and <c>runsc</c> (Compose <c>ORVANO_SANDBOX_RUNTIME</c>).</summary>
     public string Runtime { get; set; } = "runc";
+
+    /// <summary>
+    /// Comma separated exact image references the executor may pull (Compose <c>ORVANO_BUILD_BASE_IMAGES</c>, the
+    /// executor's own <c>Builds:BaseImages</c>). Empty allows exactly the three runtime images in
+    /// <see cref="RuntimeRegistry"/> at this release's version (spec 0102, AC-11).
+    /// </summary>
+    public string BaseImages { get; set; } = "";
+
+    /// <summary>Where the runtime images come from (Compose <c>ORVANO_RUNTIME_REGISTRY</c>), as the executor has it.</summary>
+    public string RuntimeRegistry { get; set; } = FunctionRuntimes.DefaultRegistry;
+
+    /// <summary>Whether the executor may pull <paramref name="reference"/>: one of the allowed references, letter for letter.</summary>
+    public bool AllowsPull(string reference) => Allowed.Contains(reference);
+
+    private HashSet<string> Allowed => field ??=
+        new(CommaList.Split(BaseImages) is { Count: > 0 } set ? set : FunctionRuntimes.References(RuntimeRegistry), StringComparer.Ordinal);
 
     /// <summary>What is wrong with the settings, each line naming its setting.</summary>
     public List<string> Problems()
@@ -39,6 +56,17 @@ internal sealed partial class GuardSettings
         if (!RuntimeText().IsMatch(Runtime ?? ""))
         {
             problems.Add("The setting Guard:Runtime must be a Docker runtime name such as runc or runsc (Compose: ORVANO_SANDBOX_RUNTIME).");
+        }
+
+        if (!FunctionRuntimes.IsValidRegistry(RuntimeRegistry))
+        {
+            problems.Add("The setting Guard:RuntimeRegistry must be lowercase registry and path components such as ghcr.io/orvanohq, "
+                + "with no port and no tag (Compose: ORVANO_RUNTIME_REGISTRY).");
+        }
+
+        if (!CommaList.Split(BaseImages).All(ImageReference.IsValid))
+        {
+            problems.Add("The setting Guard:BaseImages must hold exact image references such as node:22-alpine (Compose: ORVANO_BUILD_BASE_IMAGES).");
         }
 
         return problems;

@@ -38,6 +38,16 @@ internal sealed partial class ServerFolder(CliHost host, string dir)
 
     public string CaddyPath => Path.Combine(Dir, CaddyFile);
 
+    /// <summary>The names <c>docker compose</c> looks for beside <c>compose.yaml</c>, in its order (spec 0102, AC-9).</summary>
+    public static readonly IReadOnlyList<string> OverrideFiles =
+        ["compose.override.yml", "compose.override.yaml", "docker-compose.override.yml", "docker-compose.override.yaml"];
+
+    /// <summary>
+    /// The owner's override file, the one <c>docker compose</c> itself would read in this folder, or
+    /// <see langword="null"/>. Orvano reads it and never writes, copies or removes it.
+    /// </summary>
+    public string? OverridePath => OverrideFiles.Select(name => Path.Combine(Dir, name)).FirstOrDefault(File.Exists);
+
     public bool Exists => Directory.Exists(Dir);
 
     public bool HasEnv => File.Exists(EnvPath);

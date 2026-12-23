@@ -194,6 +194,109 @@ public sealed class ServerUpgradeCommandTests : IDisposable
         AssertNoSecretLeaked();
     }
 
+    // ---- Spec 0102, AC-9: the owner's compose.override.yaml ---------------------------------------------------------
+
+    private const string Mine = """
+        {"Service":"prometheus","State":"running","Health":"","Image":"prom/prometheus:v3","RunningFor":"2 hours ago","ExitCode":0}
+        {"Service":"my-job","State":"exited","Health":"","Image":"busybox:1","RunningFor":"2 hours ago","ExitCode":1}
+
+        """;
+
+    private string Override(string name = "compose.override.yaml")
+    {
+        var path = Path.Combine(Dir, name);
+        File.WriteAllText(path, "services: {} # mine\n");
+        return path;
+    }
+
+    private void ScriptOwnServices()
+    {
+        var stack = string.Concat(ServerStack.Services.Select(name =>
+            $$"""{"Service":"{{name}}","State":"running","Health":"healthy","Image":"ghcr.io/orvanohq/{{name}}:{{(Env.Contains("=0.4.0\n", StringComparison.Ordinal) ? "0.4.0" : "0.3.0")}}","RunningFor":"2 hours ago","ExitCode":0}""" + "\n"));
+        _cli.Docker.On("ps --all --format json", 0, stack + Mine);
+    }
+
+    [Fact]
+    public async Task Every_step_of_an_upgrade_reads_the_override_and_keeps_its_services()
+    {
+        ScriptStatus();
+        ScriptBackup();
+        ScriptMigrate();
+        ScriptOwnServices();
+        var own = Override();
+
+        Assert.Equal(0, await RunAsync("server", "upgrade", "--yes", "--json"));
+
+        var compose = Lines.Where(line => line.StartsWith("compose --project-name orvano ", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(compose);
+        Assert.All(compose, line => Assert.Contains($"compose.yaml --file {own} --env-file ", line, StringComparison.Ordinal));
+        // Checked against the staged files, before the first pull.
+        var check = IndexOf($"--file {Staged}/compose.yaml --file {own} --env-file {Dir}/.env --env-file {Staged}/upgrade.env config --quiet");
+        Assert.True(check >= 0 && check < IndexOf(" pull --policy missing"), string.Join('\n', Lines));
+        Assert.Equal("services: {} # mine\n", File.ReadAllText(own));
+        Assert.False(File.Exists(Path.Combine(Dir, "previous", "0.3.0", "compose.override.yaml")));
+    }
+
+    [Fact]
+    public async Task An_override_that_does_not_fit_the_new_version_blocks_the_upgrade_before_anything_changes()
+    {
+        ScriptStatus();
+        Override();
+        _cli.Docker.On("config --quiet", 1, error: $"service \"mine\" depends on undefined service {PostgresPassword}\n");
+
+        Assert.Equal(ExitCodes.Conflict, await RunAsync("server", "upgrade", "--yes", "--json"));
+
+        Assert.Equal("cli.upgrade_blocked", (string?)_cli.ErrorJson["error"]!["code"]);
+        Assert.Contains("override_invalid", (string?)_cli.ErrorJson["error"]!["detail"], StringComparison.Ordinal);
+        Assert.Contains("depends on undefined service", (string?)_cli.ErrorJson["error"]!["detail"], StringComparison.Ordinal);
+        Assert.DoesNotContain(Lines, line => line.Contains(" pull ", StringComparison.Ordinal) || line.Contains(" stop ", StringComparison.Ordinal));
+        Assert.Equal(OldCompose, File.ReadAllText(Path.Combine(Dir, "compose.yaml")));
+        Assert.False(File.Exists(Path.Combine(Dir, "upgrade.json")));
+        AssertNoSecretLeaked();
+    }
+
+    [Fact]
+    public async Task An_override_that_does_not_fit_the_old_version_blocks_the_rollback_before_anything_changes()
+    {
+        await UpgradeAsync();
+        Override();
+        _cli.Docker.Runs.Clear();
+        _cli.Docker.On("config --quiet", 1, error: "no such service\n");
+
+        Assert.Equal(ExitCodes.Conflict, await RunAsync("server", "rollback", "--yes", "--json"));
+
+        Assert.Contains("override_invalid", (string?)_cli.ErrorJson["error"]!["detail"], StringComparison.Ordinal);
+        Assert.DoesNotContain(Lines, line => line.Contains(" stop ", StringComparison.Ordinal));
+        Assert.Contains("ORVANO_VERSION=0.4.0\n", Env, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Status_shows_the_overrides_services_and_judges_only_orvanos()
+    {
+        ScriptStatus("up_to_date");
+        ScriptOwnServices();
+        Override();
+
+        Assert.Equal(0, await RunAsync("server", "status", "--json"));
+
+        Assert.True((bool)_cli.OutJson["healthy"]!);
+        var shown = _cli.OutJson["services"]!.AsArray().Select(s => (string?)s!["service"]).ToList();
+        // The old compose.yaml of this test knows no docker-guard.
+        Assert.Equal([.. ServerStack.Services.Where(name => name != "docker-guard"), "my-job", "prometheus"], shown);
+    }
+
+    [Fact]
+    public void The_override_is_the_file_docker_compose_would_take()
+    {
+        var folder = new ServerFolder(_cli.Host(TextWriter.Null, TextWriter.Null), Dir);
+        Assert.Null(folder.OverridePath);
+        foreach (var name in ServerFolder.OverrideFiles.Reverse())
+        {
+            // Compose warns and takes the first of these names when there are several.
+            Assert.Equal(Override(name), folder.OverridePath);
+        }
+    }
+
     [Fact]
     public async Task Upgrade_to_the_running_version_changes_nothing()
     {

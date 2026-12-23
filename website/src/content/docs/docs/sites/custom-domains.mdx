@@ -26,7 +26,7 @@ The answer names the records to make, and so does `orvano domains get shop.examp
 | `_orvano-challenge.shop.example.com` | `TXT`   | `orvano-verify=<token>`                          | Proves you control the domain's DNS.  |
 | `shop.example.com`                   | `CNAME` | your server's host, such as `orvano.example.com` | Sends visitors to your Orvano server. |
 
-An **apex name** (`example.com` itself) cannot hold a `CNAME`; give it the `A` and `AAAA` records the answer's `routing` lists instead, when your server operator set them (`Sites:Domains:RoutingAddresses`). Orvano does not guess which kind your name is.
+An **apex name** (`example.com` itself) cannot hold a `CNAME`; give it the `A` and `AAAA` records the answer's `routing` lists instead, when your server operator set them ([`ORVANO_DOMAIN_ROUTING_ADDRESSES`](/docs/operate/settings/#sites-and-custom-domains) in `.env`). Orvano does not guess which kind your name is.
 
 A domain is written in lowercase with no trailing dot; Unicode names are stored in their `xn--` form. It must be a public name: not an IP address, not a wildcard, not a single label, and not under a special use name such as `.local`, `.internal`, `.test` or `.localhost`. The server's own names (its console host, its sites domain and every name under it) are refused with `domain.reserved`. A project holds up to 20 domains.
 

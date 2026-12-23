@@ -34,6 +34,10 @@ internal static class ServerStatus
             problems.Add($"{row.Service} runs {ServerUpgrade.ImageTag(row.Image)}, not the pinned {pinned}");
         }
 
+        // What the owner's override adds is shown and never decides the verdict (spec 0102, AC-9).
+        rows.AddRange(services.Where(s => ServerStack.IsExtra(s.Service))
+            .Select(s => new ServerStatusService(s.Service, s.State, string.IsNullOrEmpty(s.Health) ? null : s.Health, s.Image, s.RunningFor)));
+
         // The running orvano's own view: exec, or a one off container while postgres runs.
         InstanceStatus? instance = null;
         string? note = null;

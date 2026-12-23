@@ -6,7 +6,8 @@ namespace Orvano.Cli.Commands.Server;
 
 /// <summary>
 /// The stack in the server folder (spec 0089, AC-11, AC-12): every <c>docker compose</c> argument list, the pull, the
-/// start, the health wait and orvano's address on the <c>edge</c> network. Every run takes <c>--env-file</c> and the
+/// start, the health wait and orvano's address on the <c>edge</c> network. Every run takes <c>--env-file</c>, the
+/// folder's override file when it has one (spec 0102, AC-9: <c>--file</c> turns Compose's own lookup off) and the
 /// scrubbed environment of <see cref="DockerChecks.KeepVariable"/>, never a value.
 /// </summary>
 internal sealed class ServerStack(CliContext context, ServerFolder folder, Redactor redactor, string? composePath = null, string? extraEnvPath = null)
@@ -32,6 +33,9 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
         return hasGuard ? Services : [.. Services.Where(name => name != Guard)];
     }
 
+    /// <summary>Whether a service is none of Orvano's own, so the owner's override added it.</summary>
+    public static bool IsExtra(string service) => service != DevDocker.OneShot && !Services.Contains(service, StringComparer.Ordinal);
+
     public static readonly TimeSpan HealthTimeout = TimeSpan.FromSeconds(600);
     public static readonly TimeSpan HealthPoll = TimeSpan.FromSeconds(2);
 
@@ -45,10 +49,29 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
         "compose", "--project-name", ServerProbe.Project,
         "--project-directory", folder.Dir,
         "--file", composePath ?? folder.ComposePath,
+        .. folder.OverridePath is { } own ? ["--file", own] : Array.Empty<string>(),
         "--env-file", folder.EnvPath,
         .. extraEnvPath is null ? Array.Empty<string>() : ["--env-file", extraEnvPath],
         .. rest,
     ];
+
+    /// <summary>Reads the files together and runs nothing: <c>config --quiet</c> prints no value.</summary>
+    public IReadOnlyList<string> ConfigArguments => Compose("config", "--quiet");
+
+    /// <summary>
+    /// Whether Compose can read these files with the owner's override (spec 0102, AC-9): <see langword="null"/>, or what
+    /// it said, redacted. Asked before an upgrade changes anything.
+    /// </summary>
+    public async Task<string?> OverrideProblemAsync(CancellationToken cancellationToken)
+    {
+        if (folder.OverridePath is null)
+        {
+            return null;
+        }
+
+        var config = await RunAsync(ConfigArguments, passThrough: false, cancellationToken).ConfigureAwait(false);
+        return config.Succeeded ? null : redactor.Clean(DockerChecks.LastLine(config.Error) ?? $"docker compose config exited with {config.ExitCode}");
+    }
 
     public IReadOnlyList<string> PullArguments => Compose("pull", "--policy", "missing");
 
@@ -73,7 +96,8 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
     /// <summary>
     /// <c>up --detach</c>, then <c>ps</c> every 2 seconds until every service runs healthy (AC-11). An unhealthy
     /// service, or an <c>up</c> that stopped on a dependency still starting, is waited out until the deadline; a
-    /// service that exited, or the deadline, is <c>cli.server_start_failed</c>.
+    /// service that exited, or the deadline, is <c>cli.server_start_failed</c>. Only Orvano's own services count: one the
+    /// override adds may be a job that ends (spec 0102, AC-9).
     /// </summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -90,7 +114,7 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
                 throw CliErrors.ServerStartFailed(redactor.Clean(upError), folder.Dir);
             }
 
-            var exited = services.Where(s => s.State is "exited" or "dead").Select(s => s.Service).ToList();
+            var exited = services.Where(s => s.State is "exited" or "dead" && !IsExtra(s.Service)).Select(s => s.Service).ToList();
             if (exited.Count > 0)
             {
                 throw CliErrors.ServerStartFailed($"{Join(exited)} stopped.", folder.Dir);

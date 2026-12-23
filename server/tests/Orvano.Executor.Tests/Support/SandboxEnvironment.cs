@@ -141,6 +141,7 @@ public sealed class SandboxEnvironment : IAsyncLifetime
             .WithEntrypoint("dotnet", "/app/Orvano.Executor.dll", "docker-guard")
             .WithTmpfsMount("/tmp")
             .WithEnvironment("Guard__Runtime", Runtime)
+            .WithEnvironment("Guard__BaseImages", BaseImage)
             .WithCreateParameterModifier(create =>
             {
                 create.HostConfig ??= new HostConfig();

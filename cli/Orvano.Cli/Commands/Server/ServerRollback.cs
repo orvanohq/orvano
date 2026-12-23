@@ -94,6 +94,13 @@ internal static class ServerRollback
                 files.Write(UpgradeFiles.StagedEnvFile, Encoding.UTF8.GetBytes(UpgradeFiles.StagedEnv(from, [])), ServerFolder.SecretMode);
             }
 
+            // The owner's override as it is now must fit the old files, checked while nothing has changed (spec 0102, AC-9).
+            if (await old.OverrideProblemAsync(cancellationToken).ConfigureAwait(false) is { } problem)
+            {
+                throw UpgradeErrors.RollbackUnavailable("override_invalid", $"{folder.OverridePath} does not work with the {from} compose.yaml: {ServerUpgrade.End(problem)}",
+                    $"Change it to fit the old version, or move it out of {folder.Dir} until after the rollback, then run the rollback again.");
+            }
+
             // The old images, and the backup checked by the old image (which changes nothing).
             await old.PullAsync(from, cancellationToken).ConfigureAwait(false);
             await stack.PostgresUpAsync(cancellationToken).ConfigureAwait(false);

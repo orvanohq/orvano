@@ -172,6 +172,8 @@ services:
       # The resolvers custom domain checks ask for the TXT record (spec 0083). Public resolvers by default, so a
       # tenant's name cannot probe a private zone. https://orvano.dev/docs/sites/custom-domains/
       Sites__Domains__Dns__Servers: ${ORVANO_DOMAIN_DNS_SERVERS:-1.1.1.1,9.9.9.9}
+      # The A and AAAA addresses Orvano tells people to point a bare domain at (spec 0083). Empty names none.
+      Sites__Domains__RoutingAddresses: ${ORVANO_DOMAIN_ROUTING_ADDRESSES:-}
       # Monitoring (spec 0093), both off by default: Prometheus metrics on a second port that no Caddy block forwards
       # to (reach it from the edge network; never publish it), and OTLP export to your collector.
       # https://orvano.dev/docs/start/monitoring/
@@ -274,6 +276,9 @@ services:
       # The socket proxy, on the docker-socket network.
       Guard__Upstream: ${ORVANO_DOCKER_PROXY_URL:-http://docker-socket-proxy:2375}
       Guard__Runtime: ${ORVANO_SANDBOX_RUNTIME:-runc}
+      # The only images the executor may pull (spec 0102): the executor's own two settings, always from the same variables.
+      Guard__RuntimeRegistry: ${ORVANO_RUNTIME_REGISTRY:-ghcr.io/orvanohq}
+      Guard__BaseImages: ${ORVANO_BUILD_BASE_IMAGES:-}
     networks:
       - docker
       - docker-socket
