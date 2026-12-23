@@ -222,6 +222,9 @@ test.describe("browsing a bucket (spec 0052, AC-9, AC-10)", () => {
     api,
   }) => {
     // covers: AC-3, AC-10, AC-19 (a large list in the console)
+    // The page answers each step in about half a second at 1,000 rows, but every role lookup reads them
+    // all again, which took Firefox just over 30 seconds on a CI runner.
+    test.slow();
     answerBucket(api);
     const names = Array.from(
       { length: 1000 },
