@@ -40,7 +40,7 @@ internal sealed partial class ClientMetadataFetcher : IDisposable
     private readonly TimeProvider _time;
     private readonly ILogger<ClientMetadataFetcher> _logger;
 
-    public ClientMetadataFetcher(NpgsqlDataSource database, IOutboundDns dns, IOptionsMonitor<AiOptions> options, AiMetrics metrics, TimeProvider time,
+    public ClientMetadataFetcher(NpgsqlDataSource database, IOutboundDns dns, OwnAddresses own, IOptionsMonitor<AiOptions> options, AiMetrics metrics, TimeProvider time,
         ILogger<ClientMetadataFetcher> logger, ClientMetadataTrust? trust = null)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -57,8 +57,8 @@ internal sealed partial class ClientMetadataFetcher : IDisposable
         // metadata addresses, so a test or a developer's machine can serve a document.
         var rule = settings.AllowLocalClientMetadata
             ? new OutboundAddressRule([IPNetwork.Parse("0.0.0.0/0"), IPNetwork.Parse("::/0")])
-            : new OutboundAddressRule([], OutboundAddressRule.LocalAddresses());
-        var connector = new GuardedConnector(rule, dns);
+            : OutboundAddressRule.Strict;
+        var connector = new GuardedConnector(rule, dns, settings.AllowLocalClientMetadata ? null : own);
         var handler = new SocketsHttpHandler
         {
             ConnectCallback = connector.ConnectAsync,

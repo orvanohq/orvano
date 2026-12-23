@@ -1,8 +1,8 @@
 using System.Net;
 using System.Security.Cryptography;
+using Orvano.Infrastructure.Outbound;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Email.Sends;
-using Orvano.Modules.Email.Smtp;
 using Orvano.Modules.Email.Topics;
 using Orvano.Modules.Email.Unsubscribe;
 using Orvano.Wire.Errors;
@@ -57,7 +57,7 @@ public sealed class EmailSendUnitTests
     [InlineData("::ffff:93.184.216.34", false)]
     public void The_private_host_check_refuses_every_private_range_and_lets_a_public_address_through(string address, bool refused)
     {
-        Assert.Equal(refused, PrivateAddresses.IsPrivate(IPAddress.Parse(address)));
+        Assert.Equal(!refused, OutboundAddressRule.Strict.IsAllowed(IPAddress.Parse(address)));
     }
 
     // covers: AC-18, AC-19

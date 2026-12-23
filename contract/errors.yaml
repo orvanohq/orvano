@@ -1626,7 +1626,7 @@ errors:
     status: 404
     title: "Channel not found"
     description: "The project has no such database, table or bucket, or its read rules let no caller like you read it. All answer the same."
-    default_hint: "Check the name, and the table's read rule: a table whose read rule is empty is open only to server keys."
+    default_hint: "Check the name, and the table's read rule: one that can never match you answers like a table that does not exist."
     docs_path: "/docs/realtime/"
     type: "https://orvano.dev/errors/realtime.channel_not_found"
   - code: "realtime.connection_limit"

@@ -6,6 +6,7 @@ using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
 using MimeKit;
+using Orvano.Infrastructure.Outbound;
 using Orvano.Infrastructure.Secrets;
 
 namespace Orvano.Modules.Email.Smtp;
@@ -17,7 +18,7 @@ namespace Orvano.Modules.Email.Smtp;
 internal sealed record SmtpEndpoint(string Host, int Port, SmtpSecurity Security, string? Username, SecretValue? Password, bool CheckHost = false);
 
 /// <summary>A project's SMTP host resolved to an address it may not reach (spec 0054, AC-21).</summary>
-internal sealed class PrivateHostException() : Exception("The SMTP host resolves to a private address.");
+internal sealed class PrivateHostException() : Exception("The SMTP host resolves to a private address, or to this server itself.");
 
 /// <summary>The step of the SMTP conversation a failure happened in.</summary>
 internal enum SmtpStep
@@ -79,8 +80,11 @@ internal sealed class SmtpCertificateTrust
 /// 0017, "The SMTP conversation"). The whole send runs under <c>Email:Smtp:Timeout</c>. Every failure comes back as an
 /// <see cref="SmtpFailure"/>; a cancellation by the caller's own token is thrown.
 /// </summary>
-internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificateTrust trust)
+internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificateTrust trust, IOutboundDns dns, OwnAddresses own)
 {
+    // A project's SMTP server takes the same rule as every other address a tenant chose (spec 0101, AC-11).
+    private readonly GuardedConnector _guard = new(OutboundAddressRule.Strict, dns, own);
+
     /// <summary>The longest a probe's conversation may take, whatever <c>Email:Smtp:Timeout</c> says (spec 0091, AC-15).</summary>
     public static readonly TimeSpan MaxProbeTimeout = TimeSpan.FromSeconds(10);
 
@@ -172,15 +176,22 @@ internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificate
     }
 
     /// <summary>
-    /// Resolves <paramref name="host"/>, refuses it when any address is private, and opens a TCP socket to the first
+    /// Resolves <paramref name="host"/>, refuses it when any address is one the outbound guard denies, and opens a TCP socket to the first
     /// address that answers. The socket is handed to MailKit, which then owns it.
     /// </summary>
-    private static async Task<Socket> ConnectCheckedAsync(string host, int port, CancellationToken cancellationToken)
+    private async Task<Socket> ConnectCheckedAsync(string host, int port, CancellationToken cancellationToken)
     {
-        var addresses = System.Net.IPAddress.TryParse(host, out var literal)
-            ? [literal]
-            : await System.Net.Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
-        if (addresses.Length == 0 || addresses.Any(PrivateAddresses.IsPrivate))
+        IReadOnlyList<System.Net.IPAddress> addresses;
+        try
+        {
+            addresses = await _guard.ResolveAsync(host, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OutboundRefusedException refused) when (refused.Refusal == OutboundRefusal.DnsFailed)
+        {
+            // What a failed lookup always was here: temporary, and sent again.
+            throw refused.InnerException as SocketException ?? new SocketException((int)SocketError.TryAgain);
+        }
+        catch (OutboundRefusedException)
         {
             throw new PrivateHostException();
         }

@@ -16,7 +16,7 @@ Orvano needs an SMTP server to hand the email to. A project uses its own SMTP se
 - **Project settings**: the console's **Email** page, **SMTP** tab. An admin enters the host, port, security, sign in and the sender address. The sender name defaults to the project's name.
 - **Instance settings**: **Instance settings**, **Email**, shared by every project that has none of its own.
 
-A project's own SMTP host must be on the public internet: Orvano refuses hosts that resolve to a private, loopback or link local address, so a project member cannot make your server connect inside your network. When you test against a local mail catcher, set `Email:Smtp:AllowPrivateHosts` to `true`.
+A project's own SMTP host must be on the public internet: Orvano refuses hosts that resolve to a private, loopback or link local address, or to your Orvano server itself, so a project member cannot make your server connect inside your network. When you test against a local mail catcher, set `Email:Smtp:AllowPrivateHosts` to `true`.
 
 With project settings, sign up, password reset and passwordless emails for that project go through them too.
 

@@ -65,7 +65,7 @@ internal sealed partial class GitHubClient : IDisposable
     private readonly GitHubMetrics _metrics;
     private readonly ILogger<GitHubClient> _logger;
 
-    public GitHubClient(IOptions<GitHubOptions> options, IOutboundDns dns, GitHubMetrics metrics, ILogger<GitHubClient> logger)
+    public GitHubClient(IOptions<GitHubOptions> options, IOutboundDns dns, OwnAddresses own, GitHubMetrics metrics, ILogger<GitHubClient> logger)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options.Value;
@@ -80,8 +80,8 @@ internal sealed partial class GitHubClient : IDisposable
         // GitHub:AllowLocal (tests, a developer's machine) lifts the ranges so a stub on a local address answers.
         var rule = _options.AllowLocal
             ? new OutboundAddressRule([IPNetwork.Parse("0.0.0.0/0"), IPNetwork.Parse("::/0")])
-            : new OutboundAddressRule([], OutboundAddressRule.LocalAddresses());
-        var connector = new GuardedConnector(rule, dns);
+            : OutboundAddressRule.Strict;
+        var connector = new GuardedConnector(rule, dns, _options.AllowLocal ? null : own);
         var handler = new SocketsHttpHandler
         {
             ConnectCallback = connector.ConnectAsync,

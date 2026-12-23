@@ -164,6 +164,33 @@ public sealed class WebhookDeliveryTests(PostgresFixture postgres) : IClassFixtu
         Assert.Empty(receiver.Requests);
     }
 
+    // covers: spec 0101 AC-3, AC-11
+    [Fact]
+    public async Task No_webhook_and_no_project_smtp_server_reaches_this_servers_own_public_address()
+    {
+        // Every name answers the same public address, the instance's own name included.
+        var (host, owner, admin) = await StartWithDnsAsync(new Dictionary<string, string>
+        {
+            ["Webhooks:AllowPrivateRanges"] = "",
+            ["Outbound:OwnAddresses"] = "",
+            ["Email:Smtp:AllowPrivateHosts"] = "false",
+        }, "198.51.101.7");
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await client.CreateWebhookAsync(admin, project, "https://hooks.example.com/hook", Posts);
+        await client.InsertAsync(key, project, "posts", new { title = "round trip" });
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Equal(["failed address_not_allowed -"], await MessagesAsync(owner, project));
+
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, "/v1/email/project_smtp", admin, project,
+            new { host = "mail.example.com", port = 2525, security = "none", from_address = "a@example.com" }), Cancel), HttpStatusCode.OK, Cancel);
+        var problem = await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/email/project_smtp/test", admin, project, new { }), Cancel),
+            HttpStatusCode.BadGateway, "email.send_failed");
+        Assert.Contains("this server itself", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_connector_reaches_the_address_it_checked_not_a_second_lookup()
     {

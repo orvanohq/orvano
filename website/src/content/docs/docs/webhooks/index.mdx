@@ -190,6 +190,8 @@ Turning it back on, or changing its URL, starts its health again: tries before t
 
 A webhook reaches only public addresses. Orvano refuses a URL that is not `https`, carries a user name or password, or names `localhost`, an `.internal` or `.local` name, or a private, loopback, link local or reserved IP address, in any spelling (`127.1`, `0x7f.0.0.1`, `[::ffff:127.0.0.1]` and the like). At send time it looks the name up once, refuses the whole request when any address it gets is not public, and connects only to the address it checked, so a DNS answer that changes in between cannot reach your network. Cloud metadata addresses such as `169.254.169.254` are always refused.
 
+It also refuses your Orvano server's own public address, so a webhook can never call back into the server that sent it. Orvano finds that address by looking up its own names. Behind a CDN, tell it the address with [`ORVANO_OWN_ADDRESSES`](/docs/operate/settings/#webhooks-and-outgoing-requests).
+
 ## Settings
 
 An operator sets these under `Webhooks:` (environment variables `Webhooks__<Name>`):

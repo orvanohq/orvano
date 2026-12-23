@@ -54,7 +54,7 @@ internal sealed class WebhookSender : IDisposable
         ArgumentNullException.ThrowIfNull(guard);
         ArgumentNullException.ThrowIfNull(options);
         _guard = guard;
-        var connector = new GuardedConnector(guard.Rule, dns);
+        var connector = new GuardedConnector(guard.Rule, dns, guard.Own);
         var handler = new SocketsHttpHandler
         {
             ConnectCallback = connector.ConnectAsync,

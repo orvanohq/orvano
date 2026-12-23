@@ -100,6 +100,17 @@ public static class ApiServiceCollectionExtensions
 
         services.TryAddSingleton<Outbound.IOutboundDns, Outbound.SystemOutboundDns>();
         services.AddSingleton<Requests.ProxyHosts>();
+        services.AddOptions<Outbound.OutboundOptions>().BindConfiguration(Outbound.OutboundOptions.Section)
+            .Configure<IOptions<PublicUrlOptions>>((outbound, publicUrl) =>
+            {
+                if (PublicUrl.TryNormalize(publicUrl.Value.PublicUrl, out var origin, out _))
+                {
+                    outbound.AddOwnHost(new Uri(origin).IdnHost);
+                }
+            })
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<Outbound.OutboundOptions>, Outbound.OutboundOptionsValidator>();
+        services.TryAddSingleton<Outbound.OwnAddresses>();
 
         services.AddSingleton<ApiRateLimiter>();
         services.AddSingleton<RateLimitGate>();

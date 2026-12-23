@@ -210,7 +210,7 @@ public sealed class ImageTransformTests(PostgresFixture postgres) : IClassFixtur
         var gate = host.Services.GetRequiredService<TransformGate>();
         var made2 = Produced(host);
         var hold = new TaskCompletionSource<TransformResult>();
-        var held = Enumerable.Range(0, slots).Select(i => gate.Join($"/held/{i}", credentialed: true, () => hold.Task)).ToList();
+        var held = Enumerable.Range(0, slots).Select(i => gate.Join($"/held/{i}", ProjectId.New(), credentialed: true, () => hold.Task)).ToList();
         try
         {
             await WaitUntilAsync(() => Produced(host) == made2 + slots, "the held transforms never took their slots");

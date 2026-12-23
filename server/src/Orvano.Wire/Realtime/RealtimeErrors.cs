@@ -50,7 +50,7 @@ public static class RealtimeErrors
     /// <summary>A table or bucket that does not exist, or that the caller can never read.</summary>
     public static readonly ErrorDefinition ChannelNotFound = new("realtime.channel_not_found", 404, "Channel not found",
         "The project has no such database, table or bucket, or its read rules let no caller like you read it. All answer the same.",
-        "Check the name, and the table's read rule: a table whose read rule is empty is open only to server keys.",
+        "Check the name, and the table's read rule: one that can never match you answers like a table that does not exist.",
         Docs);
 
     /// <summary>A channel the caller may not use: <c>account</c> for a non user, a key or agent without the channel's scope, or a room its rules refuse.</summary>

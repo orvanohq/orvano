@@ -149,8 +149,8 @@ Every open finding of the security review fixed before strangers run Orvano.
 Spec [0101](../specs/0101-security-follow-ups/index.md)
 - [x] Design it (spec): `/architect security follow-ups`
 - [ ] Build it: `/develop security follow-ups`
-  - [ ] Limits, addresses, approvals and the database (AC-1, AC-2, AC-7 to AC-9, AC-14, AC-15)
-  - [ ] Outbound, fairness and access (AC-3, AC-6, AC-10, AC-11, AC-17)
+  - [x] Limits, addresses, approvals and the database (AC-1, AC-2, AC-7 to AC-9, AC-14, AC-15)
+  - [x] Outbound, fairness and access (AC-3, AC-6, AC-10, AC-11, AC-17)
   - [ ] The sandbox: `docker-guard` and the build disk (AC-5, AC-12)
   - [ ] The shipped stack and the dependencies (AC-4, AC-13, AC-16)
   - [ ] The threat model, the findings and the docs (AC-18)

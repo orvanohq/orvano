@@ -199,7 +199,7 @@ public sealed class WebhookUnitTests
         {
             try
             {
-                await new GuardedConnector(Strict, new FixedDns(answers)).ResolveAsync("hooks.example.com", Cancel);
+                await new GuardedConnector(Strict, new FixedDns(answers), null).ResolveAsync("hooks.example.com", Cancel);
                 return null;
             }
             catch (OutboundRefusedException e)
@@ -222,7 +222,7 @@ public sealed class WebhookUnitTests
     public async Task The_connector_checks_a_literal_without_asking_dns()
     {
         var dns = new FixedDns("8.8.8.8");
-        var connector = new GuardedConnector(Strict, dns);
+        var connector = new GuardedConnector(Strict, dns, null);
         Assert.Equal([IPAddress.Parse("1.1.1.1")], await connector.ResolveAsync("1.1.1.1", Cancel));
         Assert.Equal(OutboundRefusal.AddressNotAllowed, (await Assert.ThrowsAsync<OutboundRefusedException>(() => connector.ResolveAsync("[::1]", Cancel))).Refusal);
         Assert.Equal(0, dns.Calls);

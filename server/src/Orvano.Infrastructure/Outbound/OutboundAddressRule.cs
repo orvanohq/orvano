@@ -85,7 +85,10 @@ public sealed class OutboundAddressRule
     public IReadOnlyList<IPNetwork> AllowRanges => _allow;
 
     /// <summary>Whether a request may connect to <paramref name="address"/>.</summary>
-    public bool IsAllowed(IPAddress address)
+    public bool IsAllowed(IPAddress address) => IsAllowed(address, null);
+
+    /// <summary>Whether a request may connect to <paramref name="address"/>, on a server whose own addresses are <paramref name="own"/> too.</summary>
+    public bool IsAllowed(IPAddress address, IReadOnlySet<IPAddress>? own)
     {
         ArgumentNullException.ThrowIfNull(address);
         var a = Embedded(address);
@@ -99,7 +102,7 @@ public sealed class OutboundAddressRule
             return true;
         }
 
-        if (_own.Contains(a))
+        if (_own.Contains(a) || own?.Contains(a) == true)
         {
             return false;
         }

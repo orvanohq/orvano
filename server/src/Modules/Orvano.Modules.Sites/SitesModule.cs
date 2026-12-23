@@ -69,6 +69,25 @@ public static class SitesModule
 
         // Spec 0083: custom domains. The Functions module's function_domains branch answers an active function domain.
         services.AddSingleton<DomainRouting>();
+
+        // Spec 0101, AC-3: no request to an address a tenant chose comes back in through a site. The second name finds a
+        // wildcard record that points somewhere the first does not.
+        services.AddOptions<Orvano.Infrastructure.Outbound.OutboundOptions>().Configure<IOptions<SitesOptions>>((outbound, sites) =>
+        {
+            if (SitesBase.TryParse(sites.Value.BaseUrl, out var parsed, out _))
+            {
+                outbound.AddOwnHost(parsed.Host);
+                outbound.AddOwnHost("orvano-own-address." + parsed.Host);
+            }
+
+            if (DomainRouting.TryParseAddresses(sites.Value.Domains.RoutingAddresses, out var addresses, out _))
+            {
+                foreach (var address in addresses)
+                {
+                    outbound.AddOwnAddress(address);
+                }
+            }
+        });
         services.AddSingleton<DomainRoutes>();
         services.AddSingleton<Orvano.Contracts.ICustomDomainRoutes>(provider => provider.GetRequiredService<DomainRoutes>());
         services.AddHostedService<DomainRoutesRefresh>();

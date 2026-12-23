@@ -7,9 +7,13 @@ namespace Orvano.Infrastructure.Outbound;
 /// The connect step of every outbound request to a URL a tenant chose (spec 0057, AC-13, AC-14): a
 /// <see cref="SocketsHttpHandler.ConnectCallback"/> that resolves the host once, refuses the whole request when there
 /// is no address, too many, or any address the rule denies, and then connects only to the addresses it checked. No
-/// second lookup happens, so a DNS answer that changes between check and connect cannot reach a denied address.
+/// second lookup happens, so a DNS answer that changes between check and connect cannot reach a denied address. The
+/// server's own public addresses are denied too (spec 0101, AC-3).
 /// </summary>
-public sealed class GuardedConnector(OutboundAddressRule rule, IOutboundDns dns)
+/// <param name="rule">Which addresses are allowed.</param>
+/// <param name="dns">The resolver.</param>
+/// <param name="own">The server's own addresses; <see langword="null"/> only where the rule lifts every range (a local stub).</param>
+public sealed class GuardedConnector(OutboundAddressRule rule, IOutboundDns dns, OwnAddresses? own)
 {
     /// <summary>The most addresses one host may resolve to.</summary>
     public const int MaxAddresses = 16;
@@ -77,7 +81,13 @@ public sealed class GuardedConnector(OutboundAddressRule rule, IOutboundDns dns)
             throw new OutboundRefusedException(OutboundRefusal.AddressNotAllowed, $"The host {host} resolved to more than {MaxAddresses} addresses.");
         }
 
-        if (addresses.Any(a => (a.AddressFamily == AddressFamily.InterNetworkV6 && a.ScopeId != 0) || !rule.IsAllowed(a)))
+        IReadOnlySet<IPAddress>? ownNow = null;
+        if (own is not null && (ownNow = await own.CurrentAsync(cancellationToken).ConfigureAwait(false)) is null)
+        {
+            throw new OutboundRefusedException(OutboundRefusal.DnsFailed, "This server's own addresses are not known yet, so nothing can be checked against them.");
+        }
+
+        if (addresses.Any(a => (a.AddressFamily == AddressFamily.InterNetworkV6 && a.ScopeId != 0) || !rule.IsAllowed(a, ownNow)))
         {
             throw new OutboundRefusedException(OutboundRefusal.AddressNotAllowed, $"The host {host} resolves to an address that is not allowed.");
         }
