@@ -13,7 +13,7 @@
 | `server/src/Orvano.Wire/` | Wire types shared with the CLI | MIT |
 | `cli/` | The `orvano` command line tool (one native binary) | MIT |
 | `console/` | The dashboard, served by `orvano` at `/console` | Apache-2.0 |
-| `website/` | The docs site | Apache-2.0 |
+| `website/` | The docs site and the landing page | Apache-2.0 |
 | `contract/` | The generated API contract (OpenAPI, events, errors) | Apache-2.0 |
 | `deploy/` | Docker Compose, Caddy and Dockerfiles for self hosting | Apache-2.0 |
 | `docs/` | Design, scope and specs for building Orvano | Apache-2.0 |
