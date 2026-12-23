@@ -102,7 +102,8 @@ public sealed class GitHubDeployJobTests(PostgresFixture postgres, GitHubStubFix
         Assert.Equal([$"{second} succeeded -"], await BuildsAsync(s));
         Assert.DoesNotContain(first, string.Join(' ', await BuildsAsync(s)), StringComparison.Ordinal);
 
-        await DeliverAsync(s, second);
+        // A push of its own, so its body differs from the first one's: an equal body is a duplicate (spec 0101, AC-15).
+        await DeliverAsync(s, second, DateTimeOffset.UtcNow.AddSeconds(2));
         await s.Host.RunBuildsAsync();
         Assert.Equal([$"{second} succeeded -"], await BuildsAsync(s));
         Assert.Empty(await PushJobsAsync(s));

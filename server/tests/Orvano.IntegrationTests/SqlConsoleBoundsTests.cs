@@ -44,7 +44,7 @@ public sealed class SqlConsoleBoundsTests(PostgresFixture postgres) : IClassFixt
     }
 
     [Fact]
-    public async Task A_lock_wait_past_three_seconds_is_a_timeout_and_a_session_lock_dies_with_the_connection() // covers: AC-11
+    public async Task A_lock_wait_past_three_seconds_is_a_timeout_and_nothing_a_session_sets_outlives_its_run() // covers: AC-11
     {
         var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
         await using var _h = host;
@@ -67,7 +67,11 @@ public sealed class SqlConsoleBoundsTests(PostgresFixture postgres) : IClassFixt
             Assert.Equal("55P03", Assert.Single(problem.GetProperty("errors").EnumerateArray()).GetProperty("code").GetString());
         }
 
-        Assert.Equal([["t"]], RowsOf(await client.RunSqlAsync(admin, project, "SELECT pg_try_advisory_lock(424242)")));
+        // A lock for the session is refused (spec 0101, AC-2), so a setting for the session shows that the next run
+        // starts on a connection of its own.
+        await client.SqlProblemAsync(admin, project, "SELECT pg_try_advisory_lock(424242)", HttpStatusCode.UnprocessableEntity, "db.sql_failed");
+        Assert.Equal([["left"]], RowsOf(await client.RunSqlAsync(admin, project, "SELECT set_config('orvano_test.mark', 'left', false)")));
+        Assert.NotEqual([["left"]], RowsOf(await client.RunSqlAsync(admin, project, "SELECT coalesce(current_setting('orvano_test.mark', true), '')")));
         Assert.Equal(0L, await ScalarAsync<long>(superuser, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = 424242", Cancel));
     }
 
