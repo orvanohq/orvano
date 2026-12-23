@@ -22,7 +22,7 @@ internal static partial class ServerEnv
     /// <summary>The host folder of the local backup target (spec 0092, AC-23), set on a fresh install to <c>&lt;dir&gt;/backups</c>.</summary>
     public const string BackupPath = "ORVANO_BACKUP_PATH";
 
-    /// <summary>IPv6 on the <c>edge</c> network (spec 0101, AC-4), set to <c>false</c> only where Docker refuses it.</summary>
+    /// <summary>IPv6 on the <c>client</c> network (spec 0101, AC-4), set to <c>false</c> only where Docker refuses it.</summary>
     public const string Ipv6 = "ORVANO_IPV6";
 
     /// <summary>The settings this command generates, in the order the plan lists them.</summary>

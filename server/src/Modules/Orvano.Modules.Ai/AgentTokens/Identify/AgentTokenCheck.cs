@@ -68,16 +68,18 @@ internal sealed partial class AgentTokenCheck(
             return Reject(CredentialErrors.AgentTokenInvalid, "No agent token of this server has this value.", "invalid");
         }
 
-        limiter.Remember(secret.Hash);
         switch (AgentTokenStatuses.Of(found.RevokedAt, found.ExpiresAt, now))
         {
             case AgentTokenStatus.Revoked:
+                limiter.Forget(secret.Hash);
                 return Reject(CredentialErrors.AgentTokenRevoked, $"The agent token {found.Id} was revoked.", "revoked");
             case AgentTokenStatus.Expired:
+                limiter.Forget(secret.Hash);
                 return Reject(CredentialErrors.AgentTokenExpired,
                     $"The agent token {found.Id} expired at {found.ExpiresAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)}.", "expired");
         }
 
+        limiter.Remember(secret.Hash);
         if (membership is null || membership.OrganizationId != found.OrganizationId || !ApiRoles.TryParse(membership.Role, out var role))
         {
             return Reject(CredentialErrors.AgentTokenIssuerInactive,

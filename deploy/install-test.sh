@@ -251,7 +251,7 @@ pass "modes and values"
 
 step "Every service healthy, and Orvano through Caddy"
 services="$(on_server 'docker compose -p orvano ps --format json' | jq -s 'if .[0] | type == "array" then .[0] else . end')"
-[[ "$(jq '[.[] | select(.State == "running" and (.Health == "healthy" or .Health == ""))] | length' <<<"$services")" == 5 ]] \
+[[ "$(jq '[.[] | select(.State == "running" and (.Health == "healthy" or .Health == ""))] | length' <<<"$services")" == 6 ]] \
   || fail "not every service is healthy: $services"
 [[ "$(on_server 'curl -sk -o /dev/null -w "%{http_code}" https://localhost/readyz')" == 200 ]] || fail "/readyz through Caddy is not 200"
 printf '{"email":"%s","password":"%s"}' "$ADMIN_EMAIL" "$PASSWORD" | on_server_in 'umask 077; cat >/root/sign-in.json'

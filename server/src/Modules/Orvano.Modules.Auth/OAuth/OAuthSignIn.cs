@@ -90,7 +90,7 @@ internal sealed class OAuthSignIn(
 
         if (flow is not { IsAuthorized: true, Subject: not null } || flow.ExpiresAt <= now)
         {
-            return Refuse(limiter, flow?.Provider);
+            return Refuse(limiter, code.Hash, flow?.Provider);
         }
 
         var provider = flow.Provider;
@@ -102,7 +102,7 @@ internal sealed class OAuthSignIn(
                 await DeleteFlowAsync(project.ProjectId, code.Hash, cancellationToken).ConfigureAwait(false);
             }
 
-            return Refuse(limiter, provider);
+            return Refuse(limiter, code.Hash, provider);
         }
 
         // The actor is set once per request, so it is chosen first; then the signing key in a transaction of its own.
@@ -127,7 +127,7 @@ internal sealed class OAuthSignIn(
         var locked = await OAuthFlowStore.FindByCodeAsync(main, tx, code.Hash, forUpdate: true, cancellationToken).ConfigureAwait(false);
         if (locked is not { IsAuthorized: true, Subject: not null } || locked.ExpiresAt <= now || locked.Subject != flow.Subject)
         {
-            return Refuse(limiter, provider);
+            return Refuse(limiter, code.Hash, provider);
         }
 
         var result = await step.RunAsync(main, tx, project, provider, ClaimsOf(locked), locked.CreateUser, actorId, existing is not null, now, cancellationToken)
@@ -180,9 +180,9 @@ internal sealed class OAuthSignIn(
 
     // A code that does not work: one answer whatever the reason, counted in the address limiter. A code that matches no
     // flow has no provider, so its metric says unknown.
-    private ProblemResult Refuse(RejectionLimiter limiter, string? provider)
+    private ProblemResult Refuse(RejectionLimiter limiter, byte[] codeHash, string? provider)
     {
-        limiter.Rejected(tenant.ClientIp);
+        limiter.Rejected(tenant.ClientIp, codeHash);
         step.Count(provider ?? "unknown", "code_invalid");
         return OAuthFlowAnswers.CodeInvalid();
     }

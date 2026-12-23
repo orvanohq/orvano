@@ -176,7 +176,7 @@ internal static class OAuthStartEndpoint
             return TypedResults.Ok(new OAuthStartBody(null, flow.ExpiresAt));
         }
 
-        limiter.Remember(state.Hash);
+        limiter.RememberIssued(state.Hash);
         metrics.OAuthFlowStarted(name);
         var parameters = new Dictionary<string, string?>
         {

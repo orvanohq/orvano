@@ -300,7 +300,7 @@ public sealed class ServerUpgradeCommandTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Dir, ".orvano-release.json")));
     }
 
-    // Spec 0101, AC-4: Docker decides whether the edge network can have IPv6.
+    // Spec 0101, AC-4: Docker decides whether the client network can have IPv6.
     [Theory]
     [InlineData(null, "", null)]
     [InlineData("could not find an available, non-overlapping IPv6 address pool", "", "false")]
@@ -318,18 +318,6 @@ public sealed class ServerUpgradeCommandTests : IDisposable
         Assert.Equal(expected, ServerEnv.Read(Env).GetValueOrDefault("ORVANO_IPV6"));
         Assert.Equal(expected == "false", _cli.Error.Contains("ORVANO_IPV6=false", StringComparison.Ordinal));
         Assert.Equal(refused is null, Lines.Contains("network rm orvano-ipv6-check"));
-    }
-
-    [Fact]
-    public async Task Upgrade_says_how_to_recreate_an_edge_network_compose_kept_without_ipv6()
-    {
-        _cli.Docker.EdgeIpv6 = false;
-        ScriptStatus();
-        ScriptBackup();
-        ScriptMigrate();
-
-        Assert.Equal(0, await RunAsync("server", "upgrade", "--yes"));
-        Assert.Contains($"docker compose --project-directory {Dir} down", _cli.Error, StringComparison.Ordinal);
     }
 
     // Spec 0101: a server from before docker-guard is healthy without it, and the new compose file brings it.

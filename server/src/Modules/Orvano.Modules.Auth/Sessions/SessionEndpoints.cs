@@ -107,6 +107,8 @@ internal static partial class SessionEndpoints
         var (reservation, ticket) = await throttle.ReserveAsync(emailKey, cancellationToken).ConfigureAwait(false);
         if (reservation is Reservation.Locked locked)
         {
+            // No password was tried, so one locked email cannot use up a shared address.
+            limiter.ReturnConsoleAttempt(tenant.ClientIp);
             Count(metrics, dryRun, "throttled");
             return Throttled(locked.RetryAfter);
         }

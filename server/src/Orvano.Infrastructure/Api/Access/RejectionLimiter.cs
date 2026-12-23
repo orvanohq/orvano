@@ -50,39 +50,41 @@ public sealed class RejectionLimiter(TimeProvider time)
 
     private const int PruneAbove = 10_000;
 
-    /// <summary>Remembered credentials per generation; two generations are kept, so at most twice this many.</summary>
-    internal const int MaxRememberedPerGeneration = 25_000;
+    /// <summary>Accepted credentials remembered per generation; two generations are kept, so at most twice this many.</summary>
+    internal const int MaxAcceptedPerGeneration = 100_000;
+
+    /// <summary>Issued and not yet used credentials remembered per generation.</summary>
+    internal const int MaxIssuedPerGeneration = 25_000;
 
     /// <summary>How long a generation takes new credentials, so an unused one is forgotten within a day.</summary>
     internal static readonly TimeSpan GenerationLifetime = TimeSpan.FromHours(12);
 
     private readonly ConcurrentDictionary<string, Counter> _counters = new(StringComparer.Ordinal);
     private readonly byte[] _memoryKey = RandomNumberGenerator.GetBytes(32);
-    private readonly Lock _memoryLock = new();
-    private HashSet<UInt128> _current = [];
-    private HashSet<UInt128> _previous = [];
-    private DateTimeOffset _generationStart = time.GetUtcNow();
+    private readonly Memory _accepted = new(time, MaxAcceptedPerGeneration);
+
+    // Apart, because anyone can have a link or a state issued: a flood of them never pushes out a credential that works.
+    private readonly Memory _issued = new(time, MaxIssuedPerGeneration);
 
     /// <summary>
     /// Whether a credential from this address may be looked up now. <paramref name="credential"/> is its hash (or another
     /// value that names it), when the caller has one: a remembered one is always looked up.
     /// </summary>
     public bool Allows(IPAddress? address, ReadOnlySpan<byte> credential = default) =>
-        HasRoom(address) || (!credential.IsEmpty && Remembers(credential));
+        HasRoom(address) || (!credential.IsEmpty && IdOf(credential) is var id && (_accepted.Has(id) || _issued.Has(id)));
 
-    /// <summary>Remembers a credential that was just accepted or issued, by a keyed hash that never leaves this process.</summary>
-    public void Remember(ReadOnlySpan<byte> credential)
+    /// <summary>Remembers a credential that was just accepted, or issued to someone already signed in, by a keyed hash that never leaves this process.</summary>
+    public void Remember(ReadOnlySpan<byte> credential) => _accepted.Add(IdOf(credential));
+
+    /// <summary>Remembers a one time credential issued to a caller who proved nothing yet: an emailed link, an OAuth state or code.</summary>
+    public void RememberIssued(ReadOnlySpan<byte> credential) => _issued.Add(IdOf(credential));
+
+    /// <summary>Forgets a credential that no longer works, without counting it: a revoked or expired key that is still known.</summary>
+    public void Forget(ReadOnlySpan<byte> credential)
     {
         var id = IdOf(credential);
-        lock (_memoryLock)
-        {
-            Age();
-            _previous.Remove(id);
-            if (_current.Add(id) && _current.Count >= MaxRememberedPerGeneration)
-            {
-                Turn();
-            }
-        }
+        _accepted.Remove(id);
+        _issued.Remove(id);
     }
 
     private bool HasRoom(IPAddress? address) =>
@@ -93,12 +95,7 @@ public sealed class RejectionLimiter(TimeProvider time)
     {
         if (!credential.IsEmpty)
         {
-            var id = IdOf(credential);
-            lock (_memoryLock)
-            {
-                _current.Remove(id);
-                _previous.Remove(id);
-            }
+            Forget(credential);
         }
 
         var window = CurrentWindow();
@@ -125,32 +122,6 @@ public sealed class RejectionLimiter(TimeProvider time)
 
     private long CurrentWindow() => time.GetUtcNow().UtcTicks / Window.Ticks;
 
-    private bool Remembers(ReadOnlySpan<byte> credential)
-    {
-        var id = IdOf(credential);
-        lock (_memoryLock)
-        {
-            Age();
-            return _current.Contains(id) || _previous.Contains(id);
-        }
-    }
-
-    private void Age()
-    {
-        if (time.GetUtcNow() - _generationStart >= GenerationLifetime)
-        {
-            Turn();
-        }
-    }
-
-    private void Turn()
-    {
-        // After two idle lifetimes both generations are old, so neither survives.
-        _previous = time.GetUtcNow() - _generationStart >= GenerationLifetime * 2 ? [] : _current;
-        _current = [];
-        _generationStart = time.GetUtcNow();
-    }
-
     private UInt128 IdOf(ReadOnlySpan<byte> credential)
     {
         Span<byte> hash = stackalloc byte[HMACSHA256.HashSizeInBytes];
@@ -159,4 +130,60 @@ public sealed class RejectionLimiter(TimeProvider time)
     }
 
     private sealed record Counter(long WindowStart, int Count);
+
+    // Two generations: a used entry moves to the new one, and an unused one goes with the old one.
+    private sealed class Memory(TimeProvider time, int maxPerGeneration)
+    {
+        private readonly Lock _lock = new();
+        private HashSet<UInt128> _current = [];
+        private HashSet<UInt128> _previous = [];
+        private DateTimeOffset _generationStart = time.GetUtcNow();
+
+        public void Add(UInt128 id)
+        {
+            lock (_lock)
+            {
+                Age();
+                _previous.Remove(id);
+                if (_current.Add(id) && _current.Count >= maxPerGeneration)
+                {
+                    Turn();
+                }
+            }
+        }
+
+        public bool Has(UInt128 id)
+        {
+            lock (_lock)
+            {
+                Age();
+                return _current.Contains(id) || _previous.Contains(id);
+            }
+        }
+
+        public void Remove(UInt128 id)
+        {
+            lock (_lock)
+            {
+                _current.Remove(id);
+                _previous.Remove(id);
+            }
+        }
+
+        private void Age()
+        {
+            if (time.GetUtcNow() - _generationStart >= GenerationLifetime)
+            {
+                Turn();
+            }
+        }
+
+        private void Turn()
+        {
+            // After two idle lifetimes both generations are old, so neither survives.
+            _previous = time.GetUtcNow() - _generationStart >= GenerationLifetime * 2 ? [] : _current;
+            _current = [];
+            _generationStart = time.GetUtcNow();
+        }
+    }
 }

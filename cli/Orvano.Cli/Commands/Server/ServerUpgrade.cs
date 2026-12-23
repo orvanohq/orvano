@@ -495,7 +495,6 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
                 $"A slow start can still recover: check it with {session.Command("status")}. Run {session.Command("upgrade")} again to wait once more, or go back to {from} with {session.Command("rollback")} (writes since the backup are lost).");
         }
 
-        await ServerIpv6.NoticeOldNetworkAsync(context, Folder, cancellationToken).ConfigureAwait(false);
         Save(_record with { Stage = UpgradeStages.Started, Status = UpgradeStatuses.Succeeded, FailureReason = null, FinishedAt = Now });
         var result = new ServerUpgradeResult(from, to, _record.BackupId, _record.BackupExpiresAt, applied, session.Command("rollback"));
         context.Output.Result(result, ServerJsonContext.Default.ServerUpgradeResult, text =>

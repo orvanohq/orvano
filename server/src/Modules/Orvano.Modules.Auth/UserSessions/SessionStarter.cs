@@ -138,7 +138,7 @@ internal sealed partial class SessionStarter(
         {
             var privateKey = await signer.OpenAsync(protector, projectId, key, cancellationToken).ConfigureAwait(false);
             limiter.Remember(refreshToken.Hash);
-            limiter.Remember(AccessTokenCheck.LimiterKeyOf(key.Id));
+            limiter.Remember(AccessTokenCheck.LimiterKeyOf(projectId, key.Id));
             access = AccessTokenIssuer.Sign(privateKey, key.Id, projectId, user.Id, session.Id, user.Labels, now, settings.AccessTokenLifetime);
         }
 

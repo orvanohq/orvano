@@ -11,7 +11,7 @@ internal static class WebhookUrl
     public static (string? Url, ErrorDefinition? Error, string? Detail) Check(string? text, WebhookGuard guard)
     {
         ArgumentNullException.ThrowIfNull(guard);
-        var check = OutboundUrl.Check(text, guard.AllowHttp, guard.Rule);
+        var check = OutboundUrl.Check(text, guard.AllowHttp, guard.Rule, guard.Own?.Known);
         return check.Problem switch
         {
             OutboundUrlProblem.None => (text, null, null),

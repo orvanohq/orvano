@@ -26,7 +26,8 @@ builder.AddContainer("docker-socket-proxy", "wollomatic/socket-proxy", "1.14.0")
 
 builder.AddDockerfile("docker-guard", repoRoot, "deploy/orvano-executor.Dockerfile")
     .WithArgs("docker-guard")
-    .WithContainerRuntimeArgs("--cap-drop", "ALL", "--security-opt", "no-new-privileges:true");
+    // The image's health check asks the executor's port, which this process does not open.
+    .WithContainerRuntimeArgs("--no-healthcheck", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true");
 
 var executor = builder.AddDockerfile("orvano-executor", repoRoot, "deploy/orvano-executor.Dockerfile")
     .WithHttpEndpoint(targetPort: 8080, name: "http")

@@ -90,4 +90,46 @@ public sealed partial class DocsSettingsTests
             Assert.True(rows[name] == expected, $"{name}: the page says {rows[name]}, compose.yaml means {expected}.");
         }
     }
+
+    /// <summary>The indented block under <paramref name="key"/>, a top level or service key at <paramref name="indent"/> spaces.</summary>
+    private static List<string> Block(IEnumerable<string> lines, string key, int indent) =>
+        [.. lines.SkipWhile(l => l.TrimEnd() != $"{new string(' ', indent)}{key}:").Skip(1)
+            .TakeWhile(l => l.Length == 0 || l.StartsWith(new string(' ', indent + 1), StringComparison.Ordinal)).Where(l => l.Length > 0 && !l.TrimStart().StartsWith('#'))];
+
+    // Spec 0101: Compose cannot change a network that is in use, so an upgrade would fail on a server that has it.
+    [Fact]
+    public void A_network_a_release_shipped_keeps_its_settings()
+    {
+        var networks = string.Join('\n', Block(Read("deploy", "compose.yaml").Split('\n'), "networks", 0)) + "\n";
+        foreach (var shipped in new[] { "  edge: {}\n", "  egress: {}\n", "  data:\n    internal: true\n", "  executor:\n    internal: true\n", "  docker:\n    internal: true\n" })
+        {
+            Assert.Contains(shipped, networks, StringComparison.Ordinal);
+        }
+    }
+
+    // Spec 0101: the Coolify and Dokploy page tells the reader what to delete from compose.yaml; what is left must still be whole.
+    [Fact]
+    public void The_compose_file_is_whole_after_the_deletions_of_the_platform_page()
+    {
+        var step = Read("website", "src", "content", "docs", "docs", "start", "coolify-and-dokploy.mdx").Split('\n').Single(l => l.StartsWith("2. Delete ", StringComparison.Ordinal));
+        var deleted = Name().Matches(step[..step.IndexOf("Change nothing else", StringComparison.Ordinal)]).Select(m => m.Groups["name"].Value).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("caddy", deleted);
+
+        var lines = Read("deploy", "compose.yaml").Split('\n');
+        var services = Block(lines, "services", 0);
+        var volumes = Block(lines, "volumes", 0).Select(l => l.Trim().Split(':')[0]).Where(v => !deleted.Contains(v)).ToList();
+        var names = services.Where(l => l.StartsWith("  ", StringComparison.Ordinal) && l[2] != ' ').Select(l => l.Trim().TrimEnd(':')).Where(n => !deleted.Contains(n)).ToList();
+        Assert.Contains("orvano", names);
+        foreach (var name in names)
+        {
+            var body = Block(services, name, 2);
+            var mounted = Block(body, "volumes", 4).Select(l => l.Trim()[2..].Split(':')[0]).Where(v => char.IsAsciiLetterLower(v[0]));
+            Assert.All(mounted, volume => Assert.Contains(volume, volumes));
+            var needed = Block(body, "depends_on", 4).Where(l => l[6] != ' ').Select(l => l.Trim().TrimStart('-').Trim().TrimEnd(':'));
+            Assert.All(needed, service => Assert.Contains(service, names));
+        }
+    }
+
+    [GeneratedRegex("`(?<name>[a-z-]+)`", RegexOptions.CultureInvariant)]
+    private static partial Regex Name();
 }

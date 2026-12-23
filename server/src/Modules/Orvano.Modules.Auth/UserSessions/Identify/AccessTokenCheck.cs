@@ -73,7 +73,7 @@ internal sealed partial class AccessTokenCheck(
 
             verified = true;
         }
-        else if (!limiter.Allows(clientIp, LimiterKeyOf(claims.KeyId)))
+        else if (!limiter.Allows(clientIp, LimiterKeyOf(claims.ProjectId, claims.KeyId)))
         {
             return Reject(CredentialErrors.TokenLookupsLimited, "Too many unknown tokens from this address. Wait and try again.", "limited",
                 new Dictionary<string, string> { [ApiHeaders.RetryAfter] = limiter.SecondsToWindowEnd().ToString(CultureInfo.InvariantCulture) });
@@ -96,7 +96,7 @@ internal sealed partial class AccessTokenCheck(
         // The row decides which key may verify: a key that is gone or retired refuses the token whatever the cache holds.
         if (rows.PublicJwk is null || (rows.KeyRetiresAt is { } retires && retires <= now))
         {
-            limiter.Rejected(clientIp, LimiterKeyOf(claims.KeyId));
+            limiter.Rejected(clientIp, LimiterKeyOf(claims.ProjectId, claims.KeyId));
             return Reject(CredentialErrors.TokenInvalid, "The signing key this access token names is unknown or retired.", "invalid");
         }
 
@@ -122,9 +122,10 @@ internal sealed partial class AccessTokenCheck(
 
     /// <summary>
     /// What the limiter remembers of a signing key this process signed with (spec 0101, AC-1): one read then caches the key,
-    /// and a cached key needs no read to refuse a forged token.
+    /// and a cached key needs no read to refuse a forged token. With its project, so a token that names the key under another
+    /// project never makes the limiter forget it.
     /// </summary>
-    internal static byte[] LimiterKeyOf(SigningKeyId kid) => System.Text.Encoding.UTF8.GetBytes(kid.ToString());
+    internal static byte[] LimiterKeyOf(ProjectId project, SigningKeyId kid) => System.Text.Encoding.UTF8.GetBytes($"{project}/{kid}");
 
     private static DateTimeOffset Earliest(DateTimeOffset first, params DateTimeOffset?[] others)
     {

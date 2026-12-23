@@ -146,6 +146,16 @@ public sealed class WebhookUnitTests
     public void A_url_too_long_is_invalid() =>
         Assert.Equal(OutboundUrlProblem.Invalid, OutboundUrl.Check("https://hooks.example.com/" + new string('a', 2048), false, Strict).Problem);
 
+    // Spec 0101, AC-3: refused when the webhook is saved, not only when it is sent.
+    [Fact]
+    public void An_address_of_this_server_is_not_allowed()
+    {
+        HashSet<IPAddress> own = [IPAddress.Parse("203.0.113.9")];
+        Assert.Equal(OutboundUrlProblem.NotAllowed, OutboundUrl.Check("https://203.0.113.9/hook", false, Strict, own).Problem);
+        Assert.Equal(OutboundUrlProblem.NotAllowed, OutboundUrl.Check("https://[::ffff:203.0.113.9]/hook", false, Strict, own).Problem);
+        Assert.Equal(OutboundUrlProblem.None, OutboundUrl.Check("https://8.8.8.8/hook", false, Strict, own).Problem);
+    }
+
     [Theory]
     [InlineData("https://hooks.example.com/orvano")]
     [InlineData("https://hooks.example.com:8443/orvano?token=abc")]

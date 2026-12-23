@@ -121,6 +121,7 @@ internal static class UpdateAccountEndpoint
             (var reservation, ticket) = await throttle.ReserveAsync(SignInThrottle.KeyFor(account.Email), cancellationToken).ConfigureAwait(false);
             if (reservation is Reservation.Locked locked)
             {
+                limiter.ReturnConsoleAttempt(tenant.ClientIp);
                 return SessionEndpoints.Throttled(locked.RetryAfter);
             }
 

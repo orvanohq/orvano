@@ -48,9 +48,6 @@ internal sealed class FakeDocker
     /// <summary>How the one shot service <c>caddy-volumes</c> ended.</summary>
     public int VolumesExitCode { get; set; }
 
-    /// <summary>Whether the edge network has IPv6.</summary>
-    public bool EdgeIpv6 { get; set; } = true;
-
     /// <summary>orvano's address on the edge network.</summary>
     public string OrvanoAddress { get; set; } = "172.18.0.5";
 
@@ -133,11 +130,6 @@ internal sealed class FakeDocker
         if (line == "network create --internal --ipv6 orvano-ipv6-check" && Ipv6Error is { } refused)
         {
             return new ProcessResult(1, "", refused + "\n");
-        }
-
-        if (line == "network inspect orvano_edge --format {{.EnableIPv6}}")
-        {
-            return Ok(EdgeIpv6 ? "true\n" : "false\n");
         }
 
         if (line == "version --format {{.Server.Version}}")

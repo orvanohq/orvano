@@ -126,7 +126,7 @@ internal sealed partial class PasswordlessSender(
             if (send.Kind == SignInTokenKinds.MagicLink)
             {
                 // Never a passcode: six digits can be guessed.
-                limiter.Remember(send.TokenHash);
+                limiter.RememberIssued(send.TokenHash);
             }
 
             metrics.EmailTokenIssued(send.Kind);

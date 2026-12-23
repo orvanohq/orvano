@@ -19,7 +19,7 @@ If you need them, give the server's ports 80 and 443 to Orvano instead and use t
 ## Set it up
 
 1. Download the release bundle and check it, as [Install a release](/docs/start/install-a-release/#download-and-check-the-bundle) shows. Use its `compose.yaml`.
-2. Delete the whole `caddy` service from `compose.yaml`, and the `caddy-data` and `caddy-config` volumes under `volumes:`. Change nothing else: keep port `8080` of `orvano` unpublished, with no `ports:` on it.
+2. Delete the whole `caddy` and `caddy-volumes` services from `compose.yaml`, and the `caddy-data` and `caddy-config` volumes under `volumes:`. Change nothing else: keep port `8080` of `orvano` unpublished, with no `ports:` on it.
 3. Create a Docker Compose app on the platform from that file (Coolify: a Docker Compose resource; Dokploy: a Compose service).
 4. Give it the settings below in the platform's environment variables.
 5. Point the Orvano domain at the `orvano` service, port `8080`, with HTTPS on. In Coolify, set the domain of the `orvano` service to `https://orvano.example.com:8080`. In Dokploy, add a domain to the Compose service with service `orvano` and container port `8080`.
@@ -69,7 +69,7 @@ Attach `orvano-strip` to the Orvano router, through the platform's custom labels
 
 ## Updates and backups
 
-Upgrade by changing `ORVANO_VERSION` and deploying again, after reading the release notes and backing up. When a release changes `compose.yaml`, take the new file and delete its `caddy` service again.
+Upgrade by changing `ORVANO_VERSION` and deploying again, after reading the release notes and backing up. When a release changes `compose.yaml`, take the new file and delete the same services and volumes from it again. Then compare your settings with the table above: a stack from before `ORVANO_PROXY_HOSTS` needs that line added, or every visitor counts as the proxy.
 
 Orvano backs itself up every night here too, to `ORVANO_BACKUP_PATH` on the server or to an S3 bucket: see [Backups and restore](/docs/operate/backups/). For the folder, make it on the server once, owned by the user Orvano's container runs as, or every backup fails:
 

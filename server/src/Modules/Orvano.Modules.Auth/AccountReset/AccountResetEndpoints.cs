@@ -167,7 +167,7 @@ internal static partial class AccountResetEndpoints
         Count(metrics, dryRun, "requested");
         if (!dryRun.Active)
         {
-            resetTokens.Remember(token.Hash);
+            resetTokens.RememberIssued(token.Hash);
             LogRequested(logger, accountId);
         }
 

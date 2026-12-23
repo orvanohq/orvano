@@ -64,7 +64,7 @@ services:
 
 # Loopback only, so no visitor comes over IPv6 and no Docker needs to support it.
 networks:
-  edge:
+  client:
     enable_ipv6: !reset null
 
 volumes:

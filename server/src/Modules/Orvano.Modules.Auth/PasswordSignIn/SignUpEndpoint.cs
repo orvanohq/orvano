@@ -167,7 +167,7 @@ internal static partial class SignUpEndpoint
             metrics.UserSignUp(verification: token is not null);
             if (token is not null)
             {
-                credentials.Remember(token.Hash);
+                credentials.RememberIssued(token.Hash);
                 metrics.EmailTokenIssued(EmailTokenKinds.Verification);
             }
 

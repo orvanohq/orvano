@@ -102,11 +102,14 @@ expect_eq "Compose images with neither a digest nor ORVANO_VERSION" "" "$unpinne
 
 # --- The JavaScript packages fixed by spec 0101 (AC-16) stay at or above their fixed version ---
 while read -r package affected_major fixed; do
+  seen=0
   while read -r found; do
+    seen=1
     [[ "${found%%.*}" -le "$affected_major" ]] || continue
     [[ "$package" != minimatch || "${found%%.*}" == 11 ]] || continue # the advisory starts at 11.0.6
-    [[ "$("$version_sh" compare "$found" "$fixed" 2>&1)" != -1 ]] && ok || bad "$package $found is below the fixed $fixed"
+    [[ "$("$version_sh" compare "$found" "$fixed" 2>&1)" =~ ^[01]$ ]] && ok || bad "$package $found is below the fixed $fixed"
   done < <(sed -nE "s/^  $package@([0-9]+\.[0-9]+\.[0-9]+):\$/\1/p" "$root/pnpm-lock.yaml" | sort -u)
+  [[ "$seen" == 1 ]] && ok || bad "no $package in pnpm-lock.yaml: remove its line, or fix the pattern"
 done <<'PACKAGES'
 domutils 4 4.1.0
 css-what 8 8.1.0
