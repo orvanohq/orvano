@@ -437,6 +437,15 @@ const catalog = {
     area: "settings",
     page: "settings",
   }),
+  // Spec 0098, AC-7: every role, because every read of the export is a viewer's.
+  "settings.export_config": action({
+    text: "Export orvano.json",
+    keywords: ["settings", "config", "as code", "pull", "download", "git"],
+    scope: "project",
+    minRole: "viewer",
+    area: "settings",
+    page: "settingsExport",
+  }),
   "settings.delete_project": action({
     text: "Delete project…",
     keywords: ["remove", "settings"],

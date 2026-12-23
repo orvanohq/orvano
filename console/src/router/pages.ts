@@ -292,6 +292,13 @@ export const pages = {
     "settings",
     settings,
   ),
+  // The orvano.json export (spec 0098).
+  settingsExport: project(
+    "/project/settings/export/",
+    "Export",
+    "settings",
+    settings,
+  ),
   settingsDelete: project(
     "/project/settings/delete/",
     "Delete project",

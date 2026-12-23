@@ -549,6 +549,11 @@ export const settingsNav = {
     title: pages.settingsMembers.title,
     route: pages.settingsMembers.path,
   },
+  export: {
+    label: "Export",
+    title: pages.settingsExport.title,
+    route: pages.settingsExport.path,
+  },
   delete: {
     label: "Delete project",
     title: pages.settingsDelete.title,

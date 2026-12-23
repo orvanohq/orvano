@@ -1,3 +1,5 @@
+import type { ProjectId } from "@orvano/management";
+
 import { hasRole, useRole } from "@/auth/roles";
 import { useProject } from "@/projects/projects";
 import { Redirect, useSearch } from "@/router/navigation";
@@ -7,6 +9,7 @@ import { projectHref } from "@/shell/project-id";
 
 import { ApiKeysSection } from "./api-keys-section";
 import { DeleteSection } from "./delete-section";
+import { ExportSection } from "./export/export-section";
 import { GeneralSection } from "./general-section";
 import { MembersSection } from "./members-section";
 import { PlatformsSection } from "./platforms-section";
@@ -44,6 +47,12 @@ export function SigningKeysPage() {
 
 export function ProjectMembersPage() {
   return <MembersSection />;
+}
+
+/** Keyed by project: another project in the address drops the running export and its result (spec 0098). */
+export function ExportPage() {
+  const id = useGuardedProjectId();
+  return <ExportSection key={id} project={id as ProjectId} />;
 }
 
 /** Admins only: anyone else who opens the address is sent to General. */

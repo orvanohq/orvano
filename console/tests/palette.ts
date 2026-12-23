@@ -239,6 +239,7 @@ export const effects: Record<PaletteActionId, Effect> = {
   "settings.create_api_key": { dialog: "Create API key" },
   "settings.rotate_signing_key": { dialog: "Rotate signing key?" },
   "settings.rename_project": { focused: "Name" },
+  "settings.export_config": { request: "GET /v1/webhooks" },
   "settings.delete_project": { dialog: `Delete ${sampleProject.name}?` },
 };
 

@@ -121,6 +121,14 @@ orvano pull
 
 Pull writes each OAuth secret, and each webhook URL that holds a token or a password, as an environment reference, and prints the names to set, such as `GOOGLE_CLIENT_SECRET` and `WEBHOOK_URL_1`. Function code is not pulled: add `source` to each function so apply can deploy it to another project.
 
+### From the console
+
+You can get the same `orvano.json` without the CLI: open **Settings**, then **Export**, and choose **Export orvano.json**. The console downloads the exact bytes `orvano pull` would write, and lists the variables to set. Any member can do it, viewers too, because it only reads. If one part of the project cannot be read, nothing is downloaded, so you never get half a file.
+
+The download is `orvano.json` only. Run `orvano db pull` to write your tables' migrations into `orvano/migrations`.
+
+A webhook address with a query or a password becomes an environment reference. An address with a token in its path, as some chat apps use, is written as it is, by the CLI and the console alike. Take it out before you commit the file.
+
 ## Set up a second project the same
 
 ```bash

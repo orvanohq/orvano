@@ -13,6 +13,7 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
+import { downloadFile } from "@/lib/download";
 
 import { runHref } from "../routes";
 import { bytesText, durationText, SafeText, statusText } from "../text";
@@ -59,14 +60,7 @@ function bodyBytes(result: FunctionCallResult): Uint8Array<ArrayBuffer> {
 
 /** Saves the body as `body.bin` through a `Blob`; it is never rendered as HTML (AC-12). */
 function download(result: FunctionCallResult) {
-  const url = URL.createObjectURL(
-    new Blob([bodyBytes(result)], { type: "application/octet-stream" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "body.bin";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  downloadFile("body.bin", bodyBytes(result), "application/octet-stream");
 }
 
 /**
