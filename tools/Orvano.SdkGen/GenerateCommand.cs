@@ -2,6 +2,7 @@ using Orvano.SdkGen.Cli;
 using Orvano.SdkGen.Contract;
 using Orvano.SdkGen.Model;
 using Orvano.SdkGen.Output;
+using Orvano.SdkGen.Reference;
 using Orvano.SdkGen.Targets;
 
 namespace Orvano.SdkGen;
@@ -25,6 +26,9 @@ internal static class GenerateCommand
 
     /// <summary>The command map of the real contract (spec 0070); the fixture's sits beside its contract.</summary>
     public const string CommandMapPath = "cli/" + CommandMap.FileName;
+
+    /// <summary>The API reference's page map (spec 0099); the fixture's sits beside its contract.</summary>
+    public const string ReferenceMapPath = "website/" + ReferenceMap.FileName;
 
     /// <summary>Runs the command and answers the exit code.</summary>
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
@@ -56,7 +60,10 @@ internal static class GenerateCommand
         var mapDisplay = options.Fixture ? folder + "/" + CommandMap.FileName : CommandMapPath;
         var mapPath = Path.Combine(options.Root, mapDisplay.Replace('/', Path.DirectorySeparatorChar));
         var mapText = File.Exists(mapPath) ? File.ReadAllText(mapPath) : null;
-        var (sets, problems) = Produce(contractPath, folder, options.Fixture, options.Targets, mapText, mapDisplay);
+        var referenceDisplay = options.Fixture ? folder + "/" + ReferenceMap.FileName : ReferenceMapPath;
+        var referencePath = Path.Combine(options.Root, referenceDisplay.Replace('/', Path.DirectorySeparatorChar));
+        var referenceText = File.Exists(referencePath) ? File.ReadAllText(referencePath) : null;
+        var (sets, problems) = Produce(contractPath, folder, options.Fixture, options.Targets, mapText, mapDisplay, referenceText, referenceDisplay);
         if (problems.Count > 0)
         {
             foreach (var problem in problems)
@@ -102,7 +109,8 @@ internal static class GenerateCommand
 
     /// <summary>Reads, models and renders, writing nothing. Answers the file sets of the chosen targets, or every problem.</summary>
     public static (IReadOnlyList<FileSet> Sets, IReadOnlyList<ContractProblem> Problems) Produce(
-        string contractPath, string displayFolder, bool fixture, IReadOnlyList<string> targetIds, string? mapText = null, string mapFile = CommandMapPath)
+        string contractPath, string displayFolder, bool fixture, IReadOnlyList<string> targetIds, string? mapText = null, string mapFile = CommandMapPath,
+        string? referenceText = null, string referenceFile = ReferenceMapPath)
     {
         var read = ContractReader.Read(contractPath, displayFolder);
         if (read.Contract is null)
@@ -110,12 +118,13 @@ internal static class GenerateCommand
             return ([], read.Problems);
         }
 
-        return Produce(read.Contract, displayFolder, fixture, targetIds, mapText, mapFile);
+        return Produce(read.Contract, displayFolder, fixture, targetIds, mapText, mapFile, referenceText, referenceFile);
     }
 
     /// <summary>Models and renders a contract that was read.</summary>
     public static (IReadOnlyList<FileSet> Sets, IReadOnlyList<ContractProblem> Problems) Produce(
-        ContractSet contract, string displayFolder, bool fixture, IReadOnlyList<string> targetIds, string? mapText = null, string mapFile = CommandMapPath)
+        ContractSet contract, string displayFolder, bool fixture, IReadOnlyList<string> targetIds, string? mapText = null, string mapFile = CommandMapPath,
+        string? referenceText = null, string referenceFile = ReferenceMapPath)
     {
         var openApiFile = displayFolder + "/" + ContractReader.OpenApiFile;
         var (models, problems) = SdkModelBuilder.Build(contract, openApiFile);
@@ -151,6 +160,19 @@ internal static class GenerateCommand
                     break;
                 case Language.Markdown when cli is not null:
                     sets.Add(MarkdownCliTarget.Render(spec, cli, fixture));
+                    break;
+                case Language.Reference:
+                    var (reference, referenceProblems) = referenceText is null
+                        ? (null, [new ContractProblem(referenceFile, "", "The API reference map is missing.")])
+                        : ReferenceMap.Read(referenceText, referenceFile);
+                    all.AddRange(referenceProblems);
+                    if (reference is not null)
+                    {
+                        var (pages, pageProblems) = MarkdownReferenceTarget.Render(spec, contract, reference, fixture, openApiFile);
+                        all.AddRange(pageProblems);
+                        sets.Add(pages);
+                    }
+
                     break;
             }
         }

@@ -26,6 +26,10 @@ internal static class TestContract
     public static string Map(bool fixture) =>
         File.ReadAllText(fixture ? Path.Combine(FixtureFolder, Cli.CommandMap.FileName) : Path.Combine(Root, GenerateCommand.CommandMapPath));
 
+    /// <summary>The API reference's page map (spec 0099) that goes with the fixture or the real contract.</summary>
+    public static string PageMap(bool fixture) =>
+        File.ReadAllText(fixture ? Path.Combine(FixtureFolder, Reference.ReferenceMap.FileName) : Path.Combine(Root, GenerateCommand.ReferenceMapPath));
+
     public static ContractSet ReadReal() => Contract(ContractReader.Read(RealFolder, "contract"));
 
     public static ContractSet ReadFixture() => Contract(ContractReader.Read(FixtureFolder, GenerateCommand.FixtureFolder));
@@ -52,7 +56,7 @@ internal static class TestContract
             return read.Problems;
         }
 
-        return GenerateCommand.Produce(read.Contract, "contract", fixture: true, [], Map(fixture: true)).Problems;
+        return GenerateCommand.Produce(read.Contract, "contract", fixture: true, [], Map(fixture: true), referenceText: PageMap(fixture: true)).Problems;
     }
 
     /// <summary>The model of every target for the fixture.</summary>

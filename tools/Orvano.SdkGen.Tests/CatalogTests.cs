@@ -99,13 +99,13 @@ public sealed class CatalogTests
     }
 
     [Fact]
-    public void No_target_holds_an_event_type()
+    public void No_sdk_or_cli_target_holds_an_event_type()
     {
         var contract = ReadFixture();
-        var (sets, problems) = GenerateCommand.Produce(contract, GenerateCommand.FixtureFolder, fixture: true, [], TestContract.Map(fixture: true));
+        var (sets, problems) = GenerateCommand.Produce(contract, GenerateCommand.FixtureFolder, fixture: true, [], TestContract.Map(fixture: true), referenceText: TestContract.PageMap(fixture: true));
 
         Assert.Empty(problems);
-        var text = string.Concat(sets.SelectMany(s => s.Files.Values));
+        var text = string.Concat(sets.SelectMany(s => s.Files).Where(f => !f.Key.EndsWith("api-docs/events.md", StringComparison.Ordinal)).Select(f => f.Value));
         Assert.All(contract.Events, e => Assert.DoesNotContain(e.Type, text, StringComparison.Ordinal));
     }
 }

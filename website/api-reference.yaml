@@ -1,0 +1,305 @@
+# Which page of the API reference shows each group of operations (spec 0099).
+# Read by Orvano.SdkGen (target api-docs), which writes src/content/docs/docs/api/reference/, and by sidebar.mjs, which
+# lists the pages in this order. Every group of the contract needs exactly one page per surface: the generator stops
+# otherwise. After a change here or in the contract, run: dotnet run --project tools/Orvano.SdkGen -- generate
+version: 1
+
+# Said once, on the reference's index page, instead of on every operation.
+common_errors:
+  - api_key.invalid
+  - api_key.expired
+  - api_key.revoked
+  - api_key.lookups_limited
+  - agent_token.invalid
+  - agent_token.expired
+  - agent_token.revoked
+  - agent_token.issuer_inactive
+  - agent_token.lookups_limited
+  - agent_token.dry_run_only
+  - auth.token_invalid
+  - auth.token_expired
+  - auth.token_lookups_limited
+  - auth.session_ended
+  - auth.cli_token_invalid
+  - auth.function_key_invalid
+  - auth.function_key_expired
+  - auth.csrf_failed
+  - auth.role_required
+  - auth.scope_required
+  - project.required
+  - project.not_found
+  - project.mismatch
+
+pages:
+  - path: client/auth
+    title: "Client API: sign in and sessions"
+    label: Sign in and sessions
+    description: Sign users up and in, refresh and end sessions, and verify and recover accounts.
+    intro: >-
+      What your app calls to sign its users in. The guides explain each way in:
+      [sessions and tokens](/docs/start/sessions/), [email and password](/docs/start/password-sign-in/),
+      [magic links and passcodes](/docs/start/passwordless-sign-in/) and
+      [Google and Apple](/docs/start/google-and-apple-sign-in/).
+    groups: [auth]
+  - path: client/rows
+    title: "Client API: rows"
+    label: Rows
+    description: Read and change the rows of a table under the table's rules.
+    intro: >-
+      Rows of your tables, decided by the [table's rules](/docs/database/permissions/) for whoever calls.
+      [Rows](/docs/database/rows/) explains filters, sorting and related rows, and
+      [typed queries](/docs/database/typed-queries/) shows the same calls in the SDKs.
+    groups: [row]
+  - path: client/files
+    title: "Client API: files and uploads"
+    label: Files and uploads
+    description: Upload, read, sign, transform and delete files, in one request or in resumable pieces.
+    intro: >-
+      Files in your buckets, decided by the [bucket's rules](/docs/storage/permissions/) for whoever calls.
+      Start with [buckets and files](/docs/storage/buckets-files/); large files go through
+      [resumable uploads](/docs/storage/resumable-uploads/), and images can be
+      [transformed](/docs/storage/transforms/) as they are read.
+    groups: [file, upload]
+  - path: client/functions
+    title: "Client API: functions"
+    label: Functions
+    description: Call one of the project's functions.
+    intro: >-
+      Runs a function as the caller. [Calling functions](/docs/functions/calling-functions/) explains the `invoke`
+      rule, the public address and what the function receives.
+    groups: [function]
+  - path: client/email
+    title: "Client API: email subscriptions"
+    label: Email subscriptions
+    description: Let a user see and change the email topics they get, and unsubscribe from a link.
+    intro: >-
+      The user's own side of [email topics](/docs/email/topics/). Only the user, or the link in their email, can opt
+      them out or back in.
+    groups: [email_subscription, email_unsubscribe]
+  - path: client/realtime
+    title: "Client API: realtime"
+    label: Realtime
+    description: Open the WebSocket that carries row events, file events, presence and broadcast.
+    intro: >-
+      One socket carries every channel. [Realtime events](/docs/realtime/) documents the messages, and the
+      [TypeScript](/docs/realtime/typescript/) and [Dart](/docs/realtime/dart/) SDKs speak them for you.
+    groups: [realtime]
+  - path: client/contract
+    title: "Client API: the contract"
+    label: Contract
+    description: Read the server's own API description, event catalog and error catalog.
+    intro: >-
+      A running server answers its own [contract](/docs/api/contract/) to anyone, so a tool always reads the API that
+      server has.
+    groups: [contract]
+
+  - path: server/users
+    title: "Server API: users"
+    label: Users
+    description: List, create, change, block and delete the users of your app, and end their sessions.
+    intro: >-
+      What your backend calls to manage users. [Users and labels](/docs/start/users-and-labels/) explains labels,
+      blocking and what an agent token may not do.
+    groups: [user]
+  - path: server/database
+    title: "Server API: schema and transactions"
+    label: Schema and transactions
+    description: Read a database's schema, generate types, and run several row changes as one transaction.
+    intro: >-
+      What a server key adds to the [client rows calls](/docs/api/reference/client/rows/).
+      [Transactions](/docs/database/transactions/) and [tables and migrations](/docs/database/tables-and-migrations/)
+      are the guides.
+    groups: [database, transaction]
+  - path: server/email
+    title: "Server API: email"
+    label: Email
+    description: Send email to users, topics and addresses, and manage templates, topics and their subscribers.
+    intro: >-
+      Email your backend sends. See [sending email](/docs/email/sending/), [topics](/docs/email/topics/),
+      [templates](/docs/email/templates/) and [scheduling](/docs/email/scheduling/).
+    groups: [email, template, topic]
+  - path: server/credentials
+    title: "Server API: the calling key or token"
+    label: The calling key or token
+    description: Ask what the key or agent token you hold is, and what it may do.
+    intro: >-
+      A key or token describes itself. Creating and revoking them is on the management side:
+      [API keys](/docs/start/api-keys/) and [agent tokens](/docs/start/agent-tokens/).
+    groups: [api_key, agent_token]
+
+  - path: management/instance
+    title: "Management API: the server"
+    label: The server
+    description: Claim and check a server, set its email server, back it up and see whether an update is out.
+    intro: >-
+      Operations on the whole server. The guides are [first run](/docs/start/first-run/),
+      [setup check](/docs/start/setup-check/), [email](/docs/start/email/),
+      [backups and restore](/docs/operate/backups/) and [upgrades](/docs/operate/upgrades/).
+    groups: [setup, smtp_settings, account_email, backup, update]
+  - path: management/account
+    title: "Management API: your account"
+    label: Your account
+    description: Sign in to the console, change your own account and approve a CLI sign in.
+    intro: >-
+      Console accounts, not the users of your app. A CLI signs in through the browser, as the
+      [CLI quickstart](/docs/cli/quickstart/) shows.
+    groups: [account, cli_login]
+  - path: management/members
+    title: "Management API: members and invitations"
+    label: Members and invitations
+    description: Invite people to the server, change their role and remove them.
+    intro: >-
+      Who may work on this server. [Members and roles](/docs/start/members-and-roles/) explains the four roles.
+    groups: [member, invitation]
+  - path: management/projects
+    title: "Management API: projects"
+    label: Projects
+    description: Create, read, change and delete projects, register platforms and read a project's usage.
+    intro: >-
+      See [projects and platforms](/docs/start/projects-and-platforms/) and
+      [the project overview](/docs/start/project-overview/).
+    groups: [project, platform, project_usage]
+  - path: management/keys
+    title: "Management API: API keys and signing keys"
+    label: API keys and signing keys
+    description: Create, change, roll and revoke API keys, and rotate the keys that sign user sessions.
+    intro: >-
+      See [API keys](/docs/start/api-keys/) and [sessions and tokens](/docs/start/sessions/).
+    groups: [api_key, signing_key]
+  - path: management/agents
+    title: "Management API: agents"
+    label: Agents
+    description: Issue agent tokens, decide approvals, read what agents changed and serve them docs and skills.
+    intro: >-
+      What the AI area of the console is built on. See [agent tokens](/docs/start/agent-tokens/),
+      [approvals](/docs/start/approvals/), [MCP sign in with OAuth](/docs/start/mcp-oauth/) and
+      [the AI area](/docs/start/ai-console/).
+    groups:
+      [
+        agent_token,
+        agent_activity,
+        approval,
+        agent_authorization,
+        mcp_setup,
+        doc,
+        skill,
+      ]
+  - path: management/auth
+    title: "Management API: sign in settings"
+    label: Sign in settings
+    description: Choose the project's sign in methods, set up Google and Apple, limits and the auth emails.
+    intro: >-
+      How your app's users may sign in. See [Google and Apple](/docs/start/google-and-apple-sign-in/),
+      [abuse protection](/docs/start/abuse-protection/) and [email](/docs/start/email/).
+    groups: [sign_in_methods, oauth_provider, security_settings, auth_template]
+  - path: management/users
+    title: "Management API: users"
+    label: Users
+    description: The console's own calls to list, create, change, block and delete an app's users.
+    intro: >-
+      The console's twin of the [server users calls](/docs/api/reference/server/users/), which are the ones to use from
+      your own backend.
+    groups: [auth_user]
+  - path: management/databases
+    title: "Management API: databases and migrations"
+    label: Databases and migrations
+    description: Create databases, plan and apply migrations, read the schema and run read only SQL.
+    intro: >-
+      See [databases](/docs/database/databases/), [tables and migrations](/docs/database/tables-and-migrations/) and
+      the [SQL console](/docs/database/sql-console/).
+    groups: [project_database, migration, schema, table, sql_query]
+  - path: management/rows
+    title: "Management API: table rows"
+    label: Table rows
+    description: The table editor's calls to read and change rows as a member, past the table's rules.
+    intro: >-
+      What the console's table editor and the MCP row tools call. Your app and your backend use the
+      [client rows calls](/docs/api/reference/client/rows/) instead.
+    groups: [table_row]
+  - path: management/project-backups
+    title: "Management API: project backups"
+    label: Project backups
+    description: Take, list and delete a project's backups, and restore its rows from one.
+    intro: >-
+      One project's data. A backup of the whole server is under [the server](/docs/api/reference/management/instance/);
+      [backups and restore](/docs/operate/backups/) explains both.
+    groups: [db_backup, db_restore]
+  - path: management/storage
+    title: "Management API: storage"
+    label: Storage
+    description: Create and change buckets, and manage the files in them as a member.
+    intro: >-
+      See [buckets and files](/docs/storage/buckets-files/) and [storage in the console](/docs/storage/console/).
+    groups: [bucket, bucket_file, bucket_upload]
+  - path: management/realtime
+    title: "Management API: realtime"
+    label: Realtime
+    description: Set the room rules, count connections and watch events live.
+    intro: >-
+      See [room rules](/docs/realtime/room-rules/) and [realtime in the console](/docs/realtime/console/).
+    groups: [room_rule, realtime_stats, realtime_inspector]
+  - path: management/functions
+    title: "Management API: functions"
+    label: Functions
+    description: Create functions, build and deploy them, set triggers and secrets, and read their runs.
+    intro: >-
+      See [runtimes and builds](/docs/functions/runtimes-and-builds/),
+      [deployments and secrets](/docs/functions/deployments-and-secrets/),
+      [triggers](/docs/functions/triggers/) and [deploys from GitHub](/docs/functions/github-deploys/).
+    groups:
+      [
+        function,
+        function_runtime,
+        function_build,
+        function_deployment,
+        function_run,
+        function_trigger,
+        function_github_link,
+        secret,
+      ]
+  - path: management/sites
+    title: "Management API: sites and domains"
+    label: Sites and domains
+    description: Create sites, deploy and roll back, link them to GitHub and connect custom domains.
+    intro: >-
+      See [static sites](/docs/sites/static-sites/), [Next.js sites](/docs/sites/nextjs/),
+      [custom domains](/docs/sites/custom-domains/) and [deploys from GitHub](/docs/sites/github-deploys/).
+    groups: [site, site_deployment, site_alias, site_github_link, domain]
+  - path: management/github
+    title: "Management API: the GitHub App"
+    label: The GitHub App
+    description: Set up the server's GitHub App and list the accounts and repositories it can read.
+    intro: >-
+      One App serves the [functions](/docs/functions/github-deploys/) and the [sites](/docs/sites/github-deploys/) of
+      every project on the server.
+    groups: [github_app, github_installation, github_repository]
+  - path: management/webhooks
+    title: "Management API: webhooks"
+    label: Webhooks
+    description: Create webhooks, rotate their secrets, and read, retry and replay deliveries.
+    intro: >-
+      [Webhooks](/docs/webhooks/) explains the signature, the retries and what each event carries.
+    groups: [webhook, webhook_event_type, webhook_message]
+  - path: management/email
+    title: "Management API: email"
+    label: Email
+    description: Manage a project's email topics, templates, sends, delivery log and SMTP server.
+    intro: >-
+      The console's side of [sending email](/docs/email/sending/), [topics](/docs/email/topics/) and
+      [templates](/docs/email/templates/). Your backend uses the
+      [server email calls](/docs/api/reference/server/email/).
+    groups:
+      [
+        email_send,
+        email_message,
+        email_topic,
+        email_template,
+        project_smtp_settings,
+      ]
+  - path: management/logs
+    title: "Management API: logs and audit"
+    label: Logs and audit
+    description: Search a project's log stream, explain an error and read the audit log.
+    intro: >-
+      See [logs](/docs/start/logs/) and the [audit log](/docs/start/audit-log/).
+    groups: [log, audit_events]

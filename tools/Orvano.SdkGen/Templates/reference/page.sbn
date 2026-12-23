@@ -1,0 +1,105 @@
+{{ MarkdownHeader }}
+title: "{{ Title }}"
+description: "{{ Description }}"
+sidebar:
+  label: "{{ Label }}"
+---
+
+{{ Intro }}
+
+New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
+
+| Operation | Request |
+| --- | --- |
+{{~ for o in Operations ~}}
+| [`{{ o.Id }}`](#{{ o.Anchor }}) | `{{ o.Request }}` |
+{{~ end ~}}
+
+{{~ for o in Operations ~}}
+
+## {{ o.Id }}
+
+{{ o.Summary }}
+{{~ if o.Description != "" ~}}
+
+{{ o.Description }}
+{{~ end ~}}
+
+```http
+{{ o.Request }}
+```
+
+**Who can call it:** {{ o.Who }}
+{{~ if o.Takes != "" ~}}
+
+{{ o.Takes }}
+{{~ end ~}}
+{{~ if o.Rows.size > 0 ~}}
+
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+{{~ for r in o.Rows ~}}
+| {{ r.Name }} | {{ r.In }} | {{ r.Type }} | {{ r.What }} |
+{{~ end ~}}
+{{~ end ~}}
+{{~ if o.Body ~}}
+
+{{ o.Body.Sentence }}
+{{~ if o.Body.Rows.size > 0 ~}}
+
+| Field | Type | What |
+| --- | --- | --- |
+{{~ for r in o.Body.Rows ~}}
+| {{ r.Name }} | {{ r.Type }} | {{ r.What }} |
+{{~ end ~}}
+{{~ end ~}}
+{{~ end ~}}
+
+{{ o.Answers }}
+{{~ if o.Notes != "" ~}}
+
+{{ o.Notes }}
+{{~ end ~}}
+{{~ if o.Errors != "" ~}}
+
+**Errors:** {{ o.Errors }}
+{{~ end ~}}
+{{~ end ~}}
+{{~ if Objects.size > 0 ~}}
+
+## Types
+
+The objects and value lists the calls above take and answer. A timestamp is a UTC string such as `2026-11-29T15:04:05.123456Z`.
+{{~ for s in Objects ~}}
+
+### {{ s.Name }} type
+{{~ if s.Description != "" ~}}
+
+{{ s.Description }}
+{{~ end ~}}
+{{~ if s.Values != "" ~}}
+
+{{ s.Values }}
+{{~ end ~}}
+{{~ if s.Free ~}}
+
+A JSON object whose fields depend on your project.
+{{~ end ~}}
+{{~ if s.Rows.size > 0 ~}}
+
+{{~ if s.Described ~}}
+| Field | Type | What |
+| --- | --- | --- |
+{{~ for r in s.Rows ~}}
+| {{ r.Name }} | {{ r.Type }} | {{ r.What }} |
+{{~ end ~}}
+{{~ else ~}}
+| Field | Type |
+| --- | --- |
+{{~ for r in s.Rows ~}}
+| {{ r.Name }} | {{ r.Type }} |
+{{~ end ~}}
+{{~ end ~}}
+{{~ end ~}}
+{{~ end ~}}
+{{~ end ~}}

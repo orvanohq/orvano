@@ -13,7 +13,7 @@ public sealed partial class OutputTests
 
     private static Dictionary<string, string> Produce(ContractSet contract, bool fixture)
     {
-        var (sets, problems) = GenerateCommand.Produce(contract, "contract", fixture, [], Map(fixture));
+        var (sets, problems) = GenerateCommand.Produce(contract, "contract", fixture, [], Map(fixture), referenceText: PageMap(fixture));
         Assert.Empty(problems);
         return sets.SelectMany(s => s.Files).ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
     }
@@ -182,7 +182,8 @@ public sealed partial class OutputTests
     [Fact]
     public void Generated_code_imports_only_the_seam_and_its_own_files()
     {
-        foreach (var (path, text) in Fixture.Value.Concat(Real.Value))
+        // The API reference (spec 0099) is documentation, not code: it shows an address and the Authorization header.
+        foreach (var (path, text) in Fixture.Value.Concat(Real.Value).Where(f => !f.Key.Contains("api/reference/", StringComparison.Ordinal) && !f.Key.Contains("/api-docs/", StringComparison.Ordinal)))
         {
             foreach (Match import in Import().Matches(text))
             {

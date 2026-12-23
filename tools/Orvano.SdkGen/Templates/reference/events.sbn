@@ -1,0 +1,23 @@
+{{ MarkdownHeader }}
+title: "Event list"
+description: "Every event type Orvano can send, what each one means and the fields of its payload, generated from the contract."
+---
+
+Orvano writes an event for every change, {{ Total }} types in all. [Events](/docs/concepts/events/) explains the envelope they come in and how topics work; the full schema of each payload is in [the contract](/docs/api/contract/) at `GET /v1/contract/events`.
+
+You meet these names in four places:
+
+- [Webhooks](/docs/webhooks/#patterns) and [event triggers](/docs/functions/triggers/) receive the types about your app's data and users.
+- [Realtime](/docs/realtime/) sends row and file events to the users who may read them.
+- The [audit log](/docs/start/audit-log/) uses the type as each entry's `action`.
+- The [live event view](/docs/realtime/console/) in the console shows a project's events as they happen.
+{{~ for g in Groups ~}}
+
+## {{ g.Name }}
+
+| Type | When | Payload fields |
+| --- | --- | --- |
+{{~ for e in g.Events ~}}
+| `{{ e.Type }}` | {{ e.What }} | {{ e.Fields }} |
+{{~ end ~}}
+{{~ end ~}}

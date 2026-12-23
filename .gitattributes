@@ -15,6 +15,10 @@ cli/Orvano.Cli/Generated/** text eol=lf
 tools/fixtures/sdk-output/** text eol=lf
 website/src/content/docs/docs/cli/commands/** text eol=lf
 
+# The API reference's page map and pages (spec 0099).
+website/api-reference.yaml text eol=lf
+website/src/content/docs/docs/api/reference/** text eol=lf
+
 # The C# SDK's generated folders (spec 0073).
 sdks/csharp/Orvano.Sdk/Generated/** text eol=lf
 sdks/csharp/Orvano.Sdk.Tests/Fixture/Generated/** text eol=lf
