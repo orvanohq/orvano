@@ -167,6 +167,8 @@ const components: Record<PageKey, LazyPage> = {
     import("@/project-settings/settings-pages").then(
       (m) => m.ProjectMembersPage,
     ),
+  settingsExport: () =>
+    import("@/project-settings/settings-pages").then((m) => m.ExportPage),
   settingsDelete: () =>
     import("@/project-settings/settings-pages").then((m) => m.DeletePage),
 

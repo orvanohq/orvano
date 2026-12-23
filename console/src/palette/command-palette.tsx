@@ -7,6 +7,7 @@ import {
   Database,
   DatabaseBackup,
   DatabaseZap,
+  Download,
   Copy,
   FolderOpen,
   FolderPlus,
@@ -180,6 +181,7 @@ const actionIcons: Record<PaletteActionId, LucideIcon> = {
   "settings.create_api_key": KeyRound,
   "settings.rotate_signing_key": RefreshCw,
   "settings.rename_project": Pencil,
+  "settings.export_config": Download,
   "settings.delete_project": Trash2,
 };
 

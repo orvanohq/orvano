@@ -3,6 +3,11 @@
   "security": {
     "limits": {
       "oauth_start_per_ip": { "max": 30, "window_seconds": 300, "default": true },
+      "email_per_email": { "max": 5, "window_seconds": 3600, "default": true },
+      "passcode_per_email": { "max": 6, "window_seconds": 3600, "default": true },
+      "sign_up_per_ip": { "max": 10, "window_seconds": 3600, "default": true },
+      "email_per_ip": { "max": 15, "window_seconds": 3600, "default": true },
+      "sign_up_per_email": { "max": 3, "window_seconds": 3600, "default": true },
       "sign_in_per_ip": { "max": 20, "window_seconds": 60, "default": false }
     },
     "sign_in_lock": { "max_failures": 10, "window_seconds": 900, "default": false },
@@ -11,7 +16,7 @@
   },
   "oauth_providers": [
     { "provider": "google", "configured": true, "enabled": true, "client_id": "web.apps.example.com", "native_client_ids": ["ios.apps.example.com", "android.apps.example.com"], "has_secret": true },
-    { "provider": "apple", "configured": false, "enabled": false, "client_id": null, "apple_team_id": null, "apple_key_id": null, "native_client_ids": [], "has_secret": false }
+    { "provider": "apple", "configured": true, "enabled": false, "client_id": "com.example.web", "apple_team_id": "TEAM123456", "apple_key_id": "KEY1234567", "native_client_ids": [], "has_secret": true }
   ],
   "platforms": [
     { "id": "plt_01jf0000000000000000000002", "type": "web", "name": "Site", "identifier": "https://www.example.com" },
@@ -20,7 +25,8 @@
   ],
   "buckets": [
     { "id": "bkt_01jf0000000000000000000002", "name": "docs", "public": false, "max_file_size": 52428800, "allowed_mime_types": [], "rules": { "read": [], "create": [], "update": [], "delete": [] }, "created_at": "x" },
-    { "id": "bkt_01jf0000000000000000000001", "name": "avatars", "public": true, "max_file_size": 5242880, "allowed_mime_types": ["image/png", "image/jpeg"], "rules": { "read": ["any"], "create": ["users"], "update": ["owner"], "delete": ["owner", "label:admin"] }, "created_at": "x" }
+    { "id": "bkt_01jf0000000000000000000001", "name": "avatars", "public": true, "max_file_size": 5242880, "allowed_mime_types": ["image/png", "image/jpeg"], "rules": { "read": ["any"], "create": ["users"], "update": ["owner"], "delete": ["owner", "label:admin"] }, "created_at": "x" },
+    { "id": "bkt_01jf0000000000000000000003", "name": "2024", "public": false, "max_file_size": 1, "allowed_mime_types": [], "rules": { "read": [], "create": [], "update": [], "delete": [] }, "created_at": "x" }
   ],
   "databases": [
     { "id": "prj_01jf0000000000000000000000", "name": "default", "type": "postgres", "default": true, "table_count": 4, "created_at": "x" },
@@ -36,7 +42,8 @@
     { "id": "top_01jf0000000000000000000001", "key": "news", "name": "News", "description": null, "self_service": true, "subscriber_count": 3 }
   ],
   "templates": [
-    { "key": "welcome", "name": "Welcome", "description": "First mail", "subject": "Hi {{ name }}", "text": "Welcome, {{ name }}.", "html": "<p>Welcome, {{ name }}.</p>", "variables": ["name"] }
+    { "key": "welcome", "name": "Welcome", "description": "First mail", "subject": "Hi {{ name }}", "text": "Welcome, {{ name }}.", "html": "<p>Welcome, {{ name }}.</p>", "variables": ["name"] },
+    { "key": "receipt", "name": "Re\u00e7u \ud83d\ude00 10\u00a0\u20ac", "description": "Line\u2028break, zero\u200bwidth, \u007f, \ue000, \ufeff, \u0378", "subject": "\"Tom\" & 'Ann' + 1 < 2 > 0 / `x` \\", "text": "a\tb\r\nc\bd\fe\u0001f", "html": "<a href=\"https://example.com/?a=1&b=2\">\u4e2d\u6587</a>", "variables": [] }
   ],
   "functions": [
     { "id": "fn_01jf0000000000000000000002", "name": "report", "runtime": "dotnet10", "timeout_ms": 30000, "memory_mb": 512, "concurrency": 1, "invoke": [], "active_deployment": null,
@@ -50,6 +57,7 @@
   "secrets": [ { "name": "STRIPE_KEY", "created_at": "x" }, { "name": "OPENAI_KEY", "created_at": "x" } ],
   "webhooks": [
     { "id": "whk_01jf0000000000000000000002", "url": "https://hooks.example.com/orvano", "events": ["user.created"], "description": null, "enabled": true },
-    { "id": "whk_01jf0000000000000000000001", "url": "https://hooks.example.com/x?token=abc123", "events": ["storage.file.*", "db.default.notes.*"], "description": "Signed", "enabled": false }
+    { "id": "whk_01jf0000000000000000000001", "url": "https://hooks.example.com/x?token=abc123", "events": ["storage.file.*", "db.default.notes.*"], "description": "Signed", "enabled": false },
+    { "id": "whk_01jf0000000000000000000003", "url": "https://hooks.example.com/T0/B0/abc", "events": ["user.created"], "description": "Chat", "enabled": true }
   ]
 }

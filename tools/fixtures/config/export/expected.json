@@ -14,6 +14,26 @@
           "max": 20,
           "window_seconds": 60
         },
+        "sign_up_per_ip": {
+          "max": 10,
+          "window_seconds": 3600
+        },
+        "sign_up_per_email": {
+          "max": 3,
+          "window_seconds": 3600
+        },
+        "email_per_ip": {
+          "max": 15,
+          "window_seconds": 3600
+        },
+        "email_per_email": {
+          "max": 5,
+          "window_seconds": 3600
+        },
+        "passcode_per_email": {
+          "max": 6,
+          "window_seconds": 3600
+        },
         "oauth_start_per_ip": {
           "max": 30,
           "window_seconds": 300
@@ -27,6 +47,16 @@
       "breached_password_check": true
     },
     "oauth_providers": {
+      "apple": {
+        "enabled": false,
+        "client_id": "com.example.web",
+        "apple_team_id": "TEAM123456",
+        "apple_key_id": "KEY1234567",
+        "native_client_ids": [],
+        "apple_private_key": {
+          "env": "APPLE_PRIVATE_KEY"
+        }
+      },
       "google": {
         "enabled": true,
         "client_id": "web.apps.example.com",
@@ -59,6 +89,17 @@
   ],
   "storage": {
     "buckets": {
+      "2024": {
+        "max_file_size": 1,
+        "allowed_mime_types": [],
+        "public": false,
+        "rules": {
+          "read": [],
+          "create": [],
+          "update": [],
+          "delete": []
+        }
+      },
       "avatars": {
         "max_file_size": 5242880,
         "allowed_mime_types": [
@@ -136,6 +177,13 @@
       }
     },
     "templates": {
+      "receipt": {
+        "name": "Reçu \uD83D\uDE00 10\u00A0€",
+        "description": "Line\u2028break, zero​width, \u007F, \uE000, \uFEFF, \u0378",
+        "subject": "\"Tom\" & 'Ann' + 1 < 2 > 0 / `x` \\",
+        "text": "a\tb\r\nc\bd\fe\u0001f",
+        "html": "<a href=\"https://example.com/?a=1&b=2\">中文</a>"
+      },
       "welcome": {
         "name": "Welcome",
         "description": "First mail",
@@ -188,6 +236,14 @@
     "STRIPE_KEY"
   ],
   "webhooks": [
+    {
+      "url": "https://hooks.example.com/T0/B0/abc",
+      "events": [
+        "user.created"
+      ],
+      "description": "Chat",
+      "enabled": true
+    },
     {
       "url": "https://hooks.example.com/orvano",
       "events": [
