@@ -46,6 +46,9 @@ SCANNED = [
 # Numbers that stay as they are: (file, version). Examples and sentences about the past.
 HISTORY = {("deploy/install.sh", "0.4.0-alpha.1")}
 
+# A section that names past versions on purpose: (file, its heading). It ends at the next heading of its level.
+PAST = {(DOCS + "operate/compatibility.mdx", "## Breaking changes")}
+
 # Turns once, from the alpha to the beta: (file, the text before, the text after).
 TURNS = [
     ("README.md",
@@ -68,6 +71,8 @@ TURNS = [
     (DOCS + "start/install.mdx",
      "Until `get.orvano.dev` is live, download the script from the release you want instead. The releases so far, up to `0.3.0-alpha.3`, do not carry it, so [install one of those by hand](/docs/start/install-a-release/). From the next release on, each carries its own copy, set to that version:",
      "That installs the newest release. To install one exact version, download the script from that release instead. Each carries its own copy, set to that version:"),
+    (DOCS + "operate/compatibility.mdx",
+     "These docs describe the next release. `@orvano/cli`, `Orvano.Sdk` and the images `orvano-caddy` and `orvano-runtime-*` come out with it for the first time.\n\n", ""),
     (DOCS + "start/known-gaps.mdx",
      "## The newest release is older than these docs\n\nThese docs describe the next release. The newest one you can install today, `0.3.0-alpha.3`, has projects, sign in, members, keys, the database, the SDKs for TypeScript, Dart, Flutter and Next.js, the first MCP tools and the first commands of the CLI. It does not have storage, realtime, functions, sites, webhooks, topic emails, logs, approvals, backups, deploys from GitHub, several databases, the C# SDK, `orvano server` or the install script. They all come with the next release.\n\n## In the version these docs describe\n",
      "## In this version\n"),
@@ -134,7 +139,12 @@ def problems(current):
             text = read(path)
         except UnicodeDecodeError:
             continue
+        past = False
         for number, line in enumerate(text.split("\n"), 1):
+            if line.startswith("## "):
+                past = (path, line.strip()) in PAST
+            if past:
+                continue
             for version in NUMBER.findall(line):
                 if version != current and (path, version) not in HISTORY:
                     found.append(f"{path}:{number} names {version}; the texts name {current}")

@@ -20,7 +20,8 @@ fi
 cat <<NOTES
 Orvano $version. ${kind}The server images, the CLI and every SDK of this release carry this one version; use them together.
 
-- **Install or upgrade**: [Install on a server]($docs/start/install.mdx), or \`sudo orvano server upgrade\` on a server you have ([Upgrades]($docs/operate/upgrades.mdx)).
+- **A new server**: [Install on a server]($docs/start/install.mdx).
+- **A server you have**: [Update the CLI on it, then run \`sudo orvano server upgrade\`]($docs/operate/upgrades.mdx#upgrade-a-server).
 - **What may break**: [Versions and compatibility]($docs/operate/compatibility.mdx#breaking-changes).
 - **What is missing**: [Known gaps]($docs/start/known-gaps.mdx).
 - **Something is wrong?** [Tell us](https://github.com/orvanohq/orvano/issues/new/choose). A security problem goes [here, in private](https://github.com/orvanohq/orvano/security/advisories/new).

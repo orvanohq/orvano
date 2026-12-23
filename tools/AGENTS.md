@@ -70,6 +70,7 @@ No credible Scriban skill exists (searched 2026-12-05; the two found are tied to
 - [0022 Google and Apple sign in](../docs/specs/0022-google-apple-sign-in/index.md) (the OIDC stub)
 - [0026 Auth abuse protection](../docs/specs/0026-auth-abuse-protection/index.md) (the test server's forwarding key)
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md) (`alpha-gate/`)
+- [0102 Public beta](../docs/specs/0102-public-beta/index.md) (the gate's *Flutter* step, and the gate on every release as the job `Gate app`)
 - [0099 Docs site complete](../docs/specs/0099-docs-site-complete/index.md) (the `api-docs` target)
 - [0081 Skills eval harness](../docs/specs/0081-skills-eval-harness/index.md) (`skills-eval/`)
 

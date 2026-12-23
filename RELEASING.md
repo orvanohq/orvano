@@ -182,11 +182,13 @@ The recommended version is **`v0.3.0-beta.1`**, after one rehearsal as **`v0.3.0
    - *Check*: the run is green and its summary has a row for every skill and the build gate.
 3. **Rehearse with `v0.3.0-alpha.4`** (*Cut a release*, steps 3 to 7). While the run waits at `Publish`, set the new image packages public: `orvano-caddy`, `orvano-runtime-node22`, `orvano-runtime-dart3` and `orvano-runtime-dotnet10`, each linked to this repository with write access.
    - *Check*: `Publish`, `Fresh server check` and `Gate app` are green, and `release-ready.sh all` has no line about an image.
-4. **Do the live run** of the gate on a fresh server with a domain ([its README](tools/alpha-gate/README.md)), with the install command of that release: `install.sh` from its assets. On the same server try `sudo orvano server backup` and `sudo orvano server status`. Then open the Flutter sample (`examples/flutter`) against it on a real phone; no machine does that for you.
-   - *Check*: the report says passed. Commit it as the README says; that closes feature 41.
+4. **Do the live run, then install it like a user**, one after the other on one fresh server with a domain. The gate claims the server itself, so it cannot run on one the install script set up.
+   - First the gate, as [its README](tools/alpha-gate/README.md) says, with `server-up.sh`. Copy the report, then run `bash server-up.sh --reset`.
+   - Then the release's own install script, on the same server: `curl -fsSL https://github.com/orvanohq/orvano/releases/download/v0.3.0-alpha.4/install.sh | sudo sh`. Try `sudo orvano server status` and `sudo orvano server backup`, and open the Flutter sample (`examples/flutter`) against it on a real phone; no machine does that for you. Keep this server for step 5.
+   - *Check*: the report says passed, and `server status` says every service is healthy. Commit it as the README says; that closes feature 41.
    - Something is wrong: fix it on `main` and rehearse again with the next alpha.
-5. **Tag `v0.3.0-beta.1`** the same way, with a new `Skills eval` run on the commit you tag. On the rehearsal's server run `sudo orvano server upgrade` once it is out: it moves an alpha that has `orvano server` to the beta, if no baseline changed in between.
-   - *Check*: the three jobs are green, and the release page shows the notes' opening and ten assets.
+5. **Tag `v0.3.0-beta.1`** the same way, with a new `Skills eval` run on the commit you tag. Once it is out, upgrade the server of step 4, the CLI first: `curl -fsSL https://github.com/orvanohq/orvano/releases/download/v0.3.0-beta.1/install.sh | sudo sh -s -- --no-init`, then `sudo orvano server upgrade`. It works if no baseline changed since the alpha; if one did, it refuses and changes nothing.
+   - *Check*: the three jobs are green, the release page shows the notes' opening and ten assets, and `sudo orvano server status` says `0.3.0-beta.1`.
 6. **Point `get.orvano.dev`** at the release's `install.sh` (one time setup, step 14).
    - *Check*: `curl -fsSL https://get.orvano.dev | grep '^ORVANO_INSTALL_VERSION='` prints `0.3.0-beta.1`.
 7. **Move npm's `latest`** for the SDK, which still names an old alpha, so that a plain `npm install orvano` is not a trap: `npm dist-tag add orvano@0.3.0-beta.1 latest`. Do it again after each beta. pub.dev has no such tag, so its pages keep telling people to name the version.
@@ -218,8 +220,8 @@ You cannot unpublish: npm, pub.dev, NuGet and the image tags keep that version f
 2. If the bad version could harm people, deprecate it with `npm deprecate orvano@<version> "<why>"` (and `@orvano/cli@<version>` the same way), retract it on pub.dev (the package's admin tab, within 7 days), deprecate it on nuget.org (the package's Manage page), and edit its GitHub Release notes to say what to use instead. The next release moves the formula, the Scoop manifest and `@orvano/cli`'s `latest` forward; close the winget pull request if it is still open.
 3. Point `get.orvano.dev` at the last good release until the fix is out, and check it as in *Cut a release*, step 8.
 4. Tell people who run the bad version what to do, at the top of its release notes. Either way goes through the CLI, which takes a backup and checks the database; a version changed by hand in `.env` skips both, and an older image refuses the newer database:
-   - `sudo orvano server upgrade` moves to the fix, once it is out,
-   - `sudo orvano server rollback` goes back to the version before, with the data from before the upgrade ([Upgrades](website/src/content/docs/docs/operate/upgrades.mdx)).
+   - to move to the fix, once it is out: update the CLI first, then `sudo orvano server upgrade`, which moves a server to the CLI's own version and does nothing with the old CLI ([Upgrade a server](website/src/content/docs/docs/operate/upgrades.mdx#upgrade-a-server)),
+   - to go back to the version before: `sudo orvano server rollback`, with the data from before the upgrade ([Upgrades](website/src/content/docs/docs/operate/upgrades.mdx)).
 5. Never repair a migration that shipped, even in a bad release. Somebody's server ran it. Add a new migration that puts things right; `release-freeze.sh` refuses the other way.
 
 ## Notes
