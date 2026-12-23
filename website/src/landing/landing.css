@@ -1,0 +1,723 @@
+/*
+ * The landing page's styles (spec 0100). Tokens only: check-colours.mjs refuses a raw colour. This file is loaded by
+ * src/pages/index.astro alone, beside tokens.css; Starlight's styles are not on the page.
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: light;
+  scroll-padding-top: var(--space-6);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 16px/26px var(--font-sans);
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+dl,
+dd,
+pre,
+table {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+a {
+  color: var(--brand);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  color: var(--brand-hover);
+}
+
+code,
+pre,
+.mono {
+  font-family: var(--font-mono);
+}
+
+p code {
+  padding: 2px var(--space-1);
+  background: var(--surface-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+main:focus {
+  outline: none;
+}
+
+.wrap {
+  width: 100%;
+  max-width: calc(1120px + 2 * var(--space-6));
+  margin-inline: auto;
+  padding-inline: var(--space-4);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The theme select and the copy buttons do nothing without JavaScript, so they are not there without it. */
+:root:not([data-js]) :is(.needs-js, .copy) {
+  display: none;
+}
+
+.skip {
+  position: absolute;
+  inset: var(--space-2) auto auto var(--space-2);
+  z-index: 1;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.skip:not(:focus) {
+  clip-path: inset(50%);
+}
+
+/* Header */
+.top {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.top .wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 56px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-end: auto;
+  min-height: 36px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.brand:hover {
+  color: var(--ink);
+}
+
+.mark {
+  width: 10px;
+  height: 10px;
+  background: var(--brand);
+  border-radius: var(--radius-sm);
+}
+
+.top nav {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.top nav a,
+.bottom a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--ink-muted);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.top nav a:hover,
+.bottom a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.theme {
+  height: 32px;
+  padding-inline: var(--space-2);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  font: 400 14px/20px var(--font-sans);
+}
+
+/* Hero */
+.hero {
+  display: grid;
+  gap: var(--space-12);
+  padding-block: var(--space-12);
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+h1 {
+  margin-block: var(--space-4);
+  font-size: var(--text-display);
+  line-height: var(--text-display--line-height);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.lede {
+  max-width: 54ch;
+  color: var(--ink-muted);
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding-inline: var(--space-4);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 140ms ease-out;
+}
+
+.button:hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+.button.primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+}
+
+.button.primary:hover {
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
+}
+
+/* Badges: the design system's, a dot and a word */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px var(--space-2);
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.badge.done {
+  background: var(--success-subtle);
+  color: var(--success);
+}
+
+.badge.waiting {
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: var(--radius-full);
+}
+
+/* The example session: the console's table */
+.session {
+  align-self: center;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.session-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.session-bar strong {
+  font-weight: 600;
+}
+
+.tag {
+  padding: 2px var(--space-2);
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  font-weight: 500;
+}
+
+.session table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.session caption {
+  padding: var(--space-3) var(--space-4);
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  line-height: var(--text-small--line-height);
+  text-align: start;
+}
+
+.session th {
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  font-weight: 500;
+  text-align: start;
+}
+
+.session :is(th, td) {
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.session td {
+  height: 40px;
+}
+
+.session .mono {
+  font-size: var(--text-mono);
+}
+
+.session-note {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  line-height: var(--text-small--line-height);
+  text-wrap: balance;
+}
+
+/* On a narrow screen each step is two lines: the tool and its outcome, then what it did */
+@media (max-width: 559px) {
+  .session thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .session tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--space-1) var(--space-3);
+    align-items: center;
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--border);
+  }
+
+  .session td {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .session td:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    color: var(--ink-muted);
+  }
+}
+
+/* The sections: what it is about on the left, the thing itself on the right */
+.band {
+  border-top: 1px solid var(--border);
+}
+
+.split {
+  display: grid;
+  gap: var(--space-8);
+  padding-block: var(--space-12);
+}
+
+.split > * {
+  min-width: 0;
+}
+
+h2 {
+  font-size: var(--text-h1);
+  line-height: var(--text-h1--line-height);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.intro > * + * {
+  margin-top: var(--space-4);
+}
+
+.intro p,
+.intro li,
+.fine {
+  color: var(--ink-muted);
+  text-wrap: pretty;
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.stack > * {
+  min-width: 0;
+}
+
+h3 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+/* Services: one hairline grid, not cards. The gap shows the border colour underneath. */
+.services {
+  display: grid;
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.services li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: var(--space-1) var(--space-3);
+  align-content: start;
+  padding: var(--space-4);
+  background: var(--surface);
+  transition: background-color 140ms ease-out;
+}
+
+.services li:hover {
+  background: var(--surface-subtle);
+}
+
+.services svg {
+  margin-top: 2px;
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.services svg [fill="currentColor"] {
+  color: var(--ink-muted);
+}
+
+.services a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.services li:hover a {
+  text-decoration: underline;
+}
+
+/* The whole cell is the link's target. */
+.services a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.services a:focus-visible {
+  outline: none;
+}
+
+.services a:focus-visible::after {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
+}
+
+.services p {
+  grid-column: 2;
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Commands */
+.command {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.command-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding-inline: var(--space-4) var(--space-1);
+  border-bottom: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  font-weight: 500;
+}
+
+.command-bar .mono {
+  font-weight: 400;
+}
+
+.copy {
+  height: 32px;
+  padding-inline: var(--space-3);
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: 500 13px/18px var(--font-sans);
+  cursor: pointer;
+  transition: background-color 140ms ease-out;
+}
+
+.copy:hover {
+  background: var(--border);
+}
+
+.command pre {
+  padding: var(--space-4);
+  font-size: var(--text-mono);
+  line-height: 22px;
+  /* A long command wraps instead of scrolling out of sight; the copy button copies it as written. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  padding: var(--space-3) var(--space-4);
+  background: var(--warning-subtle);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.notice strong {
+  font-weight: 600;
+}
+
+.notice a {
+  color: var(--ink);
+}
+
+.needs {
+  display: grid;
+  border-top: 1px solid var(--border);
+}
+
+.needs > div {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.needs dt {
+  color: var(--ink-muted);
+}
+
+/* Agents */
+.rules {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.rules li {
+  padding-inline-start: var(--space-4);
+  border-inline-start: 2px solid var(--border-strong);
+}
+
+.editors {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.editors details + details {
+  border-top: 1px solid var(--border);
+}
+
+.editors summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  list-style: none;
+}
+
+.editors summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A chevron drawn with borders, so it needs no image. */
+.editors summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-inline: 2px;
+  border: solid var(--ink-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+
+.editors details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.editors summary:hover h3 {
+  text-decoration: underline;
+}
+
+.editors .command {
+  margin-inline: var(--space-4);
+}
+
+.editors details > p {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.fine {
+  font-size: 14px;
+  line-height: 22px;
+}
+
+/* Footer */
+.bottom {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.bottom .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+  padding-block: var(--space-6);
+}
+
+.bottom nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
+}
+
+@media (min-width: 640px) {
+  .wrap {
+    padding-inline: var(--space-6);
+  }
+
+  .services {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    padding-block: calc(2 * var(--space-12));
+  }
+
+  /* The one step past the type scale (design system README, "Typography"). */
+  h1 {
+    font-size: 48px;
+    line-height: 52px;
+  }
+
+  .split {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    gap: var(--space-12);
+    padding-block: calc(var(--space-12) + var(--space-6));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
