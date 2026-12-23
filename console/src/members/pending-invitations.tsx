@@ -40,6 +40,7 @@ import {
 } from "./invitations";
 import { roleLabels } from "./members";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { When } from "@/components/when";
 
@@ -118,7 +119,7 @@ export function PendingInvitations({
       </h2>
       {invitations.isPending ? (
         <TableSkeleton label="Loading invitations" />
-      ) : invitations.isLoadingError ? (
+      ) : loadFailed(invitations) || !invitations.data ? (
         <LoadError
           error={invitations.error}
           retry={() => void invitations.refetch()}

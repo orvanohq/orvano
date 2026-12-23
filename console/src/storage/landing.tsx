@@ -16,6 +16,7 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { storageNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
@@ -45,7 +46,7 @@ export function StorageLanding() {
       </header>
       {buckets.isPending ? (
         <TableSkeleton label="Loading the buckets" />
-      ) : buckets.isLoadingError ? (
+      ) : loadFailed(buckets) ? (
         <LoadError error={buckets.error} retry={() => void buckets.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState

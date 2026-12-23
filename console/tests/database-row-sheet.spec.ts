@@ -291,6 +291,13 @@ test.describe("the relation picker (AC-14)", () => {
     await expect(
       page.getByRole("alert").filter({ hasText: "Boom." }),
     ).toBeVisible();
+    // Enter on Try again reads again; it never picks the highlighted "None".
+    const reads = api.sent(authorsList).length;
+    await page.getByRole("button", { name: "Try again" }).press("Enter");
+    await expect
+      .poll(() => api.sent(authorsList).length)
+      .toBeGreaterThan(reads);
+    await expect(field(page, "author_id")).toHaveText(/Grace/);
     await page.getByRole("option", { name: "None" }).click();
     await expect(field(page, "author_id")).toHaveText(/None/);
   });

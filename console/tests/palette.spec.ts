@@ -250,10 +250,13 @@ test.describe("what each role gets (spec 0088, AC-4, AC-16)", () => {
   test("every page item opens its page", async ({ page }) => {
     test.slow();
     await openPalette(page, projectPath("/project/overview/"));
-    const values = await palette(page)
+    // One by one: `evaluateAll` over a role crashes Playwright's Firefox here.
+    const items = palette(page)
       .getByRole("group", { name: "Go to" })
-      .locator("[cmdk-item]")
-      .evaluateAll((items) => items.map((i) => i.getAttribute("data-value")));
+      .locator("[cmdk-item]");
+    const values = await Promise.all(
+      (await items.all()).map((one) => one.getAttribute("data-value")),
+    );
     expect(values.length).toBeGreaterThan(30);
     await page.keyboard.press("Escape");
     // One page after the other, each opened from the last through the palette: project pages first, since an

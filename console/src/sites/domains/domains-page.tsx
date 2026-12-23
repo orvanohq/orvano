@@ -8,6 +8,7 @@ import type { Domain } from "@orvano/management";
 import { hasRole, useRole } from "@/auth/roles";
 import { EmptyState } from "@/components/states/empty-state";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { Button } from "@/components/ui/button";
 import {
@@ -128,7 +129,7 @@ export function DomainsPage() {
       <StatusLine text={status} />
       {domains.isPending ? (
         <TableSkeleton label="Loading the domains" columns={5} />
-      ) : domains.isLoadingError ? (
+      ) : loadFailed(domains) ? (
         <LoadError error={domains.error} retry={() => void domains.refetch()} />
       ) : shown.length === 0 && !domains.hasNextPage ? (
         <EmptyState

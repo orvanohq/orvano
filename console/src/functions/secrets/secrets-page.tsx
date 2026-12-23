@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
@@ -120,7 +121,7 @@ export function SecretsPage() {
       <ProblemAlert error={error} />
       {secrets.isPending ? (
         <TableSkeleton label="Loading the secrets" />
-      ) : secrets.isLoadingError ? (
+      ) : loadFailed(secrets) ? (
         <LoadError error={secrets.error} retry={() => void secrets.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState icon={KeyRound} title="No secrets yet">

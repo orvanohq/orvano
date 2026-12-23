@@ -33,6 +33,7 @@ import { EventTypesField, type EventTypesQuery } from "./event-picker";
 import {
   createWebhook,
   eventsOf,
+  splitEvents,
   updateWebhook,
   webhookPatchOf,
   webhookSchema,
@@ -79,10 +80,8 @@ export function WebhookDialog({
   const client = useQueryClient();
   const [message, setMessage] = useState<FormMessage | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
-  const defaults = webhookValuesOf(
-    editing,
-    (types.data?.data ?? []).map((t) => t.type),
-  );
+  const typeNames = (types.data?.data ?? []).map((t) => t.type);
+  const defaults = webhookValuesOf(editing, typeNames);
   const form = useForm<WebhookValues>({
     resolver: zodResolver(webhookSchema),
     defaultValues: defaults,
@@ -91,12 +90,21 @@ export function WebhookDialog({
   // The types can arrive after the dialog opened: they move from the patterns to the picker, over nothing typed since.
   const typesRead = types.data !== undefined;
   const latest = useRef(defaults);
+  const known = useRef(typeNames);
   useEffect(() => {
     latest.current = defaults;
+    known.current = typeNames;
   });
   useEffect(() => {
     if (typesRead) {
+      // What the person sees now is what moves, so an event they took out of the text stays out.
+      const { events, patterns } = splitEvents(
+        eventsOf(form.getValues()),
+        known.current,
+      );
       form.reset(latest.current, { keepDirtyValues: true });
+      form.setValue("events", events, { shouldDirty: true });
+      form.setValue("patterns", patterns, { shouldDirty: true });
     }
   }, [typesRead, form]);
   const create = useMutation({

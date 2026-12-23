@@ -9,7 +9,7 @@ import type {
 } from "@orvano/management";
 
 import { management } from "@/lib/api/transport";
-import { patternShape, patternsOf } from "@/webhooks/webhooks";
+import { patternShape, patternsOf, splitEvents } from "@/webhooks/webhooks";
 
 import { functionKey, inProject } from "../functions";
 
@@ -112,12 +112,9 @@ export function triggerValuesOf(
       enabled: true,
     };
   }
-  const known = new Set(types);
-  const events = trigger.events ?? [];
   return {
     kind: trigger.kind === "cron" ? "cron" : "event",
-    events: events.filter((e) => known.has(e)),
-    patterns: events.filter((e) => !known.has(e)).join("\n"),
+    ...splitEvents(trigger.events ?? [], types),
     cron: trigger.cron ?? "",
     time_zone: trigger.time_zone ?? "UTC",
     description: trigger.description ?? "",

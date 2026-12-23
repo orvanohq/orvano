@@ -29,6 +29,7 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { authNav, serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
@@ -79,7 +80,7 @@ export function UsersPage() {
         </p>
       ) : list.isPending ? (
         <TableSkeleton label="Loading users" />
-      ) : list.isLoadingError ? (
+      ) : loadFailed(list) ? (
         <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : users.length === 0 ? (
         hasUserFilters(filters) ? (

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { hasRole, useRole } from "@/auth/roles";
 import { EmptyState } from "@/components/states/empty-state";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,7 +63,7 @@ export function SitesLanding() {
       <StatusLine text={deleted ? `The site ${deleted} was deleted.` : ""} />
       {sites.isPending ? (
         <TableSkeleton label="Loading the sites" />
-      ) : sites.isLoadingError ? (
+      ) : loadFailed(sites) ? (
         <LoadError error={sites.error} retry={() => void sites.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState

@@ -18,6 +18,7 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
@@ -65,7 +66,7 @@ export function TemplatesTab({ project }: { project: string }) {
       )}
       {templates.isPending ? (
         <TableSkeleton label="Loading templates" />
-      ) : templates.isLoadingError ? (
+      ) : loadFailed(templates) ? (
         <LoadError
           error={templates.error}
           retry={() => void templates.refetch()}

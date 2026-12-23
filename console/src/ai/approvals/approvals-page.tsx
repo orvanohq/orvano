@@ -16,6 +16,7 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 
 import { ApprovalCard } from "./approval-card";
@@ -143,7 +144,7 @@ export function ApprovalsTab({ project }: { project: string }) {
       ))}
       {pending.isPending ? (
         <TableSkeleton label="Loading pending approvals" />
-      ) : pending.isLoadingError ? (
+      ) : loadFailed(pending) ? (
         <LoadError error={pending.error} retry={() => void pending.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState icon={ShieldCheck} title="Nothing waits for approval">

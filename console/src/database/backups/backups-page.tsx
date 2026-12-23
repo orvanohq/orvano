@@ -8,6 +8,7 @@ import type { DbBackup, RestoreId } from "@orvano/management";
 import { hasRole, useRole } from "@/auth/roles";
 import { EmptyState } from "@/components/states/empty-state";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -160,7 +161,7 @@ export function BackupsPage() {
 
       {list.isPending ? (
         <TableSkeleton label="Loading the backups" />
-      ) : list.isLoadingError ? (
+      ) : loadFailed(list) ? (
         <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : backups.length === 0 ? (
         <EmptyState icon={DatabaseBackup} title="No backups yet">

@@ -13,6 +13,7 @@ import { NewBucketDialog } from "./new-bucket-dialog";
 import { bucketHref } from "./routes";
 import { EmptyLine } from "@/components/states/empty-line";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { Loading } from "@/components/states/loading";
 
 /**
@@ -48,7 +49,7 @@ export function BucketPanel({ project }: { project: string }) {
       </div>
       {buckets.isPending ? (
         <Loading thing="buckets" className="px-2" />
-      ) : buckets.isLoadingError ? (
+      ) : loadFailed(buckets) ? (
         <LoadError
           compact
           error={buckets.error}

@@ -32,6 +32,7 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { forgetSetupChecks } from "@/setup-check/setup-check";
 
@@ -134,7 +135,7 @@ function Installations({ installUrl }: { installUrl: string }) {
       </div>
       {query.isPending ? (
         <TableSkeleton label="Loading installations" />
-      ) : query.isLoadingError ? (
+      ) : loadFailed(query) ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">

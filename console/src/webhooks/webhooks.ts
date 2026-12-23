@@ -338,13 +338,23 @@ export function webhookValuesOf(
       enabled: true,
     };
   }
-  const known = new Set(types);
   return {
     url: webhook.url,
-    events: webhook.events.filter((e) => known.has(e)),
-    patterns: webhook.events.filter((e) => !known.has(e)).join("\n"),
+    ...splitEvents(webhook.events, types),
     description: webhook.description ?? "",
     enabled: webhook.enabled,
+  };
+}
+
+/** Event patterns as the form holds them: the known types for the picker, the rest as the free field's lines. */
+export function splitEvents(
+  events: readonly string[],
+  types: readonly string[],
+): Pick<WebhookValues, "events" | "patterns"> {
+  const known = new Set(types);
+  return {
+    events: events.filter((e) => known.has(e)),
+    patterns: events.filter((e) => !known.has(e)).join("\n"),
   };
 }
 

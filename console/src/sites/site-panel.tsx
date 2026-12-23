@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { hasRole, useRole } from "@/auth/roles";
 import { EmptyLine } from "@/components/states/empty-line";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { Loading } from "@/components/states/loading";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -49,7 +50,7 @@ export function SitePanel({ project }: { project: string }) {
       </div>
       {sites.isPending ? (
         <Loading thing="sites" className="px-2" />
-      ) : sites.isLoadingError ? (
+      ) : loadFailed(sites) ? (
         <LoadError
           compact
           error={sites.error}

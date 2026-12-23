@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { GitHubInstallation, GitHubRepository } from "@orvano/management";
 
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { Loading } from "@/components/states/loading";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -112,7 +113,7 @@ export function RepositoryPicker({
         </p>
       ) : repos.isPending ? (
         <Loading thing="the repositories" />
-      ) : repos.isLoadingError ? (
+      ) : loadFailed(repos) ? (
         <LoadError error={repos.error} retry={() => void repos.refetch()} />
       ) : (
         <>

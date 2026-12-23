@@ -4,6 +4,13 @@ import type { StoredFile } from "@orvano/management";
 
 import { storedFile } from "./storage";
 
+const sizeHeader = "x-test-size";
+
+const sizeOf = (request: Request) =>
+  Number(
+    request.headers()[sizeHeader] ?? request.postDataBuffer()?.length ?? 0,
+  );
+
 /** One tus upload the mock holds. */
 export type MockUpload = {
   id: string;
@@ -43,6 +50,18 @@ export class TusMock {
 
   async install(page: Page) {
     const base = `**/v1/storage/buckets/${this.bucket}`;
+    // Playwright's WebKit does not give a test the bytes of a file part, so the page says how many it sends.
+    await page.addInitScript((header) => {
+      const send = window.fetch;
+      window.fetch = (input, init) => {
+        if (init?.body instanceof Blob) {
+          const headers = new Headers(init.headers);
+          headers.set(header, String(init.body.size));
+          return send(input, { ...init, headers });
+        }
+        return send(input, init);
+      };
+    }, sizeHeader);
     await page.route(`${base}/uploads**`, (route) => this.tus(route));
     await page.route(`${base}/files`, (route) => this.oneRequest(route));
   }
@@ -73,12 +92,11 @@ export class TusMock {
 
   private record(request: Request) {
     const url = new URL(request.url());
-    const body = request.postDataBuffer();
     this.seen.push({
       method: request.method(),
       path: url.pathname,
       headers: request.headers(),
-      bytes: body?.length ?? 0,
+      bytes: sizeOf(request),
     });
   }
 
@@ -145,7 +163,7 @@ export class TusMock {
       if (this.appendDelay > 0) {
         await new Promise((r) => setTimeout(r, this.appendDelay));
       }
-      const bytes = request.postDataBuffer()?.length ?? 0;
+      const bytes = sizeOf(request);
       // Like the server: the chunk lands at the offset it names, so a chunk whose client gave up still counts once.
       upload.offset = Math.min(
         upload.length,

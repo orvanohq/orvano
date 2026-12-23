@@ -1,7 +1,7 @@
 # 0098. Console completeness pass
 
 **Date**: 2026-12-22
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -102,10 +102,10 @@ A template or function deleted between its list and its own read answers `404`; 
 ### Shared parts
 
 - **`ReadOnlyNote`** (`components/read-only-note.tsx`): `role="note"` and a text. It replaces the four copies, whose words stay. It renders only once the role is known.
-- **`LoadMore`** (`components/load-more.tsx`): takes the infinite query. While loading it is `aria-disabled` with "Loading more…"; a failure shows its text and hint in an alert beside the button, and the button tries again; when the last page came from its own click, it gives way to the focused note "Nothing more to load." The button takes focus itself when clicked, because Safari does not focus a clicked button. Lists use `isLoadingError`, never `isError`, for the whole page error, so loaded rows stay.
+- **`LoadMore`** (`components/load-more.tsx`): takes the infinite query. While loading it is `aria-disabled` with "Loading more…"; a failure shows its text and hint in an alert beside the button, and the button tries again; when the last page came from its own click, it gives way to the focused note "Nothing more to load." The button takes focus itself when clicked, because Safari does not focus a clicked button. Lists use `loadFailed(query)` (`components/states/load-failed.ts`) for the whole list's error: nothing was read yet, or a refresh failed over an empty list. Rows that loaded stay.
 - **Page frames** (`table-page`, `bucket-page`, `function-page`, the site page, `user-page`): the header with the `h1` renders in every state. The name comes from the address; a page addressed by ID shows its kind ("User") until it loads.
 - **`Table`** no longer names its scroll region after the section around it; `TableScroll` becomes `role="group"`: still named and focusable, so a keyboard can scroll it, but no landmark.
-- **`FocusKeeper`** and **`useFocusReturn`** (`components/focus-keeper.tsx`): one place that keeps focus on the page, instead of a hook in every opener. The first remembers the control that had focus or was clicked (Safari does not focus a clicked button; a menu item counts as its menu's trigger) and what surrounds it. `Dialog` and `Sheet` use the second on their own, so every dialog follows the focus rules with no code of its own. A caller that calls `preventDefault` in `onCloseAutoFocus` places focus itself.
+- **`FocusKeeper`** and **`useFocusReturn`** (`components/focus-keeper.tsx`): one place that keeps focus on the page, instead of a hook in every opener. The first remembers the control that had focus or was clicked (Safari does not focus a clicked button; a menu item counts as its menu's trigger) and what surrounds it. It also focuses a clicked control Safari left without focus, so code that asks what has focus gets the same answer in every browser. `Dialog` and `Sheet` use the second on their own, so every dialog follows the focus rules with no code of its own. A caller that calls `preventDefault` in `onCloseAutoFocus` places focus itself.
 - **`announce(text)`** (`palette/store.ts`): the palette's status region is mounted on every console page, so every completed change speaks through it, also when its own section is gone.
 
 ### Focus rules
@@ -148,7 +148,7 @@ The full inventory with evidence is in `rationale.md`. "All" means every place t
 | G-8 | Domain target: only 50 sites and 20 deployments, a failure is silent | Walk all sites; deployments through `LoadMore`; errors shown and announced | AC-10 |
 | G-9 | Silent failed reads: bucket choice of a file column, agent consent's projects, AI activity's agents, runtimes (two places), trigger event types, palette projects, relation picker, the Logs filter, following a backup | `LoadError` or a field error with Try again | AC-10 |
 | G-10 | The `hint` is dropped (audit sheet, migration sheet, inspector, file changes, link actions, row and file deletes, agent consent) | Show `detail` and `hint` through the shared problem text | AC-10 |
-| G-11 | A failed later page replaces the rows | `isLoadingError` and `LoadMore` | AC-10, AC-11 |
+| G-11 | A failed later page replaces the rows | `loadFailed` and `LoadMore` | AC-10, AC-11 |
 | G-12 | Load more loses focus and never says it is loading, in all 40 lists | `LoadMore` | AC-11 |
 | G-13 | Focus lost when a dialog closes (delete project, platforms, new project, members, invitations, room rules, signed links, email templates) | `useFocusReturn`; room rules and files also lost their own wrong way back | AC-12 |
 | G-14 | Buttons that unmount with focus (Make active, Cancel build, GitHub Change and Cancel, Invoke, inspector controls, webhook off banner, Replay, every Clear) | `FocusKeeper` (focus rules 2 and 3) | AC-12 |
@@ -167,7 +167,7 @@ The full inventory with evidence is in `rationale.md`. "All" means every place t
 - Instance settings: "Email, GitHub, updates and backups for this instance."
 - The GitHub section and the App's details say "functions and sites" where they say functions.
 - Auth, Email: "Sent through the project's SMTP settings, or the instance's when the project has none."
-- The activity sheet without a diff: "This change has no recorded diff." for admins; others also read "Only admins see what changed."
+- The activity sheet without a diff: "This change has no recorded diff." for developers and admins; a viewer also reads "Only developers and admins see what changed."
 - Recent decisions show the agent's name with the "via MCP" tag (design system principle 6).
 - The scheduled send uses the shared time format.
 

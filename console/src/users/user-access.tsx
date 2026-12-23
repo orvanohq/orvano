@@ -32,6 +32,7 @@ import {
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { authNav } from "@/shell/nav";
@@ -250,7 +251,7 @@ export function SessionsSection({
       <ActionAlert problem={problem} />
       {query.isPending ? (
         <TableSkeleton label="Loading sessions" />
-      ) : query.isLoadingError ? (
+      ) : loadFailed(query) ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : sessions.length === 0 ? (
         <p className="text-body text-ink-muted">

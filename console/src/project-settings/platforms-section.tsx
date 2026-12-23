@@ -25,6 +25,7 @@ import {
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 
 import { PlatformDialog } from "./platform-dialog";
@@ -96,7 +97,7 @@ export function PlatformsSection({ project }: { project: string }) {
       <ActionAlert problem={problem} />
       {platforms.isPending ? (
         <TableSkeleton label="Loading platforms" />
-      ) : platforms.isLoadingError ? (
+      ) : loadFailed(platforms) ? (
         <LoadError
           error={platforms.error}
           retry={() => void platforms.refetch()}

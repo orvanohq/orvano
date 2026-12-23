@@ -116,6 +116,21 @@ export function FocusKeeper() {
       // A click on nothing takes focus away on purpose.
       last = control && spotOf(control);
     };
+    // Safari gives a clicked button no focus (it goes to the page, or to a focusable part around the button), so code
+    // that asks what has focus would miss it. Every browser acts the same from here on.
+    const onClick = (event: MouseEvent) => {
+      const control =
+        event.isTrusted && event.target instanceof Element
+          ? event.target.closest<HTMLElement>(controls)
+          : null;
+      if (
+        control &&
+        control !== document.activeElement &&
+        (nothingFocused() || document.activeElement?.contains(control))
+      ) {
+        control.focus({ preventScroll: true });
+      }
+    };
     const observer = new MutationObserver(later);
     observer.observe(document.body, {
       childList: true,
@@ -125,11 +140,13 @@ export function FocusKeeper() {
     });
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("click", onClick, true);
     return () => {
       window.clearTimeout(timer);
       observer.disconnect();
       document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("click", onClick, true);
     };
   }, []);
   return null;

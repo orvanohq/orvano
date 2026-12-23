@@ -13,6 +13,7 @@ import { NewFunctionDialog } from "./new-function-dialog";
 import { functionHref, secretsHref } from "./routes";
 import { EmptyLine } from "@/components/states/empty-line";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { Loading } from "@/components/states/loading";
 
 /**
@@ -49,7 +50,7 @@ export function FunctionPanel({ project }: { project: string }) {
       </div>
       {functions.isPending ? (
         <Loading thing="functions" className="px-2" />
-      ) : functions.isLoadingError ? (
+      ) : loadFailed(functions) ? (
         <LoadError
           compact
           error={functions.error}

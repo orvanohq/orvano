@@ -183,22 +183,80 @@ test("waits out a 429 that says when to come back", async ({ page, api }) => {
   expect(bytes.toString("utf8")).toBe(expected);
 });
 
-test("another project in the address drops the running export and its result", async ({
+test("another project drops the running export and its result", async ({
   page,
   api,
 }) => {
-  const other = { ...sampleProject, id: "prj_01jf8k2m4q0000000000000009" };
+  answerFixture(api);
+  const other = {
+    ...sampleProject,
+    id: "prj_01jf8k2m4q0000000000000009",
+    name: "Second",
+  };
   api.set("GET /v1/projects", ok(listPage([sampleProject, other])));
   api.set(`GET /v1/projects/${other.id}`, ok(other));
-  await page.goto(projectPath("/project/settings/export/", other.id));
-  await hydrated(page);
+  /** Moves inside the page, as the project switcher does. */
+  const move = async (to: string) => {
+    await page.evaluate((id) => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("project", id);
+      window.history.pushState(window.history.state, "", url);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, to);
+    await expect(
+      page.getByRole("button", { name: /switch project/ }),
+    ).toContainText(to === other.id ? "Second" : sampleProject.name);
+  };
+  let downloads = 0;
+  page.on("download", () => downloads++);
   await page.goto(exportPage);
   await hydrated(page);
   await download(page, () => exportButton(page).click());
-  await expect(page.getByText("Downloaded orvano.json.")).toBeVisible();
-  await page.goBack();
+  const said = page.getByText("Downloaded orvano.json.");
+  await expect(said.first()).toBeVisible();
+  await move(other.id);
+  await expect(page.locator("main").getByText("Downloaded")).toHaveCount(0);
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/v1/webhooks?*", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const before = downloads;
+  await exportButton(page).click();
+  await expect(page.getByRole("button", { name: "Exporting…" })).toBeVisible();
+  await move(sampleProject.id);
   await expect(exportButton(page)).toBeVisible();
-  await expect(page.getByText("Downloaded orvano.json.")).toHaveCount(0);
+  release();
+  await page.waitForTimeout(500);
+  expect(downloads).toBe(before);
+  await expect(page.locator("main").getByText("Downloaded")).toHaveCount(0);
+});
+
+test("a second page of buckets that fails downloads nothing until Try again", async ({
+  page,
+  api,
+}) => {
+  const first = ok({ data: fixture["buckets"], next_cursor: "next" });
+  api.set(
+    "GET /v1/storage/buckets",
+    first,
+    problem(503, "internal.unavailable", "The buckets did not answer."),
+    first,
+    ok(listPage([])),
+  );
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.goto(exportPage);
+  await hydrated(page);
+  await exportButton(page).click();
+  const alert = page.getByRole("alert").filter({ hasText: "buckets" });
+  await expect(alert).toBeVisible();
+  expect(downloads).toBe(0);
+  await download(page, () =>
+    alert.getByRole("button", { name: "Try again" }).click(),
+  );
 });
 
 for (const scheme of ["light", "dark"] as const) {

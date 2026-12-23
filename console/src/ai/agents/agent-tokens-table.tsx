@@ -32,6 +32,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 
 import { SettingsSection } from "@/project-settings/settings-section";
@@ -127,7 +128,7 @@ export function AgentTokensTable({ project }: { project: string }) {
       <ActionAlert problem={problem} />
       {tokens.isPending ? (
         <TableSkeleton label="Loading agent tokens" />
-      ) : tokens.isLoadingError ? (
+      ) : loadFailed(tokens) ? (
         <LoadError error={tokens.error} retry={() => void tokens.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">

@@ -160,7 +160,7 @@ function RuntimeForm({ project, fn, canChange }: FunctionTabProps) {
           <Field className="w-72">
             <FieldLabel htmlFor={`${id}-runtime`}>Runtime</FieldLabel>
             <Select
-              value={runtime}
+              value={runtimes.data ? runtime : ""}
               onValueChange={setRuntime}
               disabled={busy || !runtimes.data}
             >

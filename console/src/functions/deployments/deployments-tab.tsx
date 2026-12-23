@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/table";
 import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { functionsNav } from "@/shell/nav";
 
@@ -292,7 +293,7 @@ function DeploymentsSection({
       </h2>
       {query.isPending ? (
         <TableSkeleton label="Loading the deployments" />
-      ) : query.isLoadingError ? (
+      ) : loadFailed(query) ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : sorted.length === 0 ? (
         <EmptyState icon={Rocket} title="Not deployed yet">
@@ -422,7 +423,7 @@ function BuildsSection({
       </h2>
       {query.isPending ? (
         <TableSkeleton label="Loading the builds" />
-      ) : query.isLoadingError ? (
+      ) : loadFailed(query) ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState icon={Hammer} title="No builds yet">

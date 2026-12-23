@@ -15,6 +15,7 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { functionsNav } from "@/shell/nav";
 
@@ -96,7 +97,7 @@ function Runs({ project, fn }: FunctionTabProps) {
       )}
       {runs.isPending ? (
         <TableSkeleton label="Loading the runs" />
-      ) : runs.isLoadingError ? (
+      ) : loadFailed(runs) ? (
         <LoadError error={runs.error} retry={() => void runs.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState

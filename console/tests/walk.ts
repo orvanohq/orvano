@@ -450,7 +450,6 @@ const databaseKeeps = [/^Database/];
 const noCounts = {
   "/v1/db/default/schema/stats": "the row counts stay away",
   "/v1/db/databases": "the database menu says it",
-  "/v1/db/default/tables/recipes/rows/count": "the total stays away",
 };
 const runtimeNames = {
   "/v1/function_runtimes": "the runtime's ID shows in place of its name",
@@ -570,7 +569,10 @@ export const visits: Record<PageKey, Visit> = {
       /^Next$/,
     ],
     missing: noTable("/project/database/"),
-    quiet: noCounts,
+    quiet: {
+      ...noCounts,
+      "/v1/db/default/tables/recipes/rows/count": "the total stays away",
+    },
   },
   databaseSchema: {
     url: project("/project/database/schema/") + table,

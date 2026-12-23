@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/states/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { useAllProjects } from "@/projects/projects";
 import { auditLogItem } from "@/shell/nav";
@@ -233,7 +234,7 @@ function AdminAuditLog() {
         </p>
       ) : list.isPending ? (
         <TableSkeleton label="Loading audit events" />
-      ) : list.isLoadingError ? (
+      ) : loadFailed(list) ? (
         <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : events.length === 0 ? (
         hasFilters(filters) ? (

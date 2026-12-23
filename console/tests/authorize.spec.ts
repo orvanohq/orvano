@@ -221,6 +221,35 @@ test.describe("Agent sign in consent (spec 0063, AC-22)", () => {
     });
   });
 
+  test("a projects read that fails later keeps what the person chose", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/agent_authorization", { status: 200, body: registered });
+    await page.goto(path("/authorize/"));
+    await hydrated(page);
+    const write = page.getByRole("checkbox", {
+      name: "Storage write (storage.write)",
+    });
+    const dry = page.getByRole("switch", { name: "Dry run only" });
+    await write.uncheck();
+    await dry.check();
+
+    const reads = api.sent("GET /v1/projects").length;
+    api.set("GET /v1/projects", problem(503, "internal.unavailable", "Down."));
+    // Coming back to the tab reads the projects again.
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await expect
+      .poll(() => api.sent("GET /v1/projects").length)
+      .toBeGreaterThan(reads);
+    // Long enough for the failure to reach the page.
+    await page.waitForTimeout(300);
+    await expect(write).not.toBeChecked();
+    await expect(dry).toBeChecked();
+  });
+
   test("a published client shows its host and the loopback warning", async ({
     page,
     api,

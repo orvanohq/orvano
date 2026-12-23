@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { roleLabels, useMembersQuery } from "@/members/members";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 
 import { SettingsSection } from "./settings-section";
@@ -44,7 +45,7 @@ export function MembersSection() {
     >
       {members.isPending ? (
         <TableSkeleton label="Loading members" />
-      ) : members.isLoadingError ? (
+      ) : loadFailed(members) ? (
         <LoadError error={members.error} retry={() => void members.refetch()} />
       ) : (
         <div className="flex flex-col gap-3">

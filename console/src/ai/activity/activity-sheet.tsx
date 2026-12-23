@@ -60,7 +60,7 @@ function Details({
   project: string;
   entry: AgentActivity;
 }) {
-  const isAdmin = hasRole(useRole(), "admin");
+  const seesDiffs = hasRole(useRole(), "developer");
   return (
     <div className="flex flex-col gap-6 overflow-y-auto px-4 pb-6">
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 pt-4 text-sm">
@@ -123,7 +123,7 @@ function Details({
           <h3 className="text-h3 text-ink">Changes</h3>
           <p className="text-body text-ink-muted">
             This change has no recorded diff.
-            {!isAdmin && " Only admins see what changed."}
+            {!seesDiffs && " Only developers and admins see what changed."}
           </p>
         </section>
       )}

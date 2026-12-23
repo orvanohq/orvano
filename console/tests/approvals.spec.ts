@@ -194,9 +194,13 @@ test.describe("approvals page (spec 0061, AC-18)", () => {
     const table = page
       .getByRole("region", { name: "Recent decisions" })
       .first();
-    await expect(
-      table.getByRole("columnheader").allTextContents(),
-    ).resolves.toEqual(["Change", "Agent", "Decision", "By", "When"]);
+    await expect(table.getByRole("columnheader")).toHaveText([
+      "Change",
+      "Agent",
+      "Decision",
+      "By",
+      "When",
+    ]);
     const first = table.getByRole("row").nth(1);
     await expect(first).toContainText("Drop table drafts");
     await expect(first).toContainText("Approved");

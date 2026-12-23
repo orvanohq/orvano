@@ -75,21 +75,22 @@ Spec [0088](../specs/0088-command-palette/index.md) · code in `console/src/pale
 - [x] Verify it: `/check verify command palette`
 - [x] Test it: `/test command palette` (Alpha)
 
-### 89. Console completeness pass · in-progress
+### 89. Console completeness pass · done
 The sweep that makes the dashboard complete: fill the gaps, then hold every page to the design system.
 **Done when:** every v1 page in the spec exists, including project settings (platforms, API keys, members, export `orvano.json`, delete project) and instance settings; a Viewer sees a read only console; empty, loading and error states follow the design system; keyboard and contrast checks pass; browser tests cover the main flows.
 **From spec 0075:** the export `orvano.json` button is a TypeScript port of `ConfigExport.Build` (`server/src/Orvano.Wire/Config/`) over `@orvano/management`, built after the Vite console (spec 0074) and pinned to the C# builder by the shared fixture `tools/fixtures/config/export/`; it writes the same bytes `orvano pull` writes.
 Spec [0098](../specs/0098-console-completeness-pass/index.md) · code in `console/src/project-settings/export/`, `console/src/components/`, `console/tests/completeness.spec.ts`
 - [x] Design it (spec): `/architect console completeness pass`
-- [ ] Build it: `/develop console completeness pass`
-  - [ ] The thread: the `orvano.json` export, its fixture, palette action and docs (AC-2 to AC-7, AC-19)
-  - [ ] Shared parts: read only note, Load more, openers, headings in every state, `border-strong` (AC-8, AC-9, AC-11, AC-12, AC-14)
-  - [ ] Every area on the shared parts: states, copy, focus, announcements (AC-8, AC-10 to AC-13, AC-15)
-  - [ ] The page walk, the missing flow tests, Firefox and WebKit in CI (AC-1, AC-16 to AC-18)
-- [ ] Verify it: `/check verify console completeness pass`
-- [ ] Test it: `/test console completeness pass` (Alpha)
+- [x] Build it: `/develop console completeness pass`
+  - [x] The thread: the `orvano.json` export, its fixture, palette action and docs (AC-2 to AC-7, AC-19)
+  - [x] Shared parts: read only note, Load more, focus, headings in every state, `border-strong` (AC-8, AC-9, AC-11, AC-12, AC-14)
+  - [x] Every area on the shared parts: states, copy, focus, announcements (AC-8, AC-10 to AC-13, AC-15)
+  - [x] The page walk, the missing flow tests, Firefox and WebKit in CI (AC-1, AC-16 to AC-18)
+- [x] Verify it: `/check verify console completeness pass`
+- [x] Test it: `/test console completeness pass` (Alpha)
 
 ## Deferred
+- **Auth console gaps**: Add user, an unverified badge and filter, password resets and magic links from a user's page, bulk delete; by the owner's decision, after the public release (from spec 0098)
 - **Orvano Assistant**: a chat panel grounded in the project's schema, logs and docs
 - **Self collapsing secondary panel**: the Tables, Buckets and Functions panels fold away on their own (from spec 0074)
 - **Cross project approvals on instance pages**: needs an instance level pending count (from spec 0074)

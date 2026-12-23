@@ -45,6 +45,7 @@ import {
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { nameSchema } from "@/projects/projects";
 
@@ -148,7 +149,7 @@ export function ApiKeysSection({ project }: { project: string }) {
       <ActionAlert problem={problem} />
       {keys.isPending ? (
         <TableSkeleton label="Loading API keys" />
-      ) : keys.isLoadingError ? (
+      ) : loadFailed(keys) ? (
         <LoadError error={keys.error} retry={() => void keys.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">

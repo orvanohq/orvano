@@ -83,7 +83,7 @@ Quality
 | `database.rename_table` | Rename table | project | developer | table | `?table=` | `/project/database/schema/`, `TableActions`: `setRenaming(true)` (extracted from the menu item) |
 | `database.drop_table` | Drop table… (D) | project | developer | table | `?table=` | `/project/database/schema/`, `TableActions`: the menu item's `flow.planFromMenu` (extracted), `origin` the Table actions button; ready when not `flow.planning` |
 | `storage.new_bucket` | New bucket | project | developer | | | `/project/storage/`, `StorageFrame`: its own `NewBucketDialog`, as New table |
-| `storage.upload` | Upload files | project | developer | bucket | `?bucket=` | `/project/storage/`, `FilesTab`: the hidden file input's `showPicker()`; when it throws (no fresh user activation), focus the Upload button and announce "Press Enter to choose files." `enabled` is `canUpload` |
+| `storage.upload` | Upload files | project | developer | bucket | `?bucket=` | `/project/storage/`, `FilesTab`: the hidden file input's `click()` while the person's own press still counts (`navigator.userActivation`; `showPicker()` opens nothing in WebKit, spec 0098); without that, focus the Upload button and announce "Press Enter to choose files." `enabled` is `canUpload` |
 | `storage.delete_bucket` | Delete bucket… (D) | project | developer | bucket | `?bucket=` | `/project/storage/settings/`, `SettingsTab`: opens its typed confirm |
 | `functions.new` | New function | project | developer | | | `/project/functions/`, `FunctionsFrame`: its own `NewFunctionDialog`, as New table |
 | `functions.deploy` | Deploy function | project | developer | function | `?function=` | `/project/functions/`, `DeploymentsTab`: `setDeploying(true)` |
