@@ -48,7 +48,7 @@ And the token `orvano` sends the executor:
 echo "ORVANO_EXECUTOR_TOKEN=$(openssl rand -base64 32)" >> .env
 ```
 
-Then build and start the stack. `--wait` returns once all five services are healthy:
+Then build and start the stack. `--wait` returns once every service is healthy:
 
 ```bash
 docker compose -f compose.yaml -f compose.build.yaml up --build --wait
@@ -114,6 +114,7 @@ All of them live in `deploy/.env`, which git ignores. The ones you are most like
 | `ORVANO_FUNCTIONS_PATH` | no | Where uploaded function sources wait for their build inside the container. Default `/var/lib/orvano/functions`, where the `orvano-functions` volume is mounted; change both together |
 | `ORVANO_SITES_TLS` | no | How the sites wildcard gets certificates: `on_demand` (default, one per site name) or a DNS provider for one wildcard certificate (`cloudflare`, `route53`, `digitalocean`, `hetzner`, `porkbun`), with its credentials in `ORVANO_DNS_API_TOKEN`, `ORVANO_DNS_API_KEY` and `ORVANO_DNS_API_SECRET`, or `AWS_*` for Route 53. Caddy only |
 | `ORVANO_DOMAIN_DNS_SERVERS` | no | The resolvers custom domain checks ask for the TXT record. Default `1.1.1.1,9.9.9.9`; keep public ones |
+| `ORVANO_DOMAIN_ROUTING_ADDRESSES` | no | This server's public addresses, separated by commas: the `A` and `AAAA` records a bare custom domain is told to use. Empty names none |
 | `ORVANO_SETUP_TOKEN` | no | The setup token that claims a new instance, 24 to 128 characters of 0-9 and A-Z without I, L, O and U. Unset: a new one in the logs at each start. Ignored once claimed |
 
 If `POSTGRES_PASSWORD`, `ORVANO_EXECUTOR_TOKEN` or `ORVANO_VERSION` is missing, Compose refuses to start and names it. If no master key is set, Compose starts, but `orvano` stops at once with exit code 1 and an error that names `Secrets:MasterKey`, and never becomes healthy (the key may come from a file, so Compose cannot check it). Any other setting `orvano` refuses at startup does the same and names that setting. Compose restarts the container after a growing delay, so `docker compose ps` shows it restarting until you fix the setting.

@@ -135,6 +135,14 @@ public sealed class DockerGuardTests
         { "POST", $"{Api}/images/create?fromImage=node&fromSrc=-" },
         { "POST", $"{Api}/images/create?fromImage=node&changes=USER%20root" },
         { "POST", $"{Api}/images/create?fromImage=http%3A%2F%2Fevil" },
+        // Only an allowed reference, letter for letter (spec 0102, AC-11): another image, tag, registry or digest, and
+        // the same reference in two parts, are refused.
+        { "POST", $"{Api}/images/create?fromImage=busybox%3Alatest" },
+        { "POST", $"{Api}/images/create?fromImage=node" },
+        { "POST", $"{Api}/images/create?fromImage=node%3A22-alpine3" },
+        { "POST", $"{Api}/images/create?fromImage=ghcr.io%2Flibrary%2Fnode%3A22-alpine" },
+        { "POST", $"{Api}/images/create?fromImage=node%3A22-alpine%40sha256%3A{new string('a', 64)}" },
+        { "POST", $"{Api}/images/create?fromImage=node&tag=22-alpine" },
     };
 
     [Theory]
@@ -346,8 +354,8 @@ public sealed class DockerGuardTests
     public async Task A_body_on_a_route_with_none_a_body_too_large_and_a_registry_login_are_refused()
     {
         Assert.Equal(403, (await AskAsync("POST", $"{Api}/containers/{Run}/start", "{}")).Status);
-        Assert.Equal(403, (await AskAsync("POST", $"{Api}/images/create?fromImage=node", "x")).Status);
-        Assert.Equal(403, (await AskAsync("POST", $"{Api}/images/create?fromImage=node", null, ("X-Registry-Auth", "e30="))).Status);
+        Assert.Equal(403, (await AskAsync("POST", $"{Api}/images/create?fromImage=node%3A22-alpine", "x")).Status);
+        Assert.Equal(403, (await AskAsync("POST", $"{Api}/images/create?fromImage=node%3A22-alpine", null, ("X-Registry-Auth", "e30="))).Status);
         Assert.Equal(403, (await AskAsync("POST", $"{Api}/networks/create", new string(' ', (2 << 20) + 1))).Status);
     }
 
@@ -388,6 +396,28 @@ public sealed class DockerGuardTests
     [InlineData("http://proxy:2375", "orvano-executor", "runc; rm", "Guard:Runtime")]
     public void A_bad_guard_setting_is_named(string upstream, string host, string runtime, string setting) =>
         Assert.Contains(setting, Assert.Single(new GuardSettings { Upstream = upstream, ExecutorHost = host, Runtime = runtime }.Problems()), StringComparison.Ordinal);
+
+    [Fact]
+    public void Pulls_are_the_executors_own_base_images()
+    {
+        // Both processes read the same two variables, so what the executor may build from is what the guard lets it pull.
+        foreach (var (images, registry) in new[] { ("", "ghcr.io/orvanohq"), ("", "registry.example.com/team"), ("node:22-alpine, a/b@sha256:" + new string('a', 64), "ghcr.io/orvanohq") })
+        {
+            var guard = new GuardSettings { BaseImages = images, RuntimeRegistry = registry };
+            var executor = new BuildSettings { BaseImages = images, RuntimeRegistry = registry };
+
+            Assert.Empty(guard.Problems());
+            Assert.NotEmpty(executor.BaseImageList);
+            Assert.All(executor.BaseImageList, image => Assert.True(guard.AllowsPull(image), image));
+            Assert.False(guard.AllowsPull("busybox:latest"));
+        }
+    }
+
+    [Theory]
+    [InlineData("node:22-alpine,not a ref", "ghcr.io/orvanohq", "Guard:BaseImages")]
+    [InlineData("", "GHCR.io/orvanohq", "Guard:RuntimeRegistry")]
+    public void A_bad_image_setting_is_named(string images, string registry, string setting) =>
+        Assert.Contains(setting, Assert.Single(new GuardSettings { BaseImages = images, RuntimeRegistry = registry }.Problems()), StringComparison.Ordinal);
 
     private static JsonObject Host(JsonObject body) => body["HostConfig"]!.AsObject();
 
@@ -465,7 +495,7 @@ public sealed class DockerGuardTests
     private static Guarded Guard(Upstream upstream)
     {
         // The executor's host is localhost here, so a loopback caller is the executor.
-        var settings = new GuardSettings { ExecutorHost = "localhost" };
+        var settings = new GuardSettings { ExecutorHost = "localhost", BaseImages = "node:22-alpine" };
         var http = new HttpClient(upstream) { BaseAddress = new Uri("http://docker-socket-proxy:2375") };
         return new Guarded(new GuardProxy(http, new ExecutorCaller(settings), settings, NullLogger<GuardProxy>.Instance), http);
     }

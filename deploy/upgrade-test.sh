@@ -293,6 +293,32 @@ root_sha() { as_root openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
 jq -nc --arg v "$OLD" --arg c "$(sha "$DIR/compose.yaml")" --arg d "$(sha "$DIR/Caddyfile")" \
   '{version: $v, compose_sha256: $c, caddyfile_sha256: $d}' >"$DIR/.orvano-release.json"
 
+# The owner's own file (spec 0102, AC-9): the CLI finds it by itself, so it is not in the shim or in stack_compose. It adds
+# a service, a job that fails, which no upgrade may mind, and a variable on orvano.
+cat >"$DIR/compose.override.yaml" <<'YAML'
+services:
+  orvano:
+    environment:
+      UPGRADE_TEST_OWNER: kept
+  owner-extra:
+    image: postgres:17
+    entrypoint: ["sleep", "infinity"]
+  owner-job:
+    image: postgres:17
+    entrypoint: ["false"]
+YAML
+OWNER_FILE="$(sha "$DIR/compose.override.yaml")"
+owner_kept() { # when: the owner's service runs, orvano has its variable, and the file is as it was
+  local extra orvano
+  extra="$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" --filter label=com.docker.compose.service=owner-extra)"
+  [[ -n "$extra" ]] || fail "$1: the service compose.override.yaml adds does not run"
+  orvano="$(stack_compose ps -q orvano)"
+  docker inspect --format '{{json .Config.Env}}' "$orvano" | jq -e 'index("UPGRADE_TEST_OWNER=kept") != null' >/dev/null \
+    || fail "$1: orvano lost the variable compose.override.yaml sets"
+  [[ "$(root_sha "$DIR/compose.override.yaml")" == "$OWNER_FILE" ]] || fail "$1: compose.override.yaml changed"
+  pass "$1: compose.override.yaml counts, its service runs and its failed job stopped nothing"
+}
+
 FAIL_MARK="$WORK/fail-next-migrate"
 {
   printf '#!/usr/bin/env bash\n'
@@ -487,6 +513,7 @@ if as_root grep -rqF "$(env_value POSTGRES_PASSWORD)" "$DIR/upgrade.json" "$DIR/
   fail "a .env secret reached upgrade.json, the release file or the CLI's output"
 fi
 [[ ! -e "$DIR/.upgrade" ]] || fail "the staging folder is still there"
+owner_kept "after the upgrade"
 pass "$NEW runs: rows, file, function, up_to_date, instance.upgraded, status healthy, no secret in the record"
 
 if [[ -z "$PULL_FROM" ]]; then
@@ -512,6 +539,7 @@ wait_ready
 [[ "$(psql_value "SELECT to_regclass('backups.upgrade_test_probe') IS NULL")" == t ]] || fail "the probe table is still there"
 download_matches || fail "the file does not download with its bytes after the rollback"
 poll_until 300000 "the function after the rollback" function_answers
+owner_kept "after the rollback"
 code="$(cli_status "$NEW_CLI" server rollback --yes)"
 [[ "$code" == 7 && "$(error_code)" == cli.rollback_unavailable ]] || fail "a second rollback was not refused (exit $code): $(cat "$WORK/cli.err")"
 pass "$OLD runs again with its 3 rows; the row written after the upgrade is gone; a second rollback is refused"

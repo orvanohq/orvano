@@ -114,7 +114,7 @@ internal static class ServerUpgrade
         if (changes.Count > 0 && !flags.ReplaceLocalChanges && !(resume && UpgradeStages.AtLeast(record!.Stage, UpgradeStages.Swapped)))
         {
             throw UpgradeErrors.Blocked("local_changes", $"{Join(changes)} in {folder.Dir} changed since Orvano wrote {(changes.Count == 1 ? "it" : "them")}.",
-                $"An upgrade replaces {(changes.Count == 1 ? "it" : "them")} with the new version's own. Put your change back after the upgrade, or run the upgrade with --replace-local-changes (the old files are kept in {Path.Combine(folder.Dir, UpgradeFiles.PreviousFolder, from)}).");
+                $"An upgrade replaces {(changes.Count == 1 ? "it" : "them")} with the new version's own. Move your change to {Path.Combine(folder.Dir, "compose.override.yaml")}, which every upgrade keeps, or run the upgrade with --replace-local-changes (the old files are kept in {Path.Combine(folder.Dir, UpgradeFiles.PreviousFolder, from)}).");
         }
 
         if (!resume)
@@ -148,6 +148,7 @@ internal static class ServerUpgrade
         {
             PrintPlan(context, folder, from, to,
             [
+                .. folder.OverridePath is null ? Array.Empty<IReadOnlyList<string>>() : [staged.ConfigArguments],
                 staged.PullArguments,
                 staged.RunArguments(StatusCommand, null, withDependencies: false),
                 stack.StopOrvanoArguments,
@@ -157,6 +158,7 @@ internal static class ServerUpgrade
             ],
             [
                 $"stage the {to} compose.yaml, Caddyfile and upgrade.env in {stagedDir}{(additions.Count == 0 ? "" : $" (new settings: {string.Join(", ", additions.Select(a => a.Name))})")}",
+                .. folder.OverridePath is { } own ? [$"check that {own} works with the {to} compose.yaml; it stays as it is and counts in every step"] : Array.Empty<string>(),
                 $"pull the {to} images and run instance status in one: not run in a dry run",
                 $"make and remove the Docker network {ServerIpv6.Network} to see whether Docker has IPv6; if not, add {ServerEnv.Ipv6}=false to .env",
                 "ask for the typed word upgrade, unless --yes",
@@ -186,6 +188,13 @@ internal static class ServerUpgrade
             files.Write(ServerFolder.ComposeFile, ServerAssets.Compose, ServerFolder.SharedMode);
             files.Write(ServerFolder.CaddyFile, ServerAssets.Caddyfile, ServerFolder.SharedMode);
             files.Write(UpgradeFiles.StagedEnvFile, Encoding.UTF8.GetBytes(UpgradeFiles.StagedEnv(to, additions)), ServerFolder.SecretMode);
+
+            // The owner's override must fit the new files, checked while nothing has changed (spec 0102, AC-9).
+            if (await staged.OverrideProblemAsync(cancellationToken).ConfigureAwait(false) is { } problem)
+            {
+                throw UpgradeErrors.Blocked("override_invalid", $"{folder.OverridePath} does not work with the {to} compose.yaml: {End(problem)}",
+                    $"Change it to fit the new version, or move it out of {folder.Dir} until after the upgrade, then run the upgrade again.");
+            }
 
             // Step 2: the new images, and what the new version says about this database.
             await staged.PullAsync(to, cancellationToken).ConfigureAwait(false);
@@ -333,6 +342,9 @@ internal static class ServerUpgrade
             }
         });
     }
+
+    /// <summary>A line another program said, ended as a sentence.</summary>
+    internal static string End(string sentence) => sentence.EndsWith('.') ? sentence : sentence + ".";
 
     public static string Join(IReadOnlyList<string> names) => names.Count switch
     {

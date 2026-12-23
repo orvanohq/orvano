@@ -28,6 +28,11 @@ internal sealed class GuardProxy(HttpClient http, ExecutorCaller executor, Guard
             }
 
             var route = GuardRoutes.Match(request.Method, context.Features.GetRequiredFeature<IHttpRequestFeature>().RawTarget);
+            if (route.Pull is { } image && !settings.AllowsPull(image))
+            {
+                throw new GuardRefusal("the query's fromImage");
+            }
+
             if (request.Headers.ContainsKey("X-Registry-Auth"))
             {
                 throw new GuardRefusal("the header X-Registry-Auth");

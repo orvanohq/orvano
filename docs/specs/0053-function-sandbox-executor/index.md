@@ -177,7 +177,7 @@ IPv4: `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16
 
 ### Residual risks (accepted in v1, written in the docs page)
 
-- A fully compromised executor can still reach the host through the proxy: the proxy checks the method, the path (not the query) and bind mount sources, but not the rest of a create body, so it allows a privileged container or a `volume` mount (such as Postgres's data volume), a `/commit` naming any container in its query (whose image then shows that container's env, `orvano`'s master key included) and an `images/create` of any source. All were checked by hand against `wollomatic/socket-proxy:1.14.0`. Mitigations: the executor's inputs are authenticated and bounded and its code is managed; [#84](https://github.com/orvanohq/orvano/issues/84) replaces the proxy with one that checks bodies and queries.
+- A fully compromised executor could reach the host through the proxy, which checks the method, the path and bind mount sources but no body and no query. Closed since: `docker-guard` (spec [0101](../0101-security-follow-ups/index.md)) stands in front of the proxy and checks every request whole, so no privileged container, no mount or volume, and `/commit` only of a build container; spec [0102](../0102-public-beta/index.md) limits pulls to the images the server is set to build with. What such an executor can still do is run containers inside the sandbox policy. This was [#84](https://github.com/orvanohq/orvano/issues/84).
 - Under `runc`, a Linux kernel bug reachable through the default seccomp profile is an escape; gVisor is the answer and is one setting away.
 - Egress has no bandwidth limit, and a run with `*` can send data to any public host; the operator narrows `RunHosts`.
 - A build's writable layer is checked every 5 seconds, so a fast writer can pass `MaxDiskMb` by a few gigabytes before it is killed, and images are kept until feature 56 deletes them; a host disk with no quota (overlay2 without xfs project quotas) can fill. The docs page names both.
@@ -277,7 +277,7 @@ Tracer bullet: one thin build, run and egress call through every layer first, th
 
 ## Follow-up
 
-- [ ] Replace or front the socket proxy with one that also checks container create bodies and queries (no `Privileged`, no `CapAdd`, no volume mounts, `/commit` only of `orvano-sb-` containers, `images/create` only of allowed references), closing the compromised executor gap ([#84](https://github.com/orvanohq/orvano/issues/84))
+- [x] Replace or front the socket proxy with one that also checks container create bodies and queries (no `Privileged`, no `CapAdd`, no volume mounts, `/commit` only of `orvano-sb-` containers, `images/create` only of allowed references), closing the compromised executor gap ([#84](https://github.com/orvanohq/orvano/issues/84)): done by specs 0101 and 0102
 - [ ] Feature 55: the runtime base images implement the in container contract, set each runtime's HTTP stack to use the proxy, fill `Builds:BaseImages` and confirm `BuildHosts`; it also adds the worker queue and live build logs
 - [ ] Feature 56: per function limits and concurrency into `SandboxLimits`, secrets into `env`, image retention through `DeleteImageAsync`, and `project.deleted` calling `ForgetProjectAsync`
 - [ ] Feature 57: a route from a sandbox to the Orvano API (the instance's public host through the egress proxy even when it resolves to a private address), and invocation log capture

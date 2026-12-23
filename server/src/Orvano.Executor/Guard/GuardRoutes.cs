@@ -16,8 +16,11 @@ internal enum GuardBodyKind
     Archive,
 }
 
-/// <summary>A request that is on the list: the target to ask Docker for and what its body must be.</summary>
-internal sealed record GuardRoute(string Target, GuardBodyKind Body, GuardName? Name);
+/// <summary>
+/// A request that is on the list: the target to ask Docker for, what its body must be and, for a pull, the image, which
+/// the settings must allow (spec 0102, AC-11).
+/// </summary>
+internal sealed record GuardRoute(string Target, GuardBodyKind Body, GuardName? Name, string? Pull);
 
 /// <summary>
 /// The routes the guard knows (spec 0101, AC-12), matched on the request line as sent. A path holding <c>%</c>, <c>//</c>
@@ -63,7 +66,6 @@ internal static partial class GuardRoutes
     private static readonly Dictionary<string, Func<string, bool>> PullQuery = new(StringComparer.Ordinal)
     {
         ["fromImage"] = v => ReferenceText().IsMatch(v),
-        ["tag"] = v => TagText().IsMatch(v),
     };
 
     private static readonly Dictionary<string, Func<string, bool>> CommitQuery = new(StringComparer.Ordinal)
@@ -109,7 +111,7 @@ internal static partial class GuardRoutes
         }
 
         var target = path + (values.Count == 0 ? "" : "?" + string.Join('&', values.Select(v => $"{v.Key}={Uri.EscapeDataString(v.Value)}")));
-        return new GuardRoute(target, body, name);
+        return new GuardRoute(target, body, name, values.GetValueOrDefault("fromImage"));
     }
 
     private static (GuardBodyKind Body, Dictionary<string, Func<string, bool>> Query, string[] Required) Find(string method, string path, ref GuardName? name)
@@ -239,9 +241,6 @@ internal static partial class GuardRoutes
 
     [GeneratedRegex("^sha256:[a-f0-9]{64}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex ImageIdText();
-
-    [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\\z", RegexOptions.CultureInvariant)]
-    private static partial Regex TagText();
 
     [GeneratedRegex("^[a-z0-9_]{1,64}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex BuildText();
