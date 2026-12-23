@@ -81,8 +81,14 @@ port_taken() { # port
     lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
   fi
 }
-for port in 80 443; do
-  if port_taken "$port"; then fail "port $port is already in use; a fresh server has nothing on it"; fi
+# On http://localhost nothing uses 443, and a CI runner may have a service of its own there; a real server needs both.
+ports=(80 443)
+if [[ "$scheme" == http ]]; then ports=(80); fi
+for port in "${ports[@]}"; do
+  if port_taken "$port"; then
+    if command -v ss >/dev/null; then ss -ltnp "sport = :$port" >&2 || true; fi
+    fail "port $port is already in use; a fresh server has nothing on it"
+  fi
 done
 [[ ! -e "$dir/.env" ]] || fail "$dir already holds a .env; this is not a fresh install (server-up.sh --reset removes it)"
 
@@ -128,6 +134,10 @@ setup_token="$(openssl rand -hex 16 | tr a-f A-F)"
 } >>"$dir/.env"
 chmod 600 "$dir/.env"
 umask 022
+if [[ "$scheme" == http ]]; then
+  # Compose reads this file by itself; compose.yaml stays the release's own.
+  printf 'services:\n  caddy:\n    ports: !override\n      - "80:80"\n' >"$dir/compose.override.yaml"
+fi
 
 # The backup folder (spec 0092): mode 700, owned by the orvano user (uid 1654), as server init makes it. This user is
 # not root, so a container sets the owner.

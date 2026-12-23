@@ -1284,6 +1284,21 @@ for gate_job in alpha-gate alpha-gate-dry-run; do
   expect_eq "$gate_job masks the token first" 'server-up.txt" ::add-mask:: ORVANO_GATE_SETUP_TOKEN' \
     "$(grep -oE '>"\$RUNNER_TEMP/server-up\.txt"|::add-mask::|ORVANO_GATE_SETUP_TOKEN' <<<"$gate_block" | sed 's|.*/||' | paste -sd' ' -)"
 done
+# The gate's server on http://localhost needs only port 80; a real server needs 80 and 443 free (a CI
+# runner may have a service of its own on 443). Stand ins for docker, getent and ss; the missing bundle stops the script right after the port check.
+mkdir -p "$work/ports"
+printf '#!/bin/sh\nexit 0\n' | tee "$work/ports/docker" >"$work/ports/getent"
+printf '#!/bin/sh\ncase "$*" in *":$TAKEN") echo "LISTEN held" ;; esac\n' >"$work/ports/ss"
+chmod +x "$work/ports/"*
+server_up() { # port taken, domain
+  TAKEN="$1" PATH="$work/ports:$PATH" "$root/tools/alpha-gate/server-up.sh" 0.3.0-beta.1 --domain "$2" --dir "$work/no-server" --bundle "$work/no-bundle" 2>&1 || true
+}
+grep -q "no bundle at" < <(server_up 443 http://localhost) && ok || bad "the local gate wants port 443: $(server_up 443 http://localhost)"
+grep -q "port 80 is already in use" < <(server_up 80 http://localhost) && ok || bad "the local gate took a busy port 80"
+grep -q "port 443 is already in use" < <(server_up 443 gate.example.com) && ok || bad "a real server took a busy port 443"
+grep -q "LISTEN held" < <(server_up 443 gate.example.com) && ok || bad "server-up.sh does not show what holds the port"
+grep -qF '"127.0.0.1::443"' < <(job_block fresh-server) && grep -qF -- '--connect-to "localhost:443:$address"' < <(job_block fresh-server) && ok ||
+  bad "Fresh server check needs port 443 of the runner"
 grep -qx "    needs: \[prepare, publish\]" < <(job_block alpha-gate) && ok || bad "the gate does not wait for Publish"
 grep -q -- '--cli\|--sdk\|--flutter-sdk\|--bundle' < <(job_block alpha-gate) && bad "the gate on a tag does not use only published packages" || ok
 
