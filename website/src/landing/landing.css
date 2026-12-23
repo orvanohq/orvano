@@ -61,7 +61,7 @@ p code {
   padding: 2px var(--space-1);
   background: var(--surface-subtle);
   border-radius: var(--radius-sm);
-  font-size: 14px;
+  font-size: var(--text-body);
   overflow-wrap: anywhere;
 }
 
@@ -129,7 +129,7 @@ main:focus {
   margin-inline-end: auto;
   min-height: 36px;
   color: var(--ink);
-  font-size: 18px;
+  font-size: var(--text-h2);
   font-weight: 600;
   text-decoration: none;
 }
@@ -156,7 +156,7 @@ main:focus {
   align-items: center;
   min-height: 36px;
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: var(--text-body);
   font-weight: 500;
   text-decoration: none;
 }
@@ -174,7 +174,7 @@ main:focus {
   color: var(--ink);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  font: 400 14px/20px var(--font-sans);
+  font: 400 var(--text-body) / var(--text-body--line-height) var(--font-sans);
 }
 
 /* Hero */
@@ -190,8 +190,8 @@ main:focus {
   align-items: center;
   gap: var(--space-2) var(--space-3);
   color: var(--ink-muted);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 
 h1 {
@@ -225,7 +225,7 @@ h1 {
   color: var(--ink);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  font-size: 14px;
+  font-size: var(--text-body);
   font-weight: 500;
   text-decoration: none;
   transition: background-color 140ms ease-out;
@@ -288,8 +288,8 @@ h1 {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 
 .session-bar {
@@ -422,6 +422,12 @@ h2 {
   text-wrap: pretty;
 }
 
+/* A link that is its own paragraph is a target, not part of a sentence. */
+.alone {
+  display: inline-block;
+  min-height: 24px;
+}
+
 .stack {
   display: grid;
   gap: var(--space-4);
@@ -432,8 +438,8 @@ h2 {
 }
 
 h3 {
-  font-size: 16px;
-  line-height: 24px;
+  font-size: var(--text-h3);
+  line-height: var(--text-h3--line-height);
   font-weight: 600;
 }
 
@@ -504,8 +510,8 @@ h3 {
 .services p {
   grid-column: 2;
   color: var(--ink-muted);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 
 /* Commands */
@@ -537,9 +543,10 @@ h3 {
   padding-inline: var(--space-3);
   background: transparent;
   color: var(--ink);
-  border: 0;
+  /* Not seen, but forced colours draw it. */
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  font: 500 13px/18px var(--font-sans);
+  font: 500 var(--text-small) / var(--text-small--line-height) var(--font-sans);
   cursor: pointer;
   transition: background-color 140ms ease-out;
 }
@@ -551,7 +558,7 @@ h3 {
 .command pre {
   padding: var(--space-4);
   font-size: var(--text-mono);
-  line-height: 22px;
+  line-height: var(--text-mono--line-height);
   /* A long command wraps instead of scrolling out of sight; the copy button copies it as written. */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -562,8 +569,8 @@ h3 {
   background: var(--warning-subtle);
   border-radius: var(--radius-md);
   color: var(--ink);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 
 .notice strong {
@@ -585,8 +592,8 @@ h3 {
   gap: var(--space-3);
   padding-block: var(--space-2);
   border-bottom: 1px solid var(--border);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 
 .needs dt {
@@ -654,13 +661,13 @@ h3 {
 .editors details > p {
   padding: var(--space-3) var(--space-4) var(--space-4);
   color: var(--ink-muted);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 
 .fine {
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 
 /* Footer */
@@ -668,8 +675,8 @@ h3 {
   background: var(--surface);
   border-top: 1px solid var(--border);
   color: var(--ink-muted);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 
 .bottom .wrap {
@@ -713,6 +720,13 @@ h3 {
     grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
     gap: var(--space-12);
     padding-block: calc(var(--space-12) + var(--space-6));
+  }
+}
+
+/* Forced colours paint every background alike, so the services' hairlines need a line of their own. */
+@media (forced-colors: active) {
+  .services li {
+    outline: 1px solid;
   }
 }
 

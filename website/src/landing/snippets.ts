@@ -36,7 +36,7 @@ export interface EditorSetup {
   /** Where the block goes: a file, or the terminal. */
   target: string;
   code: string;
-  /** What to do next, as the docs page says it. */
+  /** What to do next, word for word as the docs page says it (tests/landing.spec.ts compares them). */
   next: string;
 }
 
@@ -61,7 +61,7 @@ export const editorSetups: EditorSetup[] = [
       lang: "json",
       startsWith: "{",
     }),
-    next: "Cursor shows that the server needs a sign in. Choose it to open your browser.",
+    next: "Cursor shows that the server needs a sign in; choose it to open your browser.",
   },
   {
     editor: "VS Code",

@@ -1,7 +1,7 @@
 # 0100. Landing page: one static page at `/`, its commands read from the docs pages at build time
 
 **Date**: 2026-12-22
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -31,13 +31,13 @@ The page never holds its own copy of a command. The build reads each command fro
 *Commands stay true*
 
 - **AC-6** (one source): the install command and the three agent setups are read at build time from the docs pages (*Docs snippets*). No landing file holds their text. A missing page, a missing or repeated heading, a missing code block, or a block that does not start as expected fails the build with a message that names the page and the heading.
-- **AC-7** (drift test): a Playwright test reads the built landing page and the built docs pages and fails when a command on the landing page is not the text of a code block on the docs page it names, when the server needs differ from the install page's, when a settings file named on a block's label is not on the docs page, or when exactly one of these is true: the landing page holds the note marked `data-not-live`, and the install page's text holds "Until get.orvano.dev is live".
+- **AC-7** (drift test): a Playwright test reads the built landing page and the built docs pages and fails when a command on the landing page is not the text of a code block on the docs page it names, when the server needs differ from the install page's, when the next step under a setup is not the docs page's own sentence, when a settings file named on a block's label is not on the docs page, or when exactly one of these is true: the landing page holds the note marked `data-not-live`, and the install page's text holds "Until get.orvano.dev is live".
 - **AC-8** (links): a test follows every link on the page that stays on the site and fails when the page or its `#` anchor does not exist in the build.
 
 *Look, access and weight*
 
 - **AC-9** (look): colours, spacing, radii and fonts come only from the design tokens; `lint`'s colour check covers the new files. The page has one primary button (`.button.primary`); the 10px mark in the header is the only other solid `brand` fill. The one size outside the type scale is the hero title (*Look*).
-- **AC-10** (themes): the page follows the OS theme, offers Auto, Dark and Light, and shares the docs site's choice in both directions. On Auto it follows a change of the OS theme while open. With JavaScript off it is dark, as the docs are (spec 0004, AC-4): the built HTML carries `data-theme="dark"`. `color-scheme` follows the theme, so the select and the scrollbars match.
+- **AC-10** (themes): the page follows the OS theme, offers Auto, Dark and Light, and shares the docs site's choice in both directions. On Auto it follows a change of the OS theme while open. After the browser's Back button the page and the select both show the choice made last. With JavaScript off it is dark, as the docs are (spec 0004, AC-4): the built HTML carries `data-theme="dark"`. `color-scheme` follows the theme, so the select and the scrollbars match.
 - **AC-11** (access): axe finds no WCAG 2.2 A or AA violation in light and dark, at 1280 by 800 and at 375 by 812. There is a skip link, every control has a visible 2px `brand` focus ring, every pointer target outside a sentence is at least 24 by 24 pixels (WCAG 2.5.8 exempts links in a sentence), and nothing moves on its own.
 - **AC-12** (phone): from 320px wide up the page itself never scrolls sideways; a long command wraps inside its block, so no part of it is out of sight, and the copy button still copies it as the docs write it.
 - **AC-13** (fast): the page asks for nothing from another origin, holds at most 4 KB of inline JavaScript, and loads no script file of its own. The one script file on it is Astro's link prefetch (under 3 KB, shared with the docs), which Starlight turns on for the whole site and which makes the first docs page open faster. Its HTML and CSS together are at most 60 KB before compression. Apart from fonts and the favicon it loads no image. Every word and every command is readable with JavaScript off; only the copy buttons and the theme choice need it, and both are hidden without it.
@@ -92,7 +92,7 @@ Changed by this feature: `astro.config.mjs` (the redirect and its comment go), `
 
 1. **Header**: the mark and "Orvano" (`/`), links to Docs (`/docs/`) and GitHub, and the theme select.
 2. **Hero**: a status line, "Pre alpha. The public beta is not out yet."; the `h1`; one paragraph naming the eight services, one server, and that coding agents build on it through MCP; "Read the docs" (`/docs/`, the page's one primary button) and "View the source" (GitHub, secondary); beside it the *Example session*.
-3. **What you get**: the eight services with their Lucide icons (the set in the design system README), then one line naming the SDKs (TypeScript with Next.js helpers, Dart with Flutter, C#) and the `orvano` CLI, each linked.
+3. **What you get**: the eight services with their Lucide icons (the set in the design system README), then where the data lives (tables and users in PostgreSQL, files on the server's disk or in an S3 compatible bucket) and one line naming the SDKs (TypeScript with Next.js helpers, Dart with Flutter, C#) and the `orvano` CLI, each linked. The line never says every SDK reaches every service: they hold no Sites or Webhooks calls, and C# has no realtime client.
 
 | Service | Sentence | Links to | Backed by (under `/docs/`) |
 |---|---|---|---|
@@ -108,10 +108,10 @@ Changed by this feature: `astro.config.mjs` (the redirect and its comment go), `
    The SDK line links to `/docs/sdks/typescript/`, `/docs/sdks/nextjs/`, `/docs/sdks/dart/`, `/docs/sdks/flutter/`, `/docs/sdks/csharp/` and `/docs/cli/quickstart/`.
 
 4. **Install** (`id="install"`): the install command; beside or under it the note "This command does not work yet. The release it installs has not shipped. Until then, run Orvano from source." (the last words link to the README's `#try-it-from-source`); what the command does in one sentence (sets up Docker, the CLI, your settings and an admin account); what you need: "2 vCPUs, 4 GB of memory and 10 GB of free disk", Ubuntu 24.04 or Debian 12, ports 80 and 443, a domain or `localhost`; a link to `/docs/start/install/`.
-5. **Connect an agent** (`id="agents"`): one sentence (every Orvano server runs an MCP server at `/mcp`; the agent opens your browser, you pick the project and what it may do); the three setups, each under its editor's name in a `<details>` element (a native fold) sharing one `name`, with Claude Code open, each block labelled with where it goes ("Terminal", `.cursor/mcp.json`, `.vscode/mcp.json`) and followed by the docs page's own next step (Claude Code: run `/mcp` and pick `orvano` to sign in); the note that `https://orvano.example.com` stands for your own server; then what keeps a person in charge:
-   - A token works in one project, with the scopes you pick, for at most 30 days.
+5. **Connect an agent** (`id="agents"`): one sentence (your Orvano server runs an MCP server at `/mcp`; the agent opens your browser, you pick the project and what it may do); the three setups, each under its editor's name in a `<details>` element (a native fold) sharing one `name`, with Claude Code open, each block labelled with where it goes ("Terminal", `.cursor/mcp.json`, `.vscode/mcp.json`) and followed by the docs page's own next step (Claude Code: run `/mcp` and pick `orvano` to sign in); the note that `https://orvano.example.com` stands for your own server; then what keeps a person in charge:
+   - It works in one project, with the scopes you pick, until its token expires or you revoke it.
    - A migration that drops a table or a column waits for a person's approval. So does deleting a database, a bucket, a function or a site. (Rows, files and users are not on this list: an agent whose scopes allow it deletes those at once, so the page never says "destructive changes" or "drops data" in general.)
-   - Every change is in the audit log under the agent's name.
+   - What it changes itself is in the audit log under its name. A change a person approves runs as that person and is logged under theirs.
 
    Then links: [other clients and tokens](/docs/start/mcp/), [`orvano mcp` on your own machine](/docs/start/local-mcp/), [approvals](/docs/start/approvals/), and `/llms.txt` for the docs as Markdown.
 6. **Footer**: Docs, Security (`/docs/operate/security/`), GitHub, and the licences ("Server under Apache 2.0. CLI and SDKs under MIT.").
@@ -142,7 +142,7 @@ A heading line inside a fence (a `#` comment in bash) is not a heading. When fea
 
 **Look**: page on `bg`, header, table and command blocks on `surface` or `surface-subtle` with `border` hairlines, no shadows, no gradients. Content is at most 1120px wide. Body text is 16px like the docs; section titles use `h1` (24/32). The hero title is the one step outside the scale: 32/40 (`display`) on a phone and 48/52 from 1024px (one step, weight 600), recorded in the design system README under *Typography*. The services are one hairline grid (two columns from 768px, one below), not cards. The page imports IBM Plex Sans 400, 500 and 600 and IBM Plex Mono 400 (latin) from Fontsource, as Starlight's `customCss` does not reach it, and preloads Sans 400 and 600. No motion but the 120 to 160ms hover colour change, off under `prefers-reduced-motion`.
 
-**Scripts** (all `is:inline` plain JavaScript, since Astro may emit a processed script as a file): one in the head sets `data-theme` before the first paint with the rule of Starlight's `ThemeProvider` and marks `<html data-js>`; one at the end of the body runs the theme select (accessible name "Select theme", Auto, Dark, Light) and the copy buttons. A copy button says "Copy", then for 2 seconds "Copied", or "Selected" when the clipboard is refused and the text was selected instead; one polite status region says the same. CSS hides the select and the copy buttons unless `<html>` has `data-js`.
+**Scripts** (all `is:inline` plain JavaScript, since Astro may emit a processed script as a file): one in the head sets `data-theme` before the first paint with the rule of Starlight's `ThemeProvider` and marks `<html data-js>`; one at the end of the body runs the theme select (accessible name "Select theme", Auto, Dark, Light) and the copy buttons. A copy button says "Copy", then for 2 seconds "Copied", or "Selected" when the clipboard is refused and the text was selected instead; one polite status region says the same, and after "Selected" which keys copy it. CSS hides the select and the copy buttons unless `<html>` has `data-js`.
 
 **Social preview**: `scripts/social-card.mjs` lays out the design system's cover (`docs/design/design-system/cover.html`: the mark's slabs and dot grid on the light `bg`) with "Orvano" and the tagline at 1200 by 630, and takes the picture with the Playwright Chromium already in the dev dependencies, using the site's own fonts and `tokens.css`.
 
@@ -151,7 +151,7 @@ A heading line inside a fence (a `#` comment in bash) is not a heading. When fea
 | Tag | Value |
 |---|---|
 | `<title>`, `og:title` | `Orvano: the AI native backend you host yourself` |
-| `description`, `og:description` | `Database, auth, storage, realtime, functions, sites, email and webhooks on one server you run, built so AI coding agents can use all of it.` |
+| `description`, `og:description` | `Database, auth, storage, realtime, functions, sites, email and webhooks on one server you run, built for AI coding agents, with limits you set.` |
 | canonical, `og:url` | `https://orvano.dev/` (Astro `site` plus `/`) |
 | `og:type`, `og:site_name` | `website`, `Orvano` |
 | `og:image` | `https://orvano.dev/social-card.png`, with `og:image:width` 1200, `og:image:height` 630 and `og:image:alt` "Orvano. The AI native backend you host yourself." |

@@ -99,6 +99,7 @@ const image = new URL(socialCard.path, Astro.site).href;
         <select
           class="theme needs-js"
           aria-label="Select theme"
+          autocomplete="off"
           data-theme-select
         >
           <option value="auto">Auto</option>
@@ -179,15 +180,16 @@ const image = new URL(socialCard.path, Astro.site).href;
           <div class="intro">
             <h2 id="services-title">What your app gets</h2>
             <p>
-              Eight services in one install, behind one API, with your data in
-              PostgreSQL.
+              Eight services in one install, behind one API. Your tables and
+              users live in PostgreSQL, and files on your server's disk or in an
+              S3 compatible bucket.
             </p>
             <p>
-              Call them from <a href="/docs/sdks/typescript/">TypeScript</a>,
-              with helpers for <a href="/docs/sdks/nextjs/">Next.js</a>, from{" "}
+              There are SDKs for <a href="/docs/sdks/typescript/">TypeScript</a>
+              , with helpers for <a href="/docs/sdks/nextjs/">Next.js</a>, for{" "}
               <a href="/docs/sdks/dart/">Dart</a> and{" "}
-              <a href="/docs/sdks/flutter/">Flutter</a>, from{" "}
-              <a href="/docs/sdks/csharp/">C#</a>, or from the{" "}
+              <a href="/docs/sdks/flutter/">Flutter</a>, and for{" "}
+              <a href="/docs/sdks/csharp/">C#</a>, and there is the{" "}
               <a href="/docs/cli/quickstart/">orvano command line</a>.
             </p>
           </div>
@@ -221,7 +223,9 @@ const image = new URL(socialCard.path, Astro.site).href;
               secrets, and your admin account.
             </p>
             <p>
-              <a href="/docs/start/install/">Read the install guide</a>
+              <a class="alone" href="/docs/start/install/">
+                Read the install guide
+              </a>
             </p>
           </div>
           <div class="stack">
@@ -256,21 +260,24 @@ const image = new URL(socialCard.path, Astro.site).href;
           <div class="intro">
             <h2 id="agents-title">Connect your coding agent</h2>
             <p>
-              Every Orvano server runs an MCP server at <code>/mcp</code>. Your
+              Your Orvano server runs an MCP server at <code>/mcp</code>. Your
               agent opens your browser, and you pick the project and what it may
               do.
             </p>
             <ul class="rules">
               <li>
-                It works in one project, with the scopes you pick, for at most
-                30 days.
+                It works in one project, with the scopes you pick, until its
+                token expires or you revoke it.
               </li>
               <li>
                 A migration that drops a table or a column{" "}
                 <a href="/docs/start/approvals/">waits for your approval</a>. So
                 does deleting a database, a bucket, a function or a site.
               </li>
-              <li>Every change is in the audit log under the agent's name.</li>
+              <li>
+                What it changes itself is in the audit log under its name. A
+                change you approve runs as you and is logged under yours.
+              </li>
             </ul>
           </div>
           <div class="stack">
@@ -338,7 +345,13 @@ const image = new URL(socialCard.path, Astro.site).href;
             choice === "auto" ? (os.matches ? "light" : "dark") : choice;
           document.documentElement.dataset.theme = theme;
         };
-        select.value = stored();
+        const sync = () => {
+          select.value = stored();
+          show(select.value);
+        };
+        sync();
+        // Going back can bring the page back as it was left, after the theme changed in the docs.
+        addEventListener("pageshow", sync);
         select.addEventListener("change", () => {
           show(select.value);
           try {
@@ -359,15 +372,17 @@ const image = new URL(socialCard.path, Astro.site).href;
           button.addEventListener("click", async () => {
             const code = button.closest("[data-command]").querySelector("code");
             let said = "Copied";
+            let hint = "Copied";
             try {
               await navigator.clipboard.writeText(code.textContent);
             } catch {
               // No clipboard (plain HTTP, or refused): select the text, so one key press copies it.
               getSelection().selectAllChildren(code);
               said = "Selected";
+              hint = "Selected. Press Control C or Command C to copy.";
             }
             button.textContent = said;
-            status.textContent = said;
+            status.textContent = hint;
             clearTimeout(timer);
             timer = setTimeout(() => {
               button.textContent = "Copy";
