@@ -23,6 +23,14 @@ const read = (file: string) => readFileSync(path.join(dist, file), "utf8");
 /** A docs page as Markdown, from the build (spec 0085). */
 const docsPage = (id: string) => read(`docs/${id}.md`);
 
+/** A docs page's words as a reader sees them: no code marks, bold or link targets, and straight quotes. */
+const docsWords = (id: string) =>
+  docsPage(id)
+    .replace(/[`*]/g, "")
+    .replace(/\]\([^)]*\)/g, "]")
+    .replace(/[[\]]/g, "")
+    .replace(/’/g, "'");
+
 /** Every fenced block of a Markdown text, without its fence lines. */
 function blocks(markdown: string): string[] {
   return [...markdown.matchAll(/^```[^\n]*\n([\s\S]*?)\n```$/gm)].map(
@@ -85,11 +93,11 @@ test.describe("AC-2 and AC-5: what it says is true", () => {
   const backing: Record<string, Array<[page: string, words: string[]]>> = {
     Database: [
       ["database/permissions", ["row level security"]],
-      ["database/tables-and-migrations", ["plan", "apply"]],
+      ["database/tables-and-migrations", ["you plan, read and then apply"]],
     ],
     Auth: [
       ["start/password-sign-in", ["email and a password"]],
-      ["start/passwordless-sign-in", ["link", "six digit code"]],
+      ["start/passwordless-sign-in", ["magic link", "six digit code"]],
       ["start/google-and-apple-sign-in", ["Google", "Apple"]],
     ],
     Storage: [
@@ -113,18 +121,27 @@ test.describe("AC-2 and AC-5: what it says is true", () => {
     ],
     Email: [
       ["email/sending", ["your own SMTP server"]],
-      ["email/templates", ["templates"]],
-      ["email/topics", ["topics"]],
+      ["email/templates", ["a template is an email your project keeps"]],
+      ["email/topics", ["a topic is a list your users can be on"]],
       ["email/scheduling", ["30 days ahead"]],
     ],
-    Webhooks: [["webhooks", ["signed", "retried", "delivery log", "replay"]]],
+    Webhooks: [
+      [
+        "webhooks",
+        [
+          "signed in the Standard Webhooks format",
+          "retried for 24 hours",
+          "with a delivery log, replay",
+        ],
+      ],
+    ],
   };
 
   test("every service is backed by its docs pages", () => {
     expect(Object.keys(backing)).toEqual(services.map(({ name }) => name));
     for (const pages of Object.values(backing)) {
       for (const [id, words] of pages) {
-        const text = docsPage(id).toLowerCase();
+        const text = docsWords(id).toLowerCase();
         for (const word of words) {
           expect(text, `"${word}" on docs/${id}`).toContain(word.toLowerCase());
         }
@@ -142,16 +159,60 @@ test.describe("AC-2 and AC-5: what it says is true", () => {
     for (const { tool } of session) expect(tools).toContain(`\`${tool}\``);
   });
 
-  test("what waits for a person is what the approvals page says", () => {
-    const approvals = docsPage("start/approvals");
-    for (const words of [
-      "drops a table or a column",
-      "never deletes a bucket, a function or a site itself",
-    ]) {
-      expect(approvals).toContain(words);
+  test("what an agent may do is what the docs say", async ({ page }) => {
+    // Each rule on the page, and the words on the docs pages it rests on.
+    const rules: Array<[rule: string, backing: Array<[string, string]>]> = [
+      [
+        "It works in one project, with the scopes you pick, until its token expires or you revoke it.",
+        [
+          ["start/agent-tokens", "for one project, with only the scopes"],
+          ["start/agent-tokens", "there is no token that never expires"],
+          ["start/agent-tokens", "revoke it whenever you like"],
+        ],
+      ],
+      [
+        "A migration that drops a table or a column waits for your approval. So does deleting a database, a bucket, a function or a site.",
+        [
+          ["start/approvals", "drops a table or a column"],
+          [
+            "start/approvals",
+            "never deletes a bucket, a function or a site itself",
+          ],
+          ["start/mcp", "request_database_delete"],
+        ],
+      ],
+      [
+        "What it changes itself is in the audit log under its name. A change you approve runs as you and is logged under yours.",
+        [
+          [
+            "start/agent-tokens",
+            "Everything the agent changes shows up in the audit log under the agent's name",
+          ],
+          ["start/approvals", "its audit row name you, not the agent"],
+        ],
+      ],
+    ];
+    await page.goto("/");
+    await expect(page.locator("#agents .rules li")).toHaveText(
+      rules.map(([rule]) => rule),
+    );
+    for (const [, backing] of rules) {
+      for (const [id, words] of backing) {
+        expect(docsWords(id), `docs/${id}`).toContain(words);
+      }
     }
-    expect(docsPage("start/mcp")).toContain("request_database_delete");
-    expect(docsPage("start/agent-tokens")).toContain("at most 30 days");
+  });
+
+  test("where the data lives is what the storage page says", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.locator(".intro").first()).toContainText(
+      "Your tables and users live in PostgreSQL, and files on your server's disk or in an S3 compatible bucket.",
+    );
+    const storage = docsWords("storage/s3");
+    expect(storage).toContain("keeps file bytes on your server's disk");
+    expect(storage).toContain("in an S3 compatible bucket instead");
   });
 
   test("says it is pre alpha, and that the command does not work yet", async ({
@@ -186,6 +247,31 @@ test.describe("AC-3, AC-4 and AC-7: commands match the docs", () => {
     }
   });
 
+  test("each setup ends with the docs page's own next step", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const setups = page.locator("#agents details");
+    await expect(setups.locator("h3")).toHaveText([
+      "Claude Code",
+      "Cursor",
+      "VS Code",
+    ]);
+    await expect(setups.first()).toHaveAttribute("open");
+    const words = docsWords("start/mcp-oauth");
+    const steps = await setups.locator("> p").allTextContents();
+    expect(steps).toHaveLength(3);
+    for (const step of steps) expect(words).toContain(step.trim());
+    for (const href of [
+      "/docs/start/mcp/",
+      "/docs/start/local-mcp/",
+      "/docs/start/approvals/",
+      "/llms.txt",
+    ]) {
+      await expect(page.locator(`#agents a[href="${href}"]`)).toHaveCount(1);
+    }
+  });
+
   test("the install command is the first block of the install page", async ({
     page,
   }) => {
@@ -195,23 +281,36 @@ test.describe("AC-3, AC-4 and AC-7: commands match the docs", () => {
   });
 
   test("the server needs are the install page's", async ({ page }) => {
-    const install = docsPage("start/install");
-    expect(needs.find(({ name }) => name === "Server")?.text).toBeTruthy();
-    for (const words of [
-      "2 vCPUs, 4 GB of memory and 10 GB of free disk",
-      "Ubuntu 24.04 or Debian 12",
-      "Ports 80 and 443",
-      "`localhost` to try it out",
-    ]) {
-      expect(install).toContain(words);
-    }
+    // Each row is made of phrases that stand in one bullet of the install page, with only these words between them.
+    const phrases: Record<string, string[]> = {
+      Server: ["2 vCPUs, 4 GB of memory and 10 GB of free disk"],
+      System: ["Ubuntu 24.04 or Debian 12"],
+      Ports: ["80 and 443", "open to the internet"],
+      Address: ["A domain", "localhost to try it out"],
+    };
+    const bullets = docsWords("start/install")
+      .split("\n")
+      .filter((line) => line.startsWith(" "));
     await page.goto("/");
-    await expect(page.locator(".needs")).toContainText(
-      "2 vCPUs, 4 GB of memory and 10 GB of free disk",
+    await expect(page.locator(".needs dt")).toHaveText(Object.keys(phrases));
+    await expect(page.locator(".needs dd")).toHaveText(
+      needs.map(({ text }) => text),
     );
-    await expect(page.locator(".needs")).toContainText(
-      "Ubuntu 24.04 or Debian 12",
-    );
+    const shown = await page.locator(".needs dd").allTextContents();
+    for (const [index, parts] of Object.values(phrases).entries()) {
+      let rest = shown[index];
+      for (const part of parts) {
+        expect(rest).toContain(part);
+        rest = rest.replace(part, "");
+      }
+      expect(rest.replace(/,|\bor\b|\s/g, "")).toBe("");
+      expect(
+        bullets.filter((line) =>
+          parts.every((part) => new RegExp(`\\b${part}\\b`).test(line)),
+        ),
+        parts.join(" + "),
+      ).toHaveLength(1);
+    }
   });
 
   test("both pages agree on whether the install command is live", async ({
@@ -339,6 +438,34 @@ test.describe("AC-10: themes", () => {
     await page.goto("/docs/");
     await expect(docsSelect).toHaveValue("auto");
   });
+
+  test("Back shows the choice made in the docs, in the page and the select", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    await page.locator("header nav a", { hasText: "Docs" }).click();
+    await page
+      .locator("header starlight-theme-select select")
+      .selectOption("light");
+    await page.goBack();
+    await expect(page.locator("h1")).toHaveText(tagline);
+    await expect(select(page)).toHaveValue("light");
+    expect(await theme(page)).toBe("light");
+  });
+
+  test("a page kept whole by the browser takes the new choice too", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    await page.evaluate(() => {
+      localStorage.setItem("starlight-theme", "light");
+      dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    await expect(select(page)).toHaveValue("light");
+    expect(await theme(page)).toBe("light");
+  });
 });
 
 test.describe("AC-11: access", () => {
@@ -418,7 +545,7 @@ test.describe("AC-11: access", () => {
     await page.goto("/");
     const small = await page
       .locator(
-        "header a, header select, .actions a, .services li, .copy, summary, footer a",
+        "header a, header select, .actions a, .services li, .alone, .copy, summary, footer a",
       )
       .evaluateAll((nodes) =>
         nodes
@@ -545,6 +672,7 @@ test.describe("AC-13: light and without JavaScript", () => {
     const block = page.locator("#install [data-command]");
     await block.getByRole("button").click();
     await expect(block.getByRole("button")).toHaveText("Selected");
+    await expect(page.getByRole("status")).toContainText("Control C");
     expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe(
       blocks(docsPage("start/install"))[0],
     );

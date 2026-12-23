@@ -1,6 +1,7 @@
 /**
  * The landing page's repeated copy (spec 0100, "Page content"). Every sentence about a service must be true on
- * main today; the spec names the docs pages that back it, and tests/landing.spec.ts looks for the words there. No commands here: those come from the docs through snippets.ts.
+ * main today; the spec names the docs pages that back it, and tests/landing.spec.ts looks for the words there. No
+ * commands here: those come from the docs through snippets.ts.
  */
 import type { IconName } from "./icons";
 
@@ -9,7 +10,7 @@ export const tagline = "The AI native backend you host yourself";
 export const title = `Orvano: ${tagline.replace(/^The/, "the")}`;
 
 export const description =
-  "Database, auth, storage, realtime, functions, sites, email and webhooks on one server you run, built so AI coding agents can use all of it.";
+  "Database, auth, storage, realtime, functions, sites, email and webhooks on one server you run, built for AI coding agents, with limits you set.";
 
 export const socialCard = {
   path: "/social-card.png",
@@ -131,7 +132,7 @@ export const session: SessionStep[] = [
   },
 ];
 
-/** What the server needs. The value of "Server" stands word for word on /docs/start/install/ (AC-7). */
+/** What the server needs, in the words of /docs/start/install/; tests/landing.spec.ts compares every row (AC-7). */
 export const needs: Array<{ name: string; text: string }> = [
   { name: "Server", text: "2 vCPUs, 4 GB of memory and 10 GB of free disk" },
   { name: "System", text: "Ubuntu 24.04 or Debian 12" },
