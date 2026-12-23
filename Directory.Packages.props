@@ -77,7 +77,7 @@
     <!-- The templates of tools/Orvano.SdkGen (spec 0015). BSD-2-Clause. -->
     <PackageVersion Include="Scriban" Version="7.6.1" />
     <!-- Reads events.yaml and errors.yaml in the SDK generator, and the generated catalogs back in the contract tests (spec 0007). -->
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <ItemGroup Label="Testing">
     <!-- dotnet test runs on Microsoft.Testing.Platform (see global.json), so no VSTest adapter packages. -->
