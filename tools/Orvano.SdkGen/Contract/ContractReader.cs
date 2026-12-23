@@ -129,7 +129,7 @@ internal sealed partial class ContractReader
             return new ContractReadResult(null, _problems);
         }
 
-        return new ContractReadResult(new ContractSet(operations, _schemas, errors, events), _problems);
+        return new ContractReadResult(new ContractSet(operations, _schemas, errors, events, document!.AsObject()), _problems);
     }
 
     // ---- errors.yaml and events.yaml (AC-15) ----
@@ -246,7 +246,9 @@ internal sealed partial class ContractReader
                 continue;
             }
 
-            result.Add(new EventRecord(type, entry["summary"]?.GetValueKind() == JsonValueKind.String ? (string?)entry["summary"] : null));
+            string? Line(string key) => entry[key]?.GetValueKind() == JsonValueKind.String ? (string?)entry[key] : null;
+            var fields = (entry["payload"] as JsonObject)?["properties"] as JsonObject ?? [];
+            result.Add(new EventRecord(type, Line("summary"), Line("description"), Line("resource"), [.. fields.Select(f => f.Key)]));
         }
 
         return result;

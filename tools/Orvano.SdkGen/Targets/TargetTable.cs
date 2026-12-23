@@ -16,6 +16,9 @@ internal enum Language
 
     /// <summary>The C# SDK package (spec 0073); kept apart from the CLI's <see cref="CSharp"/>.</summary>
     CSharpSdk,
+
+    /// <summary>The API reference pages on the docs site (spec 0099), for every surface.</summary>
+    Reference,
 }
 
 /// <summary>
@@ -45,7 +48,7 @@ internal sealed record TargetSpec(
     public override string ToString() => Id;
 }
 
-/// <summary>The eight targets. The table lives in code; there is no config file.</summary>
+/// <summary>The nine targets. The table lives in code; there is no config file.</summary>
 internal static class TargetTable
 {
     private const string TsSeam = "sdks/ts/orvano/src/core/index.ts";
@@ -69,6 +72,8 @@ internal static class TargetTable
             "sdks/csharp/Orvano.Sdk/Generated/", "sdks/csharp/Orvano.Sdk.Tests/Fixture/Generated/", "", false),
         new("cli-docs", Language.Markdown, Surface.Management, null,
             "website/src/content/docs/docs/cli/commands/", "tools/fixtures/sdk-output/cli-docs/", "", false),
+        new("api-docs", Language.Reference, Surface.Management, null,
+            "website/src/content/docs/docs/api/reference/", "tools/fixtures/sdk-output/api-docs/", "", false),
     ];
 
     /// <summary>Whether a target reads the command map (spec 0070).</summary>

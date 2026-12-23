@@ -1,0 +1,24 @@
+# The fixture reference map (spec 0099): places the fixture contract's operations.
+version: 1
+
+common_errors: [auth.required]
+
+pages:
+  - path: client/shop
+    title: "Client API: shop"
+    label: Shop
+    description: Widgets and the gauge.
+    intro: What an app calls.
+    groups: [widget, gauge]
+  - path: server/shop
+    title: "Server API: shop"
+    label: Shop
+    description: Gadgets and widget deletes.
+    intro: What a backend calls.
+    groups: [widget, gadget]
+  - path: management/gizmos
+    title: "Management API: gizmos"
+    label: Gizmos
+    description: Gizmos of the project.
+    intro: What the console calls.
+    groups: [gizmo]

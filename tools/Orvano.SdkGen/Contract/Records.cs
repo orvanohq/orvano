@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace Orvano.SdkGen.Contract;
 
 /// <summary>Which SDK surface an operation belongs to: the <c>surface</c> of its <c>x-orvano-sdk</c> hint.</summary>
@@ -188,14 +190,25 @@ internal sealed record OperationRecord
 internal sealed record ErrorRecord(string Code, int Status, string Title);
 
 /// <summary>One entry of <c>events.yaml</c>. No target writes events in this feature (AC-15).</summary>
-internal sealed record EventRecord(string Type, string? Summary);
+/// <param name="Type">The event type.</param>
+/// <param name="Summary">One line saying what happened.</param>
+/// <param name="Description">When it is sent.</param>
+/// <param name="Resource">What its resource names, or null.</param>
+/// <param name="Fields">The names of its payload's fields.</param>
+internal sealed record EventRecord(string Type, string? Summary, string? Description, string? Resource, IReadOnlyList<string> Fields);
 
 /// <summary>The three contract files, read and judged.</summary>
+/// <param name="Operations">The operations an SDK method wraps.</param>
+/// <param name="Schemas">Every named schema.</param>
+/// <param name="Errors">The error catalog.</param>
+/// <param name="Events">The event catalog.</param>
+/// <param name="Document">The OpenAPI document itself, for the API reference (spec 0099), which shows every operation.</param>
 internal sealed record ContractSet(
     IReadOnlyList<OperationRecord> Operations,
     IReadOnlyDictionary<string, SchemaRecord> Schemas,
     IReadOnlyList<ErrorRecord> Errors,
-    IReadOnlyList<EventRecord> Events);
+    IReadOnlyList<EventRecord> Events,
+    JsonObject Document);
 
 /// <summary>One thing wrong in the contract, printed as <c>&lt;file&gt;#&lt;JSON pointer&gt;: &lt;what is wrong&gt;</c>.</summary>
 internal sealed record ContractProblem(string File, string Pointer, string Message)
