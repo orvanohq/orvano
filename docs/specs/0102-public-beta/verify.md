@@ -21,7 +21,7 @@ Verified 2026-12-23 on Docker (arm64) and Compose v2. A box that is still open n
 ## Versions
 
 - [x] The table of `/docs/operate/compatibility/` equals the package manifests → AC-3 (S, `DocsCompatibilityTests`)
-- [x] `orvano init` writes the exact SDK version, with no `^` → AC-3 (S, `InitCommandTests`, `ProjectTemplatesTests`)
+- [x] `orvano init` writes the exact SDK version, with no `^` → AC-3 (S, `InitCommandTests`, `ProjectTemplatesTests`, and `InitIntegrationTests` against a real server)
 - [x] The page holds the promise and a *Breaking changes* section → AC-4
 
 ## Frozen migrations
