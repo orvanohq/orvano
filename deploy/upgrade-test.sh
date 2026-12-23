@@ -16,9 +16,9 @@
 #
 # The old stack is a server folder as `orvano server init` writes it (compose.yaml, Caddyfile, .env,
 # .orvano-release.json and the backup folder) in a mktemp folder, never /opt/orvano. The CLI always names the Compose
-# project `orvano` and reads the folder's compose.yaml alone, so a `docker` shim first on its PATH renames the project
-# to this test's and adds the test override (loopback ports, the feed network, this run's sandbox instance), as in
-# restore-test.sh. The shim also makes the failing migration: once (a marker file), when its arguments are a `run` of
+# project `orvano` and reads the folder's compose.yaml and the owner's override file, so a `docker` shim first on its
+# PATH renames the project to this test's and adds the test override (loopback ports, the feed network, this run's
+# sandbox instance), as in restore-test.sh. The shim also makes the failing migration: once (a marker file), when its arguments are a `run` of
 # `instance migrate`, it first deletes core's InitialCore history row through `exec postgres psql`, so the migration
 # path is `pending` and the new image runs the core baseline again, which Postgres refuses (42P07).
 #

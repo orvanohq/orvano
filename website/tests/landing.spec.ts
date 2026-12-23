@@ -20,6 +20,12 @@ import { colour, open, styles, themes, websiteRoot } from "./helpers";
 const dist = path.join(websiteRoot, "dist");
 const read = (file: string) => readFileSync(path.join(dist, file), "utf8");
 
+/** The release the texts name; the first beta turns them (spec 0102). */
+const namedRelease = readFileSync(
+  path.join(websiteRoot, "../.github/docs-version"),
+  "utf8",
+).trim();
+
 /** A docs page as Markdown, from the build (spec 0085). */
 const docsPage = (id: string) => read(`docs/${id}.md`);
 
@@ -215,16 +221,27 @@ test.describe("AC-2 and AC-5: what it says is true", () => {
     expect(storage).toContain("in an S3 compatible bucket instead");
   });
 
-  test("says it is pre alpha, and that the command does not work yet", async ({
+  // Two states and nothing between them (spec 0102, AC-17): .github/scripts/beta-texts.py turns both pages at once.
+  test("says whether the beta is out, and so does the install page", async ({
     page,
   }) => {
     await page.goto("/");
-    await expect(page.locator(".status")).toHaveText(
-      /Pre alpha\s+The public beta is not out yet\./,
-    );
-    await expect(page.locator("#install [data-not-live]")).toContainText(
-      "This command does not work yet.",
-    );
+    const note = page.locator("#install [data-not-live]");
+    const install = docsWords("start/install");
+    const notLive = "Until get.orvano.dev is live";
+    if (/-alpha\./.test(namedRelease)) {
+      await expect(page.locator(".status")).toHaveText(
+        /Pre alpha\s+The public beta is not out yet\./,
+      );
+      await expect(note).toContainText("This command does not work yet.");
+      expect(install).toContain(notLive);
+    } else {
+      await expect(page.locator(".status")).toHaveText(
+        /Public beta\s+Ready to try\. A release may still change the API\./,
+      );
+      await expect(note).toHaveCount(0);
+      expect(install).not.toContain(notLive);
+    }
   });
 });
 
