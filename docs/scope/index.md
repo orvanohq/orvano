@@ -120,7 +120,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 97 | Metrics & tracing export | M10 | done |
 | 98 | Supply chain hardening | M10 | in-progress |
 | 99 | Security review & threat model | M10 | done |
-| 100 | Public beta | M11 | planned |
+| 100 | Public beta | M11 | in-progress |
 | 101 | Gate: v1.0 release | M11 | planned |
 | 102 | Console account emails | M2 | done |
 | 103 | Console on Vite | M9 | done |
