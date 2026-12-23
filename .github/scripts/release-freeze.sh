@@ -3,7 +3,10 @@
 # run on somebody's server, so it may never change again. This compares fingerprints.json at every frozen tag with the
 # one in this checkout. A frozen tag is every release tag that is not an alpha.
 #
-#   release-freeze.sh         run anywhere in the checkout, with the v* tags fetched
+#   release-freeze.sh [<version>]   run anywhere in the checkout, with the v* tags fetched
+#
+# With the version of the tag being released, a newer tag does not count: an older tag's run can be repeated, and an
+# older line can get a fix after a newer release added migrations.
 #
 # It fails when a shipped migration is gone or has another hash, and when a new one would sort before a shipped one
 # (migrations run in ID order). MigrationFingerprintTests ties fingerprints.json to the code, so both together mean:
@@ -18,6 +21,9 @@ readonly file=server/tests/Orvano.UnitTests/Migrations/fingerprints.json allowed
 
 fail() { printf 'release: %s\n' "$*" >&2; exit 1; }
 problems=()
+[[ $# -le 1 ]] || fail "usage: release-freeze.sh [<version>]"
+releasing="${1:-}"
+[[ -z "$releasing" ]] || "$here/release-version.sh" validate "$releasing"
 
 # fingerprints.json as lines "<schema> <id> <hash>".
 flat='to_entries[] | .key as $schema | .value | to_entries[] | "\($schema) \(.key) \(.value)"'
@@ -39,7 +45,9 @@ tags="$(git tag --list 'v*')"
 frozen=()
 while read -r tag; do
   "$here/release-version.sh" validate "${tag#v}" 2>/dev/null || continue
-  [[ "$tag" == *-alpha* && "${tag#*-}" == alpha* ]] || frozen+=("$tag")
+  if [[ "$tag" == *-alpha* && "${tag#*-}" == alpha* ]]; then continue; fi
+  if [[ -n "$releasing" && "$("$here/release-version.sh" compare "${tag#v}" "$releasing")" == 1 ]]; then continue; fi
+  frozen+=("$tag")
 done <<<"$tags"
 if ((${#frozen[@]} == 0)); then
   echo "No frozen release yet: only alphas are tagged, so a schema's baseline may still be generated again."

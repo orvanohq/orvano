@@ -114,7 +114,16 @@ internal static class ServerUpgrade
         if (changes.Count > 0 && !flags.ReplaceLocalChanges && !(resume && UpgradeStages.AtLeast(record!.Stage, UpgradeStages.Swapped)))
         {
             throw UpgradeErrors.Blocked("local_changes", $"{Join(changes)} in {folder.Dir} changed since Orvano wrote {(changes.Count == 1 ? "it" : "them")}.",
-                $"An upgrade replaces {(changes.Count == 1 ? "it" : "them")} with the new version's own. Move your change to {Path.Combine(folder.Dir, "compose.override.yaml")}, which every upgrade keeps, or run the upgrade with --replace-local-changes (the old files are kept in {Path.Combine(folder.Dir, UpgradeFiles.PreviousFolder, from)}).");
+                $"An upgrade replaces {(changes.Count == 1 ? "it" : "them")} with the new version's own. Move your change to {folder.OverridePath ?? Path.Combine(folder.Dir, "compose.override.yaml")}, which every upgrade keeps, or run the upgrade with --replace-local-changes (the old files are kept in {Path.Combine(folder.Dir, UpgradeFiles.PreviousFolder, from)}).");
+        }
+
+        // A failed migration rolls back to the old files with the same override, so it must fit those too, before
+        // orvano stops (spec 0102, AC-9).
+        if (!(resume && UpgradeStages.AtLeast(record!.Stage, UpgradeStages.Swapped))
+            && await stack.OverrideProblemAsync(from, cancellationToken).ConfigureAwait(false) is { } misfit)
+        {
+            throw UpgradeErrors.Blocked("override_invalid", $"{folder.OverridePath} does not work with the {from} compose.yaml, which a failed upgrade goes back to: {End(misfit)}",
+                $"Change it to fit both versions, or move it out of {folder.Dir} until after the upgrade, then run the upgrade again.");
         }
 
         if (!resume)
@@ -190,7 +199,7 @@ internal static class ServerUpgrade
             files.Write(UpgradeFiles.StagedEnvFile, Encoding.UTF8.GetBytes(UpgradeFiles.StagedEnv(to, additions)), ServerFolder.SecretMode);
 
             // The owner's override must fit the new files, checked while nothing has changed (spec 0102, AC-9).
-            if (await staged.OverrideProblemAsync(cancellationToken).ConfigureAwait(false) is { } problem)
+            if (await staged.OverrideProblemAsync(to, cancellationToken).ConfigureAwait(false) is { } problem)
             {
                 throw UpgradeErrors.Blocked("override_invalid", $"{folder.OverridePath} does not work with the {to} compose.yaml: {End(problem)}",
                     $"Change it to fit the new version, or move it out of {folder.Dir} until after the upgrade, then run the upgrade again.");

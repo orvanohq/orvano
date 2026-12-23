@@ -59,10 +59,11 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
     public IReadOnlyList<string> ConfigArguments => Compose("config", "--quiet");
 
     /// <summary>
-    /// Whether Compose can read these files with the owner's override (spec 0102, AC-9): <see langword="null"/>, or what
-    /// it said, redacted. Asked before an upgrade changes anything.
+    /// What stops these files from running <paramref name="version"/> with the owner's override (spec 0102, AC-9), or
+    /// <see langword="null"/>: Compose cannot read them (its words, redacted), or the override pins one of Orvano's images
+    /// to another version, which would leave the old one running after an upgrade. Asked before anything changes.
     /// </summary>
-    public async Task<string?> OverrideProblemAsync(CancellationToken cancellationToken)
+    public async Task<string?> OverrideProblemAsync(string version, CancellationToken cancellationToken)
     {
         if (folder.OverridePath is null)
         {
@@ -70,7 +71,29 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
         }
 
         var config = await RunAsync(ConfigArguments, passThrough: false, cancellationToken).ConfigureAwait(false);
-        return config.Succeeded ? null : redactor.Clean(DockerChecks.LastLine(config.Error) ?? $"docker compose config exited with {config.ExitCode}");
+        if (!config.Succeeded)
+        {
+            return redactor.Clean(DockerChecks.LastLine(config.Error) ?? $"docker compose config exited with {config.ExitCode}");
+        }
+
+        // Prints image names only, never a value of the environment.
+        var images = await RunAsync(Compose("config", "--images"), passThrough: false, cancellationToken).ConfigureAwait(false);
+        if (!images.Succeeded)
+        {
+            return redactor.Clean(DockerChecks.LastLine(images.Error) ?? $"docker compose config --images exited with {images.ExitCode}");
+        }
+
+        var pinned = images.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault(image => IsVersioned(image) && ServerUpgrade.ImageTag(image) != version);
+        return pinned is null ? null : redactor.Clean($"it sets the image {pinned}, so that part would not run {version}. Remove its image line.");
+    }
+
+    // Orvano's own images, also from a mirror; the owner may well run another Caddy or Postgres.
+    private static bool IsVersioned(string image)
+    {
+        var name = image.Split('@')[0];
+        name = name[(name.LastIndexOf('/') + 1)..].Split(':')[0];
+        return image.StartsWith("ghcr.io/orvanohq/", StringComparison.Ordinal) || name is "orvano" or "orvano-executor";
     }
 
     public IReadOnlyList<string> PullArguments => Compose("pull", "--policy", "missing");

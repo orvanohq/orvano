@@ -1354,7 +1354,7 @@ h1="$(printf 'a%.0s' {1..64})" h2="$(printf 'b%.0s' {1..64})"
 fz_git() { git -C "$fz" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
 fz_write() { printf '%s\n' "$1" >"$fz/$fz_file"; }
 fz_commit() { fz_git add -A && fz_git commit -qm "$1"; }
-freeze() { (cd "$fz" && .github/scripts/release-freeze.sh 2>&1); }
+freeze() { (cd "$fz" && .github/scripts/release-freeze.sh "$@" 2>&1); }
 freeze_refuses() { # name, wanted text
   local out
   if out="$(freeze)"; then bad "release-freeze should refuse $1"; else ok; fi
@@ -1381,6 +1381,10 @@ fz_write "{\"core\": {\"3_Initial\": \"$h2\", \"2_Early\": \"$h1\"}, \"auth\": {
 freeze_refuses "an earlier ID" "core/2_Early is new but sorts before 3_Initial"
 fz_write "{\"core\": {\"3_Initial\": \"$h1\"}, \"auth\": {\"2_InitialAuth\": \"$h1\"}}"
 freeze_refuses "a changed migration" "core/3_Initial shipped in v0.3.0-beta.1 with another content"
+freeze 0.3.0-alpha.5 >/dev/null && ok || bad "a tag older than the frozen one should pass: $(freeze 0.3.0-alpha.5)"
+freeze 0.3.0-beta.1 >/dev/null && bad "the tag's own version should count" || ok
+freeze 0.3.0-beta.2 >/dev/null && bad "an older frozen tag should count" || ok
+freeze v1 >/dev/null && bad "release-freeze took a version that is none" || ok
 printf '# why\ncore 3_Initial %s 0102\n' "$h1" >"$fz/.github/frozen-migrations.txt"
 freeze >/dev/null && ok || bad "a recorded exception should pass: $(freeze)"
 printf 'core 3_Initial %s 0102\n' "$h2" >"$fz/.github/frozen-migrations.txt"
@@ -1573,6 +1577,13 @@ if [[ "$(cat "$texts/.github/docs-version")" == *-alpha.* ]]; then
   out="$(switch 0.3.0-beta.1 --offline)" && ok || bad "a second run: $out"
   expect_eq "a second run changes nothing" "$before" "$(texts_sum)"
   out="$(switch 0.3.0-beta.2 --offline)" && ok || bad "the next beta: $out"
+  # A version belongs in the list of breaking changes, and nowhere else on that page.
+  page="$texts/website/src/content/docs/docs/operate/compatibility.mdx"
+  awk '{ print } /^## Breaking changes$/ { print "\n### 0.3.0-beta.1, once in alpha" }' "$page" >"$work/page" && cp "$work/page" "$page"
+  grep -q '^### 0.3.0-beta.1' "$page" && switch --check >/dev/null && ok || bad "--check refuses a version under Breaking changes: $(switch --check)"
+  printf '\n## Later\n\nUse 0.3.0-beta.1.\n' >>"$page"
+  switch --check >/dev/null && bad "--check missed an old version after Breaking changes" || ok
+  cp "$work/page" "$page"
   grep -qF "orvano: 0.3.0-beta.2" "$texts/website/src/content/docs/docs/sdks/dart.mdx" && ok || bad "the Dart page after the next beta"
   # What --check finds after the switch.
   printf '\nOrvano is in alpha. Use 0.3.0-beta.1.\n' >>"$texts/README.md"

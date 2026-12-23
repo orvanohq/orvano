@@ -82,7 +82,7 @@ The page tells a developer to pin an exact version in each package manager, beca
 
 ### Frozen migrations (AC-5 to AC-7)
 
-`.github/scripts/release-freeze.sh` takes no input but the repo:
+`.github/scripts/release-freeze.sh [<version>]` reads the repo. `prepare` gives it the tag's version, so a newer tag does not count and an older tag's run can be repeated; CI gives none:
 
 1. List the tags `v*`, drop every alpha (a prerelease that starts with `alpha`), and say `no frozen release yet` when none is left.
 2. For each tag read `server/tests/Orvano.UnitTests/Migrations/fingerprints.json` with `git show`. A frozen tag without the file is a failure.
@@ -101,6 +101,7 @@ There is no switch to skip the check. When an EF Core or Npgsql update writes th
 
 - `ServerStack` looks in the server folder for the names Compose looks for, in its order: `compose.override.yml`, `compose.override.yaml`, `docker-compose.override.yml`, `docker-compose.override.yaml`, and adds a second `--file` for the first one found.
 - `upgrade` runs `docker compose config --quiet` with the new `compose.yaml`, the new version and the override right after it staged the new files and before it pulls (a dry run lists the check and does not run it). A failure is `cli.upgrade_blocked` with reason `override_invalid` and Compose's own message; nothing changed. The plan names the override file.
+- `upgrade` first checks the override against the files it has now, since a failed migration rolls back to them with the same override. Every check also reads `docker compose config --images`: an override that sets one of Orvano's images to another version is refused the same way, since that version would keep running after the upgrade.
 - The health wait and `status` judge the services of Orvano's own `compose.yaml`. A service only the override has is listed by `status` and never decides the verdict.
 - `rollback` checks the override against the old files the same way (`cli.rollback_unavailable`, `override_invalid`). It is the owner's file: never copied or changed.
 

@@ -242,7 +242,7 @@ public sealed class ServerUpgradeCommandTests : IDisposable
     {
         ScriptStatus();
         Override();
-        _cli.Docker.On("config --quiet", 1, error: $"service \"mine\" depends on undefined service {PostgresPassword}\n");
+        _cli.Docker.On($"--env-file {Staged}/upgrade.env config --quiet", 1, error: $"service \"mine\" depends on undefined service {PostgresPassword}\n");
 
         Assert.Equal(ExitCodes.Conflict, await RunAsync("server", "upgrade", "--yes", "--json"));
 
@@ -253,6 +253,51 @@ public sealed class ServerUpgradeCommandTests : IDisposable
         Assert.Equal(OldCompose, File.ReadAllText(Path.Combine(Dir, "compose.yaml")));
         Assert.False(File.Exists(Path.Combine(Dir, "upgrade.json")));
         AssertNoSecretLeaked();
+    }
+
+    [Fact]
+    public async Task An_override_that_does_not_fit_the_running_version_blocks_the_upgrade_since_a_rollback_would_need_it()
+    {
+        ScriptStatus();
+        Override();
+        _cli.Docker.On($"--env-file {Dir}/.env config --quiet", 1, error: "service docker-guard has neither an image nor a build context specified\n");
+
+        Assert.Equal(ExitCodes.Conflict, await RunAsync("server", "upgrade", "--yes", "--json"));
+
+        var detail = (string?)_cli.ErrorJson["error"]!["detail"];
+        Assert.Contains("override_invalid", detail, StringComparison.Ordinal);
+        Assert.Contains("does not work with the 0.3.0 compose.yaml", detail, StringComparison.Ordinal);
+        Assert.DoesNotContain(Lines, line => line.Contains(" pull ", StringComparison.Ordinal) || line.Contains(" stop ", StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(Dir, "upgrade.json")));
+    }
+
+    [Theory]
+    [InlineData("ghcr.io/orvanohq/orvano:0.3.0", true)]
+    [InlineData("ghcr.io/orvanohq/orvano-caddy:0.3.0", true)]
+    [InlineData("mirror.example:5000/orvano-executor:0.3.0", true)]
+    [InlineData("ghcr.io/orvanohq/orvano@sha256:aa", true)]
+    [InlineData("mirror.example:5000/orvano:0.4.0", false)]
+    [InlineData("ghcr.io/orvanohq/orvano:0.4.0@sha256:aa", false)]
+    [InlineData("mine/orvano-caddy:dns", false)]
+    [InlineData("prom/prometheus:v3", false)]
+    public async Task An_override_that_pins_an_orvano_image_blocks_the_upgrade_that_would_leave_it_running(string image, bool refused)
+    {
+        ScriptStatus();
+        ScriptBackup();
+        ScriptMigrate();
+        ScriptOwnServices();
+        Override();
+        _cli.Docker.On($"--env-file {Staged}/upgrade.env config --images", 0, $"postgres:17@sha256:bb\n{image}\n");
+
+        Assert.Equal(refused ? ExitCodes.Conflict : 0, await RunAsync("server", "upgrade", "--yes", "--json"));
+
+        if (refused)
+        {
+            var detail = (string?)_cli.ErrorJson["error"]!["detail"];
+            Assert.Contains("override_invalid", detail, StringComparison.Ordinal);
+            Assert.Contains($"it sets the image {image}", detail, StringComparison.Ordinal);
+            Assert.DoesNotContain(Lines, line => line.Contains(" pull ", StringComparison.Ordinal) || line.Contains(" stop ", StringComparison.Ordinal));
+        }
     }
 
     [Fact]

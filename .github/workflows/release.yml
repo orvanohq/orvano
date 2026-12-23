@@ -105,7 +105,9 @@ jobs:
           RELEASE_SHA: ${{ github.sha }}
         run: .github/scripts/release-eval-gate.sh report
       - name: Check the shipped migrations are unchanged
-        run: .github/scripts/release-freeze.sh
+        env:
+          TAGGED: ${{ github.event_name == 'push' && steps.resolve.outputs.version || '' }}
+        run: .github/scripts/release-freeze.sh ${TAGGED:+"$TAGGED"}
       # Spec 0102, AC-19: the packages npm and pub.dev must already know and the variables Publish reads, before a build
       # and long before anything is public. Reads no secret; the maintainer's own look is `release-ready.sh all`.
       - name: Check the registries and settings are ready
@@ -1081,7 +1083,9 @@ jobs:
         run: pnpm --filter @orvano/example-next exec playwright install --with-deps chromium
       - name: Build this checkout, start it and run the gate
         run: |
-          tools/alpha-gate/local.sh up >"$RUNNER_TEMP/server-up.txt"
+          # The setup token is in there, so a failure shows the rest only.
+          tools/alpha-gate/local.sh up >"$RUNNER_TEMP/server-up.txt" ||
+            { grep -vE '[0-9A-F]{32}' "$RUNNER_TEMP/server-up.txt" >&2 || true; exit 1; }
           token="$(grep -xE '[0-9A-F]{32}' "$RUNNER_TEMP/server-up.txt" | tail -n 1)"
           [[ -n "$token" ]] || { echo "local.sh printed no setup token" >&2; exit 1; }
           echo "::add-mask::$token"
