@@ -1,7 +1,7 @@
 # 0095. Upgrades and update notice: a checked, backed up upgrade with a way back
 
 **Date**: 2026-12-16
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

@@ -58,7 +58,7 @@ Spec [0091](../specs/0091-setup-check/index.md). Decided: shown right after clai
 - [x] Verify it: `/check verify setup check`
 - [x] Test it: `/test setup check`
 
-### 95. Upgrades & update notice · in-progress · Beta
+### 95. Upgrades & update notice · done · Beta
 Safe upgrades with a way back.
 **Done when:** `orvano server upgrade` takes a backup, pulls new images, runs platform migrations and restarts; rollback (restore that backup and pin the previous tag) is tested; the console shows when an update exists; `orvano server status` reports health.
 Spec [0095](../specs/0095-upgrades-update-notice/index.md). Decided: the CLI on the server runs the upgrade to its own version with the images' own commands (`instance status`, `instance migrate`, spec 0092's backup and restore), `orvano` stopped from before a `pre_upgrade` backup by the old image until the new version starts; a failed migration rolls back on its own; `server rollback` restores that backup and pins the old tag (no down migrations); the migration path rule refuses a database a version does not fully know, at upgrade, startup and restore; the update check reads GitHub's public releases list once a day with nothing about the server sent, can be turned off, and shows to admins in Instance settings and a Projects notice.
@@ -108,7 +108,7 @@ Spec [0096](../specs/0096-supply-chain-hardening/index.md) · code in `.github/w
   - [x] The release files and npm: `actions/attest`, the bundle asset, `--provenance`, the fresh server verification (AC-5 to AC-7)
   - [x] Pins, Dependabot and the DCO exception (AC-10 to AC-12)
   - [x] The docs page, `RELEASING.md` and the `AGENTS.md` lines (AC-13, AC-14)
-- [ ] Verify it: `/check verify supply chain hardening` (local checks pass, see `verify.md`; tick after the pull request's release dry run passes, and the tag steps after the first tag)
+- [ ] Verify it: `/check verify supply chain hardening` (local checks and the pull request's release dry run pass, see `verify.md`; what remains is the first real tag, `Publish`, `Fresh server check` and the docs page's commands by hand once, and a look at the first weekly Dependabot version updates)
 
 ### 99. Security review & threat model · done · Beta
 A written threat model and a review of every security critical area against it, before strangers run this on their servers.

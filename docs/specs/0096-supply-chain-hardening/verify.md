@@ -18,11 +18,11 @@ These are the checks you can run to see feature 98 work. Each step names the acc
 
 ## On the pull request (the release dry run)
 
-A pull request that touches the release files runs `release.yml` as a dry run. These steps can only be ticked from that run.
+A pull request that touches the release files runs `release.yml` as a dry run. These steps can only be ticked from that run. Ticked on 2026-12-23 from the last run of [pull request 146](https://github.com/orvanohq/orvano/pull/146).
 
-- [ ] `Images (dry run)` for all six images: the registry service answers, the build pushes `localhost:5000/orvanohq/<image>:sha-<sha>` with attestations, `attestations` passes on the candidate, `promote` keeps the candidate's index digest under the dry run version (this is the one open question about `imagetools create` with an index that holds attestations), `attestations` passes again, the SBOM and provenance read for `linux/amd64` and `linux/arm64`, and the throwaway key `sign`, `verify` and second `sign` (prints `already signed`) pass with cosign 3.1.6 → AC-1, AC-3, AC-4, AC-8
-- [ ] `release-check` passes (actionlint, `release-test.sh`, `check-dco-test.sh`) and the `packages` job's tarball check passes with the `repository.url` condition → AC-6, AC-9, AC-12
-- [ ] The `DCO` check passes on the pull request itself (every commit signed off) → AC-12
+- [x] `Images (dry run)` for all six images: the registry service answers, the build pushes `localhost:5000/orvanohq/<image>:sha-<sha>` with attestations, `attestations` passes on the candidate, `promote` keeps the candidate's index digest under the dry run version (this is the one open question about `imagetools create` with an index that holds attestations), `attestations` passes again, the SBOM and provenance read for `linux/amd64` and `linux/arm64`, and the throwaway key `sign`, `verify` and second `sign` (prints `already signed`) pass with cosign 3.1.6 → AC-1, AC-3, AC-4, AC-8
+- [x] `release-check` passes (actionlint, `release-test.sh`, `check-dco-test.sh`) and the `packages` job's tarball check passes with the `repository.url` condition → AC-6, AC-9, AC-12
+- [x] The `DCO` check passes on the pull request itself (every commit signed off) → AC-12
 
 ## On the first real tag
 
@@ -34,22 +34,23 @@ Only a tag runs `Publish` and `Fresh server check`. Make the first one an alpha 
 
 ## Settings only you can turn on
 
-- [ ] In the repository's Security settings: the dependency graph, Dependabot alerts and Dependabot security updates. Version updates from `dependabot.yml` start on their own after the merge (the first Monday). → AC-11, AC-14
-- [ ] The first Dependabot pull request passes the `DCO` check without a sign off → AC-12
+- [x] In the repository's Security settings: the dependency graph, Dependabot alerts and Dependabot security updates (on, read on 2026-12-23, with no open alert) → AC-11, AC-14
+- [ ] Version updates from `dependabot.yml` run on their own on a Monday: none had run by 2026-12-23, so look at Insights, Dependency graph, Dependabot after the next one → AC-11
+- [x] The first Dependabot pull request passes the `DCO` check without a sign off ([pull request 149](https://github.com/orvanohq/orvano/pull/149)) → AC-12
 
 ## Acceptance criteria coverage
 
-- AC-1: local (fake registry) ✅, dry run pending, tag pending
+- AC-1: local (fake registry) ✅, dry run ✅, tag pending
 - AC-2: local ✅
-- AC-3: local ✅, dry run pending, tag pending
-- AC-4: local (fake cosign) ✅, dry run pending, keyless on the tag pending
+- AC-3: local ✅, dry run ✅, tag pending
+- AC-4: local (fake cosign) ✅, dry run ✅, keyless on the tag pending
 - AC-5: local ✅, tag pending
-- AC-6: local ✅, dry run `packages` pending, tag pending
+- AC-6: local ✅, dry run `packages` ✅, tag pending
 - AC-7: tag pending (the workflow steps are checked locally for their flags only)
-- AC-8: local ✅, dry run pending
+- AC-8: local ✅, dry run ✅
 - AC-9: local ✅
 - AC-10: local ✅
-- AC-11: local ✅, the first Dependabot run after the merge pending
-- AC-12: local ✅, the first Dependabot pull request pending
+- AC-11: local ✅, the first weekly version update pending
+- AC-12: local ✅, pull request 149 ✅
 - AC-13: local ✅, by hand on the first tag pending
 - AC-14: checked at `/sync`

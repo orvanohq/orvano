@@ -115,7 +115,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 92 | Landing page | M9 | done |
 | 93 | Install script & server init | M10 | done |
 | 94 | Setup check | M10 | done |
-| 95 | Upgrades & update notice | M10 | in-progress |
+| 95 | Upgrades & update notice | M10 | done |
 | 96 | Backups & restore | M10 | done |
 | 97 | Metrics & tracing export | M10 | done |
 | 98 | Supply chain hardening | M10 | in-progress |
@@ -125,28 +125,28 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 102 | Console account emails | M2 | done |
 | 103 | Console on Vite | M9 | done |
 | 104 | Multiple databases | M9 | done |
-| 105 | Security follow-ups | M10 | in-progress |
+| 105 | Security follow-ups | M10 | done |
 
 ## Areas
 
 Each area has its own file with the feature sections. Numbers are the build order from the table above.
 
 - [Foundation](foundation.md): features 1 to 4 · 4 of 4 done
-- [Platform core](platform.md): features 7 to 16, 29, 59 · 11 of 12 done
+- [Platform core](platform.md): features 7 to 16, 29, 59 · 12 of 12 done
 - [Auth](auth.md): features 18, 20, 23, 24, 27, 28 · 6 of 6 done
 - [Database](database.md): features 30 to 35, 37, 104 · 8 of 8 done
 - [Storage](storage.md): features 42 to 48 · 7 of 7 done
 - [Realtime](realtime.md): features 49 to 53 · 5 of 5 done
 - [Functions](functions.md): features 54 to 58, 60, 61 · 7 of 7 done
-- [Webhooks](webhooks.md): features 62, 63 · 1 of 2 done
-- [Sites](sites.md): features 81 to 85 · 1 of 5 done
+- [Webhooks](webhooks.md): features 62, 63 · 2 of 2 done
+- [Sites](sites.md): features 81 to 85 · 5 of 5 done
 - [Email](email.md): features 19, 64, 65, 102 · 4 of 4 done
-- [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 2 of 11 done
-- [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 5 of 6 done
-- [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 5 of 6 done
-- [Console](console.md): features 5, 103, 86 to 89 · 4 of 6 done
+- [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 11 of 11 done
+- [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 6 of 6 done
+- [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 6 of 6 done
+- [Console](console.md): features 5, 103, 86 to 89 · 6 of 6 done
 - [Docs](docs.md): features 6, 90, 91, 92 · 3 of 4 done
-- [Operations & release](operations.md): features 40, 41, 93 to 101, 105 · 1 of 12 done
+- [Operations & release](operations.md): features 40, 41, 93 to 101, 105 · 8 of 12 done
 
 ## Planning notes
 
