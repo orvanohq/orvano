@@ -52,9 +52,10 @@ export function UploadButton({
   usePaletteAction(
     "storage.upload",
     () => {
-      try {
-        input.current?.showPicker();
-      } catch {
+      // Not `showPicker()`: WebKit says it worked and opens nothing. `click()` never fails aloud, so ask first.
+      if (navigator.userActivation.isActive) {
+        input.current?.click();
+      } else {
         button.current?.focus();
         announce("Press Enter to choose files.");
       }

@@ -10,6 +10,7 @@ import type {
 } from "@orvano/management";
 
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { Loading } from "@/components/states/loading";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
@@ -216,6 +217,7 @@ export function TargetFields({
             </Field>
             {value.site && (
               <PinnedDeployment
+                key={value.site}
                 id={id}
                 project={project}
                 site={value.site}
@@ -298,7 +300,7 @@ function PinnedDeployment({
   );
   const production = "production";
 
-  if (deployments.isLoadingError) {
+  if (loadFailed(deployments)) {
     return (
       <LoadError
         compact

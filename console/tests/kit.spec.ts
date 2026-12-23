@@ -13,10 +13,12 @@ test("buttons and badges show every variant and state", async ({ page }) => {
     .getByRole("button", { name: "Create bucket" });
   await expect(buttons).toHaveCount(9);
   await expect(buttons.last()).toBeDisabled();
-  const heights = await buttons.evaluateAll((nodes) =>
-    nodes.map((node) => node.getBoundingClientRect().height),
-  );
-  expect(new Set(heights)).toEqual(new Set([32, 36]));
+  // One by one: `evaluateAll` over a role crashes Playwright's Firefox here.
+  const heights = new Set<number>();
+  for (const button of await buttons.all()) {
+    heights.add((await button.boundingBox())!.height);
+  }
+  expect(heights).toEqual(new Set([32, 36]));
 
   const badges = page.getByRole("region", { name: "Badges" });
   for (const label of [

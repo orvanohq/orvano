@@ -221,6 +221,7 @@ test.describe("file actions (spec 0052, AC-13)", () => {
   test("Download signs a 60 second link and follows it", async ({
     page,
     api,
+    browserName,
   }) => {
     api.set(signKey(cat.id), signed("cat.webp"), {
       status: 200,
@@ -243,9 +244,15 @@ test.describe("file actions (spec 0052, AC-13)", () => {
     await expect(
       page.getByRole("img", { name: "Preview of cat.png" }),
     ).toBeVisible();
-    const download = page.waitForEvent("download");
+    // Playwright's WebKit never turns a mocked answer into a download, so there the request is what counts.
+    const followed =
+      browserName === "webkit"
+        ? page
+            .waitForRequest(`${base}/dl/**`)
+            .then((r) => new URL(r.url()).pathname.split("/").pop())
+        : page.waitForEvent("download").then((d) => d.suggestedFilename());
     await page.getByRole("button", { name: "Download" }).click();
-    expect((await download).suggestedFilename()).toBe("cat.png");
+    expect(await followed).toBe("cat.png");
     expect(signs(api, cat.id).at(-1)).toEqual({ expires_in: "60" });
   });
 

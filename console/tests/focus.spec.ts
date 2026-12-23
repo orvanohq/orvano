@@ -58,7 +58,8 @@ async function keepsFocus(page: Page) {
   // The way back runs after the dialog's own timers: it must hold, not only pass through.
   await expect.poll(() => focused(page)).not.toMatch(/^(body|nothing)$/);
   await page.waitForTimeout(100);
-  expect(await focused(page)).not.toMatch(/^(body|nothing)$/);
+  // The row may only now be leaving: lost focus stays lost, so a second look tells the two apart.
+  await expect.poll(() => focused(page)).not.toMatch(/^(body|nothing)$/);
 }
 
 test.describe("a dialog gives focus back to what opened it", () => {
@@ -284,15 +285,16 @@ test.describe("a control that leaves the page hands its focus on", () => {
     });
     await page.goto(visits.functions.url + "&function=hello");
     await hydrated(page);
+    const button = page.getByRole("button", {
+      name: `Make deployment ${older} active`,
+    });
+    await expect(button).toBeVisible();
     api.set("GET /v1/functions/hello/deployments", {
       status: 200,
       body: listPage([
         deployment({ active: false }),
         deployment({ id: older, active: true }),
       ]),
-    });
-    const button = page.getByRole("button", {
-      name: `Make deployment ${older} active`,
     });
     await press(button);
     await expect(button).toHaveCount(0);
@@ -424,4 +426,108 @@ test.describe("Load more", () => {
     await expect(main.getByText("app-2")).toBeVisible();
     await expect(alert).toHaveCount(0);
   });
+});
+
+test("a webhook can go while the event types fail, and Add says they did", async ({
+  page,
+  api,
+}) => {
+  openAs(api, "webhooks", "admin");
+  api.set(
+    "GET /v1/webhooks/event_types",
+    problem(503, "internal.unavailable", "The event types did not load."),
+  );
+  await page.goto(visits.webhooks.url);
+  await hydrated(page);
+  await press(page.getByRole("button", { name: "Add webhook" }));
+  const add = page.getByRole("dialog", { name: "Add webhook" });
+  await expect(
+    add.getByRole("alert").filter({ hasText: "did not load" }),
+  ).toBeVisible();
+  await escape(page, add);
+  await press(
+    page.getByRole("button", { name: `Rotate the secret of ${orders.url}` }),
+  );
+  const rotate = page.getByRole("dialog", {
+    name: "Rotate the signing secret?",
+  });
+  await expect(rotate.getByRole("button", { name: /^Rotate/ })).toBeEnabled();
+  await escape(page, rotate);
+  api.set(`DELETE /v1/webhooks/${orders.id}`, deleted);
+  await press(page.getByRole("button", { name: `Delete ${orders.url}` }));
+  await press(
+    page.getByRole("dialog").getByRole("button", { name: "Delete" }).last(),
+  );
+  await expect(said(page)).toHaveText("Webhook deleted.");
+});
+
+test("an event taken out while the types were not read stays out", async ({
+  page,
+  api,
+}) => {
+  openAs(api, "webhooks", "admin");
+  const stored = { ...orders, events: ["user.created", "user.deleted"] };
+  api.set("GET /v1/webhooks", {
+    status: 200,
+    body: { data: [stored], next_cursor: null },
+  });
+  api.set(
+    "GET /v1/webhooks/event_types",
+    problem(503, "internal.unavailable", "The event types did not load."),
+  );
+  api.set(`PATCH /v1/webhooks/${stored.id}`, { status: 200, body: stored });
+  await page.goto(visits.webhooks.url);
+  await hydrated(page);
+  await press(page.getByRole("button", { name: `Edit ${stored.url}` }));
+  const edit = page.getByRole("dialog");
+  await edit.getByLabel("More patterns (optional)").fill("user.created");
+  api.set("GET /v1/webhooks/event_types", {
+    status: 200,
+    body: {
+      data: ["user.created", "user.deleted"].map((type) => ({
+        type,
+        area: "auth",
+        description: type,
+        resource: null,
+        topic: null,
+      })),
+    },
+  });
+  await edit.getByRole("button", { name: "Try again" }).click();
+  await expect(
+    edit.getByRole("checkbox", { name: "user.created" }),
+  ).toBeChecked();
+  await expect(
+    edit.getByRole("checkbox", { name: "user.deleted" }),
+  ).not.toBeChecked();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  expect(api.sent(`PATCH /v1/webhooks/${stored.id}`)[0]!.body).toEqual({
+    events: ["user.created"],
+  });
+});
+
+test("a refresh that fails over an empty list says so", async ({
+  page,
+  api,
+}) => {
+  openAs(api, "webhooks", "admin");
+  api.set("GET /v1/webhooks", {
+    status: 200,
+    body: { data: [], next_cursor: null },
+  });
+  await page.goto(visits.webhooks.url);
+  await hydrated(page);
+  await expect(page.getByText("No webhooks yet")).toBeVisible();
+  api.set(
+    "GET /v1/webhooks",
+    problem(503, "internal.unavailable", "The webhooks did not load."),
+  );
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(
+    page.getByRole("alert").filter({ hasText: "did not load" }),
+  ).toBeVisible();
+  await expect(page.getByText("No webhooks yet")).toHaveCount(0);
 });

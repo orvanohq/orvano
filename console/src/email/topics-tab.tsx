@@ -34,6 +34,7 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { usePaletteAction } from "@/palette/intent";
@@ -117,7 +118,7 @@ export function TopicsTab({ project }: { project: string }) {
       )}
       {topics.isPending ? (
         <TableSkeleton label="Loading topics" />
-      ) : topics.isLoadingError ? (
+      ) : loadFailed(topics) ? (
         <LoadError error={topics.error} retry={() => void topics.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState icon={Megaphone} title="No topics yet">

@@ -169,10 +169,13 @@ test.describe("realtime, room rules (spec 0044, AC-16)", () => {
     await s.getByRole("button", { name: "Delete chat" }).click();
     const confirm = page.getByRole("dialog", { name: "Delete the chat rule?" });
     await expect(confirm).toContainText("Delete the chat rule?");
+    api.set("GET /v1/realtime/room_rules", rules());
     await confirm.getByRole("button", { name: "Delete rule" }).click();
     await expect(confirm).toBeHidden();
     expect(api.sent("DELETE /v1/realtime/room_rules/chat")).toHaveLength(1);
-    await expect(s.getByRole("button", { name: "Add rule" })).toBeFocused();
+    await expect(
+      s.getByRole("heading", { name: "Room rules", exact: true }),
+    ).toBeFocused();
   });
 
   test("a viewer reads the rules with no controls and passes axe", async ({

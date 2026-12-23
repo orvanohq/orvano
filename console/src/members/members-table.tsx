@@ -8,6 +8,7 @@ import { hasRole, useRole } from "@/auth/roles";
 import { sessionKey, signOut, useEndSession, useSession } from "@/auth/session";
 import { Badge } from "@/components/ui/badge";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { Button } from "@/components/ui/button";
 import {
@@ -98,7 +99,7 @@ export function MembersTable({
     return <TableSkeleton label="Loading members" columns={5} />;
   }
 
-  if (members.isLoadingError) {
+  if (loadFailed(members) || !members.data) {
     return (
       <LoadError error={members.error} retry={() => void members.refetch()} />
     );

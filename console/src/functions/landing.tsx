@@ -16,6 +16,7 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { functionsNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
@@ -73,7 +74,7 @@ export function FunctionsLanding() {
       </p>
       {functions.isPending ? (
         <TableSkeleton label="Loading the functions" />
-      ) : functions.isLoadingError ? (
+      ) : loadFailed(functions) ? (
         <LoadError
           error={functions.error}
           retry={() => void functions.refetch()}

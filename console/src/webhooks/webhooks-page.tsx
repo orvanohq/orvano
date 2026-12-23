@@ -34,6 +34,7 @@ import {
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { serviceNav } from "@/shell/nav";
@@ -199,7 +200,7 @@ function WebhooksSection({ project }: { project: string }) {
       ))}
       {webhooks.isPending ? (
         <TableSkeleton label="Loading webhooks" />
-      ) : webhooks.isLoadingError ? (
+      ) : loadFailed(webhooks) ? (
         <LoadError
           error={webhooks.error}
           retry={() => void webhooks.refetch()}

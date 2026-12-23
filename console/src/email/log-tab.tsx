@@ -28,6 +28,7 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
@@ -126,7 +127,7 @@ export function LogTab({ project }: { project: string }) {
 
         {query.isPending ? (
           <TableSkeleton label="Loading the log" />
-        ) : query.isLoadingError ? (
+        ) : loadFailed(query) ? (
           <LoadError error={query.error} retry={() => void query.refetch()} />
         ) : rows.length === 0 ? (
           <EmptyState

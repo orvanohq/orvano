@@ -241,7 +241,8 @@ function Consent() {
         <ApproveForm
           id={id}
           request={request.data}
-          key={projects.status}
+          // The first project is the default once they are read; a later read, good or failed, keeps what was chosen.
+          key={projects.data ? "read" : "waiting"}
           projects={projects.data ?? []}
           projectsFailed={
             projects.isError

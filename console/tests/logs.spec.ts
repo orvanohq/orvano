@@ -300,12 +300,16 @@ test.describe("filters and the address (AC-2, AC-3)", () => {
     await expect(page.getByLabel("To", { exact: true })).toHaveValue(
       "2026-12-14T09:30",
     );
-    await expect.poll(() => logQuery(api).get("since")).toMatch(/Z$/);
-    const query = logQuery(api);
-    expect(
-      Date.parse(query.get("until") ?? "") -
-        Date.parse(query.get("since") ?? ""),
-    ).toBe(30 * 60_000);
+    await expect
+      .poll(() => {
+        const query = logQuery(api);
+        return (
+          Date.parse(query.get("until") ?? "") -
+          Date.parse(query.get("since") ?? "")
+        );
+      })
+      .toBe(30 * 60_000);
+    expect(logQuery(api).get("since")).toMatch(/Z$/);
   });
 
   test("a custom range with its start after its end runs no search", async ({

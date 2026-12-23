@@ -8,6 +8,7 @@ import type { SiteDeployment } from "@orvano/management";
 import { CopyButton } from "@/components/copy-button";
 import { EmptyState } from "@/components/states/empty-state";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { Button } from "@/components/ui/button";
 import {
@@ -299,7 +300,7 @@ function DeploymentsList({
       </h2>
       {query.isPending ? (
         <TableSkeleton label="Loading the deployments" columns={6} />
-      ) : query.isLoadingError ? (
+      ) : loadFailed(query) ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState icon={Rocket} title="Not deployed yet">

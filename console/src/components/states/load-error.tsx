@@ -38,6 +38,7 @@ export function LoadError({
         {body && <p>{body}</p>}
       </div>
       <Button
+        type="button"
         variant="secondary"
         size={compact ? "sm" : "default"}
         onClick={retry}

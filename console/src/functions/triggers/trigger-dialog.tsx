@@ -40,9 +40,11 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { EventTypesField, type EventTypesQuery } from "@/webhooks/event-picker";
+import { splitEvents } from "@/webhooks/webhooks";
 
 import { isStale } from "../problems";
 import {
+  eventsOf,
   createTrigger,
   timeZones,
   triggerCreateOf,
@@ -99,10 +101,8 @@ export function TriggerDialog({
   const client = useQueryClient();
   const zones = useMemo(() => timeZones(), []);
   const [message, setMessage] = useState<FormMessage | null>(null);
-  const defaults = triggerValuesOf(
-    editing,
-    (types.data?.data ?? []).map((t) => t.type),
-  );
+  const typeNames = (types.data?.data ?? []).map((t) => t.type);
+  const defaults = triggerValuesOf(editing, typeNames);
   const form = useForm<TriggerValues>({
     resolver: zodResolver(triggerSchema),
     defaultValues: defaults,
@@ -111,12 +111,21 @@ export function TriggerDialog({
   // The types can arrive after the dialog opened: they move from the patterns to the picker, over nothing typed since.
   const typesRead = types.data !== undefined;
   const latest = useRef(defaults);
+  const known = useRef(typeNames);
   useEffect(() => {
     latest.current = defaults;
+    known.current = typeNames;
   });
   useEffect(() => {
     if (typesRead) {
+      // What the person sees now is what moves, so an event they took out of the text stays out.
+      const { events, patterns } = splitEvents(
+        eventsOf(form.getValues()),
+        known.current,
+      );
       form.reset(latest.current, { keepDirtyValues: true });
+      form.setValue("events", events, { shouldDirty: true });
+      form.setValue("patterns", patterns, { shouldDirty: true });
     }
   }, [typesRead, form]);
   const kind = useWatch({ control: form.control, name: "kind" });

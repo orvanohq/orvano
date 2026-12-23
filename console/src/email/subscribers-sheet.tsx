@@ -29,6 +29,7 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 
 import {
@@ -135,7 +136,7 @@ function Subscribers({
       </p>
       {query.isPending ? (
         <TableSkeleton label="Loading subscribers" />
-      ) : query.isLoadingError ? (
+      ) : loadFailed(query) ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState icon={Users} title="No subscribers yet">

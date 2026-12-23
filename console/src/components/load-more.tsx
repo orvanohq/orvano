@@ -2,6 +2,7 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +36,7 @@ export function LoadMore({
   const { hasNextPage, isFetchingNextPage: loading } = query;
   const [clicked, setClicked] = useState(false);
   const note = useRef<HTMLParagraphElement>(null);
-  const ended = clicked && !hasNextPage && !loading;
+  const ended = clicked && !hasNextPage && !loading && query.data !== undefined;
   useEffect(() => {
     if (
       ended &&
@@ -46,7 +47,8 @@ export function LoadMore({
     }
   }, [ended]);
 
-  const failed = query.isError && query.data !== undefined;
+  // Over an empty list the list itself shows the failure (`loadFailed`).
+  const failed = query.isError && !loadFailed(query);
   return (
     <>
       {failed && (

@@ -833,7 +833,8 @@ test.describe("the Beta tier edges (spec 0080)", () => {
     const first = new URLSearchParams(
       api.sent("GET /v1/agent_activity")[0]!.search,
     ).get("occurred_from")!;
-    expect(first).toBe("2026-12-03T12:00:00Z");
+    // The installed clock runs on, so a slow page may ask a few seconds later.
+    expect(first).toMatch(/^2026-12-03T12:00:\d\dZ$/);
 
     await page.clock.fastForward("10:00");
     await page.getByRole("button", { name: "Refresh" }).click();

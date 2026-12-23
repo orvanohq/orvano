@@ -8,6 +8,7 @@ import { ViaTag } from "@/components/audit/via-tag";
 import { Page } from "@/components/page";
 import { EmptyState } from "@/components/states/empty-state";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 import { StatusRegion, useAnnounce } from "@/components/status-region";
 import { Button } from "@/components/ui/button";
@@ -182,7 +183,7 @@ function Timeline({ project }: { project: string }) {
 
       {list.isPending ? (
         <TableSkeleton label="Loading agent activity" columns={5} rows={6} />
-      ) : list.isLoadingError ? (
+      ) : loadFailed(list) ? (
         <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : entries.length === 0 ? (
         filtered ? (

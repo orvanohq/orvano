@@ -169,7 +169,11 @@ export function RelationPicker({
             {searching && rows.length === 0 ? (
               <CommandLoading>Searching…</CommandLoading>
             ) : results.isError ? (
-              <div className="p-2">
+              // Enter here is the button's: the list around it would choose its first item.
+              <div
+                className="p-2"
+                onKeyDown={(event) => event.stopPropagation()}
+              >
                 <LoadError
                   compact
                   error={results.error}

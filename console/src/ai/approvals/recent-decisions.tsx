@@ -14,6 +14,7 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { TableSkeleton } from "@/components/states/loading";
 
 import { decisionLabels, useApprovalsQuery } from "./approvals";
@@ -35,7 +36,7 @@ export function RecentDecisions({ project }: { project: string }) {
       </h2>
       {decided.isPending ? (
         <TableSkeleton label="Loading recent decisions" />
-      ) : decided.isLoadingError ? (
+      ) : loadFailed(decided) ? (
         <LoadError error={decided.error} retry={() => void decided.refetch()} />
       ) : rows.length === 0 ? (
         <p className="rounded-md border border-border bg-surface p-4 text-body text-ink-muted">

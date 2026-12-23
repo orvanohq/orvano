@@ -57,6 +57,7 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { Loading, TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { serviceNav } from "@/shell/nav";
@@ -245,7 +246,7 @@ export function DeliveriesView({
           </p>
           {messages.isPending ? (
             <TableSkeleton label="Loading deliveries" />
-          ) : messages.isLoadingError ? (
+          ) : loadFailed(messages) ? (
             <LoadError
               error={messages.error}
               retry={() => void messages.refetch()}

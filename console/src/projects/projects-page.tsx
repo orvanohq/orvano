@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/states/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { LoadError } from "@/components/states/load-error";
+import { loadFailed } from "@/components/states/load-failed";
 import { projectsItem } from "@/shell/nav";
 
 import { NewProjectDialog } from "./new-project-dialog";
@@ -59,7 +60,7 @@ export function ProjectsPage() {
       <UpdateNotice />
       {projects.isPending ? (
         <ProjectCardsLoading />
-      ) : projects.isLoadingError ? (
+      ) : loadFailed(projects) || !projects.data ? (
         <LoadError
           error={projects.error}
           retry={() => void projects.refetch()}
