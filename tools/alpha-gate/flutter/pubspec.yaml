@@ -1,0 +1,19 @@
+# The gate's Flutter app (spec 0102, AC-15). The runner copies this folder out of the repo and replaces the marked line
+# with the released version, or with the stamped packages of a dry run.
+name: orvano_gate_flutter
+description: One Flutter app against the gate's server.
+publish_to: none
+version: 0.0.1
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  orvano_flutter: any # the runner writes this line
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

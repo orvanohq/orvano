@@ -73,6 +73,19 @@ export function agentToken(raw: string | undefined): string {
 export type SdkSource =
   { kind: "version"; version: string } | { kind: "tarball"; path: string };
 
+/** `--flutter-sdk`: `orvano_flutter` from pub.dev, or the folder with the two stamped Dart packages (local mode). */
+export type FlutterSource =
+  { kind: "version"; version: string } | { kind: "folder"; path: string };
+
+export function flutterSource(
+  folder: string | undefined,
+  version: string,
+): FlutterSource {
+  return folder === undefined
+    ? { kind: "version", version }
+    : { kind: "folder", path: folder };
+}
+
 export function sdkSource(raw: string | undefined, version: string): SdkSource {
   if (raw === undefined) {
     return { kind: "version", version };

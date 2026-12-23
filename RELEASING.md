@@ -14,9 +14,11 @@ Each release is also signed and attested (spec [0096](docs/specs/0096-supply-cha
 
 The workflow never reads a repository secret. npm, pub.dev and NuGet trust the workflow's own OIDC token, and only inside the `release` environment, which waits for your approval before anything becomes public. Writing to the tap, the bucket and the winget fork needs two stored credentials, so they are `release` environment secrets: only the `Publish` job reads them, after your approval. Signing and attesting need no secret either: `Publish` signs through its own OIDC token (Sigstore's Fulcio gives a short lived certificate for the workflow and tag, Rekor records it), so there is no signing key to store, rotate or leak.
 
+The first public beta has its own ordered list: [The first public beta](#the-first-public-beta).
+
 ## One time setup
 
-You do these once, by hand. The workflow never does them.
+You do these once, by hand. `.github/scripts/release-ready.sh all`, run signed in to `gh` as an admin, says which of them are still missing; it only reads. The workflow never does them.
 
 1. **The `release` environment.** In the repository settings, under Environments, create `release`:
    - add yourself as a required reviewer,
@@ -115,14 +117,16 @@ Do this after the release pipeline is merged, for `0.3.0-alpha.1`.
 
 Do this once, for the first release after spec 0077 merged, after steps 9 to 11 of the one time setup.
 
-1. In Actions, run the `Release` workflow by hand on `main` with the version you are about to tag. This is a dry run: it publishes nothing, and its `CLI channels` jobs prove every channel installs.
-2. Download its artifact `release-<version>`. Its `npm/` folder holds the seven CLI tarballs. Log in with `npm login`, then publish the six platform packages first and `@orvano/cli` last, so the launcher never points at a missing package:
+Publish a version made only for this, `0.0.0-bootstrap.1`, never the one you are about to tag. A version you publish by hand has no provenance, so `Fresh server check` would fail for it, and nobody could verify it.
+
+1. In Actions, run the `Release` workflow by hand on `main` with the version `0.0.0-bootstrap.1`. This is a dry run: it publishes nothing.
+2. Download its artifact `release-0.0.0-bootstrap.1`. Its `npm/` folder holds the seven CLI tarballs. Log in with `npm login`, then publish the six platform packages first and `@orvano/cli` last, so the launcher never points at a missing package:
 
    ```bash
-   cd npm && for f in orvano-cli-linux-*.tgz orvano-cli-darwin-*.tgz orvano-cli-win32-*.tgz; do npm publish "$f" --tag latest --access public --provenance=false; done && npm publish orvano-cli-<version>.tgz --tag latest --access public --provenance=false
+   cd npm && for f in orvano-cli-linux-*.tgz orvano-cli-darwin-*.tgz orvano-cli-win32-*.tgz; do npm publish "$f" --tag latest --access public --provenance=false; done && npm publish orvano-cli-0.0.0-bootstrap.1.tgz --tag latest --access public --provenance=false
    ```
 
-   As in the first release bootstrap, this one hand publish turns provenance off. `--tag latest` is what the workflow would use while no stable release exists (*Which tags a version gets*); npm 11 refuses a prerelease without an explicit `--tag`.
+   As in the first release bootstrap, this one hand publish turns provenance off. npm 11 refuses a prerelease without an explicit `--tag`; the first real release moves `latest` to itself.
 3. Give the `orvano:developers` team read and write on each of the seven packages, as for `orvano`:
 
    ```bash
@@ -130,13 +134,14 @@ Do this once, for the first release after spec 0077 merged, after steps 9 to 11 
    ```
 
 4. Do step 8 of the one time setup (the trusted publishers).
-5. Tag the commit the dry run used and push the tag (*Cut a release*). `Publish` skips the seven npm versions that exist, writes the formula and the Scoop manifest, and opens the winget pull request.
+5. Check it: `.github/scripts/release-ready.sh all` no longer names an npm package. Then cut the release as always; the workflow publishes the seven packages with provenance, writes the formula and the Scoop manifest, and opens the winget pull request.
+6. After that release, mark the bootstrap version as not for use: `npm deprecate "@orvano/cli@0.0.0-bootstrap.1" "Only made the package. Install a newer version."`, and the same for the six platform packages.
 
 ## Cut a release
 
-1. Pick the version. Alpha releases are `0.3.0-alpha.N`; the tag adds a `v`. The tag must be on `main`, and `main`'s CI must have passed on that exact commit. Use `main`'s tip after its CI is green: CI cancels a run when a newer push arrives, so an older commit may never have a green run, and `Check the tag` refuses it.
+1. Pick the version: `0.3.0-alpha.N` or `0.3.0-beta.N`; the tag adds a `v`. The tag must be on `main`, and `main`'s CI must have passed on that exact commit. Use `main`'s tip after its CI is green: CI cancels a run when a newer push arrives, so an older commit may never have a green run, and `Check the tag` refuses it.
 2. Run the skills eval on that commit (one time setup step 13): in Actions, run `Skills eval` on `main` with `only` left empty, and wait for it (up to about six hours; most runs take far less). Its job summary has one row per skill, plus the agent build gate's row (`reference-app`): Claude Code builds the whole board app from a prompt that names no skill, three times, and must pass at least two (`2 of 3 runs passed (2 needed)`); a run that read the checkout or the web fails with `isolation_breach`. If a skill fails, read its section and its transcript in the artifact `skills-eval-results-<attempt>`, fix the skill (or the product) in a pull request, and run the eval again on the new `main` tip. A rerun of the same run counts too: the gate reads the newest completed run on the commit. A run with `only` set never passes the gate.
-3. Optionally, run a dry run first: the `Release` workflow by hand with that version. Its artifact `release-<version>` holds exactly what would ship.
+3. Run `.github/scripts/release-ready.sh all`. `Check the tag` runs its first two parts again and refuses the tag when a package or a setting is missing, before anything is published. Optionally, run a dry run too: the `Release` workflow by hand with that version. Its artifact `release-<version>` holds exactly what would ship.
 4. Tag and push:
 
    ```bash
@@ -147,9 +152,10 @@ Do this once, for the first release after spec 0077 merged, after steps 9 to 11 
 6. `Publish` first checks the release App, the CLI channel setup (the tap and bucket repos, the winget fork), the templates repo and the skills repo, then promotes the tested images by digest and checks their SBOM and provenance survived, signs each promoted digest with cosign and verifies the signature, publishes npm (with provenance), pub.dev and NuGet, attests the release files and checks the attestation bundle, creates the GitHub Release with generated notes and its ten assets, writes the formula and the Scoop manifest, tags the skills in `orvanohq/skills`, opens the winget pull request, and mirrors the templates to `orvanohq/templates`. `Fresh server check` then downloads the bundle and `install.sh`, checks both against `SHA256SUMS`, runs the bundle with no login, and runs the CLI from npm and Homebrew. It also checks the release the way the docs page does, with no login to GHCR: `cosign verify` of all six images with the exact workflow and tag identity, each image's SBOM and provenance for both processors, `gh attestation verify` of the deploy bundle, `install.sh`, `SHA256SUMS` and the linux-x64 CLI archive (from GitHub's attestation store and from the bundle asset), the provenance of all eight npm packages, and `npm audit signatures`.
    - The winget pull request waits for Microsoft's review. Watch it on `microsoft/winget-pkgs` and answer what its bots or reviewers ask.
 
-7. For each alpha, run the private alpha gate against it on a fresh server (`tools/alpha-gate/README.md`, spec 0040), and add what it finds to [Known gaps in the alpha](https://orvano.dev/docs/start/known-gaps/).
+7. Read `Gate app` (spec 0102). It starts after `Publish`: it installs the release on a runner the way a user does, then runs the whole gate against it, with the todo app from npm, an agent's change over MCP and a Flutter app from pub.dev. Its report is the artifact `alpha-gate-<version>`. If it is red, the release is out and cannot be taken back: do not point `get.orvano.dev` at it and do not switch the texts, and fix forward (*After a bad release*). It runs on `http://localhost`, so for the first release of a kind also do the live run on a fresh server with a domain (`tools/alpha-gate/README.md`, spec 0040). Add what either finds to [Known gaps](website/src/content/docs/docs/start/known-gaps.mdx).
 
 8. Until the first stable release, point `get.orvano.dev` at this release's `install.sh` (one time setup step 14), then check it: `curl -fsSL https://get.orvano.dev | grep '^ORVANO_INSTALL_VERSION='` prints this version.
+9. From the first beta on, switch the texts to this version (*The first public beta*, step 8).
 
 Push one tag at a time, and wait for its run to finish. GitHub keeps only one waiting run per concurrency group, so a third tag pushed while one runs and one waits replaces the waiting one.
 
@@ -162,7 +168,41 @@ Push one tag at a time, and wait for its run to finish. GitHub keeps only one wa
 | Stable and the highest stable (`0.3.0`) | `0.3.0`, `0.3`, `0`, `latest` | `latest` | yes | move; `@orvano/cli` on `latest` |
 | Stable but older than the highest (`0.2.5` after `0.3.0`) | `0.2.5` | `backport` | no | stay; `@orvano/cli` on `backport` |
 
-"CLI channels" are Homebrew, Scoop and winget, and the dist tag of the seven CLI npm packages. Until the first stable release, every CLI channel follows the newest alpha.
+"CLI channels" are Homebrew, Scoop and winget, and the dist tag of the seven CLI npm packages. Until the first stable release, every CLI channel follows the newest prerelease.
+
+## The first public beta
+
+Everything the repo needs is in place (spec [0102](docs/specs/0102-public-beta/index.md)). These steps are yours, in this order. Each says how you know it worked.
+
+The recommended version is **`v0.3.0-beta.1`**, after one rehearsal as **`v0.3.0-alpha.4`**. The rehearsal is worth its time: the signing, the CLI channels, C#, the install script and the gate have never run on a real tag, and a version number cannot be used twice. From the first beta tag on every shipped migration is frozen, so a schema mistake the rehearsal finds is still cheap to fix.
+
+1. **Finish the one time setup.** Still open are step 7 (the NuGet policy and `NUGET_USER`), step 8 with *The CLI channels bootstrap*, step 11 (the winget fork, `WINGET_FORK_OWNER` and `WINGET_TOKEN`), step 13 (the `skills-eval` environment and its key) and step 15 (Dependabot's settings).
+   - *Check*: `.github/scripts/release-ready.sh all` says `ready`. Its lines that start with `later:` belong to steps 3 and 6.
+2. **Run `Skills eval`** on `main`'s tip and wait for it (*Cut a release*, step 2). Merge nothing until the tag is pushed, since the tag must be on that commit.
+   - *Check*: the run is green and its summary has a row for every skill and the build gate.
+3. **Rehearse with `v0.3.0-alpha.4`** (*Cut a release*, steps 3 to 7). While the run waits at `Publish`, set the new image packages public: `orvano-caddy`, `orvano-runtime-node22`, `orvano-runtime-dart3` and `orvano-runtime-dotnet10`, each linked to this repository with write access.
+   - *Check*: `Publish`, `Fresh server check` and `Gate app` are green, and `release-ready.sh all` has no line about an image.
+4. **Do the live run** of the gate on a fresh server with a domain ([its README](tools/alpha-gate/README.md)), with the install command of that release: `install.sh` from its assets. On the same server try `sudo orvano server backup` and `sudo orvano server status`. Then open the Flutter sample (`examples/flutter`) against it on a real phone; no machine does that for you.
+   - *Check*: the report says passed. Commit it as the README says; that closes feature 41.
+   - Something is wrong: fix it on `main` and rehearse again with the next alpha.
+5. **Tag `v0.3.0-beta.1`** the same way, with a new `Skills eval` run on the commit you tag. On the rehearsal's server run `sudo orvano server upgrade` once it is out: it moves an alpha that has `orvano server` to the beta, if no baseline changed in between.
+   - *Check*: the three jobs are green, and the release page shows the notes' opening and ten assets.
+6. **Point `get.orvano.dev`** at the release's `install.sh` (one time setup, step 14).
+   - *Check*: `curl -fsSL https://get.orvano.dev | grep '^ORVANO_INSTALL_VERSION='` prints `0.3.0-beta.1`.
+7. **Move npm's `latest`** for the SDK, which still names an old alpha, so that a plain `npm install orvano` is not a trap: `npm dist-tag add orvano@0.3.0-beta.1 latest`. Do it again after each beta. pub.dev has no such tag, so its pages keep telling people to name the version.
+   - *Check*: `npm view orvano dist-tags`.
+8. **Switch the texts.** On a branch, run `.github/scripts/beta-texts.py 0.3.0-beta.1`. It refuses unless the release is out and `get.orvano.dev` serves it. It changes the landing page, the install page, the README, `CONTRIBUTING.md`, `SECURITY.md`, the SDK pages and the skills together. Read `git diff`, open a pull request and merge it.
+   - *Check*: CI is green; `beta-texts.py --check` says every text names `0.3.0-beta.1`.
+9. **Publish the docs site.** No workflow does that yet, and the site that is up is an old build. Until it is replaced, `orvano.dev` says the wrong thing, so do not announce before this is done.
+   - *Check*: the landing page says *Public beta*, and `https://orvano.dev/docs/start/feedback/` opens.
+10. **Try it as a stranger**: a new server, only the landing page's command, then `/docs/start/first-app/`. Then say it is out.
+    - *Check*: [the issue chooser](https://github.com/orvanohq/orvano/issues/new/choose) shows two forms and two links and no blank issue.
+
+**A later beta** needs steps 2, 5, 6, 7 and 8, and an entry in [Breaking changes](website/src/content/docs/docs/operate/compatibility.mdx#breaking-changes) for everything it breaks, written in the pull request that breaks it. Put the same list at the top of the release notes.
+
+**The first stable release** needs texts of its own: `beta-texts.py` refuses it on purpose.
+
+**A bad beta**: see *After a bad release*. In short: fix forward, point `get.orvano.dev` back, say it at the top of the notes, and never edit a migration that shipped.
 
 ## Rerun a release
 
@@ -176,13 +216,17 @@ You cannot unpublish: npm, pub.dev, NuGet and the image tags keep that version f
 
 1. Fix the problem on `main` and release the next version (`0.3.0-alpha.3`).
 2. If the bad version could harm people, deprecate it with `npm deprecate orvano@<version> "<why>"` (and `@orvano/cli@<version>` the same way), retract it on pub.dev (the package's admin tab, within 7 days), deprecate it on nuget.org (the package's Manage page), and edit its GitHub Release notes to say what to use instead. The next release moves the formula, the Scoop manifest and `@orvano/cli`'s `latest` forward; close the winget pull request if it is still open.
-3. People who already run it upgrade by setting `ORVANO_VERSION` in `.env` and pulling ([Install a release](https://orvano.dev/docs/start/install-a-release/)).
+3. Point `get.orvano.dev` at the last good release until the fix is out, and check it as in *Cut a release*, step 8.
+4. Tell people who run the bad version what to do, at the top of its release notes. Either way goes through the CLI, which takes a backup and checks the database; a version changed by hand in `.env` skips both, and an older image refuses the newer database:
+   - `sudo orvano server upgrade` moves to the fix, once it is out,
+   - `sudo orvano server rollback` goes back to the version before, with the data from before the upgrade ([Upgrades](website/src/content/docs/docs/operate/upgrades.mdx)).
+5. Never repair a migration that shipped, even in a bad release. Somebody's server ran it. Add a new migration that puts things right; `release-freeze.sh` refuses the other way.
 
 ## Notes
 
 - The repository never holds a released version number. `Directory.Build.props` says `0.3.0-dev`, the SDK manifests say `0.0.0` with `private: true` and `publish_to: none`, so a stray local `npm publish` or `dart pub publish` refuses. The workflow stamps the version into copies. The C# package takes the version at pack time (`-p:Version`), so a local `dotnet pack` makes `0.3.0-dev`, which nobody can push without the owner's API key.
 - The CLI binaries carry no Apple or Windows code signature, so macOS and Windows may warn when you first run one from an archive. Their GitHub attestation proves where they came from, but the operating system does not read it. OS code signing needs paid certificates and stored secrets, so it waits for its own decision (spec 0096, follow up).
 - A dry run (a manual run, or a pull request touching the release files) builds the six images with their SBOM and provenance, pushes them to a registry inside the runner, promotes, and signs and verifies them with a key pair made for that run, so the image half of `Publish` is proven before a tag. Keyless signing, GitHub's attestation store and npm provenance only run on a tag; make the first tag after spec 0096 an alpha, and read `Fresh server check`.
-- The versions published by hand in the bootstraps (`--provenance=false`) have no npm provenance, and `Fresh server check` would fail its npm provenance step for such a version. Both bootstraps are behind you (tags up to `v0.3.0-alpha.3` exist), so every version the workflow publishes from now on has provenance; if you ever bootstrap a new package by hand, expect that step to fail for its first version.
+- The versions published by hand in the bootstraps (`--provenance=false`) have no npm provenance, and `Fresh server check` would fail its npm provenance step for such a version. So a new package is made with a version of its own (`0.0.0-bootstrap.1`), never with one you tag.
 - Candidate `sha-<commit>` image tags stay in GHCR until a cleanup is added; you may delete old ones by hand.
 - The npm organization is `orvano` (scope `@orvano`), not `orvanohq`, which is the GitHub organization. It also holds `@orvano/js` and `@orvano/nextjs` at 0.2.0, which the unscoped `orvano` package replaces; you may deprecate them with a pointer to `orvano`.

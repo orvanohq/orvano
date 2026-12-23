@@ -7,7 +7,8 @@
 # Run it on the server as a user in the docker group. It downloads the release's deploy bundle and SHA256SUMS from
 # GitHub, checks them, writes .env with new secrets and a setup token, starts the stack, waits for /healthz through
 # Caddy, writes the image digests to <dir>/digests.txt and prints the setup token once. --bundle takes a local archive
-# instead of the download, and --domain http://localhost serves plain HTTP (both for local.sh only). --reset removes
+# instead of the download, and --domain http://localhost serves plain HTTP (for local.sh and the
+# release workflow's gate job only). --reset removes
 # the stack, its volumes and the folder, so a failed gate run can start again from nothing.
 set -euo pipefail
 
@@ -121,7 +122,8 @@ setup_token="$(openssl rand -hex 16 | tr a-f A-F)"
   echo "ORVANO_EXECUTOR_TOKEN=$(openssl rand -base64 32)"
   echo "ORVANO_SETUP_TOKEN=$setup_token"
   echo "ORVANO_DOMAIN=$domain"
-  if [[ "$scheme" == http ]]; then echo "ORVANO_PUBLIC_URL=http://localhost"; fi
+  # Plain HTTP on localhost: Caddy takes the scheme from ORVANO_DOMAIN, so the two settings built from it are written out.
+  if [[ "$scheme" == http ]]; then printf 'ORVANO_PUBLIC_URL=http://localhost\nORVANO_SITES_DOMAIN=sites.localhost\n'; fi
   echo "ORVANO_BACKUP_PATH=$dir/backups"
 } >>"$dir/.env"
 chmod 600 "$dir/.env"
@@ -145,7 +147,7 @@ until curl -fsS --max-time 10 -o /dev/null "$url/healthz"; do
 done
 
 {
-  # Every image the stack runs: Orvano's two plus Postgres and Caddy, as the bundle pins them.
+  # Every image the stack runs, as the bundle pins them.
   (cd "$dir" && docker compose -p "$project" config --images) | sort -u | while read -r image; do
     digest="$(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{else}}{{.Id}} (built locally, no registry digest){{end}}' "$image")"
     printf '%s %s\n' "$image" "$digest"

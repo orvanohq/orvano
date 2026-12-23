@@ -1269,6 +1269,131 @@ expect_eq "only publish has attestations: write" "publish" "$(jobs_with '      a
 expect_eq "only fresh-server reads attestations" "fresh-server" "$(jobs_with '      attestations: read')"
 expect_eq "who has packages: write" "images
 publish" "$(jobs_with '      packages: write')"
+
+# --- The gate on every release (spec 0102, AC-14, AC-15) ---
+for gate_job in alpha-gate alpha-gate-dry-run; do
+  gate_block="$(job_block "$gate_job")"
+  [[ -n "$gate_block" ]] && ok || bad "there is no job $gate_job"
+  grep -q 'secrets\.\|environment:\|: write$' <<<"$gate_block" && bad "$gate_job reads a secret or may write" || ok
+  grep -q 'persist-credentials: false' <<<"$gate_block" && ok || bad "$gate_job keeps the checkout credentials"
+  grep -q -- '--require-flutter$' <<<"$gate_block" && ok || bad "$gate_job may leave the Flutter step out"
+  # What leaves the runner: three files by name, never the run folder with secrets.json.
+  expect_eq "$gate_job uploads" 'gate/report.md gate/report.json orvano/digests.txt' \
+    "$(sed -n 's|^            ${{ runner.temp }}/||p' <<<"$gate_block" | paste -sd' ' -)"
+  # The token is written to a file, then masked, and only then used.
+  expect_eq "$gate_job masks the token first" 'server-up.txt" ::add-mask:: ORVANO_GATE_SETUP_TOKEN' \
+    "$(grep -oE '>"\$RUNNER_TEMP/server-up\.txt"|::add-mask::|ORVANO_GATE_SETUP_TOKEN' <<<"$gate_block" | sed 's|.*/||' | paste -sd' ' -)"
+done
+grep -qx "    needs: \[prepare, publish\]" < <(job_block alpha-gate) && ok || bad "the gate does not wait for Publish"
+grep -q -- '--cli\|--sdk\|--flutter-sdk\|--bundle' < <(job_block alpha-gate) && bad "the gate on a tag does not use only published packages" || ok
+
+# --- What a release needs outside the repo (spec 0102, AC-19), against a fake curl and gh ---
+rd="$work/ready"
+mkdir -p "$rd/bin"
+ready_sh="$scripts/release-ready.sh"
+cat >"$rd/bin/curl" <<'FAKE'
+#!/usr/bin/env bash
+# READY_MISSING and READY_DOWN: space separated ends of addresses that answer 404 and 503.
+url="${!#}"
+[[ "$url" == https://ghcr.io/token* ]] && { echo '{"token":"t"}'; exit 0; }
+for end in ${READY_MISSING:-}; do [[ "$url" == *"$end" ]] && { printf 404; exit 0; }; done
+for end in ${READY_DOWN:-}; do [[ "$url" == *"$end" ]] && { printf 503; exit 0; }; done
+printf 200
+FAKE
+cat >"$rd/bin/gh" <<'FAKE'
+#!/usr/bin/env bash
+case "$*" in
+  "variable list"*) printf '%s\n' ${READY_VARIABLES:-} ;;
+  *"/environments"*) printf '%s\n' ${READY_ENVIRONMENTS:-} ;;
+  *"--env release "*) printf '%s\n' ${READY_RELEASE_SECRETS:-} ;;
+  *"--env skills-eval "*) printf '%s\n' ${READY_EVAL_SECRETS:-} ;;
+  *) echo "fake gh: no answer for $*" >&2; exit 2 ;;
+esac
+FAKE
+chmod +x "$rd/bin/curl" "$rd/bin/gh"
+ready() { # mode, then VAR=value pairs
+  local mode="$1"; shift
+  env -u GITHUB_REPOSITORY PATH="$rd/bin:$PATH" RELEASE_APP_CLIENT_ID=Iv1 NUGET_USER=n WINGET_FORK_OWNER=w "$@" "$ready_sh" "$mode" 2>&1
+}
+out="$(ready check)" && ok || bad "release-ready check failed: $out"
+expect_eq "nothing missing" "ready: every package and setting a release needs is there." "$out"
+ready_refuses() { # name, wanted text, mode, VAR=value pairs
+  local name="$1" want="$2" out; shift 2
+  if out="$(ready "$@")"; then bad "release-ready should refuse $name"; else ok; fi
+  grep -qF "$want" <<<"$out" && ok || bad "release-ready $name: wanted '$want', got: $out"
+}
+ready_refuses "a missing CLI package" "npm has no package @orvano/cli-win32-arm64" check READY_MISSING=@orvano%2fcli-win32-arm64
+ready_refuses "a missing Dart package" "pub.dev has no package orvano_flutter" check READY_MISSING=packages/orvano_flutter
+ready_refuses "a registry that is down" "npm answered 503 for orvano," check READY_DOWN=org/orvano
+ready_refuses "no NuGet user" "one time setup, step 7" check NUGET_USER=
+ready_refuses "no winget fork" "one time setup, step 11" check WINGET_FORK_OWNER=
+ready_refuses "no release App" "one time setup, step 10" check RELEASE_APP_CLIENT_ID=
+ready check WINGET_FORK_OWNER= CLI_CHANNELS=false >/dev/null && ok || bad "a version that moves no channel needs no winget fork"
+out="$(ready report NUGET_USER=)" && ok || bad "release-ready report failed the run"
+grep -q '^::notice .*NUGET_USER' <<<"$out" && ok || bad "release-ready report printed no notice: $out"
+ready_all=(READY_VARIABLES="RELEASE_APP_CLIENT_ID=a NUGET_USER=b WINGET_FORK_OWNER=c" READY_ENVIRONMENTS="release skills-eval"
+  READY_RELEASE_SECRETS="RELEASE_APP_PRIVATE_KEY WINGET_TOKEN" READY_EVAL_SECRETS=ANTHROPIC_API_KEY)
+out="$(ready all "${ready_all[@]}" READY_MISSING="orvano-caddy/tags/list get.orvano.dev")" && ok || bad "release-ready all failed: $out"
+grep -q '^later: ghcr.io/orvanohq/orvano-caddy' <<<"$out" && grep -q '^later: get.orvano.dev' <<<"$out" && ok || bad "release-ready all has no later lines: $out"
+ready_refuses "no eval environment" "one time setup, step 13" all "${ready_all[@]}" READY_ENVIRONMENTS=release
+ready_refuses "no eval key" "ANTHROPIC_API_KEY" all "${ready_all[@]}" READY_EVAL_SECRETS=
+ready_refuses "no winget token" "no secret WINGET_TOKEN" all "${ready_all[@]}" READY_RELEASE_SECRETS=RELEASE_APP_PRIVATE_KEY
+ready_refuses "variables only in the caller's shell" "NUGET_USER is not set" all "${ready_all[@]}" READY_VARIABLES="RELEASE_APP_CLIENT_ID=a"
+ready_step="$(job_block prepare)"
+grep -qF 'release-ready.sh "$MODE"' <<<"$ready_step" && ok || bad "prepare does not run release-ready.sh"
+expect_eq "release-ready names the images of release-images.sh" "$("$images_sh" list | paste -sd' ' -)" \
+  "$(sed -n 's/^ *for image in \(.*\); do$/\1/p' "$ready_sh")"
+
+# --- The migration freeze (spec 0102, AC-5), on a throwaway repo ---
+fz="$work/freeze"
+fz_file=server/tests/Orvano.UnitTests/Migrations/fingerprints.json
+mkdir -p "$fz/.github/scripts" "$fz/docs/specs/0102-public-beta" "$fz/${fz_file%/*}"
+cp "$scripts/release-freeze.sh" "$scripts/release-version.sh" "$fz/.github/scripts/"
+touch "$fz/docs/specs/0102-public-beta/index.md"
+h1="$(printf 'a%.0s' {1..64})" h2="$(printf 'b%.0s' {1..64})"
+fz_git() { git -C "$fz" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
+fz_write() { printf '%s\n' "$1" >"$fz/$fz_file"; }
+fz_commit() { fz_git add -A && fz_git commit -qm "$1"; }
+freeze() { (cd "$fz" && .github/scripts/release-freeze.sh 2>&1); }
+freeze_refuses() { # name, wanted text
+  local out
+  if out="$(freeze)"; then bad "release-freeze should refuse $1"; else ok; fi
+  grep -qF "$2" <<<"$out" && ok || bad "release-freeze $1: wanted '$2', got: $out"
+}
+fz_git init -q
+fz_write "{\"core\": {\"2_Initial\": \"$h1\"}, \"auth\": {\"2_InitialAuth\": \"$h1\"}}"
+fz_commit one
+freeze_refuses "a checkout without tags" "no release tag"
+fz_git tag v0.3.0-alpha.4
+fz_write "{\"core\": {\"3_Initial\": \"$h2\"}, \"auth\": {\"2_InitialAuth\": \"$h1\"}}"
+grep -q "No frozen release yet" < <(freeze) && ok || bad "an alpha froze a baseline: $(freeze)"
+fz_commit two
+fz_git tag v0.3.0-beta.1
+fz_git tag vNext
+expect_eq "nothing changed" "Every migration that shipped in v0.3.0-beta.1 is unchanged." "$(freeze)"
+fz_write "{\"core\": {\"3_Initial\": \"$h2\", \"4_Add\": \"$h1\"}, \"auth\": {\"2_InitialAuth\": \"$h1\"}, \"new\": {\"1_InitialNew\": \"$h1\"}}"
+freeze >/dev/null && ok || bad "a new migration and a new schema should pass: $(freeze)"
+fz_write "{\"core\": {\"5_Initial\": \"$h2\"}, \"auth\": {\"2_InitialAuth\": \"$h1\"}}"
+freeze_refuses "a baseline generated again" "core/3_Initial shipped in v0.3.0-beta.1 and is gone"
+fz_write "{\"core\": {\"3_Initial\": \"$h2\"}}"
+freeze_refuses "a dropped schema" "auth/2_InitialAuth shipped"
+fz_write "{\"core\": {\"3_Initial\": \"$h2\", \"2_Early\": \"$h1\"}, \"auth\": {\"2_InitialAuth\": \"$h1\"}}"
+freeze_refuses "an earlier ID" "core/2_Early is new but sorts before 3_Initial"
+fz_write "{\"core\": {\"3_Initial\": \"$h1\"}, \"auth\": {\"2_InitialAuth\": \"$h1\"}}"
+freeze_refuses "a changed migration" "core/3_Initial shipped in v0.3.0-beta.1 with another content"
+printf '# why\ncore 3_Initial %s 0102\n' "$h1" >"$fz/.github/frozen-migrations.txt"
+freeze >/dev/null && ok || bad "a recorded exception should pass: $(freeze)"
+printf 'core 3_Initial %s 0102\n' "$h2" >"$fz/.github/frozen-migrations.txt"
+freeze_refuses "an exception with a stale hash" "does not have the hash"
+printf 'core 3_Initial %s 9999\n' "$h1" >"$fz/.github/frozen-migrations.txt"
+freeze_refuses "an exception with no spec" "there is no spec 9999"
+rm "$fz/.github/frozen-migrations.txt"
+fz_git rm -q --cached "$fz_file" && mv "$fz/$fz_file" "$fz/kept.json" && fz_commit three && fz_git tag v0.3.0
+mkdir -p "$fz/${fz_file%/*}" && mv "$fz/kept.json" "$fz/$fz_file"
+freeze_refuses "a frozen tag without the file" "v0.3.0 has no readable"
+grep -qF 'release-freeze.sh' < <(job_block prepare) && ok || bad "prepare does not run release-freeze.sh"
+grep -qF 'release-freeze.sh' "$root/.github/workflows/ci.yml" && ok || bad "CI does not run release-freeze.sh"
+
 dry_job="$(job_block images-dry-run)"
 grep -qE '^      (packages|id-token|attestations|contents): write$' <<<"$dry_job" && bad "images-dry-run may write" || ok
 grep -q 'secrets\.\|environment:\|login-action' <<<"$dry_job" && bad "images-dry-run logs in or reads a secret" || ok
@@ -1356,6 +1481,19 @@ fi
 # The docs page (AC-13): its commands use the identity, issuer and gh flags the workflow checks with.
 page="$root/website/src/content/docs/docs/operate/verify-a-release.mdx"
 fresh_job="$(job_block fresh-server)"
+
+# Spec 0102, AC-8: the check writes every variable the shipped compose.yaml requires (${NAME:?...}), so a new one fails
+# here and not on a tag. .env.example, which the job copies first, pins ORVANO_VERSION.
+fresh_env_lacks() { # compose file: the required variables that neither .env.example nor the job's printf sets
+  local name written
+  written="$(grep -E "^ *printf 'POSTGRES_PASSWORD=" <<<"$fresh_job" | grep -oE '[A-Z][A-Z0-9_]*=%s')"
+  while read -r name; do
+    grep -qE "^$name=.+" "$root/deploy/.env.example" || grep -qx "$name=%s" <<<"$written" || echo "$name"
+  done < <(grep -oE '\$\{[A-Z][A-Z0-9_]*:\?' "$1" | sed -E 's/^\$\{//; s/:\?$//' | sort -u)
+}
+expect_eq "fresh-server writes every required variable" "" "$(fresh_env_lacks "$root/deploy/compose.yaml")"
+printf 'services: {a: {environment: {A: "${POSTGRES_PASSWORD:?x}", B: "${ORVANO_NEW_THING:?x}"}}}\n' >"$work/one-more.yaml"
+expect_eq "a new required variable is noticed" "ORVANO_NEW_THING" "$(fresh_env_lacks "$work/one-more.yaml")"
 page_identity='--certificate-identity "https://github.com/orvanohq/orvano/.github/workflows/release.yml@refs/tags/v$VERSION"'
 workflow_identity='identity="https://github.com/$REPOSITORY/.github/workflows/release.yml@refs/tags/v$VERSION"'
 grep -qF -- "$page_identity" "$page" && ok || bad "the docs page lost the exact identity"
@@ -1375,6 +1513,78 @@ for text in '--certificate-oidc-issuer https://token.actions.githubusercontent.c
 done
 expect_eq "the page's image loop is the list" "$("$images_sh" list | paste -sd' ' -)" \
   "$(sed -n 's/^for image in \(.*\); do$/\1/p' "$page")"
+
+# --- The release notes' opening and the texts that turn with the beta (spec 0102, AC-2, AC-17) ---
+notes="$("$scripts/release-notes.sh" 0.3.0-beta.1)"
+[[ "$notes" == "Orvano 0.3.0-beta.1. A prerelease:"* && "$notes" == *"/issues/new/choose"* && "$notes" == *"#breaking-changes"* ]] && ok || bad "the notes of a beta: $notes"
+[[ "$("$scripts/release-notes.sh" 0.3.0)" == *prerelease* ]] && bad "a stable release is called a prerelease" || ok
+"$scripts/release-notes.sh" nonsense >/dev/null 2>&1 && bad "notes for a version that is none" || ok
+grep -qF 'release-notes.sh" "$VERSION"' "$workflow" && grep -qF -- '--notes "$notes" --generate-notes' "$workflow" && ok || bad "Publish does not use the notes' opening"
+while read -r page_file; do
+  [[ -f "$root/$page_file" ]] && ok || bad "the notes link to $page_file, which does not exist"
+done < <(grep -oE 'website/src/content/[a-z/-]+\.mdx' <<<"$notes" | sort -u)
+
+(cd "$root" && "$scripts/beta-texts.py" --check >/dev/null) && ok || bad "beta-texts.py --check fails on this checkout"
+# A copy of the files as they are here, committed or not, in a repo of its own.
+texts="$work/texts"
+fresh_texts() {
+  rm -rf "$texts" && mkdir -p "$texts"
+  (cd "$root" && git ls-files -co --exclude-standard -- README.md CONTRIBUTING.md SECURITY.md .github website/src skills console/src deploy sdks cli/npm templates |
+    while IFS= read -r one; do [[ -f "$one" ]] && printf '%s\n' "$one"; done | tar -cf - -T -) | tar -xf - -C "$texts"
+  git -C "$texts" init -q
+}
+texts_sum() { (cd "$texts" && find . -path ./.git -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 cat | git hash-object --stdin); }
+switch() { (cd "$texts" && "$scripts/beta-texts.py" "$@" 2>&1); }
+fresh_texts
+if [[ "$(cat "$texts/.github/docs-version")" == *-alpha.* ]]; then
+  before="$(texts_sum)"
+  out="$(switch 0.3.0-alpha.9 --offline)" && bad "an alpha switched the texts" || ok
+  out="$(switch 0.2.0-beta.1 --offline)" && bad "an older version switched the texts" || ok
+  out="$(switch 0.3.0 --offline)" && bad "a stable version switched the texts" || ok
+  # What is out is read with curl, so files stand in for GitHub and get.orvano.dev.
+  mkdir -p "$work/out/v0.3.0-beta.1"
+  export BETA_TEXTS_RELEASES="file://$work/out" BETA_TEXTS_GET="file://$work/get"
+  out="$(switch 0.3.0-beta.1)" && bad "a release that is not out switched the texts" || ok
+  [[ "$out" == *"is not out"* ]] && ok || bad "not out: $out"
+  echo 'ORVANO_INSTALL_VERSION="0.3.0-beta.1"' >"$work/out/v0.3.0-beta.1/install.sh"
+  out="$(switch 0.3.0-beta.1)" && bad "a silent get.orvano.dev switched the texts" || ok
+  [[ "$out" == *"does not answer"* ]] && ok || bad "no answer: $out"
+  echo 'ORVANO_INSTALL_VERSION="0.3.0-alpha.4"' >"$work/get"
+  out="$(switch 0.3.0-beta.1)" && bad "another version at get.orvano.dev switched the texts" || ok
+  [[ "$out" == *"serves another script"* ]] && ok || bad "another script: $out"
+  expect_eq "a refused switch changes nothing" "$before" "$(texts_sum)"
+  # One text gone: named, and nothing written.
+  sed 's/The public beta is not out yet\./It is not out./' "$root/website/src/pages/index.astro" >"$texts/website/src/pages/index.astro"
+  before="$(texts_sum)"
+  out="$(switch 0.3.0-beta.1 --offline)" && bad "a missing text was not noticed" || ok
+  [[ "$out" == *"website/src/pages/index.astro has not exactly one"* ]] && ok || bad "missing text: $out"
+  expect_eq "a missing text changes nothing" "$before" "$(texts_sum)"
+  # The switch.
+  fresh_texts
+  cp "$work/out/v0.3.0-beta.1/install.sh" "$work/get"
+  out="$(switch 0.3.0-beta.1)" && ok || bad "the switch: $out"
+  expect_eq "the recorded version" "0.3.0-beta.1" "$(cat "$texts/.github/docs-version")"
+  grep -rqF "0.3.0-alpha.3" "$texts/website/src" "$texts/skills" "$texts/README.md" && bad "a page still names the alpha" || ok
+  grep -q "data-not-live" "$texts/website/src/pages/index.astro" && bad "the landing page still says the command does not work" || ok
+  grep -q 'Until `get.orvano.dev` is live' "$texts/website/src/content/docs/docs/start/install.mdx" && bad "the install page still says it is not live" || ok
+  switch --check >/dev/null && ok || bad "--check after the switch"
+  # A second run changes nothing, and the next version goes through the same script.
+  before="$(texts_sum)"
+  out="$(switch 0.3.0-beta.1 --offline)" && ok || bad "a second run: $out"
+  expect_eq "a second run changes nothing" "$before" "$(texts_sum)"
+  out="$(switch 0.3.0-beta.2 --offline)" && ok || bad "the next beta: $out"
+  grep -qF "orvano: 0.3.0-beta.2" "$texts/website/src/content/docs/docs/sdks/dart.mdx" && ok || bad "the Dart page after the next beta"
+  # What --check finds after the switch.
+  printf '\nOrvano is in alpha. Use 0.3.0-beta.1.\n' >>"$texts/README.md"
+  out="$(switch --check)" && bad "--check missed an old text" || ok
+  [[ "$out" == *"names 0.3.0-beta.1; the texts name 0.3.0-beta.2"* && "$out" == *"still says alpha"* ]] && ok || bad "--check says: $out"
+  unset BETA_TEXTS_RELEASES BETA_TEXTS_GET
+else
+  # The switch was made, so only the next version is left to try.
+  next="$(python3 -c 'import sys; a, b = sys.argv[1].rsplit(".", 1); print(f"{a}.{int(b) + 1}")' "$(cat "$texts/.github/docs-version")")"
+  out="$(switch "$next" --offline)" && ok || bad "the next version: $out"
+  switch --check >/dev/null && ok || bad "--check after the next version"
+fi
 
 printf '%d passed, %d failed\n' "$passed" "$failed"
 ((failed == 0))

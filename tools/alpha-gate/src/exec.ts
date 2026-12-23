@@ -54,6 +54,40 @@ export function run(
   });
 }
 
+/** What npm and pub print when a registry does not list a version yet. */
+const notListedYet =
+  /\bETARGET\b|No matching version found|\bE404\b|doesn't match any versions|could not find package/;
+
+/**
+ * Like `runOk`, for an install that asks for a version published minutes ago: a registry's listing can lag, so a
+ * refusal that says the version is unknown is tried again for `forMs`. Any other failure stops at once.
+ */
+export async function runOkWhenListed(
+  program: string,
+  args: readonly string[],
+  options: RunOptions = {},
+  forMs = 10 * 60_000,
+  everyMs = 15_000,
+): Promise<Ran> {
+  const until = Date.now() + forMs;
+  for (;;) {
+    const ran = await run(program, args, options);
+    if (
+      ran.code === 0 ||
+      !notListedYet.test(ran.stderr + ran.stdout) ||
+      Date.now() + everyMs > until
+    ) {
+      if (ran.code !== 0) {
+        throw new StepFailure(
+          `${[program, ...args].join(" ")} exited ${ran.code}:\n${ran.stderr || ran.stdout}`,
+        );
+      }
+      return ran;
+    }
+    await new Promise((done) => setTimeout(done, everyMs));
+  }
+}
+
 /** Runs and fails the step unless the program exits 0. */
 export async function runOk(
   program: string,

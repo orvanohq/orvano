@@ -18,6 +18,7 @@ function report(dir: string): Report {
       digests: "",
       sdk: "packed",
       cli: "--cli x",
+      flutter: "stamped",
       commit: "abc",
     },
     dir,
