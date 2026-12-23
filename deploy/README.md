@@ -161,10 +161,11 @@ sudo mkdir -p /opt/orvano/backups && sudo chown 1654:1654 /opt/orvano/backups &&
 
 ### The SQL console logins
 
-Each database of a project gets one more Postgres login for the [SQL console](https://orvano.dev/docs/database/sql-console/), named after its schema with `_sql` added (`prj_<id>_sql` for the `default` database). It can only read that database's tables, and Orvano sets its password itself, derived from `POSTGRES_PASSWORD`, the first time someone runs a query. The bundled Postgres needs nothing. If you point Orvano at your own Postgres, two things matter:
+Each database of a project gets one more Postgres login for the [SQL console](https://orvano.dev/docs/database/sql-console/), named after its schema with `_sql` added (`prj_<id>_sql` for the `default` database). It can only read that database's tables, and Orvano sets its password itself, derived from `POSTGRES_PASSWORD`, the first time someone runs a query. The bundled Postgres needs nothing. If you point Orvano at your own Postgres, three things matter:
 
 - These logins sign in with a password (SCRAM), so `pg_hba.conf` must accept `scram-sha-256` for them: a line for `all` users, or on Postgres 16 and later the user pattern `/^prj_.*_sql$/`.
 - With `log_statement` set to `ddl` or `all`, Postgres logs every console query and the password verifier Orvano sends when it sets a login's password. Keep the default, `none`, or treat those logs as secret.
+- When Orvano's database owner is not a superuser, the console stays off (`db.sql_unavailable`) until an administrator runs [one statement](https://orvano.dev/docs/database/sql-console/#a-postgres-of-your-own), again after a restore onto a new database.
 
 ### Client addresses behind a proxy
 

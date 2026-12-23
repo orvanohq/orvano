@@ -185,7 +185,7 @@ internal sealed partial class RecheckApprovalsJob(
                 continue;
             }
 
-            var capped = await cap.CheckAsync(connection, transaction, approval, target.RequiredScope, now, cancellationToken).ConfigureAwait(false);
+            var capped = await cap.CheckAsync(connection, transaction, approval, target.RequiredScope, now, hold: false, cancellationToken).ConfigureAwait(false);
             var reason = capped.VoidReason ?? check.VoidReason;
             if (reason is not null)
             {

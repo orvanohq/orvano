@@ -45,6 +45,11 @@ public sealed partial class DatabaseStartup
 
         await _appLogin.EnsureAsync(connection, cancellationToken).ConfigureAwait(false);
         await DatabaseGrants.HardenAsync(connection, _owner.Logins, cancellationToken).ConfigureAwait(false);
+        if (!await DatabaseGrants.ReserveFunctionsAsync(connection, _owner.Logins, cancellationToken).ConfigureAwait(false))
+        {
+            LogConsoleOff(_logger);
+        }
+
         var path = await MigrationPath.ReadAsync(_registry, _services, connection, cancellationToken).ConfigureAwait(false);
         if (!path.CanMigrate)
         {
@@ -101,6 +106,9 @@ public sealed partial class DatabaseStartup
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The SQL console is off: the database's owner login is no superuser, so an administrator has to run the one statement on https://orvano.dev/docs/database/sql-console/#a-postgres-of-your-own first")]
+    private static partial void LogConsoleOff(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The permission functions in orvano_rls are in place")]
     private static partial void LogRlsRuntime(ILogger logger);

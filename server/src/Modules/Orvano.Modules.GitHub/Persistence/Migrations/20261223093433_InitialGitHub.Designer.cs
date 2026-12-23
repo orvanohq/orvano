@@ -12,7 +12,7 @@ using Orvano.Modules.GitHub.Persistence;
 namespace Orvano.Modules.GitHub.Persistence.Migrations
 {
     [DbContext(typeof(GitHubDbContext))]
-    [Migration("20261213081251_InitialGitHub")]
+    [Migration("20261223093433_InitialGitHub")]
     partial class InitialGitHub
     {
         /// <inheritdoc />
@@ -109,6 +109,11 @@ namespace Orvano.Modules.GitHub.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("delivery_id");
 
+                    b.Property<byte[]>("BodyHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("body_hash");
+
                     b.Property<string>("Event")
                         .IsRequired()
                         .HasColumnType("text")
@@ -121,11 +126,17 @@ namespace Orvano.Modules.GitHub.Persistence.Migrations
                     b.HasKey("DeliveryId")
                         .HasName("pk_deliveries");
 
+                    b.HasIndex("BodyHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_deliveries_body_hash");
+
                     b.HasIndex("ReceivedAt")
                         .HasDatabaseName("ix_deliveries_received_at");
 
                     b.ToTable("deliveries", "github", t =>
                         {
+                            t.HasCheckConstraint("ck_deliveries_body_hash", "octet_length(body_hash) = 32");
+
                             t.HasCheckConstraint("ck_deliveries_event", "event ~ '^[a-z_]{1,64}$'");
                         });
                 });

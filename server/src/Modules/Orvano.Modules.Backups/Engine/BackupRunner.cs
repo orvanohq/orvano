@@ -224,6 +224,10 @@ internal sealed partial class BackupRunner(
             else
             {
                 arguments.Add("--exclude-table-data-and-children=logs.entries");
+
+                // Rights on Postgres's own functions (spec 0101, AC-2) belong to a server, not to its data: startup sets
+                // them, and a dump that carried them would name logins the target may not have.
+                arguments.Add("--exclude-schema=pg_catalog");
             }
 
             files.Add(await WriteFileAsync(writer, key, BackupManifest.DatabaseFile, "database", async (output, token) =>

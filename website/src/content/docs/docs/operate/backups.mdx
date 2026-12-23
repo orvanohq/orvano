@@ -107,7 +107,7 @@ sudo orvano server restore --from /srv/old-backups
 
 When the backups are in S3, point the new server's `.env` at the same bucket instead and leave out `--from`.
 
-The new server comes back with every project, user, key, function and site of the old one. Sign in with the old admin account. If the domain changed, update `ORVANO_DOMAIN` and the DNS records; the [setup check](/docs/start/setup-check/) shows what is left.
+The new server comes back with every project, user, key, function and site of the old one. Sign in with the old admin account. If the domain changed, update `ORVANO_DOMAIN` and the DNS records; the [setup check](/docs/start/setup-check/) shows what is left. On a Postgres of your own whose owner login is not a superuser, turn the SQL console on again with [its one statement](/docs/database/sql-console/#a-postgres-of-your-own): a restore makes a new database, and no backup carries that.
 
 A restore drops and creates Orvano's database, so its login needs `CREATEDB`, ownership of the database and the `pg_signal_backend` role (the Compose login is a superuser and has all three). If your database is an external PostgreSQL where it may not have them, make an empty database yourself and add `--into-empty`.
 

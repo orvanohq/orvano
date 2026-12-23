@@ -94,7 +94,7 @@ internal sealed partial class ApprovalDecisions(
 
         var target = targets.SingleOrDefault(t => t.Kind == approval.Kind)
             ?? throw new InvalidOperationException($"No approval target handles the kind '{approval.Kind}'.");
-        var capped = await cap.CheckAsync(connection, raw, approval, target.RequiredScope, now, cancellationToken).ConfigureAwait(false);
+        var capped = await cap.CheckAsync(connection, raw, approval, target.RequiredScope, now, hold: true, cancellationToken).ConfigureAwait(false);
         if (capped.VoidReason is { } capReason)
         {
             approval.Void(person, capReason, now);

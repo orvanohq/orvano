@@ -25,7 +25,20 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
     /// <summary>The <c>application_name</c> of every console connection.</summary>
     public const string ApplicationName = "orvano-sql";
 
+    /// <summary>
+    /// The functions of <c>pg_catalog</c> (as <c>p</c>, a <c>pg_proc</c> row) a console login must not run (spec 0101, AC-2):
+    /// they reach past the project's schema to every session of the server. <see cref="DatabaseGrants.ReserveFunctionsAsync"/>
+    /// takes them from <c>PUBLIC</c>, and <see cref="OpenAsync"/> refuses a login that still has one.
+    /// </summary>
+    internal const string ReservedFunctions = """
+        p.pronamespace = 'pg_catalog'::pg_catalog.regnamespace
+          AND (p.proname ~ '^pg_(try_)?advisory_' OR p.proname IN ('pg_notify', 'pg_logical_emit_message'))
+        """;
+
     private const string Attributes = "LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS";
+
+    private const string HasReservedFunction =
+        "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_proc p WHERE " + ReservedFunctions + " AND pg_catalog.has_function_privilege(p.oid, 'EXECUTE'))";
 
     private static readonly byte[] Salt = Encoding.UTF8.GetBytes("orvano/db/sql-login/v1");
 
@@ -235,8 +248,8 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
     /// <summary>
     /// Opens a fresh, unpooled connection as the project's SQL login (AC-7). The password is set lazily: when Postgres
     /// answers <c>28P01</c>, the password is set through the owner pool that has no logger and the open is tried once
-    /// more (AC-14). Throws <see cref="ProjectSqlLoginUnavailableException"/> when the role is missing or the second try
-    /// fails; any other <see cref="NpgsqlException"/> passes through.
+    /// more (AC-14). Throws <see cref="ProjectSqlLoginUnavailableException"/> when the role is missing, the second try
+    /// fails or the login can run one of the <see cref="ReservedFunctions"/> (spec 0101, AC-2); any other <see cref="NpgsqlException"/> passes through.
     /// </summary>
     /// <param name="project">The project.</param>
     /// <param name="database">The database whose login opens (spec 0094, AC-17).</param>
@@ -302,6 +315,17 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
         try
         {
             var connection = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            await using (var check = new NpgsqlCommand(HasReservedFunction, connection))
+            {
+                if (await check.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not false)
+                {
+                    await connection.DisposeAsync().ConfigureAwait(false);
+                    throw new ProjectSqlLoginUnavailableException(
+                        "The SQL console is off on this server: its login could still take locks that every project shares, and Orvano's database owner may not change that. "
+                        + "A Postgres administrator turns the console on with the one statement on the SQL console docs page.");
+                }
+            }
+
             return new ProjectSqlConnection(source, connection);
         }
         catch

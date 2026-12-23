@@ -36,6 +36,21 @@ internal static partial class WebhookSignature
     private static partial Regex HeaderPattern();
 }
 
+/// <summary>Whether a signed body is one its unsigned <c>X-GitHub-Event</c> header may name (spec 0101, AC-15).</summary>
+internal static class WebhookBody
+{
+    /// <summary>The events that do something here must carry the fields only they have; any other event is ignored anyway.</summary>
+    public static bool Fits(string eventName, JsonElement body) => eventName switch
+    {
+        "push" => Has(body, "ref") && Has(body, "after"),
+        "pull_request" => Has(body, "pull_request") && Has(body, "number"),
+        "ping" => Has(body, "zen"),
+        _ => true,
+    };
+
+    private static bool Has(JsonElement body, string name) => body.ValueKind == JsonValueKind.Object && body.TryGetProperty(name, out _);
+}
+
 /// <summary>What a verified <c>push</c> asks for (spec 0066, AC-7).</summary>
 /// <param name="Push">The push to route, or null when it is ignored.</param>
 /// <param name="Outcome"><c>accepted</c> with a push, else <c>ignored</c>, <c>stale</c> or <c>invalid</c>.</param>

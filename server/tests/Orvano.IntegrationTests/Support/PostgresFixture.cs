@@ -34,7 +34,26 @@ public sealed class PostgresFixture : IAsyncLifetime
         return CreateDatabaseAsync($"owner_{n}", $"db_{n}");
     }
 
-    private async Task<string> CreateDatabaseAsync(string owner, string database)
+    /// <summary>
+    /// What an administrator runs once on a Postgres whose Orvano owner is no superuser (spec 0101, AC-2), read from the
+    /// docs page, so the suite proves the published text.
+    /// </summary>
+    public static string AdministratorStatement(string owner)
+    {
+        var page = File.ReadAllText(Path.Combine(ContractCases.RepoRoot, "website", "src", "content", "docs", "docs", "database", "sql-console.mdx"));
+        var start = page.IndexOf("<<'SQL'\n", StringComparison.Ordinal) + "<<'SQL'\n".Length;
+        var statement = page[start..page.IndexOf("\nSQL\n", start, StringComparison.Ordinal)];
+        return statement.Replace("'orvano'", $"'{owner}'", StringComparison.Ordinal).Replace("'orvano_app'", $"'{owner}_app'", StringComparison.Ordinal);
+    }
+
+    /// <summary>A fresh database whose administrator ran nothing for it.</summary>
+    public Task<string> CreateUntouchedDatabaseAsync()
+    {
+        var n = Interlocked.Increment(ref _databases);
+        return CreateDatabaseAsync($"owner_{n}", $"db_{n}", touched: false);
+    }
+
+    private async Task<string> CreateDatabaseAsync(string owner, string database, bool touched = true)
     {
         await using var connection = new NpgsqlConnection(SuperuserConnectionString);
         await connection.OpenAsync();
@@ -45,6 +64,16 @@ public sealed class PostgresFixture : IAsyncLifetime
                  })
         {
             await using var command = new NpgsqlCommand(sql, connection);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        if (touched)
+        {
+            // Not pooled: a superuser's idle connection would keep the owner login from dropping its own database.
+            var superuser = SuperuserFor(new NpgsqlConnectionStringBuilder { Database = database }.ConnectionString);
+            await using var inside = new NpgsqlConnection(superuser + ";Pooling=false");
+            await inside.OpenAsync();
+            await using var command = new NpgsqlCommand(AdministratorStatement(owner), inside);
             await command.ExecuteNonQueryAsync();
         }
 

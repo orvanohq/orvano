@@ -71,6 +71,10 @@ public sealed partial class OrvanoExceptionHandler(ProblemWriter writer, IOption
                 return new ApiException(PlatformErrors.IdempotencyInProgress, "Another request with this key took over while this one was running.",
                     headers: RetryAfterOne);
 
+            // A change that waited its LockWait.Limit for a row another one holds: its transaction rolled back.
+            case var _ when FindInner<PostgresException>(exception) is { SqlState: PostgresErrorCodes.LockNotAvailable }:
+                return ServiceUnavailable("Another change holds what this one needs, so nothing changed.");
+
             default:
                 if (FindInner<PostgresException>(exception) is { SqlState: DryRunCommitState })
                 {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
@@ -146,11 +147,19 @@ internal static partial class WebhookEndpoint
             return;
         }
 
+        // The signature covers the body only, so the unsigned event header has to fit it (spec 0101, AC-15).
+        if (!WebhookBody.Fits(eventName, payload))
+        {
+            metrics.Webhook(eventName, "invalid");
+            await writer.WriteAsync(context, GitHubErrors.DeliveryInvalid, "The delivery's body is not that of its X-GitHub-Event.").ConfigureAwait(false);
+            return;
+        }
+
         tenant.Set(Actor.System);
         var receivedAt = time.GetUtcNow();
         await using var connection = await database.OpenConnectionAsync(context.RequestAborted).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(context.RequestAborted).ConfigureAwait(false);
-        if (!await RecordAsync(connection, transaction, deliveryId, eventName, receivedAt, context.RequestAborted).ConfigureAwait(false))
+        if (!await RecordAsync(connection, transaction, deliveryId, eventName, SHA256.HashData(body), receivedAt, context.RequestAborted).ConfigureAwait(false))
         {
             await transaction.RollbackAsync(context.RequestAborted).ConfigureAwait(false);
             metrics.Webhook(eventName, "duplicate");
@@ -274,16 +283,16 @@ internal static partial class WebhookEndpoint
     /// <summary>The targets a verified delivery may reach.</summary>
     private sealed record Targets(IEnumerable<IGitHubPushTarget> Pushes, IEnumerable<IGitHubRefTarget> Refs);
 
-    /// <summary>Records the delivery ID; false when it was already recorded.</summary>
-    private static async Task<bool> RecordAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid deliveryId, string eventName, DateTimeOffset receivedAt,
-        CancellationToken cancellationToken)
+    /// <summary>Records the delivery ID and its signed body; false when either was already recorded.</summary>
+    private static async Task<bool> RecordAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid deliveryId, string eventName, byte[] bodyHash,
+        DateTimeOffset receivedAt, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("""
-            INSERT INTO github.deliveries (delivery_id, event, received_at) VALUES ($1, $2, $3)
-            ON CONFLICT (delivery_id) DO NOTHING
+            INSERT INTO github.deliveries (delivery_id, event, body_hash, received_at) VALUES ($1, $2, $3, $4)
+            ON CONFLICT DO NOTHING
             """, connection, transaction)
         {
-            Parameters = { GitHubSql.Uuid(deliveryId), GitHubSql.Text(eventName), GitHubSql.Time(receivedAt) },
+            Parameters = { GitHubSql.Uuid(deliveryId), GitHubSql.Text(eventName), GitHubSql.Bytes(bodyHash), GitHubSql.Time(receivedAt) },
         };
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
     }

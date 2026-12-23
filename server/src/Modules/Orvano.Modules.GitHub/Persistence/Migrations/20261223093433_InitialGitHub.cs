@@ -48,11 +48,13 @@ namespace Orvano.Modules.GitHub.Persistence.Migrations
                 {
                     delivery_id = table.Column<Guid>(type: "uuid", nullable: false),
                     @event = table.Column<string>(name: "event", type: "text", nullable: false),
+                    body_hash = table.Column<byte[]>(type: "bytea", nullable: false),
                     received_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_deliveries", x => x.delivery_id);
+                    table.CheckConstraint("ck_deliveries_body_hash", "octet_length(body_hash) = 32");
                     table.CheckConstraint("ck_deliveries_event", "event ~ '^[a-z_]{1,64}$'");
                 });
 
@@ -81,6 +83,13 @@ namespace Orvano.Modules.GitHub.Persistence.Migrations
                 schema: "github",
                 table: "deliveries",
                 column: "received_at");
+
+            migrationBuilder.CreateIndex(
+                name: "ux_deliveries_body_hash",
+                schema: "github",
+                table: "deliveries",
+                column: "body_hash",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_manifest_flows_expires_at",
