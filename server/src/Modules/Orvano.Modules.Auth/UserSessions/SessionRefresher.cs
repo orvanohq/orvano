@@ -186,7 +186,7 @@ internal sealed partial class SessionRefresher(
         if (!dryRun.Active && key is not null)
         {
             var privateKey = await signer.OpenAsync(protector, projectId, key, cancellationToken).ConfigureAwait(false);
-            limiter.Remember(AccessTokenCheck.LimiterKeyOf(key.Id));
+            limiter.Remember(AccessTokenCheck.LimiterKeyOf(projectId, key.Id));
             access = AccessTokenIssuer.Sign(privateKey, key.Id, projectId, session.UserId, session.Id, user.Labels, now, settings.AccessTokenLifetime);
         }
 

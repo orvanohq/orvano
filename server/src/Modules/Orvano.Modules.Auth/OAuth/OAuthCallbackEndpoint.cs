@@ -67,13 +67,13 @@ internal static partial class OAuthCallbackEndpoint
 
         if (!known || fields is null || state is null)
         {
-            return StateInvalid(limiter, ip, metrics, name);
+            return StateInvalid(limiter, ip, stateHash, metrics, name);
         }
 
         var found = await OAuthFlowStore.FindProjectAsync(database, stateHash, cancellationToken).ConfigureAwait(false);
         if (found is not { } where || where.Provider != name)
         {
-            return StateInvalid(limiter, ip, metrics, name);
+            return StateInvalid(limiter, ip, stateHash, metrics, name);
         }
 
         var projectId = where.ProjectId;
@@ -85,14 +85,14 @@ internal static partial class OAuthCallbackEndpoint
             await SigningKeyJobs.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
             if (!await projects.HoldAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false))
             {
-                return StateInvalid(limiter, ip, metrics, name);
+                return StateInvalid(limiter, ip, stateHash, metrics, name);
             }
 
             var locked = await OAuthFlowStore.LockByStateAsync(connection, transaction, stateHash, cancellationToken).ConfigureAwait(false);
             if (locked is null || locked.IsAuthorized || locked.ExpiresAt <= now)
             {
                 // An authorized flow is left as it is, so a refreshed or doubled callback never undoes the first one.
-                return StateInvalid(limiter, ip, metrics, name);
+                return StateInvalid(limiter, ip, stateHash, metrics, name);
             }
 
             if (!RedirectLink.TryCheck(locked.RedirectUrl, projects, projectId, out _, out _, allowAppScheme: true))
@@ -101,7 +101,7 @@ internal static partial class OAuthCallbackEndpoint
                 await OAuthFlowStore.DeleteAsync(connection, transaction, stateHash, cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 LogFailed(logger, projectId, name, "redirect_url_not_registered");
-                return StateInvalid(limiter, ip, metrics, name);
+                return StateInvalid(limiter, ip, stateHash, metrics, name);
             }
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -161,7 +161,7 @@ internal static partial class OAuthCallbackEndpoint
             await SigningKeyJobs.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
             if (!await projects.HoldAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false))
             {
-                return StateInvalid(limiter, ip, metrics, name);
+                return StateInvalid(limiter, ip, stateHash, metrics, name);
             }
 
             var locked = await OAuthFlowStore.LockByStateAsync(connection, transaction, stateHash, cancellationToken).ConfigureAwait(false);
@@ -169,7 +169,7 @@ internal static partial class OAuthCallbackEndpoint
                 || !await OAuthFlowStore.AuthorizeAsync(connection, transaction, stateHash, code.Hash, claims, now, now + options.Value.OAuth.CodeLifetime, cancellationToken)
                     .ConfigureAwait(false))
             {
-                return StateInvalid(limiter, ip, metrics, name);
+                return StateInvalid(limiter, ip, stateHash, metrics, name);
             }
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -178,10 +178,10 @@ internal static partial class OAuthCallbackEndpoint
         if (!RedirectLink.TryBuild(flow.RedirectUrl, projects, projectId, code, OAuthFlowAnswers.Action, out var link, out _, allowAppScheme: true))
         {
             // The platform went between the two checks: the code waits unused until it expires.
-            return StateInvalid(limiter, ip, metrics, name);
+            return StateInvalid(limiter, ip, stateHash, metrics, name);
         }
 
-        limiter.Remember(code.Hash);
+        limiter.RememberIssued(code.Hash);
         metrics.OAuthCallback(name, "authorized");
         return SeeOther(context, link);
     }
@@ -206,9 +206,9 @@ internal static partial class OAuthCallbackEndpoint
             : AuthErrors.OAuthStateInvalid.Problem("This sign in can no longer return to its page.");
     }
 
-    private static ProblemResult StateInvalid(RejectionLimiter limiter, IPAddress? ip, AuthMetrics metrics, string? provider)
+    private static ProblemResult StateInvalid(RejectionLimiter limiter, IPAddress? ip, byte[] stateHash, AuthMetrics metrics, string? provider)
     {
-        limiter.Rejected(ip);
+        limiter.Rejected(ip, stateHash);
         if (provider is not null)
         {
             metrics.OAuthCallback(provider, "state_invalid");

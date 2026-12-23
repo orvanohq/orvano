@@ -48,7 +48,7 @@ internal sealed class BuildDiskQuota(DockerClient docker, IOptions<ExecutorSetti
     internal static bool IsQuotaRefusal(string message) =>
         message.Contains("storage-opt", StringComparison.OrdinalIgnoreCase)
         || message.Contains("storage opt", StringComparison.OrdinalIgnoreCase)
-        || message.Contains("quota", StringComparison.OrdinalIgnoreCase);
+        || message.Contains("pquota", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether <paramref name="info"/> is a Docker that stores images in containerd, which takes a size and ignores it.</summary>
     internal static bool IgnoresSize(DockerInfo info) =>

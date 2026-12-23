@@ -87,7 +87,7 @@ What crosses: the forwarded request, with the client address and the original ho
 |---|---|---|---|
 | S | A forged `X-Forwarded-For` picks someone else's rate limit or throttle bucket | forwarded headers are believed only from the hosts named in `Api:ProxyHosts` (spec 0101) | `ForwardingTests` |
 | E | A request on a site or custom host reaches an API, console or MCP route | the host branches run only stages 2 to 4 and their own handler (`AddApiHostBranch`, specs 0076, 0083) | `SiteIsolationTests`, `DomainRoutingTests` |
-| S | Many clients counted as one by the per address limits | the `edge` network has IPv6, so a client keeps its own address on both; `ORVANO_IPV6=false` only where Docker cannot (spec 0101) (SR-06, fixed) | `deploy/smoke-test.sh` |
+| S | Many clients counted as one by the per address limits | the `client` network Caddy publishes its ports on has IPv6, so a client keeps its own address on both; `ORVANO_IPV6=false` only where Docker cannot (spec 0101) (SR-06, fixed) | `deploy/smoke-test.sh` |
 | S | A forwarded address set by something other than Caddy | forwarded headers are dropped unless the peer is a host named in `Api:ProxyHosts`, `caddy` under Compose (spec 0101) (SR-22, fixed) | `CallerAddressTests`, `ForwardingTests` |
 
 ### B3. The console session

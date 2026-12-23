@@ -80,6 +80,7 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     networks:
+      - client
       - edge
     depends_on:
       caddy-volumes:
@@ -337,14 +338,19 @@ services:
       retries: 5
       start_period: 20s
 
-# caddy reaches orvano only. The executor has no route to Postgres. Only edge and egress have a route outside. docker
+# caddy reaches orvano only. The executor has no route to Postgres. Only client, edge and egress have a
+# route outside. docker
 # holds only the executor and docker-guard, docker-socket only docker-guard and the socket proxy; egress is the
 # executor's own way out for allowed traffic.
 networks:
-  edge:
-    # So a visitor over IPv6 reaches Caddy with their own address (spec 0101): without it Docker hands every one of them
-    # over as the same address, and the limits per address count them as one. Needs Docker 27 or newer.
+  # Caddy's way to the outside, and only Caddy's. It has IPv6, so a visitor over IPv6 reaches Caddy with their own address
+  # (spec 0101): without it Docker hands every one of them over as the same address, and the limits per address count them
+  # as one. Needs Docker 27 or newer. Its name sorts before edge, which is how an older Docker picks the network of the
+  # published ports. A network that a release shipped never changes its settings: Compose cannot change one that is in
+  # use, so an upgrade would fail. A new need gets a new network, as this one did.
+  client:
     enable_ipv6: ${ORVANO_IPV6:-true}
+  edge: {}
   data:
     internal: true
   executor:

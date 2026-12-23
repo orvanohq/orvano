@@ -63,14 +63,36 @@ public sealed class CallerAddressUnitTests
     public void The_memory_is_bounded_and_drops_the_oldest_first()
     {
         var limiter = new RejectionLimiter(new Clock(Now));
-        for (var i = 0; i < RejectionLimiter.MaxRememberedPerGeneration * 2 + 1; i++)
+        for (var i = 0; i < RejectionLimiter.MaxAcceptedPerGeneration * 2 + 1; i++)
         {
             limiter.Remember(BitConverter.GetBytes(i));
         }
 
         Fill(limiter);
         Assert.False(limiter.Allows(Shared, BitConverter.GetBytes(0)));
-        Assert.True(limiter.Allows(Shared, BitConverter.GetBytes(RejectionLimiter.MaxRememberedPerGeneration * 2)));
+        Assert.True(limiter.Allows(Shared, BitConverter.GetBytes(RejectionLimiter.MaxAcceptedPerGeneration * 2)));
+    }
+
+    [Fact]
+    public void Issued_links_and_states_never_push_out_an_accepted_credential()
+    {
+        var limiter = new RejectionLimiter(new Clock(Now));
+        byte[] accepted = [1], issued = [2];
+        limiter.Remember(accepted);
+        for (var i = 0; i < RejectionLimiter.MaxIssuedPerGeneration * 2 + 1; i++)
+        {
+            limiter.RememberIssued(BitConverter.GetBytes(i));
+        }
+
+        limiter.RememberIssued(issued);
+        Fill(limiter);
+        Assert.True(limiter.Allows(Shared, accepted));
+        Assert.True(limiter.Allows(Shared, issued));
+
+        limiter.Forget(accepted);
+        limiter.Rejected(Shared, issued);
+        Assert.False(limiter.Allows(Shared, accepted));
+        Assert.False(limiter.Allows(Shared, issued));
     }
 
     [Theory]

@@ -1301,11 +1301,11 @@ pass "DELETE the project -> 204 and then 404"
   || fail "the audit log page does not hold one event: $(cat "$WORK/api.body")"
 pass "GET /v1/audit_events?limit=1 with the admin session -> 200 and one event"
 
-# Spec 0101, AC-4: a visitor over IPv6 reaches orvano with their own address. A container on the edge network makes a
+# Spec 0101, AC-4: a visitor over IPv6 reaches orvano with their own address. A container on the client network makes a
 # change through Caddy's IPv6 address (its own hosts file points localhost there), and the audit row names its address.
-caddy_ipv6="$(docker inspect -f "{{(index .NetworkSettings.Networks \"${PROJECT}_edge\").GlobalIPv6Address}}" "$(container_id caddy)")"
-[[ "$caddy_ipv6" == *:* ]] || fail "caddy has no IPv6 address on the edge network"
-visitor_ipv6="$(docker run --rm --network "${PROJECT}_edge" --user 0:0 --entrypoint sh \
+caddy_ipv6="$(docker inspect -f "{{(index .NetworkSettings.Networks \"${PROJECT}_client\").GlobalIPv6Address}}" "$(container_id caddy)")"
+[[ "$caddy_ipv6" == *:* ]] || fail "caddy has no IPv6 address on the client network"
+visitor_ipv6="$(docker run --rm --network "${PROJECT}_client" --user 0:0 --entrypoint sh \
   -e CADDY="$caddy_ipv6" -e COOKIE="__Host-orvano_session=$session" -e CSRF="$csrf" \
   "$(docker inspect -f '{{.Config.Image}}' "$(container_id caddy)")" -c '
     echo "$CADDY localhost" >/etc/hosts

@@ -89,7 +89,7 @@ The security review (spec 0097) fixed every high finding and left 17 medium and 
 
 ### The stack (AC-4, AC-13, AC-16)
 
-- **IPv6 (AC-4).** The `edge` network gets `enable_ipv6: ${ORVANO_IPV6:-true}`; Docker 27 and newer gives it a private IPv6 range itself, already inside the trusted ranges. `server init` and `server upgrade` test it on the host: they create and remove an internal network `orvano-ipv6-check` with `--ipv6`, and write `ORVANO_IPV6=false` with a printed reason when Docker refuses it. That covers an old Docker, a kernel without IPv6 and address pools without an IPv6 range. A value already in `.env` is never changed. After an upgrade the CLI reads whether the `edge` network has IPv6 and says how to recreate it when Compose kept the old one. The dev layer turns it off (it serves loopback only). Compose recreates a network whose IPv6 setting changed, but a container whose own settings did not change then fails to start on the old one; `docker compose down`, then `up -d`, always works, and the README says so.
+- **IPv6 (AC-4).** A new network `client`, which only `caddy` joins beside `edge`, gets `enable_ipv6: ${ORVANO_IPV6:-true}`; Docker 27 and newer gives it a private IPv6 range itself, already inside the trusted ranges. `server init` and `server upgrade` test it on the host: they create and remove an internal network `orvano-ipv6-check` with `--ipv6`, and write `ORVANO_IPV6=false` with a printed reason when Docker refuses it. That covers an old Docker, a kernel without IPv6 and address pools without an IPv6 range. A value already in `.env` is never changed. It is a network of its own because Compose cannot change one that is in use: with IPv6 on `edge`, `docker compose run` and `up` failed on a server from before (found by the review). So a network a release shipped never changes its settings, and a CLI test holds that. The dev layer turns it off (it serves loopback only). Compose recreates a network whose IPv6 setting changed, but a container whose own settings did not change then fails to start on the old one; `docker compose down`, then `up -d`, always works, and the README says so.
 - **Caddy (AC-13).** User `1654:1654`, `cap_drop: ALL`, `read_only`, a `/tmp` tmpfs. The image is built with `XCADDY_SETCAP=0`, since a binary carrying a file capability cannot start with none allowed. Docker lets a container's non root process bind 80 and 443. A one shot service `caddy-volumes` (same image, root with only `CHOWN` and `DAC_OVERRIDE`, no network) gives `caddy-data` and `caddy-config` to that user before Caddy starts, so an upgrade keeps its certificates.
 - **Pins (AC-13).** `postgres`, `wollomatic/socket-proxy` and Mailpit carry `@sha256:` index digests, moved by the `docker-compose` entry already in `dependabot.yml`; `release-test.sh` fails on an image with neither a digest nor `ORVANO_VERSION`.
 - **`Webhooks:AllowHttp` (AC-13).** Startup refuses it unless `Api:PublicUrl` is a loopback host or `Webhooks:AllowPrivateRanges` is set, naming the setting.
@@ -130,7 +130,7 @@ The security review (spec 0097) fixed every high finding and left 17 medium and 
 **Configuration required**:
 - `ORVANO_PROXY_HOSTS` (`Api:ProxyHosts`, default `caddy` in Compose): who may set forwarded headers
 - `ORVANO_OWN_ADDRESSES` (`Outbound:OwnAddresses`, default empty): the server's public addresses, when DNS does not give them
-- `ORVANO_IPV6` (default `true`): IPv6 on the `edge` network
+- `ORVANO_IPV6` (default `true`): IPv6 on the `client` network
 - `ORVANO_BUILD_DISK_QUOTA` (`Executor:Builds:DiskQuota`, default `auto`)
 - `Auth:SignIn:MaxFailuresPerAddress` (default 50)
 - `Guard:Upstream`, `Guard:ExecutorHost` and `Guard:Runtime` (set by Compose): what the guard calls, whom it may connect, and the one extra runtime it lets pass
@@ -145,7 +145,7 @@ The security review (spec 0097) fixed every high finding and left 17 medium and 
 
 **Phases**: one release. The `InitialGitHub` baseline is regenerated (until v1.0 dev databases are recreated).
 **Rollback strategy**: `orvano server rollback` as in spec 0095. The older Caddy runs as root and reads the files whoever owns them; the older image restores grants it needs at startup, because the app login keeps its own grants.
-**Risk points**: Compose recreates the `edge` network when its settings change, which takes the stack down for some seconds, as an upgrade already does; an old Compose that does not is told so by the CLI. A one shot service must not count as a failed one in `ServerStack`.
+**Risk points**: Compose cannot change a network that is in use, so IPv6 sits on a new one, `client`; changing `ORVANO_IPV6` later needs `docker compose down` first. A one shot service must not count as a failed one in `ServerStack`.
 **Verification**: the smoke, restore and upgrade tests.
 
 ## Build plan

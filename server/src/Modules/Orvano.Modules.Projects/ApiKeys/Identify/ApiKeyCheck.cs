@@ -56,8 +56,17 @@ internal sealed partial class ApiKeyCheck(
             return Reject(CredentialErrors.ApiKeyInvalid, "No key of this server has this secret.", "invalid");
         }
 
-        limiter.Remember(secret.Hash);
-        return ApiKeyStatuses.Of(key.RevokedAt, key.ExpiresAt, time.GetUtcNow()) switch
+        var status = ApiKeyStatuses.Of(key.RevokedAt, key.ExpiresAt, time.GetUtcNow());
+        if (status is ApiKeyStatus.Revoked or ApiKeyStatus.Expired)
+        {
+            limiter.Forget(secret.Hash);
+        }
+        else
+        {
+            limiter.Remember(secret.Hash);
+        }
+
+        return status switch
         {
             ApiKeyStatus.Revoked => Reject(CredentialErrors.ApiKeyRevoked, $"The API key {key.Id} was revoked.", "revoked"),
             ApiKeyStatus.Expired => Reject(CredentialErrors.ApiKeyExpired,

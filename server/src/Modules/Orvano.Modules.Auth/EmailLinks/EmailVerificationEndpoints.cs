@@ -116,7 +116,7 @@ internal static partial class EmailVerificationEndpoints
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
-            limiter.Remember(token.Hash);
+            limiter.RememberIssued(token.Hash);
             metrics.EmailTokenIssued(EmailTokenKinds.Verification);
         }
 

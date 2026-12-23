@@ -62,6 +62,33 @@ public sealed class CallerAddressTests(PostgresFixture postgres) : IClassFixture
         await JsonAsync(await client.SendAsync(Refresh(project, first.GetProperty("refresh_token").GetString(), peer: Shared), Cancel), HttpStatusCode.OK, Cancel);
     }
 
+    [Fact]
+    public async Task A_revoked_key_loses_its_place_past_a_full_limiter()
+    {
+        var (host, _, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel, configure: services => RejectionLimits.Pin(services, new ManualClock()));
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.ProjectWithKeyAsync(admin, Cancel);
+        var (body, key) = await client.CreateKeyAsync(admin, project, Cancel);
+        for (var i = 0; i < RejectionLimiter.MaxRejectedPerWindow; i++)
+        {
+            (await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", "ork_" + Random48(), peer: Shared), Cancel)).Dispose();
+        }
+
+        using (var works = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", key, peer: Shared), Cancel))
+        {
+            Assert.Equal(HttpStatusCode.OK, works.StatusCode);
+        }
+
+        (await client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/api_keys/{body.GetProperty("id").GetString()}", admin, project), Cancel)).Dispose();
+
+        // Looked up once more, which finds it revoked; after that it counts as any other key that does not work.
+        await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", key, peer: Shared), Cancel),
+            HttpStatusCode.Unauthorized, "api_key.revoked");
+        using var limited = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", key, peer: Shared), Cancel);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+    }
+
     // ---- AC-1: the sandbox source -----------------------------------------------------------------------------
 
     [Fact]

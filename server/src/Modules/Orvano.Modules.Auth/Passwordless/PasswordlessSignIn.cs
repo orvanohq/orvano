@@ -74,7 +74,7 @@ internal sealed partial class PasswordlessSignIn(
         var row = rows.Find(r => r.Kind == token.Kind);
         if (row is null || !Passcode.Matches(row.TokenHash, token.TokenHash) || !row.IsUsable(now))
         {
-            return Refuse(limiter, method);
+            return Refuse(limiter, token);
         }
 
         if (user?.Id != existing)
@@ -91,7 +91,7 @@ internal sealed partial class PasswordlessSignIn(
         {
             if (!row.CreateUser || !UserEmail.TryCreate(row.Email, out var email, out _) || email.Normalized != row.EmailNormalized)
             {
-                return Refuse(limiter, method);
+                return Refuse(limiter, token);
             }
 
             // Spec 0027, AC-14: closed sign ups keep the token and count nothing.
@@ -172,10 +172,10 @@ internal sealed partial class PasswordlessSignIn(
         AuthErrors.Busy.Problem("Another change to this email's user finished first. Send the same request again.").WithHeader("Retry-After", "1");
 
     // A token that no longer works under the locks: one answer per kind, counted in the address limiter.
-    private ProblemResult Refuse(RejectionLimiter limiter, string kind)
+    private ProblemResult Refuse(RejectionLimiter limiter, SignInToken token)
     {
-        limiter.Rejected(tenant.ClientIp);
-        return PasswordlessFlow.Invalid(metrics, dryRun, kind);
+        limiter.Rejected(tenant.ClientIp, token.TokenHash);
+        return PasswordlessFlow.Invalid(metrics, dryRun, token.Kind);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Created the user {UserId} at their first {Method} sign in in the project {ProjectId}")]

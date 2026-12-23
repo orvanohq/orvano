@@ -40,8 +40,8 @@ public static class OutboundUrl
 
     private static readonly string[] LocalSuffixes = [".localhost", ".local", ".internal", ".home.arpa", ".localdomain"];
 
-    /// <summary>Checks <paramref name="text"/>. <paramref name="allowHttp"/> also accepts <c>http</c>.</summary>
-    public static OutboundUrlCheck Check(string? text, bool allowHttp, OutboundAddressRule rule)
+    /// <summary>Checks <paramref name="text"/>. <paramref name="allowHttp"/> also accepts <c>http</c>; <paramref name="own"/> are the server's own addresses, refused too.</summary>
+    public static OutboundUrlCheck Check(string? text, bool allowHttp, OutboundAddressRule rule, IReadOnlySet<IPAddress>? own = null)
     {
         ArgumentNullException.ThrowIfNull(rule);
         if (string.IsNullOrWhiteSpace(text))
@@ -101,9 +101,9 @@ public static class OutboundUrl
                     return OutboundUrlCheck.Bad("Leave the zone ID (%...) out of an IPv6 address.");
                 }
 
-                return rule.IsAllowed(address)
+                return rule.IsAllowed(address, own)
                     ? new OutboundUrlCheck(OutboundUrlProblem.None, url, null)
-                    : OutboundUrlCheck.Refused($"The address {url.Host} is private, loopback, link local or reserved.");
+                    : OutboundUrlCheck.Refused($"The address {url.Host} is private, loopback, link local, reserved or this server's own.");
             case UriHostNameType.Dns:
                 return CheckName(url, rule);
             default:

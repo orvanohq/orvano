@@ -116,17 +116,19 @@ internal sealed partial class ClientIpForwardingStage(
             return Refuse(CredentialErrors.ApiKeyInvalid, $"No key of this server has the secret in the {ApiHeaders.ForwardingKey} header.", "invalid");
         }
 
-        limiter.Remember(secret.Hash);
         var now = time.GetUtcNow();
         switch (ApiKeyStatuses.Of(key.RevokedAt, key.ExpiresAt, now))
         {
             case ApiKeyStatus.Revoked:
+                limiter.Forget(secret.Hash);
                 return Refuse(CredentialErrors.ApiKeyRevoked, $"The forwarding key {key.Id} was revoked.", "revoked");
             case ApiKeyStatus.Expired:
+                limiter.Forget(secret.Hash);
                 return Refuse(CredentialErrors.ApiKeyExpired,
                     $"The forwarding key {key.Id} expired at {key.ExpiresAt!.Value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)}.", "expired");
         }
 
+        limiter.Remember(secret.Hash);
         if (key.ProjectId != projectId)
         {
             return new RejectedCredential(CredentialErrors.ProjectMismatch,

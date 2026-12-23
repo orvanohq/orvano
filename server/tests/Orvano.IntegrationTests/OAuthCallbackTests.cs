@@ -108,6 +108,31 @@ public sealed class OAuthCallbackTests(PostgresFixture postgres, OidcStubFixture
         Assert.NotNull(limited.Headers.RetryAfter);
     }
 
+    // Spec 0101, AC-1: a state is remembered from its start, so it passes a full limiter once, and a used one no more.
+    [Fact]
+    public async Task A_started_state_passes_a_full_limiter_and_a_used_one_does_not()
+    {
+        var stub = oidc.Reset();
+        var (host, _, admin) = await StartWithOAuthAsync(postgres, stub, Cancel, configure: services => RejectionLimits.Pin(services, new ManualClock()));
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.OAuthProjectAsync(admin, Cancel);
+        await client.SaveProvidersAsync(stub, admin, project, Cancel);
+        var callback = stub.Approve(await client.StartOAuthAsync(project, "google", Pkce.New(), Cancel));
+        for (var i = 0; i < 60; i++)
+        {
+            (await client.GetAsync("/auth/oauth/google/callback?state=bad", Cancel)).Dispose();
+        }
+
+        using (var first = await client.CallbackAsync(callback, Cancel))
+        {
+            RedirectQuery(first);
+        }
+
+        await ApiTestHost.ProblemAsync(await client.CallbackAsync(callback, Cancel), HttpStatusCode.BadRequest, "auth.oauth_state_invalid");
+        await ApiTestHost.ProblemAsync(await client.CallbackAsync(callback, Cancel), HttpStatusCode.TooManyRequests, "auth.token_lookups_limited");
+    }
+
     [Theory]
     [InlineData("google")]
     [InlineData("apple")]
