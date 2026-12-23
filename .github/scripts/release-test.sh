@@ -95,6 +95,25 @@ if RELEASE_EVENT=push RELEASE_RAW=v0.3.0 RELEASE_TAGS='' RELEASE_SHA=abc "$versi
   bad "a short SHA should fail"
 else ok; fi
 
+# --- Every image of the Compose files is pinned by digest or by ORVANO_VERSION (spec 0101, AC-13) ---
+unpinned="$(sed -nE 's/^[[:space:]]*image:[[:space:]]*//p' "$root/deploy/compose.yaml" "$root/deploy/dev/compose.dev.yaml" \
+  | grep -vE '@sha256:[0-9a-f]{64}$|^ghcr\.io/orvanohq/[a-z-]+:\$\{ORVANO_VERSION:\?' || true)"
+expect_eq "Compose images with neither a digest nor ORVANO_VERSION" "" "$unpinned"
+
+# --- The JavaScript packages fixed by spec 0101 (AC-16) stay at or above their fixed version ---
+while read -r package affected_major fixed; do
+  while read -r found; do
+    [[ "${found%%.*}" -le "$affected_major" ]] || continue
+    [[ "$package" != minimatch || "${found%%.*}" == 11 ]] || continue # the advisory starts at 11.0.6
+    [[ "$("$version_sh" compare "$found" "$fixed" 2>&1)" != -1 ]] && ok || bad "$package $found is below the fixed $fixed"
+  done < <(sed -nE "s/^  $package@([0-9]+\.[0-9]+\.[0-9]+):\$/\1/p" "$root/pnpm-lock.yaml" | sort -u)
+done <<'PACKAGES'
+domutils 4 4.1.0
+css-what 8 8.1.0
+hono 4 4.13.26
+minimatch 11 11.0.10
+PACKAGES
+
 # --- The CLI channel rule (spec 0077, AC-8) ---
 cli_rule() { grep -E '^cli_(channels|npm_dist_tag)=' <<<"$1" | tr '\n' ' '; }
 expect_eq "prerelease before any stable" "cli_channels=true cli_npm_dist_tag=latest " \
