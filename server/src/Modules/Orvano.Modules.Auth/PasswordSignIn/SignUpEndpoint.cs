@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Errors;
@@ -45,6 +47,7 @@ internal static partial class SignUpEndpoint
         IAuditWriter audit,
         ChangeCommitter committer,
         IDryRunContext dryRun,
+        [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter credentials,
         AuthMetrics metrics,
         TimeProvider time,
         ILogger<PasswordEndpointsLog> logger,
@@ -164,6 +167,7 @@ internal static partial class SignUpEndpoint
             metrics.UserSignUp(verification: token is not null);
             if (token is not null)
             {
+                credentials.Remember(token.Hash);
                 metrics.EmailTokenIssued(EmailTokenKinds.Verification);
             }
 

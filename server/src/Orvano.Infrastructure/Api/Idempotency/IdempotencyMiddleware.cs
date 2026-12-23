@@ -64,7 +64,8 @@ internal sealed partial class IdempotencyMiddleware(
         ClaimOutcome outcome;
         try
         {
-            outcome = await store.ClaimAsync(ScopeOf(tenant), key, RequestHashOf(context, keyring), now, settings, context.RequestAborted).ConfigureAwait(false);
+            var requestHash = RequestHashOf(context, keyring);
+            outcome = await store.ClaimAsync(ScopeOf(context, tenant, requestHash), key, requestHash, now, settings, context.RequestAborted).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsTimeout(exception))
         {
@@ -211,22 +212,20 @@ internal sealed partial class IdempotencyMiddleware(
     internal static bool IsValidKey(string? key) =>
         key is { Length: > 0 and <= MaxKeyLength } && key.All(c => c is >= '!' and <= '~');
 
-    internal static byte[] ScopeOf(TenantContextHolder tenant)
+    // Many people share an address, so a caller with no credential owns a key only together with the exact request it
+    // sent (spec 0101, AC-9): another person's request with the same key is a request of its own.
+    internal static byte[] ScopeOf(HttpContext context, TenantContextHolder tenant, byte[] requestHash)
     {
-        string type, id;
         if (!tenant.IsSet)
         {
-            (type, id) = ("anonymous", CallerKeys.ForAddress(tenant.ClientIp));
-        }
-        else
-        {
-            var actor = tenant.Actor;
-            type = actor.Type.ToName();
-            id = actor.Type == ActorType.System ? "-" : actor.Id?.ToString() ?? "-";
+            var headers = context.Request.Headers;
+            return SHA256.HashData(Encoding.UTF8.GetBytes(
+                $"anonymous\n{CallerKeys.ForAddress(tenant.ClientIp)}\n{headers[ApiHeaders.Project]}\n{headers.ContentType}\n{Convert.ToHexStringLower(requestHash)}"));
         }
 
-        var project = tenant.IsSet ? tenant.ProjectId?.ToString() ?? "-" : "-";
-        return SHA256.HashData(Encoding.UTF8.GetBytes($"{type}\n{id}\n{project}"));
+        var actor = tenant.Actor;
+        var id = actor.Type == ActorType.System ? "-" : actor.Id?.ToString() ?? "-";
+        return SHA256.HashData(Encoding.UTF8.GetBytes($"{actor.Type.ToName()}\n{id}\n{tenant.ProjectId?.ToString() ?? "-"}"));
     }
 
     // Spec 0006 as amended by spec 0009: HMAC-SHA256 keyed from the current master key, not a plain hash, so a body

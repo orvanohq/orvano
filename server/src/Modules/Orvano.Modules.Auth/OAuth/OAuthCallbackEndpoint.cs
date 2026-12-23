@@ -56,19 +56,20 @@ internal static partial class OAuthCallbackEndpoint
     {
         NoStore(context);
         var ip = context.Connection.RemoteIpAddress;
-        if (!limiter.Allows(ip))
+        var known = OAuthProviderNames.TryParse(provider, out var name);
+        var fields = await ReadFieldsAsync(context, cancellationToken).ConfigureAwait(false);
+        var parsed = EmailToken.TryParse(fields?.State, out var state);
+        var stateHash = parsed ? state!.Hash : [];
+        if (!limiter.Allows(ip, stateHash))
         {
             return EmailLinkFlow.Limited(limiter);
         }
 
-        var known = OAuthProviderNames.TryParse(provider, out var name);
-        var fields = await ReadFieldsAsync(context, cancellationToken).ConfigureAwait(false);
-        if (!known || fields is null || !EmailToken.TryParse(fields.State, out var state))
+        if (!known || fields is null || state is null)
         {
             return StateInvalid(limiter, ip, metrics, name);
         }
 
-        var stateHash = state.Hash;
         var found = await OAuthFlowStore.FindProjectAsync(database, stateHash, cancellationToken).ConfigureAwait(false);
         if (found is not { } where || where.Provider != name)
         {
@@ -180,6 +181,7 @@ internal static partial class OAuthCallbackEndpoint
             return StateInvalid(limiter, ip, metrics, name);
         }
 
+        limiter.Remember(code.Hash);
         metrics.OAuthCallback(name, "authorized");
         return SeeOther(context, link);
     }

@@ -53,6 +53,8 @@ internal static class UpdateAccountEndpoint
         HttpContext http,
         SessionIssuer sessions,
         SignInThrottle throttle,
+        Security.AuthLimiter limiter,
+        ITenantContext tenant,
         PasswordPolicy policy,
         PasswordHashGate hashes,
         IAuditWriter audit,
@@ -111,6 +113,11 @@ internal static class UpdateAccountEndpoint
         ThrottleTicket? ticket = null;
         if (changePassword)
         {
+            if (limiter.TakeConsoleAttempt(tenant.ClientIp) is { } wait)
+            {
+                return SessionEndpoints.Throttled(wait);
+            }
+
             (var reservation, ticket) = await throttle.ReserveAsync(SignInThrottle.KeyFor(account.Email), cancellationToken).ConfigureAwait(false);
             if (reservation is Reservation.Locked locked)
             {
@@ -131,6 +138,7 @@ internal static class UpdateAccountEndpoint
             }
             catch (AuthBusyException)
             {
+                limiter.ReturnConsoleAttempt(tenant.ClientIp);
                 if (verified)
                 {
                     await ticket.SucceededAsync(cancellationToken).ConfigureAwait(false);
@@ -193,6 +201,7 @@ internal static class UpdateAccountEndpoint
 
         if (ticket is not null)
         {
+            limiter.ReturnConsoleAttempt(tenant.ClientIp);
             await ticket.SucceededAsync(cancellationToken).ConfigureAwait(false);
         }
 

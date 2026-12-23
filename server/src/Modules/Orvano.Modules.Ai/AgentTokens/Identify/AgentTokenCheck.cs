@@ -38,7 +38,7 @@ internal sealed partial class AgentTokenCheck(
             return Reject(CredentialErrors.AgentTokenInvalid, "The Authorization header holds no valid Orvano agent token.", "invalid");
         }
 
-        if (!limiter.Allows(clientIp))
+        if (!limiter.Allows(clientIp, secret.Hash))
         {
             return Reject(CredentialErrors.AgentTokenLookupsLimited, "Too many unknown agent tokens from this address. Wait and try again.", "limited",
                 new Dictionary<string, string> { [ApiHeaders.RetryAfter] = limiter.SecondsToWindowEnd().ToString(CultureInfo.InvariantCulture) });
@@ -64,10 +64,11 @@ internal sealed partial class AgentTokenCheck(
 
         if (found is null)
         {
-            limiter.Rejected(clientIp);
+            limiter.Rejected(clientIp, secret.Hash);
             return Reject(CredentialErrors.AgentTokenInvalid, "No agent token of this server has this value.", "invalid");
         }
 
+        limiter.Remember(secret.Hash);
         switch (AgentTokenStatuses.Of(found.RevokedAt, found.ExpiresAt, now))
         {
             case AgentTokenStatus.Revoked:

@@ -32,7 +32,7 @@ internal sealed partial class ApiKeyCheck(
             return Reject(CredentialErrors.ApiKeyInvalid, "The Authorization header holds no valid Orvano server key.", "invalid");
         }
 
-        if (!limiter.Allows(clientIp))
+        if (!limiter.Allows(clientIp, secret.Hash))
         {
             return Reject(CredentialErrors.ApiKeyLookupsLimited, "Too many unknown API keys from this address. Wait and try again.", "limited",
                 new Dictionary<string, string> { [ApiHeaders.RetryAfter] = limiter.SecondsToWindowEnd().ToString(CultureInfo.InvariantCulture) });
@@ -52,10 +52,11 @@ internal sealed partial class ApiKeyCheck(
 
         if (key is null)
         {
-            limiter.Rejected(clientIp);
+            limiter.Rejected(clientIp, secret.Hash);
             return Reject(CredentialErrors.ApiKeyInvalid, "No key of this server has this secret.", "invalid");
         }
 
+        limiter.Remember(secret.Hash);
         return ApiKeyStatuses.Of(key.RevokedAt, key.ExpiresAt, time.GetUtcNow()) switch
         {
             ApiKeyStatus.Revoked => Reject(CredentialErrors.ApiKeyRevoked, $"The API key {key.Id} was revoked.", "revoked"),

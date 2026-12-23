@@ -14,6 +14,7 @@ using Orvano.Infrastructure.Secrets;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Auth.Sessions;
 using Orvano.Modules.Auth.SigningKeys;
+using Orvano.Modules.Auth.UserSessions.Identify;
 using Orvano.Modules.Auth.UserSessions.Tokens;
 using Orvano.Wire;
 using Orvano.Wire.Api;
@@ -82,7 +83,7 @@ internal sealed partial class SessionRefresher(
             return Refused(AuthErrors.RefreshTokenInvalid.Problem("The refresh token does not have the form of an Orvano refresh token."), "refresh_invalid");
         }
 
-        if (!limiter.Allows(clientIp))
+        if (!limiter.Allows(clientIp, token.Hash))
         {
             return Refused(CredentialErrors.TokenLookupsLimited.Problem("Too many unknown tokens from this address. Wait and try again.")
                 .WithHeader(ApiHeaders.RetryAfter, limiter.SecondsToWindowEnd().ToString(CultureInfo.InvariantCulture)), "limited");
@@ -92,7 +93,7 @@ internal sealed partial class SessionRefresher(
         var found = await lookup.FindByRefreshHashAsync(hash, cancellationToken).ConfigureAwait(false);
         if (found is null || found.ProjectId != project.ProjectId)
         {
-            limiter.Rejected(clientIp);
+            limiter.Rejected(clientIp, token.Hash);
             return Refused(Invalid(), "refresh_invalid");
         }
 
@@ -185,12 +186,15 @@ internal sealed partial class SessionRefresher(
         if (!dryRun.Active && key is not null)
         {
             var privateKey = await signer.OpenAsync(protector, projectId, key, cancellationToken).ConfigureAwait(false);
+            limiter.Remember(AccessTokenCheck.LimiterKeyOf(key.Id));
             access = AccessTokenIssuer.Sign(privateKey, key.Id, projectId, session.UserId, session.Id, user.Labels, now, settings.AccessTokenLifetime);
         }
 
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
+            limiter.Remember(hash);
+            limiter.Remember(answer.Hash);
             metrics.UserSessionRefreshed(grace);
         }
 

@@ -168,7 +168,7 @@ Each database of a project gets one more Postgres login for the [SQL console](ht
 
 ### Client addresses behind a proxy
 
-Orvano records each caller's IP address (in the audit log, and to count anonymous callers against the rate limit). It reads it from the `X-Forwarded-For` header Caddy adds, and trusts that header only from loopback and private addresses (`Api__TrustedProxies`), going back one hop (`Api__ForwardLimit`). The bundled stack needs neither setting. Set them on the `orvano` service, for example in a `compose.override.yaml`:
+Orvano records each caller's IP address (in the audit log, and to count anonymous callers against the rate limit). It reads it from the `X-Forwarded-For` header Caddy adds, and trusts that header only from the containers `ORVANO_PROXY_HOSTS` names (`caddy`), on a loopback or private address (`Api__TrustedProxies`), going back one hop (`Api__ForwardLimit`). The bundled stack needs none of them changed. If another proxy talks to `orvano` straight, set `ORVANO_PROXY_HOSTS` to its host name in `.env`. Set the others on the `orvano` service, for example in a `compose.override.yaml`:
 
 - If another proxy or load balancer sits in front of Caddy, raise `Api__ForwardLimit` to the number of proxies, such as `2`.
 - If you ever publish Orvano's own port 8080, narrow `Api__TrustedProxies` to Caddy's address (`Api__TrustedProxies__0: 172.20.0.10/32`), or a caller could fake its address with the header.

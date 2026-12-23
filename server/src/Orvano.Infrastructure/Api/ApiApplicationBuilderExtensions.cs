@@ -28,7 +28,9 @@ public static class ApiApplicationBuilderExtensions
         _ = app.ApplicationServices.GetRequiredService<EventCatalog>();
         var stages = app.ApplicationServices.GetServices<ApiStageRegistration>().OrderBy(s => s.Order).ToList();
 
+        app.UseMiddleware<ProxyHostsMiddleware>();          // before 1, spec 0101: only a named proxy may forward
         app.UseForwardedHeaders();                          // 1
+        app.UseMiddleware<SandboxSourceMiddleware>();       // after 1, spec 0101: the project a sandbox call came from
 
         // Spec 0076: a host a module claims (the sites domain) leaves here, with stages 2 to 4 and its own handler only.
         foreach (var branch in app.ApplicationServices.GetServices<HostBranchRegistration>())

@@ -23,6 +23,13 @@ public sealed class ApiOptions
     /// </summary>
     public List<string> TrustedProxies { get; set; } = [];
 
+    /// <summary>
+    /// The host names or addresses of the reverse proxies, comma separated (Compose: <c>caddy</c>, spec 0101, AC-14).
+    /// When set, a peer at any other address has its <c>X-Forwarded-*</c> headers dropped, even inside
+    /// <see cref="TrustedProxies"/>. Empty leaves <see cref="TrustedProxies"/> as the only rule.
+    /// </summary>
+    public string ProxyHosts { get; set; } = "";
+
     /// <summary>How many <c>X-Forwarded-For</c> hops to read back.</summary>
     public int ForwardLimit { get; set; } = 1;
 
@@ -38,6 +45,9 @@ public sealed class ApiOptions
     public RateLimitOptions RateLimits { get; set; } = new();
 
     public IdempotencyOptions Idempotency { get; set; } = new();
+
+    /// <summary>The names in <see cref="ProxyHosts"/>.</summary>
+    internal IReadOnlyList<string> ProxyHostList => (ProxyHosts ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>The trusted proxy list after defaults.</summary>
     internal IReadOnlyList<string> EffectiveTrustedProxies => TrustedProxies.Count == 0 ? DefaultTrustedProxies : TrustedProxies;
@@ -103,6 +113,15 @@ internal sealed class ApiOptionsValidator : IValidateOptions<ApiOptions>
             if (!IPNetwork.TryParse(options.TrustedProxies[i], out _))
             {
                 errors.Add($"The setting Api:TrustedProxies:{i} must be an address range in CIDR form, such as 10.0.0.0/8.");
+            }
+        }
+
+        foreach (var host in options.ProxyHostList)
+        {
+            if (Uri.CheckHostName(host) == UriHostNameType.Unknown)
+            {
+                errors.Add("The setting Api:ProxyHosts must be a comma separated list of host names or addresses, such as caddy. Set ORVANO_PROXY_HOSTS.");
+                break;
             }
         }
 

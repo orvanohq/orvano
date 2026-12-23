@@ -107,6 +107,9 @@ internal sealed class AuthOptions
     {
         public int MaxFailures { get; set; } = 5;
 
+        /// <summary>Failed console passwords from one address, whatever the email, before it waits out the window (spec 0101, AC-8).</summary>
+        public int MaxFailuresPerAddress { get; set; } = 50;
+
         public TimeSpan FailureWindow { get; set; } = TimeSpan.FromMinutes(15);
     }
 
@@ -339,6 +342,11 @@ internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
         if (options.SignIn.MaxFailures is < 1 or > 100)
         {
             errors.Add("The setting Auth:SignIn:MaxFailures must be between 1 and 100.");
+        }
+
+        if (options.SignIn.MaxFailuresPerAddress is < 1 or > 100_000)
+        {
+            errors.Add("The setting Auth:SignIn:MaxFailuresPerAddress must be between 1 and 100000.");
         }
 
         if (options.SignIn.FailureWindow < TimeSpan.FromMinutes(1) || options.SignIn.FailureWindow > TimeSpan.FromDays(1))

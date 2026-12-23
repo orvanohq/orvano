@@ -27,16 +27,17 @@ If you need them, give the server's ports 80 and 443 to Orvano instead and use t
 
 ## Settings
 
-Set these six, the last four each a new random value, and keep a copy of them somewhere safe:
+Set these seven, the last four each a new random value, and keep a copy of them somewhere safe:
 
-| Setting                 | Value                                                                                     |
-| ----------------------- | ----------------------------------------------------------------------------------------- |
-| `ORVANO_VERSION`        | The release you downloaded, such as `0.3.0-alpha.3`.                                      |
-| `ORVANO_DOMAIN`         | Your domain, such as `orvano.example.com`.                                                |
-| `POSTGRES_PASSWORD`     | 64 hex characters: `openssl rand -hex 32`.                                                |
-| `ORVANO_MASTER_KEY`     | 32 random bytes in base64: `openssl rand -base64 32`. Back it up apart from the database. |
-| `ORVANO_EXECUTOR_TOKEN` | 64 hex characters: `openssl rand -hex 32`.                                                |
-| `ORVANO_SETUP_TOKEN`    | 32 hex characters: `openssl rand -hex 16`. You claim the instance with it once.           |
+| Setting                 | Value                                                                                                 |
+| ----------------------- | ----------------------------------------------------------------------------------------------------- |
+| `ORVANO_VERSION`        | The release you downloaded, such as `0.3.0-alpha.3`.                                                  |
+| `ORVANO_DOMAIN`         | Your domain, such as `orvano.example.com`.                                                            |
+| `ORVANO_PROXY_HOSTS`    | The container name of the platform's proxy: `coolify-proxy` on Coolify, `dokploy-traefik` on Dokploy. |
+| `POSTGRES_PASSWORD`     | 64 hex characters: `openssl rand -hex 32`.                                                            |
+| `ORVANO_MASTER_KEY`     | 32 random bytes in base64: `openssl rand -base64 32`. Back it up apart from the database.             |
+| `ORVANO_EXECUTOR_TOKEN` | 64 hex characters: `openssl rand -hex 32`.                                                            |
+| `ORVANO_SETUP_TOKEN`    | 32 hex characters: `openssl rand -hex 16`. You claim the instance with it once.                       |
 
 Make each value on your own machine and paste it into the platform:
 
@@ -49,9 +50,9 @@ openssl rand -base64 32
 
 ## The proxy
 
-Orvano reads the client's address from `X-Forwarded-For` and the scheme from `X-Forwarded-Proto`, but only from a proxy that reaches it from a private address one hop away, such as the platform's proxy on a Docker network. Both platforms set those headers. A proxy that reached Orvano from a public address would not be trusted: every request would look like it came from the proxy, and sign in limits would count every visitor as one.
+Orvano reads the client's address from `X-Forwarded-For` and the scheme from `X-Forwarded-Proto`, but only from a container `ORVANO_PROXY_HOSTS` names, on a private address one hop away. Both platforms set those headers. If the name is wrong, every request looks like it came from the proxy: sign in limits count every visitor as one, and the [audit log](/docs/start/audit-log/) shows the same private address on every row. `docker ps` on the server lists the proxy's real name, and Orvano's log says when it cannot look a name up.
 
-That trust is safe only while nothing but the proxy can reach port `8080`. Keep it unpublished, and keep other apps off the Orvano networks.
+Keep port `8080` unpublished, and keep other apps off the Orvano networks. If the platform's proxy has no name Orvano can look up, set `ORVANO_PROXY_HOSTS` empty: Orvano then trusts those headers from every private address, so no other app may share its networks.
 
 Have the proxy remove any `Orvano-Custom-Domain` header a client sends, as Orvano's own Caddy does. In Traefik, a headers middleware on the Orvano route does it:
 

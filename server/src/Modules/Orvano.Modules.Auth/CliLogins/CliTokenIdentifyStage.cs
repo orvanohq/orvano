@@ -45,7 +45,7 @@ internal sealed partial class CliTokenIdentifyStage(
             return;
         }
 
-        if (!limiter.Allows(clientIp))
+        if (!limiter.Allows(clientIp, token.Hash))
         {
             Reject(context, "This address sent too many CLI login tokens that do not exist; this one was not checked.");
             await next(context).ConfigureAwait(false);
@@ -72,12 +72,13 @@ internal sealed partial class CliTokenIdentifyStage(
 
         if (session is null)
         {
-            limiter.Rejected(clientIp);
+            limiter.Rejected(clientIp, token.Hash);
             Reject(context, "This CLI login ended or expired, or never existed. Run orvano login.");
             await next(context).ConfigureAwait(false);
             return;
         }
 
+        limiter.Remember(token.Hash);
         tenant.Set(new Actor(ActorType.Account, session.AccountId.Value, session.Name), membership?.OrganizationId);
         context.Features.Set(new CliCaller(session));
         if (membership is not null && ApiRoles.TryParse(membership.Role, out var role))

@@ -120,7 +120,8 @@ internal static partial class TokenEndpoint
 
             // (6) The miss limiter, before any code lookup.
             var address = OAuthSecrets.LimitKey(context.Features.Get<RequestContextFeature>()?.ClientIp ?? context.Connection.RemoteIpAddress);
-            if (!misses.Allows(address))
+            var codeHash = OAuthSecrets.HashOf(Get("code"));
+            if (!misses.Allows(address, codeHash))
             {
                 metrics.OAuthToken("limited");
                 await OAuthJson.ErrorAsync(context, StatusCodes.Status429TooManyRequests, "invalid_request", "Too many unknown codes from this address. Try again later.",
@@ -129,11 +130,10 @@ internal static partial class TokenEndpoint
             }
 
             // (7) A code that matches a row.
-            var codeHash = OAuthSecrets.HashOf(Get("code"));
             var where = codeHash is null ? null : await OAuthCodes.FindProjectAsync(database, codeHash, Aborted).ConfigureAwait(false);
             if (where is not { } found)
             {
-                misses.Rejected(address);
+                misses.Rejected(address, codeHash);
                 await InvalidGrantAsync("The code is not valid.").ConfigureAwait(false);
                 return;
             }

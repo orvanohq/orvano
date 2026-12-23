@@ -23,7 +23,7 @@ Idempotency-Key: 6f1c2a1e-7d4b-4c8a-9f3e-2b5d8c7a1e90
 - The first request with a key runs. When it succeeds, Orvano saves its status and body.
 - Send the same request with the same key again within 24 hours and you get the saved answer, with `Idempotency-Replayed: true`. The endpoint does not run again.
 - When the first request fails, the key is free again, so you can fix the request and send it with the same key.
-- Keys belong to the caller: two callers can use the same key text without affecting each other.
+- Keys belong to the caller: two callers can use the same key text without affecting each other. Without a sign in there is no caller to tell apart, so a key then belongs to the exact request: another request with the same key runs on its own.
 - After 24 hours a key is forgotten and counts as new.
 
 ## The answers that are not a replay

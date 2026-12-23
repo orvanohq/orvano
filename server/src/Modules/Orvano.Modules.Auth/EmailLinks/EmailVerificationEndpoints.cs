@@ -44,6 +44,7 @@ internal static partial class EmailVerificationEndpoints
         IdempotencyClaim idempotency,
         ChangeCommitter committer,
         IDryRunContext dryRun,
+        [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
         IOptions<AuthOptions> options,
         AuthMetrics metrics,
         TimeProvider time,
@@ -115,6 +116,7 @@ internal static partial class EmailVerificationEndpoints
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
+            limiter.Remember(token.Hash);
             metrics.EmailTokenIssued(EmailTokenKinds.Verification);
         }
 
@@ -149,7 +151,7 @@ internal static partial class EmailVerificationEndpoints
         }
 
         var ip = tenant.ClientIp;
-        if (!limiter.Allows(ip))
+        if (!limiter.Allows(ip, token.Hash))
         {
             return EmailLinkFlow.Limited(limiter);
         }
@@ -157,7 +159,7 @@ internal static partial class EmailVerificationEndpoints
         var found = await FindAsync(database, project.ProjectId, token, EmailTokenKinds.Verification, cancellationToken).ConfigureAwait(false);
         if (found is null)
         {
-            limiter.Rejected(ip);
+            limiter.Rejected(ip, token.Hash);
             return Invalid(metrics, dryRun, EmailTokenKinds.Verification);
         }
 
@@ -176,7 +178,7 @@ internal static partial class EmailVerificationEndpoints
         var row = user is null ? null : await EmailTokenStore.FindAsync(connection, transaction, token, EmailTokenKinds.Verification, forUpdate: true, cancellationToken).ConfigureAwait(false);
         if (user is null || row is null || row.UserId != user.Id || !row.IsCurrentFor(user.EmailNormalized, now) || user.EmailVerifiedAt is not null)
         {
-            limiter.Rejected(ip);
+            limiter.Rejected(ip, token.Hash);
             return Invalid(metrics, dryRun, EmailTokenKinds.Verification);
         }
 

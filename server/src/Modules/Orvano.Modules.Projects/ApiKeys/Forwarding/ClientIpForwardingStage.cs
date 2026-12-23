@@ -92,7 +92,7 @@ internal sealed partial class ClientIpForwardingStage(
         }
 
         var realIp = tenant.ClientIp;
-        if (!limiter.Allows(realIp))
+        if (!limiter.Allows(realIp, secret.Hash))
         {
             return Refuse(CredentialErrors.ApiKeyLookupsLimited, "Too many unknown API keys from this address. Wait and try again.", "limited",
                 new Dictionary<string, string> { [ApiHeaders.RetryAfter] = limiter.SecondsToWindowEnd().ToString(CultureInfo.InvariantCulture) });
@@ -112,10 +112,11 @@ internal sealed partial class ClientIpForwardingStage(
 
         if (key is null)
         {
-            limiter.Rejected(realIp);
+            limiter.Rejected(realIp, secret.Hash);
             return Refuse(CredentialErrors.ApiKeyInvalid, $"No key of this server has the secret in the {ApiHeaders.ForwardingKey} header.", "invalid");
         }
 
+        limiter.Remember(secret.Hash);
         var now = time.GetUtcNow();
         switch (ApiKeyStatuses.Of(key.RevokedAt, key.ExpiresAt, now))
         {

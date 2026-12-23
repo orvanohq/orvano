@@ -79,6 +79,7 @@ internal static partial class SessionEndpoints
         SessionIssuer sessions,
         SessionTokens tokens,
         SignInThrottle throttle,
+        Security.AuthLimiter limiter,
         PasswordHashGate hashes,
         IMembershipDirectory members,
         IAuditWriter audit,
@@ -95,6 +96,13 @@ internal static partial class SessionEndpoints
         }
 
         var logger = loggers.CreateLogger(typeof(SessionEndpoints));
+        // The address first (spec 0101, AC-8), so one that guesses across accounts stops before it can lock them all.
+        if (limiter.TakeConsoleAttempt(tenant.ClientIp) is { } wait)
+        {
+            Count(metrics, dryRun, "throttled");
+            return Throttled(wait);
+        }
+
         var emailKey = SignInThrottle.KeyFor(request.Email);
         var (reservation, ticket) = await throttle.ReserveAsync(emailKey, cancellationToken).ConfigureAwait(false);
         if (reservation is Reservation.Locked locked)
@@ -125,6 +133,7 @@ internal static partial class SessionEndpoints
         }
         catch (AuthBusyException)
         {
+            limiter.ReturnConsoleAttempt(tenant.ClientIp);
             Count(metrics, dryRun, "busy");
             return Busy();
         }
@@ -176,6 +185,7 @@ internal static partial class SessionEndpoints
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        limiter.ReturnConsoleAttempt(tenant.ClientIp);
         await ticket.SucceededAsync(cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {

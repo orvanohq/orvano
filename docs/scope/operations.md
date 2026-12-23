@@ -143,6 +143,20 @@ Spec [0097](../specs/0097-security-review-threat-model/index.md) · code in `doc
 - [ ] SR-24 (Low): no known advisory in any dependency
 - [ ] SR-26 (Low): an agent never lets in a person the project's own sign up rules would refuse
 
+### 105. Security follow-ups · in-progress · Beta
+Every open finding of the security review fixed before strangers run Orvano.
+**Done when:** each open finding of spec 0097 is fixed with a test that failed before it, or with a check in the smoke test or `release-test.sh`; the threat model matches; what cannot be fully fixed is narrowed and listed.
+Spec [0101](../specs/0101-security-follow-ups/index.md)
+- [x] Design it (spec): `/architect security follow-ups`
+- [ ] Build it: `/develop security follow-ups`
+  - [ ] Limits, addresses, approvals and the database (AC-1, AC-2, AC-7 to AC-9, AC-14, AC-15)
+  - [ ] Outbound, fairness and access (AC-3, AC-6, AC-10, AC-11, AC-17)
+  - [ ] The sandbox: `docker-guard` and the build disk (AC-5, AC-12)
+  - [ ] The shipped stack and the dependencies (AC-4, AC-13, AC-16)
+  - [ ] The threat model, the findings and the docs (AC-18)
+- [ ] Verify it: `/check verify security follow-ups`
+- [ ] Test it: `/test security follow-ups`
+
 ## M11 (Phase 3: Launch)
 
 ### 100. Public beta · needs a decision
