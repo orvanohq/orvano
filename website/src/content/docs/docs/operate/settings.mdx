@@ -22,6 +22,8 @@ Compose restarts only the services whose settings changed. If Orvano refuses a v
 sudo docker compose logs orvano
 ```
 
+On [Coolify or Dokploy](/docs/start/coolify-and-dokploy/) there is no `.env` to edit: set the same names in the platform's environment variables for the app, then deploy again. A setting that is not in `.env` goes into the compose file you gave the platform, since it reads no `compose.override.yaml`.
+
 Keep `.env` readable by root alone: it holds the database password and the master key.
 
 ## Required settings

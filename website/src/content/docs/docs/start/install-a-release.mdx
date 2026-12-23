@@ -37,7 +37,7 @@ tar -xzf "orvano-deploy-$VERSION.tar.gz" && cd orvano
 Create your settings file from the example, with a database password, a master key and the token `orvano` shares with the function executor. The master key protects the secrets Orvano stores, so back it up apart from the database (see [Secrets encryption](/docs/concepts/secrets-encryption/)):
 
 ```bash
-cp .env.example .env
+cp .env.example .env && chmod 600 .env
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> .env
 echo "ORVANO_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 echo "ORVANO_EXECUTOR_TOKEN=$(openssl rand -base64 32)" >> .env
@@ -56,6 +56,8 @@ Orvano backs itself up every night to `/opt/orvano/backups` on the server, unles
 ```bash
 sudo mkdir -p /opt/orvano/backups && sudo chown 1654:1654 /opt/orvano/backups && sudo chmod 700 /opt/orvano/backups
 ```
+
+On a Mac, Docker cannot reach that folder: set `ORVANO_BACKUP_PATH` in `.env` to a folder in your home instead.
 
 To host [static sites](/docs/sites/static-sites/), also point a wildcard DNS record at the server for the sites domain, `sites.<ORVANO_DOMAIN>` unless you set `ORVANO_SITES_DOMAIN`:
 
@@ -113,7 +115,7 @@ The simplest way to upgrade a server you set up by hand is the CLI: install the 
 sudo orvano server upgrade --dir "$PWD"
 ```
 
-[Upgrades](/docs/operate/upgrades/) explains each step, how to roll one back, and what blocks one. It keeps your `.env` as it is and only adds settings the new version needs.
+[Upgrades](/docs/operate/upgrades/) explains each step, how to roll one back, and what blocks one. It keeps your `.env` and only adds settings the new version needs. It replaces `compose.yaml` and `Caddyfile` with the new version's and keeps your old ones in `previous/`, so if you changed either, put your changes in a [`compose.override.yaml`](/docs/operate/settings/#settings-that-are-not-in-env) first.
 
 Never run an older version against a database a newer one has already updated: Orvano refuses to start on it. To go back, use `sudo orvano server rollback --dir "$PWD"`, or restore a [backup](/docs/operate/backups/) made by the older version.
 

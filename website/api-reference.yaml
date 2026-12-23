@@ -30,6 +30,22 @@ common_errors:
   - project.not_found
   - project.mismatch
 
+# Who may call an operation, where the contract cannot say it: one that needs a credential but no scope, or refuses agents.
+callers:
+  agent_token.get_current: agent
+  agent_token.revoke_current: agent
+  agent_token.list_audit_events: agent
+  api_key.get_current: api_key
+  auth.send_email_verification: user
+  auth.change_password: user
+  auth.get_session: user
+  auth.end_session: user
+  auth.end_sessions: user
+  email_subscription.list: user
+  email_subscription.subscribe: user
+  email_subscription.unsubscribe: user
+  user.create_session: api_key
+
 pages:
   - path: client/auth
     title: "Client API: sign in and sessions"

@@ -26,7 +26,7 @@ pnpm --filter @orvano/example-next test:e2e      # the Next.js sample against th
 cd sdks/dart/orvano_flutter && flutter analyze --fatal-infos && flutter test   # the Flutter package (Flutter 3.44 or newer)
 dotnet publish cli/Orvano.Cli -c Release -r <rid> # native CLI binary
 dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export   # regenerate contract/ (add --check to compare only)
-dotnet run --project tools/Orvano.SdkGen -- generate   # then regenerate the SDKs and the CLI commands from contract/ (add --check to compare only)
+dotnet run --project tools/Orvano.SdkGen -- generate   # then regenerate the SDKs, the CLI commands and the docs' API reference from contract/ (add --check to compare only)
 deploy/restore-test.sh                            # back up a Compose stack and restore it onto a fresh one (spec 0092, needs Docker)
 deploy/upgrade-test.sh                            # build two versions from this checkout, then upgrade, fail, roll back and downgrade on Compose (spec 0095, Linux, needs Docker)
 tools/alpha-gate/local.sh up                      # the private alpha gate against this checkout (spec 0040, needs Docker); tools/alpha-gate/README.md has the live run

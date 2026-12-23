@@ -10,8 +10,8 @@ One socket carries every channel. [Realtime events](/docs/realtime/) documents t
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                              | Request            |
-| -------------------------------------- | ------------------ |
+| Operation | Request |
+| --- | --- |
 | [`realtime.connect`](#realtimeconnect) | `GET /v1/realtime` |
 
 ## realtime.connect
@@ -26,9 +26,9 @@ GET /v1/realtime
 
 **Who can call it:** Anyone, with no credential.
 
-| Parameter | In    | Type   | What |
-| --------- | ----- | ------ | ---- |
-| `project` | query | string | -    |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `project` | query | string | - |
 
 Answers `101` and the socket is open.
 

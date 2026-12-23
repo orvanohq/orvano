@@ -10,20 +10,20 @@ sidebar:
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                                            | Request                                                       |
-| ---------------------------------------------------- | ------------------------------------------------------------- |
-| [`webhook.list`](#webhooklist)                       | `GET /v1/webhooks`                                            |
-| [`webhook.create`](#webhookcreate)                   | `POST /v1/webhooks`                                           |
-| [`webhook.get`](#webhookget)                         | `GET /v1/webhooks/{webhook_id}`                               |
-| [`webhook.update`](#webhookupdate)                   | `PATCH /v1/webhooks/{webhook_id}`                             |
-| [`webhook.delete`](#webhookdelete)                   | `DELETE /v1/webhooks/{webhook_id}`                            |
-| [`webhook.recover`](#webhookrecover)                 | `POST /v1/webhooks/{webhook_id}/recover`                      |
-| [`webhook.rotate_secret`](#webhookrotate_secret)     | `POST /v1/webhooks/{webhook_id}/rotate_secret`                |
-| [`webhook.send_test`](#webhooksend_test)             | `POST /v1/webhooks/{webhook_id}/send_test`                    |
-| [`webhook_event_type.list`](#webhook_event_typelist) | `GET /v1/webhooks/event_types`                                |
-| [`webhook_message.list`](#webhook_messagelist)       | `GET /v1/webhooks/{webhook_id}/messages`                      |
-| [`webhook_message.get`](#webhook_messageget)         | `GET /v1/webhooks/{webhook_id}/messages/{message_id}`         |
-| [`webhook_message.replay`](#webhook_messagereplay)   | `POST /v1/webhooks/{webhook_id}/messages/{message_id}/replay` |
+| Operation | Request |
+| --- | --- |
+| [`webhook.list`](#webhooklist) | `GET /v1/webhooks` |
+| [`webhook.create`](#webhookcreate) | `POST /v1/webhooks` |
+| [`webhook.get`](#webhookget) | `GET /v1/webhooks/{webhook_id}` |
+| [`webhook.update`](#webhookupdate) | `PATCH /v1/webhooks/{webhook_id}` |
+| [`webhook.delete`](#webhookdelete) | `DELETE /v1/webhooks/{webhook_id}` |
+| [`webhook.recover`](#webhookrecover) | `POST /v1/webhooks/{webhook_id}/recover` |
+| [`webhook.rotate_secret`](#webhookrotate_secret) | `POST /v1/webhooks/{webhook_id}/rotate_secret` |
+| [`webhook.send_test`](#webhooksend_test) | `POST /v1/webhooks/{webhook_id}/send_test` |
+| [`webhook_event_type.list`](#webhook_event_typelist) | `GET /v1/webhooks/event_types` |
+| [`webhook_message.list`](#webhook_messagelist) | `GET /v1/webhooks/{webhook_id}/messages` |
+| [`webhook_message.get`](#webhook_messageget) | `GET /v1/webhooks/{webhook_id}/messages/{message_id}` |
+| [`webhook_message.replay`](#webhook_messagereplay) | `POST /v1/webhooks/{webhook_id}/messages/{message_id}/replay` |
 
 ## webhook.list
 
@@ -57,12 +57,12 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field         | Type            | What      |
-| ------------- | --------------- | --------- |
-| `url`         | string          | Required. |
-| `events`      | list of string  | Required. |
-| `description` | string or null  | -         |
-| `enabled`     | boolean or null | -         |
+| Field | Type | What |
+| --- | --- | --- |
+| `url` | string | Required. |
+| `events` | list of string | Required. |
+| `description` | string or null | - |
+| `enabled` | boolean or null | - |
 
 Answers `201` with [WebhookWithSecretBody](#webhookwithsecretbody-type).
 
@@ -80,8 +80,8 @@ GET /v1/webhooks/{webhook_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `webhooks.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `webhook_id` | path | ID (`whk_…`) | Required. |
 
 Answers `200` with [WebhookBody](#webhookbody-type).
@@ -100,18 +100,18 @@ PATCH /v1/webhooks/{webhook_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `webhook_id` | path | ID (`whk_…`) | Required. |
 
 The body is JSON:
 
-| Field         | Type                   | What |
-| ------------- | ---------------------- | ---- |
-| `url`         | string or null         | -    |
-| `events`      | list of string or null | -    |
-| `description` | string or null         | -    |
-| `enabled`     | boolean or null        | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `url` | string or null | - |
+| `events` | list of string or null | - |
+| `description` | string or null | - |
+| `enabled` | boolean or null | - |
 
 Answers `200` with [WebhookBody](#webhookbody-type).
 
@@ -129,8 +129,8 @@ DELETE /v1/webhooks/{webhook_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `webhook_id` | path | ID (`whk_…`) | Required. |
 
 Answers `204` with no body.
@@ -149,16 +149,16 @@ POST /v1/webhooks/{webhook_id}/recover
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `webhook_id` | path | ID (`whk_…`) | Required. |
 
 The body is JSON:
 
-| Field   | Type              | What      |
-| ------- | ----------------- | --------- |
+| Field | Type | What |
+| --- | --- | --- |
 | `since` | timestamp or null | Required. |
-| `until` | timestamp or null | -         |
+| `until` | timestamp or null | - |
 
 Answers `200` with [WebhookRecoverBody](#webhookrecoverbody-type).
 
@@ -176,14 +176,14 @@ POST /v1/webhooks/{webhook_id}/rotate_secret
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `webhook_id` | path | ID (`whk_…`) | Required. |
 
 The body is JSON:
 
-| Field           | Type            | What         |
-| --------------- | --------------- | ------------ |
+| Field | Type | What |
+| --- | --- | --- |
 | `grace_seconds` | integer or null | 0 to 604800. |
 
 Answers `200` with [WebhookWithSecretBody](#webhookwithsecretbody-type).
@@ -204,8 +204,8 @@ POST /v1/webhooks/{webhook_id}/send_test
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `webhook_id` | path | ID (`whk_…`) | Required. |
 
 Answers `200` with [WebhookMessageBody](#webhookmessagebody-type).
@@ -240,10 +240,10 @@ GET /v1/webhooks/{webhook_id}/messages
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter    | In    | Type         | What      |
-| ------------ | ----- | ------------ | --------- |
-| `webhook_id` | path  | ID (`whk_…`) | Required. |
-| `status`     | query | string       | -         |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `webhook_id` | path | ID (`whk_…`) | Required. |
+| `status` | query | string | - |
 
 Answers `200` with [a page](/docs/api/pagination/) of [WebhookMessageBody](#webhookmessagebody-type).
 
@@ -261,8 +261,8 @@ GET /v1/webhooks/{webhook_id}/messages/{message_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `webhooks.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `webhook_id` | path | ID (`whk_…`) | Required. |
 | `message_id` | path | ID (`msg_…`) | Required. |
 
@@ -282,8 +282,8 @@ POST /v1/webhooks/{webhook_id}/messages/{message_id}/replay
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `webhook_id` | path | ID (`whk_…`) | Required. |
 | `message_id` | path | ID (`msg_…`) | Required. |
 
@@ -299,135 +299,135 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### WebhookAttemptBody type
 
-| Field                | Type                                                         |
-| -------------------- | ------------------------------------------------------------ |
-| `number`             | integer                                                      |
-| `trigger`            | string                                                       |
-| `started_at`         | timestamp                                                    |
-| `duration_ms`        | integer or null                                              |
-| `status`             | string                                                       |
-| `response_status`    | integer or null                                              |
-| `error`              | string or null                                               |
-| `request_method`     | string                                                       |
-| `request_url`        | string                                                       |
-| `request_headers`    | list of [WebhookHeaderBody](#webhookheaderbody-type)         |
-| `response_headers`   | list of [WebhookHeaderBody](#webhookheaderbody-type) or null |
-| `response_body`      | string or null                                               |
-| `response_truncated` | boolean                                                      |
-| `response_withheld`  | boolean                                                      |
+| Field | Type |
+| --- | --- |
+| `number` | integer |
+| `trigger` | string |
+| `started_at` | timestamp |
+| `duration_ms` | integer or null |
+| `status` | string |
+| `response_status` | integer or null |
+| `error` | string or null |
+| `request_method` | string |
+| `request_url` | string |
+| `request_headers` | list of [WebhookHeaderBody](#webhookheaderbody-type) |
+| `response_headers` | list of [WebhookHeaderBody](#webhookheaderbody-type) or null |
+| `response_body` | string or null |
+| `response_truncated` | boolean |
+| `response_withheld` | boolean |
 
 ### WebhookBody type
 
-| Field                        | Type                                                     |
-| ---------------------------- | -------------------------------------------------------- |
-| `id`                         | ID (`whk_…`)                                             |
-| `url`                        | string                                                   |
-| `events`                     | list of string                                           |
-| `description`                | string or null                                           |
-| `enabled`                    | boolean                                                  |
-| `secret_rotated_at`          | timestamp or null                                        |
-| `previous_secret_expires_at` | timestamp or null                                        |
-| `created_at`                 | timestamp                                                |
-| `updated_at`                 | timestamp                                                |
-| `last_delivery`              | [WebhookDeliveryBody](#webhookdeliverybody-type) or null |
-| `disabled_reason`            | string or null                                           |
-| `failing_since`              | timestamp or null                                        |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`whk_…`) |
+| `url` | string |
+| `events` | list of string |
+| `description` | string or null |
+| `enabled` | boolean |
+| `secret_rotated_at` | timestamp or null |
+| `previous_secret_expires_at` | timestamp or null |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
+| `last_delivery` | [WebhookDeliveryBody](#webhookdeliverybody-type) or null |
+| `disabled_reason` | string or null |
+| `failing_since` | timestamp or null |
 
 ### WebhookDeliveryBody type
 
-| Field             | Type              |
-| ----------------- | ----------------- |
-| `id`              | ID (`msg_…`)      |
-| `event_type`      | string            |
-| `status`          | string            |
-| `response_status` | integer or null   |
-| `error`           | string or null    |
-| `created_at`      | timestamp         |
-| `completed_at`    | timestamp or null |
-| `attempt_count`   | integer           |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`msg_…`) |
+| `event_type` | string |
+| `status` | string |
+| `response_status` | integer or null |
+| `error` | string or null |
+| `created_at` | timestamp |
+| `completed_at` | timestamp or null |
+| `attempt_count` | integer |
 | `next_attempt_at` | timestamp or null |
 
 ### WebhookEventTypeBody type
 
-| Field      | Type           |
-| ---------- | -------------- |
-| `type`     | string         |
-| `summary`  | string         |
+| Field | Type |
+| --- | --- |
+| `type` | string |
+| `summary` | string |
 | `resource` | string or null |
-| `topic`    | string         |
+| `topic` | string |
 
 ### WebhookEventTypeList type
 
-| Field  | Type                                                       |
-| ------ | ---------------------------------------------------------- |
+| Field | Type |
+| --- | --- |
 | `data` | list of [WebhookEventTypeBody](#webhookeventtypebody-type) |
 
 ### WebhookHeaderBody type
 
-| Field   | Type   |
-| ------- | ------ |
-| `name`  | string |
+| Field | Type |
+| --- | --- |
+| `name` | string |
 | `value` | string |
 
 ### WebhookMessageBody type
 
-| Field             | Type              |
-| ----------------- | ----------------- |
-| `id`              | ID (`msg_…`)      |
-| `webhook_id`      | ID (`whk_…`)      |
-| `event_id`        | ID (`evt_…`)      |
-| `event_type`      | string            |
-| `test`            | boolean           |
-| `status`          | string            |
-| `attempt_count`   | integer           |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`msg_…`) |
+| `webhook_id` | ID (`whk_…`) |
+| `event_id` | ID (`evt_…`) |
+| `event_type` | string |
+| `test` | boolean |
+| `status` | string |
+| `attempt_count` | integer |
 | `next_attempt_at` | timestamp or null |
-| `response_status` | integer or null   |
-| `error`           | string or null    |
-| `duration_ms`     | integer or null   |
-| `created_at`      | timestamp         |
-| `completed_at`    | timestamp or null |
+| `response_status` | integer or null |
+| `error` | string or null |
+| `duration_ms` | integer or null |
+| `created_at` | timestamp |
+| `completed_at` | timestamp or null |
 
 ### WebhookMessageDetailBody type
 
-| Field             | Type                                                   |
-| ----------------- | ------------------------------------------------------ |
-| `id`              | ID (`msg_…`)                                           |
-| `webhook_id`      | ID (`whk_…`)                                           |
-| `event_id`        | ID (`evt_…`)                                           |
-| `event_type`      | string                                                 |
-| `test`            | boolean                                                |
-| `status`          | string                                                 |
-| `attempt_count`   | integer                                                |
-| `next_attempt_at` | timestamp or null                                      |
-| `response_status` | integer or null                                        |
-| `error`           | string or null                                         |
-| `duration_ms`     | integer or null                                        |
-| `created_at`      | timestamp                                              |
-| `completed_at`    | timestamp or null                                      |
-| `body`            | string                                                 |
-| `attempts`        | list of [WebhookAttemptBody](#webhookattemptbody-type) |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`msg_…`) |
+| `webhook_id` | ID (`whk_…`) |
+| `event_id` | ID (`evt_…`) |
+| `event_type` | string |
+| `test` | boolean |
+| `status` | string |
+| `attempt_count` | integer |
+| `next_attempt_at` | timestamp or null |
+| `response_status` | integer or null |
+| `error` | string or null |
+| `duration_ms` | integer or null |
+| `created_at` | timestamp |
+| `completed_at` | timestamp or null |
+| `body` | string |
+| `attempts` | list of [WebhookAttemptBody](#webhookattemptbody-type) |
 
 ### WebhookRecoverBody type
 
-| Field      | Type    |
-| ---------- | ------- |
+| Field | Type |
+| --- | --- |
 | `replayed` | integer |
-| `skipped`  | integer |
+| `skipped` | integer |
 
 ### WebhookWithSecretBody type
 
-| Field                        | Type                                                     |
-| ---------------------------- | -------------------------------------------------------- |
-| `id`                         | ID (`whk_…`)                                             |
-| `url`                        | string                                                   |
-| `events`                     | list of string                                           |
-| `description`                | string or null                                           |
-| `enabled`                    | boolean                                                  |
-| `secret_rotated_at`          | timestamp or null                                        |
-| `previous_secret_expires_at` | timestamp or null                                        |
-| `created_at`                 | timestamp                                                |
-| `updated_at`                 | timestamp                                                |
-| `last_delivery`              | [WebhookDeliveryBody](#webhookdeliverybody-type) or null |
-| `disabled_reason`            | string or null                                           |
-| `failing_since`              | timestamp or null                                        |
-| `secret`                     | string or null                                           |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`whk_…`) |
+| `url` | string |
+| `events` | list of string |
+| `description` | string or null |
+| `enabled` | boolean |
+| `secret_rotated_at` | timestamp or null |
+| `previous_secret_expires_at` | timestamp or null |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
+| `last_delivery` | [WebhookDeliveryBody](#webhookdeliverybody-type) or null |
+| `disabled_reason` | string or null |
+| `failing_since` | timestamp or null |
+| `secret` | string or null |

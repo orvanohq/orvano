@@ -85,6 +85,23 @@ test.describe("AC-14: links inside the site", () => {
         if (why) broken.add(`${base.pathname} links to ${value}: ${why}`);
       }
     }
+    // The same pages as Markdown, and the llms.txt files: the links a reader's agent follows.
+    const texts = walk(dist).filter((file) => /\.(md|txt)$/.test(file));
+    for (const file of texts) {
+      const served = `/${path.relative(dist, file).split(path.sep).join("/")}`;
+      const text = readFileSync(file, "utf8").replace(
+        /^( *)(`{3,}).*\n[\s\S]*?\n\1\2$/gm,
+        "",
+      );
+      for (const [, value] of text.matchAll(/\]\(([^()\s]+)\)/g)) {
+        const address = URL.parse(value, new URL(served, site));
+        if (!address || address.origin !== site) continue;
+        checked++;
+        const why = problem(address);
+        if (why) broken.add(`${served} links to ${value}: ${why}`);
+      }
+    }
+    expect(texts.length).toBeGreaterThan(100);
     expect(checked).toBeGreaterThan(10_000);
     expect([...broken]).toEqual([]);
   });

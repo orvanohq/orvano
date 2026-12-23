@@ -10,13 +10,13 @@ The user's own side of [email topics](/docs/email/topics/). Only the user, or th
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                                                          | Request                                  |
-| ------------------------------------------------------------------ | ---------------------------------------- |
-| [`email_subscription.list`](#email_subscriptionlist)               | `GET /v1/email/subscriptions`            |
-| [`email_subscription.subscribe`](#email_subscriptionsubscribe)     | `POST /v1/email/subscriptions`           |
+| Operation | Request |
+| --- | --- |
+| [`email_subscription.list`](#email_subscriptionlist) | `GET /v1/email/subscriptions` |
+| [`email_subscription.subscribe`](#email_subscriptionsubscribe) | `POST /v1/email/subscriptions` |
 | [`email_subscription.unsubscribe`](#email_subscriptionunsubscribe) | `DELETE /v1/email/subscriptions/{topic}` |
-| [`email_unsubscribe.get`](#email_unsubscribeget)                   | `GET /v1/email/unsubscribe`              |
-| [`email_unsubscribe.confirm`](#email_unsubscribeconfirm)           | `POST /v1/email/unsubscribe`             |
+| [`email_unsubscribe.get`](#email_unsubscribeget) | `GET /v1/email/unsubscribe` |
+| [`email_unsubscribe.confirm`](#email_unsubscribeconfirm) | `POST /v1/email/unsubscribe` |
 
 ## email_subscription.list
 
@@ -26,7 +26,7 @@ List the email topics the signed in user may join, and whether they are subscrib
 GET /v1/email/subscriptions
 ```
 
-**Who can call it:** A signed in user, or any API key or agent token. Send [`Orvano-Project`](/docs/api/reference/#headers).
+**Who can call it:** Only a signed in user, for themselves. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
@@ -42,14 +42,14 @@ Subscribe the signed in user to an email topic.
 POST /v1/email/subscriptions
 ```
 
-**Who can call it:** A signed in user, or any API key or agent token. Send [`Orvano-Project`](/docs/api/reference/#headers).
+**Who can call it:** Only a signed in user, for themselves. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
 The body is JSON:
 
-| Field   | Type   | What      |
-| ------- | ------ | --------- |
+| Field | Type | What |
+| --- | --- | --- |
 | `topic` | string | Required. |
 
 Answers `200` with [EmailSubscription](#emailsubscription-type).
@@ -64,13 +64,13 @@ Unsubscribe the signed in user from an email topic. Nobody but the user can subs
 DELETE /v1/email/subscriptions/{topic}
 ```
 
-**Who can call it:** A signed in user, or any API key or agent token. Send [`Orvano-Project`](/docs/api/reference/#headers).
+**Who can call it:** Only a signed in user, for themselves. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
-| `topic`   | path | string | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `topic` | path | string | Required. |
 
 Answers `204` with no body.
 
@@ -86,9 +86,9 @@ GET /v1/email/unsubscribe
 
 **Who can call it:** Anyone, with no credential.
 
-| Parameter | In    | Type   | What                     |
-| --------- | ----- | ------ | ------------------------ |
-| `token`   | query | string | The token from the link. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `token` | query | string | The token from the link. |
 
 Answers `200` with [UnsubscribeLink](#unsubscribelink-type).
 
@@ -106,9 +106,9 @@ POST /v1/email/unsubscribe
 
 Takes [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In    | Type   | What                     |
-| --------- | ----- | ------ | ------------------------ |
-| `token`   | query | string | The token from the link. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `token` | query | string | The token from the link. |
 
 Answers `200` with [UnsubscribeLink](#unsubscribelink-type).
 
@@ -120,17 +120,17 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### EmailSubscription type
 
-| Field         | Type           |
-| ------------- | -------------- |
-| `topic`       | string         |
-| `name`        | string         |
+| Field | Type |
+| --- | --- |
+| `topic` | string |
+| `name` | string |
 | `description` | string or null |
-| `subscribed`  | boolean        |
+| `subscribed` | boolean |
 
 ### UnsubscribeLink type
 
-| Field          | Type    |
-| -------------- | ------- |
-| `project_name` | string  |
-| `topic_name`   | string  |
-| `subscribed`   | boolean |
+| Field | Type |
+| --- | --- |
+| `project_name` | string |
+| `topic_name` | string |
+| `subscribed` | boolean |

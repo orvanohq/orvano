@@ -10,14 +10,14 @@ One App serves the [functions](/docs/functions/github-deploys/) and the [sites](
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                                              | Request                                                    |
-| ------------------------------------------------------ | ---------------------------------------------------------- |
-| [`github_app.get`](#github_appget)                     | `GET /v1/github/app`                                       |
-| [`github_app.delete`](#github_appdelete)               | `DELETE /v1/github/app`                                    |
-| [`github_app.deliveries`](#github_appdeliveries)       | `GET /v1/github/app/deliveries`                            |
-| [`github_app.start`](#github_appstart)                 | `POST /v1/github/app/manifest`                             |
-| [`github_installation.list`](#github_installationlist) | `GET /v1/github/installations`                             |
-| [`github_repository.list`](#github_repositorylist)     | `GET /v1/github/installations/{installation}/repositories` |
+| Operation | Request |
+| --- | --- |
+| [`github_app.get`](#github_appget) | `GET /v1/github/app` |
+| [`github_app.delete`](#github_appdelete) | `DELETE /v1/github/app` |
+| [`github_app.deliveries`](#github_appdeliveries) | `GET /v1/github/app/deliveries` |
+| [`github_app.start`](#github_appstart) | `POST /v1/github/app/manifest` |
+| [`github_installation.list`](#github_installationlist) | `GET /v1/github/installations` |
+| [`github_repository.list`](#github_repositorylist) | `GET /v1/github/installations/{installation}/repositories` |
 
 ## github_app.get
 
@@ -77,11 +77,11 @@ Takes [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
 The body is JSON:
 
-| Field          | Type           | What      |
-| -------------- | -------------- | --------- |
-| `owner`        | string or null | Required. |
-| `organization` | string or null | -         |
-| `name`         | string or null | -         |
+| Field | Type | What |
+| --- | --- | --- |
+| `owner` | string or null | Required. |
+| `organization` | string or null | - |
+| `name` | string or null | - |
 
 Answers `200` with [GitHubManifest](#githubmanifest-type).
 
@@ -115,8 +115,8 @@ GET /v1/github/installations/{installation}/repositories
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter      | In   | Type    | What      |
-| -------------- | ---- | ------- | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `installation` | path | integer | Required. |
 
 Answers `200` with [a page](/docs/api/pagination/) of [GitHubRepository](#githubrepository-type).
@@ -129,76 +129,76 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### GitHubAppInfo type
 
-| Field          | Type      |
-| -------------- | --------- |
-| `app_id`       | integer   |
-| `slug`         | string    |
-| `name`         | string    |
-| `owner`        | string    |
-| `owner_type`   | string    |
-| `html_url`     | string    |
-| `install_url`  | string    |
-| `settings_url` | string    |
-| `created_at`   | timestamp |
+| Field | Type |
+| --- | --- |
+| `app_id` | integer |
+| `slug` | string |
+| `name` | string |
+| `owner` | string |
+| `owner_type` | string |
+| `html_url` | string |
+| `install_url` | string |
+| `settings_url` | string |
+| `created_at` | timestamp |
 
 ### GitHubAppStatus type
 
-| Field              | Type                                               |
-| ------------------ | -------------------------------------------------- |
-| `app`              | [GitHubAppInfo](#githubappinfo-type) or null       |
-| `webhook_url`      | string                                             |
-| `last_delivery_at` | timestamp or null                                  |
+| Field | Type |
+| --- | --- |
+| `app` | [GitHubAppInfo](#githubappinfo-type) or null |
+| `webhook_url` | string |
+| `last_delivery_at` | timestamp or null |
 | `public_url_check` | [GitHubPublicUrlCheck](#githubpublicurlcheck-type) |
 
 ### GitHubDeliveries type
 
-| Field              | Type                                           |
-| ------------------ | ---------------------------------------------- |
-| `data`             | list of [GitHubDelivery](#githubdelivery-type) |
-| `reachable`        | boolean or null                                |
-| `last_delivery_at` | timestamp or null                              |
+| Field | Type |
+| --- | --- |
+| `data` | list of [GitHubDelivery](#githubdelivery-type) |
+| `reachable` | boolean or null |
+| `last_delivery_at` | timestamp or null |
 
 ### GitHubDelivery type
 
-| Field          | Type      |
-| -------------- | --------- |
+| Field | Type |
+| --- | --- |
 | `delivered_at` | timestamp |
-| `event`        | string    |
-| `status_code`  | integer   |
-| `status`       | string    |
+| `event` | string |
+| `status_code` | integer |
+| `status` | string |
 
 ### GitHubInstallation type
 
-| Field                   | Type    |
-| ----------------------- | ------- |
-| `id`                    | integer |
-| `account`               | string  |
-| `account_type`          | string  |
-| `repository_selection`  | string  |
-| `html_url`              | string  |
+| Field | Type |
+| --- | --- |
+| `id` | integer |
+| `account` | string |
+| `account_type` | string |
+| `repository_selection` | string |
+| `html_url` | string |
 | `pull_request_comments` | boolean |
 
 ### GitHubManifest type
 
-| Field        | Type              |
-| ------------ | ----------------- |
-| `action_url` | string or null    |
-| `manifest`   | string or null    |
+| Field | Type |
+| --- | --- |
+| `action_url` | string or null |
+| `manifest` | string or null |
 | `expires_at` | timestamp or null |
 
 ### GitHubPublicUrlCheck type
 
-| Field    | Type   |
-| -------- | ------ |
+| Field | Type |
+| --- | --- |
 | `result` | string |
 | `reason` | string |
 
 ### GitHubRepository type
 
-| Field            | Type    |
-| ---------------- | ------- |
-| `id`             | integer |
-| `full_name`      | string  |
-| `default_branch` | string  |
-| `private`        | boolean |
-| `html_url`       | string  |
+| Field | Type |
+| --- | --- |
+| `id` | integer |
+| `full_name` | string |
+| `default_branch` | string |
+| `private` | boolean |
+| `html_url` | string |

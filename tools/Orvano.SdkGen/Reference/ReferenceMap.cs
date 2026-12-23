@@ -21,12 +21,18 @@ internal sealed record ReferencePage(
 /// <c>website/api-reference.yaml</c> (spec 0099): which page of the API reference shows each group of operations, and the
 /// error codes described once for the whole API instead of on every operation.
 /// </summary>
-internal sealed partial record ReferenceMap(IReadOnlyList<ReferencePage> Pages, IReadOnlyList<string> CommonErrors, string File)
+/// <param name="Pages">The pages, in sidebar order.</param>
+/// <param name="CommonErrors">The codes said once, on the first page.</param>
+/// <param name="Callers">The one kind of caller an operation takes, where the contract cannot say it: <c>user</c>, <c>api_key</c> or <c>agent</c>.</param>
+/// <param name="File">The map's file name, for problems.</param>
+internal sealed partial record ReferenceMap(
+    IReadOnlyList<ReferencePage> Pages, IReadOnlyList<string> CommonErrors, IReadOnlyDictionary<string, string> Callers, string File)
 {
     public const string FileName = "api-reference.yaml";
 
-    private static readonly string[] RootKeys = ["version", "common_errors", "pages"];
+    private static readonly string[] RootKeys = ["version", "common_errors", "callers", "pages"];
     private static readonly string[] PageKeys = ["path", "title", "label", "description", "intro", "groups"];
+    private static readonly string[] CallerKinds = ["user", "api_key", "agent"];
     private static readonly string[] LineKeys = ["title", "label", "description"];
 
     /// <summary>Reads the map text, collecting every problem with its pointer.</summary>
@@ -63,6 +69,26 @@ internal sealed partial record ReferenceMap(IReadOnlyList<ReferencePage> Pages, 
         }
 
         var common = Strings(root["common_errors"], "/common_errors", Problem);
+        var callers = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (root["callers"] is JsonObject named)
+        {
+            foreach (var (operation, node) in named)
+            {
+                if (node is JsonValue value && value.TryGetValue<string>(out var kind) && CallerKinds.Contains(kind))
+                {
+                    callers[operation] = kind;
+                }
+                else
+                {
+                    Problem("/callers/" + operation, $"Must be one of {string.Join(", ", CallerKinds)}.");
+                }
+            }
+        }
+        else
+        {
+            Problem("/callers", "callers must be a mapping of operations.");
+        }
+
         var pages = new List<ReferencePage>();
         if (root["pages"] is JsonArray nodes)
         {
@@ -89,7 +115,7 @@ internal sealed partial record ReferenceMap(IReadOnlyList<ReferencePage> Pages, 
             Problem(twice.Last().Pointer, $"The title {twice.Key} appears twice.");
         }
 
-        return problems.Count > 0 ? (null, problems) : (new ReferenceMap(pages, common, file), problems);
+        return problems.Count > 0 ? (null, problems) : (new ReferenceMap(pages, common, callers, file), problems);
     }
 
     private static ReferencePage? ReadPage(JsonNode? node, string pointer, Action<string, string> problem)

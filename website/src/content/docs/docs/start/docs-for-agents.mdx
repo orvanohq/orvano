@@ -9,13 +9,13 @@ Every page of these docs is also published as plain Markdown, so a coding agent 
 
 ## The files
 
-| Address                  | What it holds                                                                                                                                                                                             |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/llms.txt`              | The index: a short note on how to read the docs, then every page under its sidebar group, each with its description and a link to its Markdown, then links to the files below.                            |
-| `/llms-full.txt`         | Every page in one file, about 1 MB. Fetch it once when your agent has room for the whole docs.                                                                                                            |
-| `/llms-small.txt`        | The same pages without the generated reference lists (errors, the command list) and the console tours, with notes, tips and whitespace trimmed. The index names the pages it leaves out.                  |
-| `/_llms-txt/<group>.txt` | One sidebar group, such as `/_llms-txt/database.txt` or `/_llms-txt/start-here.txt`, trimmed like the abridged file. The index lists every group's file.                                                  |
-| `/<page>.md`             | One page as Markdown. Take the page's address, drop the trailing slash and add `.md`: `/docs/start/mcp/` becomes `/docs/start/mcp.md`. Every page's HTML also names it in a `<link rel="alternate">` tag. |
+| Address                  | What it holds                                                                                                                                                                                                               |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/llms.txt`              | The index: a short note on how to read the docs, then every page under its sidebar group, each with its description and a link to its Markdown, then links to the files below.                                              |
+| `/llms-full.txt`         | Every page in one file, about 1 MB. Fetch it once when your agent has room for the whole docs.                                                                                                                              |
+| `/llms-small.txt`        | The same pages without the generated reference lists (errors, the command list, the event list, the API reference) and the console tours, with notes, tips and whitespace trimmed. The index names the pages it leaves out. |
+| `/_llms-txt/<group>.txt` | One sidebar group, such as `/_llms-txt/database.txt` or `/_llms-txt/start-here.txt`, trimmed like the abridged file. The index lists every group's file.                                                                    |
+| `/<page>.md`             | One page as Markdown. Take the page's address, drop the trailing slash and add `.md`: `/docs/start/mcp/` becomes `/docs/start/mcp.md`. Every page's HTML also names it in a `<link rel="alternate">` tag.                   |
 
 A page's Markdown opens with `# <title>`, then its description as a quote, then the page. It is the same text, byte for byte, as that page's part of `llms-full.txt`. Links inside it stay relative to the site, such as `/docs/start/agent-tokens/`; add `.md` to read one of them as Markdown too.
 

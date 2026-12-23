@@ -10,17 +10,17 @@ See [API keys](/docs/start/api-keys/) and [sessions and tokens](/docs/start/sess
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                                  | Request                                    |
-| ------------------------------------------ | ------------------------------------------ |
-| [`api_key.list`](#api_keylist)             | `GET /v1/api_keys`                         |
-| [`api_key.create`](#api_keycreate)         | `POST /v1/api_keys`                        |
-| [`api_key.get`](#api_keyget)               | `GET /v1/api_keys/{api_key_id}`            |
-| [`api_key.update`](#api_keyupdate)         | `PATCH /v1/api_keys/{api_key_id}`          |
-| [`api_key.revoke`](#api_keyrevoke)         | `DELETE /v1/api_keys/{api_key_id}`         |
-| [`api_key.roll`](#api_keyroll)             | `POST /v1/api_keys/{api_key_id}/roll`      |
-| [`signing_key.list`](#signing_keylist)     | `GET /v1/signing_keys`                     |
-| [`signing_key.rotate`](#signing_keyrotate) | `POST /v1/signing_keys`                    |
-| [`signing_key.get`](#signing_keyget)       | `GET /v1/signing_keys/{signing_key_id}`    |
+| Operation | Request |
+| --- | --- |
+| [`api_key.list`](#api_keylist) | `GET /v1/api_keys` |
+| [`api_key.create`](#api_keycreate) | `POST /v1/api_keys` |
+| [`api_key.get`](#api_keyget) | `GET /v1/api_keys/{api_key_id}` |
+| [`api_key.update`](#api_keyupdate) | `PATCH /v1/api_keys/{api_key_id}` |
+| [`api_key.revoke`](#api_keyrevoke) | `DELETE /v1/api_keys/{api_key_id}` |
+| [`api_key.roll`](#api_keyroll) | `POST /v1/api_keys/{api_key_id}/roll` |
+| [`signing_key.list`](#signing_keylist) | `GET /v1/signing_keys` |
+| [`signing_key.rotate`](#signing_keyrotate) | `POST /v1/signing_keys` |
+| [`signing_key.get`](#signing_keyget) | `GET /v1/signing_keys/{signing_key_id}` |
 | [`signing_key.revoke`](#signing_keyrevoke) | `DELETE /v1/signing_keys/{signing_key_id}` |
 
 ## api_key.list
@@ -35,9 +35,9 @@ GET /v1/api_keys
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In    | Type   | What |
-| --------- | ----- | ------ | ---- |
-| `status`  | query | string | -    |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `status` | query | string | - |
 
 Answers `200` with [a page](/docs/api/pagination/) of [ApiKeyBody](#apikeybody-type).
 
@@ -57,11 +57,11 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field        | Type                                                                                                                                                                                                                                                                                                                | What      |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| `name`       | string                                                                                                                                                                                                                                                                                                              | Required. |
-| `scopes`     | list of `auth.read`, `auth.write`, `auth.forward_client_ip`, `database.read`, `database.write`, `email.read`, `email.write`, `functions.read`, `functions.write`, `logs.read`, `realtime.read`, `realtime.write`, `sites.read`, `sites.write`, `storage.read`, `storage.write`, `webhooks.read` or `webhooks.write` | Required. |
-| `expires_at` | timestamp or null                                                                                                                                                                                                                                                                                                   | -         |
+| Field | Type | What |
+| --- | --- | --- |
+| `name` | string | Required. |
+| `scopes` | list of `auth.read`, `auth.write`, `auth.forward_client_ip`, `database.read`, `database.write`, `email.read`, `email.write`, `functions.read`, `functions.write`, `logs.read`, `realtime.read`, `realtime.write`, `sites.read`, `sites.write`, `storage.read`, `storage.write`, `webhooks.read` or `webhooks.write` | Required. |
+| `expires_at` | timestamp or null | - |
 
 Answers `201` with [NewApiKeyBody](#newapikeybody-type).
 
@@ -79,8 +79,8 @@ GET /v1/api_keys/{api_key_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `api_key_id` | path | ID (`key_…`) | Required. |
 
 Answers `200` with [ApiKeyBody](#apikeybody-type).
@@ -99,15 +99,15 @@ PATCH /v1/api_keys/{api_key_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `api_key_id` | path | ID (`key_…`) | Required. |
 
 The body is JSON:
 
-| Field  | Type           | What |
-| ------ | -------------- | ---- |
-| `name` | string or null | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `name` | string or null | - |
 
 Answers `200` with [ApiKeyBody](#apikeybody-type).
 
@@ -125,8 +125,8 @@ DELETE /v1/api_keys/{api_key_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `api_key_id` | path | ID (`key_…`) | Required. |
 
 Answers `204` with no body.
@@ -145,14 +145,14 @@ POST /v1/api_keys/{api_key_id}/roll
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `api_key_id` | path | ID (`key_…`) | Required. |
 
 The body is JSON:
 
-| Field                  | Type            | What         |
-| ---------------------- | --------------- | ------------ |
+| Field | Type | What |
+| --- | --- | --- |
 | `grace_period_seconds` | integer or null | 0 to 604800. |
 
 Answers `201` with [NewApiKeyBody](#newapikeybody-type).
@@ -191,9 +191,9 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field             | Type    | What |
-| ----------------- | ------- | ---- |
-| `revoke_previous` | boolean | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `revoke_previous` | boolean | - |
 
 Answers `201` with [SigningKeyBody](#signingkeybody-type).
 
@@ -209,8 +209,8 @@ GET /v1/signing_keys/{signing_key_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter        | In   | Type         | What      |
-| ---------------- | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `signing_key_id` | path | ID (`sgk_…`) | Required. |
 
 Answers `200` with [SigningKeyBody](#signingkeybody-type).
@@ -229,8 +229,8 @@ DELETE /v1/signing_keys/{signing_key_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter        | In   | Type         | What      |
-| ---------------- | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `signing_key_id` | path | ID (`sgk_…`) | Required. |
 
 Answers `204` with no body.
@@ -243,58 +243,58 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### ApiKeyBody type
 
-| Field          | Type                 |
-| -------------- | -------------------- |
-| `id`           | ID (`key_…`)         |
-| `project_id`   | ID (`prj_…`)         |
-| `name`         | string               |
-| `scopes`       | list of string       |
-| `secret_hint`  | string               |
-| `status`       | string               |
-| `expires_at`   | timestamp or null    |
-| `revoked_at`   | timestamp or null    |
-| `last_used_at` | timestamp or null    |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`key_…`) |
+| `project_id` | ID (`prj_…`) |
+| `name` | string |
+| `scopes` | list of string |
+| `secret_hint` | string |
+| `status` | string |
+| `expires_at` | timestamp or null |
+| `revoked_at` | timestamp or null |
+| `last_used_at` | timestamp or null |
 | `rolled_to_id` | ID (`key_…`) or null |
-| `created_at`   | timestamp            |
-| `updated_at`   | timestamp            |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
 
 ### NewApiKeyBody type
 
-| Field          | Type                 |
-| -------------- | -------------------- |
-| `id`           | ID (`key_…`)         |
-| `project_id`   | ID (`prj_…`)         |
-| `name`         | string               |
-| `scopes`       | list of string       |
-| `secret_hint`  | string               |
-| `status`       | string               |
-| `expires_at`   | timestamp or null    |
-| `revoked_at`   | timestamp or null    |
-| `last_used_at` | timestamp or null    |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`key_…`) |
+| `project_id` | ID (`prj_…`) |
+| `name` | string |
+| `scopes` | list of string |
+| `secret_hint` | string |
+| `status` | string |
+| `expires_at` | timestamp or null |
+| `revoked_at` | timestamp or null |
+| `last_used_at` | timestamp or null |
 | `rolled_to_id` | ID (`key_…`) or null |
-| `created_at`   | timestamp            |
-| `updated_at`   | timestamp            |
-| `secret`       | string or null       |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
+| `secret` | string or null |
 
 ### PublicJwk type
 
-| Field | Type   |
-| ----- | ------ |
+| Field | Type |
+| --- | --- |
 | `kty` | string |
 | `crv` | string |
-| `x`   | string |
-| `y`   | string |
+| `x` | string |
+| `y` | string |
 | `kid` | string |
 | `alg` | string |
 | `use` | string |
 
 ### SigningKeyBody type
 
-| Field        | Type                         |
-| ------------ | ---------------------------- |
-| `id`         | ID (`sgk_…`)                 |
-| `algorithm`  | string                       |
-| `status`     | string                       |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`sgk_…`) |
+| `algorithm` | string |
+| `status` | string |
 | `public_jwk` | [PublicJwk](#publicjwk-type) |
-| `created_at` | timestamp                    |
-| `retires_at` | timestamp or null            |
+| `created_at` | timestamp |
+| `retires_at` | timestamp or null |

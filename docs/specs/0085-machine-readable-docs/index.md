@@ -2,6 +2,7 @@
 
 **Date**: 2026-12-14
 **Status**: Accepted
+**Amended by**: [0099](../0099-docs-site-complete/index.md) (2026-12-22): the sidebar's groups, and so the sets of AC-4, are the ones of spec 0099; AC-5 also leaves out the generated API reference and event list, and the *Index preamble* names them by their first page; "Docs for agents" (AC-15) is in the group AI agents.
 
 ## Summary
 
@@ -187,7 +188,7 @@ Tracer Bullet: the thinnest end to end thread first (one plugin build, one page 
 
 ## Follow-up
 
-- [ ] Feature 90 (docs site complete, deploy): serve `.md` as `text/markdown; charset=utf-8` and `.txt` as `text/plain; charset=utf-8` on the live host, and confirm `https://orvano.dev/llms.txt` after the first deploy.
-- [ ] Feature 90: consider a visible "View as Markdown" or "Copy page" action on each page (left out here: the head link and `llms.txt` already lead agents to the Markdown).
+- [ ] The docs deploy (put off by feature 90, spec 0099, until its Cloudflare token exists): serve `.md` as `text/markdown; charset=utf-8` and `.txt` as `text/plain; charset=utf-8` on the live host, and confirm `https://orvano.dev/llms.txt` after the first deploy.
+- [x] A visible "View as Markdown" link on each page: spec 0099, AC-4.
 - [ ] When `starlight-llms-txt` ships per page Markdown itself (its issue 28), drop the route's deep import in favour of it.
 - [ ] Report the doubled empty code lines to `starlight-llms-txt` with the patch as the fix, and drop `patches/starlight-llms-txt@0.12.0.patch` once a release carries it.

@@ -15,407 +15,407 @@ You meet these names in four places:
 
 ## account
 
-| Type                               | When                                                                                                                                                                                                   | Payload fields                                                                           |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `account.deleted`                  | Sent when the account of a removed member is deleted, with its sessions and the invitations it created.                                                                                                | `account_id`, `sessions_ended`                                                           |
-| `account.password_changed`         | Sent when an account changes its own password in the console. Every other session of the account ends.                                                                                                 | `account_id`, `sessions_ended`                                                           |
-| `account.password_reset`           | Sent when an account's password is reset, through an emailed reset link (`via: email`) or on the server with the `account reset-password` command (`via: command`). Every session of the account ends. | `account_id`, `sessions_ended`, `via`                                                    |
-| `account.password_reset_requested` | Sent when someone asks for a password reset for a console account from the sign in page and a reset link is queued for its email. Not sent for an email no account has, nor again within 15 minutes.   | `account_id`, `email_id`, `expires_at`                                                   |
-| `account.signed_in`                | Sent when an account signs in to the console, claims the instance, or a CLI it approved receives its token (via cli), and a new session starts.                                                        | `account_id`, `session_id`, `sessions_ended`, `via`, `client_name`, `ended_client_names` |
-| `account.signed_out`               | Sent when an account signs out of the console, from one session or from every device.                                                                                                                  | `account_id`, `all`, `sessions_ended`                                                    |
-| `account.updated`                  | Sent when an account changes its own details, such as its name. A password change sends `account.password_changed` instead.                                                                            | `account_id`, `fields`                                                                   |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `account.deleted` | Sent when the account of a removed member is deleted, with its sessions and the invitations it created. | `account_id`, `sessions_ended` |
+| `account.password_changed` | Sent when an account changes its own password in the console. Every other session of the account ends. | `account_id`, `sessions_ended` |
+| `account.password_reset` | Sent when an account's password is reset, through an emailed reset link (`via: email`) or on the server with the `account reset-password` command (`via: command`). Every session of the account ends. | `account_id`, `sessions_ended`, `via` |
+| `account.password_reset_requested` | Sent when someone asks for a password reset for a console account from the sign in page and a reset link is queued for its email. Not sent for an email no account has, nor again within 15 minutes. | `account_id`, `email_id`, `expires_at` |
+| `account.signed_in` | Sent when an account signs in to the console, claims the instance, or a CLI it approved receives its token (via cli), and a new session starts. | `account_id`, `session_id`, `sessions_ended`, `via`, `client_name`, `ended_client_names` |
+| `account.signed_out` | Sent when an account signs out of the console, from one session or from every device. | `account_id`, `all`, `sessions_ended` |
+| `account.updated` | Sent when an account changes its own details, such as its name. A password change sends `account.password_changed` instead. | `account_id`, `fields` |
 
 ## agent_authorization
 
-| Type                           | When                                                                                                                                                                                          | Payload fields                                                                                                         |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `agent_authorization.approved` | Sent when a developer or admin approves an MCP client's OAuth sign in for a project. The client gets its agent token when it exchanges the one minute code; that writes agent\_token.created. | `oauth_client_id`, `client_name`, `redirect_uri`, `project_id`, `name`, `scopes`, `dry_run_only`, `expires_in_seconds` |
-| `agent_authorization.denied`   | Sent when a signed in person denies an MCP client's OAuth sign in. It names no project.                                                                                                       | `oauth_client_id`, `client_name`, `redirect_uri`                                                                       |
+| `agent_authorization.denied` | Sent when a signed in person denies an MCP client's OAuth sign in. It names no project. | `oauth_client_id`, `client_name`, `redirect_uri` |
 
 ## agent_token
 
-| Type                  | When                                                                                                                                                                                                                                                                                    | Payload fields                                                                                                 |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `agent_token.created` | Sent when a developer or admin issues an agent token for a project, or when an MCP client exchanges the code a developer or admin approved for one. It never carries the token.                                                                                                         | `agent_token_id`, `project_id`, `name`, `scopes`, `dry_run_only`, `expires_at`, `issued_by`, `oauth_client_id` |
-| `agent_token.revoked` | Sent when a person or the agent itself revokes an agent token, or when its issuer signs out everywhere, changes or resets their password, is deleted or leaves the organization, or when the sign in code it came from is used a second time. The very next request with it is refused. | `agent_token_id`, `project_id`, `name`, `reason`                                                               |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `agent_token.created` | Sent when a developer or admin issues an agent token for a project, or when an MCP client exchanges the code a developer or admin approved for one. It never carries the token. | `agent_token_id`, `project_id`, `name`, `scopes`, `dry_run_only`, `expires_at`, `issued_by`, `oauth_client_id` |
+| `agent_token.revoked` | Sent when a person or the agent itself revokes an agent token, or when its issuer signs out everywhere, changes or resets their password, is deleted or leaves the organization, or when the sign in code it came from is used a second time. The very next request with it is refused. | `agent_token_id`, `project_id`, `name`, `reason` |
 
 ## api_key
 
-| Type              | When                                                                                                                                                                         | Payload fields                                                               |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `api_key.created` | Sent when a developer or admin creates a server key, and for the new key of a roll. It never carries the secret.                                                             | `api_key_id`, `project_id`, `name`, `scopes`, `expires_at`, `rolled_from_id` |
-| `api_key.renamed` | Sent when a developer or admin gives a key a new name. The name is the only thing about a key that can change.                                                               | `api_key_id`, `project_id`, `name`, `previous_name`                          |
-| `api_key.revoked` | Sent when a developer or admin revokes a key. The very next request with it is refused, in every process.                                                                    | `api_key_id`, `project_id`, `name`                                           |
-| `api_key.rolled`  | Sent when a developer or admin replaces a key with a new one. The old key keeps working until `expires_at`. An `api_key.created` for the new key is sent in the same change. | `api_key_id`, `project_id`, `rolled_to_id`, `expires_at`                     |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `api_key.created` | Sent when a developer or admin creates a server key, and for the new key of a roll. It never carries the secret. | `api_key_id`, `project_id`, `name`, `scopes`, `expires_at`, `rolled_from_id` |
+| `api_key.renamed` | Sent when a developer or admin gives a key a new name. The name is the only thing about a key that can change. | `api_key_id`, `project_id`, `name`, `previous_name` |
+| `api_key.revoked` | Sent when a developer or admin revokes a key. The very next request with it is refused, in every process. | `api_key_id`, `project_id`, `name` |
+| `api_key.rolled` | Sent when a developer or admin replaces a key with a new one. The old key keeps working until `expires_at`. An `api_key.created` for the new key is sent in the same change. | `api_key_id`, `project_id`, `rolled_to_id`, `expires_at` |
 
 ## approval
 
-| Type                 | When                                                                                                                                                           | Payload fields                                                              |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `approval.approved`  | Sent when a developer or admin approves an agent's change and it ran, once, as that person.                                                                    | `approval_id`, `kind`, `target_id`, `agent_token_id`                        |
-| `approval.rejected`  | Sent when a developer or admin rejects an agent's change. Nothing ran.                                                                                         | `approval_id`, `kind`, `target_id`, `agent_token_id`                        |
-| `approval.requested` | Sent when an agent's change that drops data or changes permission rules waits for a person instead of running.                                                 | `approval_id`, `kind`, `target_id`, `agent_token_id`, `title`, `expires_at` |
-| `approval.voided`    | Sent when a pending approval is voided because its plan changed, went stale or was applied, or the agent lost its token, its issuer or its scope. Nothing ran. | `approval_id`, `kind`, `target_id`, `agent_token_id`, `reason`              |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `approval.approved` | Sent when a developer or admin approves an agent's change and it ran, once, as that person. | `approval_id`, `kind`, `target_id`, `agent_token_id` |
+| `approval.rejected` | Sent when a developer or admin rejects an agent's change. Nothing ran. | `approval_id`, `kind`, `target_id`, `agent_token_id` |
+| `approval.requested` | Sent when an agent's change that drops data or changes permission rules waits for a person instead of running. | `approval_id`, `kind`, `target_id`, `agent_token_id`, `title`, `expires_at` |
+| `approval.voided` | Sent when a pending approval is voided because its plan changed, went stale or was applied, or the agent lost its token, its issuer or its scope. Nothing ran. | `approval_id`, `kind`, `target_id`, `agent_token_id`, `reason` |
 
 ## audit_log
 
-| Type                | When                                                                                           | Payload fields      |
-| ------------------- | ---------------------------------------------------------------------------------------------- | ------------------- |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `audit_log.trimmed` | Written each time the retention trim removes audit events older than the configured retention. | `removed`, `cutoff` |
 
 ## auth_template
 
-| Type                    | When                                                                                                                            | Payload fields                  |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| `auth_template.reset`   | Sent when a developer or admin removes the project's own version of an auth email, so the built in default is used again.       | `project_id`, `kind`            |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `auth_template.reset` | Sent when a developer or admin removes the project's own version of an auth email, so the built in default is used again. | `project_id`, `kind` |
 | `auth_template.updated` | Sent when a developer or admin saves the project's own version of one of the four auth emails. Emails sent from then on use it. | `project_id`, `kind`, `changed` |
 
 ## backup
 
-| Type               | When                                                                                                                                                               | Payload fields                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `backup.expired`   | Sent when the retention deletes a backup older than the instance's retention days, files first and then its record.                                                | `backup_id`, `kind`, `target`, `project_id`                                                                |
-| `backup.failed`    | Sent when a backup stops before its manifest is written. What it wrote is deleted; failure\_reason says why.                                                       | `backup_id`, `kind`, `target`, `failure_reason`, `project_id`                                              |
-| `backup.requested` | Sent when an admin, a developer, an agent or the server's CLI asks for a backup of the instance or of one project's database. The backup itself starts soon after. | `backup_id`, `kind`, `target`, `project_id`                                                                |
-| `backup.started`   | Sent when a nightly, manual, safety or project backup begins writing to its target.                                                                                | `backup_id`, `kind`, `target`, `project_id`                                                                |
-| `backup.succeeded` | Sent when a backup's files and its manifest are written, encrypted, to its target. It is usable from now until it expires.                                         | `backup_id`, `kind`, `target`, `total_bytes`, `database_bytes`, `files_bytes`, `duration_ms`, `project_id` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `backup.expired` | Sent when the retention deletes a backup older than the instance's retention days, files first and then its record. | `backup_id`, `kind`, `target`, `project_id` |
+| `backup.failed` | Sent when a backup stops before its manifest is written. What it wrote is deleted; failure\_reason says why. | `backup_id`, `kind`, `target`, `failure_reason`, `project_id` |
+| `backup.requested` | Sent when an admin, a developer, an agent or the server's CLI asks for a backup of the instance or of one project's database. The backup itself starts soon after. | `backup_id`, `kind`, `target`, `project_id` |
+| `backup.started` | Sent when a nightly, manual, safety or project backup begins writing to its target. | `backup_id`, `kind`, `target`, `project_id` |
+| `backup.succeeded` | Sent when a backup's files and its manifest are written, encrypted, to its target. It is usable from now until it expires. | `backup_id`, `kind`, `target`, `total_bytes`, `database_bytes`, `files_bytes`, `duration_ms`, `project_id` |
 
 ## bucket
 
-| Type             | When                                                                                                                                                         | Payload fields                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
-| `bucket.created` | Sent when a storage bucket is created, with its name, size limit, allowed types, public flag and rules.                                                      | `bucket_id`, `name`, `max_file_size`, `allowed_mime_types`, `public`, `rules` |
-| `bucket.deleted` | Sent when a bucket is deleted together with every file in it. The files send no events of their own; file\_count says how many there were.                   | `bucket_id`, `name`, `file_count`, `approval_id`                              |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `bucket.created` | Sent when a storage bucket is created, with its name, size limit, allowed types, public flag and rules. | `bucket_id`, `name`, `max_file_size`, `allowed_mime_types`, `public`, `rules` |
+| `bucket.deleted` | Sent when a bucket is deleted together with every file in it. The files send no events of their own; file\_count says how many there were. | `bucket_id`, `name`, `file_count`, `approval_id` |
 | `bucket.updated` | Sent when a bucket's size limit, allowed types, public flag or rules change, with the settings after the change. Files already stored are not checked again. | `bucket_id`, `name`, `max_file_size`, `allowed_mime_types`, `public`, `rules` |
 
 ## cli_login
 
-| Type                 | When                                                                                                                                                       | Payload fields              |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `cli_login.approved` | Sent when a person signed in to the console approves a CLI sign in request. The CLI receives its token when it next polls, which sends account.signed\_in. | `account_id`, `client_name` |
-| `cli_login.denied`   | Sent when a person signed in to the console denies a CLI sign in request. The CLI gets auth.cli\_login\_denied and no token.                               | `account_id`, `client_name` |
+| `cli_login.denied` | Sent when a person signed in to the console denies a CLI sign in request. The CLI gets auth.cli\_login\_denied and no token. | `account_id`, `client_name` |
 
 ## database
 
-| Type               | When                                                                                                                                                          | Payload fields                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `database.created` | Sent when a database is created in a project: its schema exists, empty, and a migration can add its first tables.                                             | `database_id`, `name`, `type`                          |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `database.created` | Sent when a database is created in a project: its schema exists, empty, and a migration can add its first tables. | `database_id`, `name`, `type` |
 | `database.deleted` | Sent when a database is deleted with every table and row in it, its migrations and its SQL console login. Files its file columns named stay in their buckets. | `database_id`, `name`, `type`, `tables`, `approval_id` |
 
 ## db
 
-| Type             | When                                                                                                                                                                                                                                                                                             | Payload fields                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| `db.row.created` | Sent when the Rows API creates a row, once per row of a bulk insert. row holds every column of the new row in the Rows API's wire format; the resource is the database's name and the table's, joined by a dot. Its resource is `database.table`.                                                | `table`, `row`, `database`, `database_id`                            |
-| `db.row.deleted` | Sent when the Rows API deletes a row. Rows a cascade deletes or sets to null send no event. row holds every column of the deleted row; the resource is the database's name and the table's, joined by a dot. Its resource is `database.table`.                                                   | `table`, `row`, `database`, `database_id`                            |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `db.row.created` | Sent when the Rows API creates a row, once per row of a bulk insert. row holds every column of the new row in the Rows API's wire format; the resource is the database's name and the table's, joined by a dot. Its resource is `database.table`. | `table`, `row`, `database`, `database_id` |
+| `db.row.deleted` | Sent when the Rows API deletes a row. Rows a cascade deletes or sets to null send no event. row holds every column of the deleted row; the resource is the database's name and the table's, joined by a dot. Its resource is `database.table`. | `table`, `row`, `database`, `database_id` |
 | `db.row.updated` | Sent when the Rows API updates a row, even when no value changed. row holds every column after the change, changed the columns the request sent, and old\_owner\_id the owner before it; the resource is the database's name and the table's, joined by a dot. Its resource is `database.table`. | `table`, `row`, `changed`, `old_owner_id`, `database`, `database_id` |
 
 ## db_restore
 
-| Type                   | When                                                                                                                                                                               | Payload fields                                                  |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `db_restore.failed`    | Sent when a project's restore stops. Its rows are as they were before it; failure\_reason says why.                                                                                | `restore_id`, `backup_id`, `failure_reason`                     |
-| `db_restore.requested` | Sent when an admin asks to replace the rows of every table of the project with those of a backup.                                                                                  | `restore_id`, `backup_id`                                       |
-| `db_restore.started`   | Sent when a project's restore begins: a safety backup of the current rows comes first.                                                                                             | `restore_id`, `backup_id`                                       |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `db_restore.failed` | Sent when a project's restore stops. Its rows are as they were before it; failure\_reason says why. | `restore_id`, `backup_id`, `failure_reason` |
+| `db_restore.requested` | Sent when an admin asks to replace the rows of every table of the project with those of a backup. | `restore_id`, `backup_id` |
+| `db_restore.started` | Sent when a project's restore begins: a safety backup of the current rows comes first. | `restore_id`, `backup_id` |
 | `db_restore.succeeded` | Sent when the rows of every table of the project were replaced with those of a backup, in one transaction. No row event is sent for the rows it changed, so read the tables again. | `restore_id`, `backup_id`, `safety_backup_id`, `tables`, `rows` |
 
 ## domain
 
-| Type                | When                                                                                                                                                                                                                           | Payload fields                                                                       |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `domain.created`    | Sent when a developer adds a custom domain to a project. It is pending until its TXT record is checked; it routes nothing yet.                                                                                                 | `domain_id`, `domain`, `status`, `site_id`, `deployment_id`, `function_id`, `reason` |
-| `domain.deleted`    | Sent when a domain is removed from a project. The name stops routing at once and is free for any project.                                                                                                                      | `domain_id`, `domain`, `status`, `site_id`, `deployment_id`, `function_id`, `reason` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `domain.created` | Sent when a developer adds a custom domain to a project. It is pending until its TXT record is checked; it routes nothing yet. | `domain_id`, `domain`, `status`, `site_id`, `deployment_id`, `function_id`, `reason` |
+| `domain.deleted` | Sent when a domain is removed from a project. The name stops routing at once and is free for any project. | `domain_id`, `domain`, `status`, `site_id`, `deployment_id`, `function_id`, `reason` |
 | `domain.unverified` | Sent when a verified domain goes back to pending: its TXT record was missing for longer than the grace (record\_missing), or another project proved the name while the record was gone (claimed\_elsewhere). It stops routing. | `domain_id`, `domain`, `status`, `site_id`, `deployment_id`, `function_id`, `reason` |
-| `domain.updated`    | Sent when a domain is attached to a site, a pinned deployment or a function, or detached, including when its site or function is deleted.                                                                                      | `domain_id`, `domain`, `status`, `site_id`, `deployment_id`, `function_id`, `reason` |
-| `domain.verified`   | Sent when Orvano finds the domain's TXT record and the project now holds the name. With a target, the domain routes and takes a certificate.                                                                                   | `domain_id`, `domain`, `status`, `site_id`, `deployment_id`, `function_id`, `reason` |
+| `domain.updated` | Sent when a domain is attached to a site, a pinned deployment or a function, or detached, including when its site or function is deleted. | `domain_id`, `domain`, `status`, `site_id`, `deployment_id`, `function_id`, `reason` |
+| `domain.verified` | Sent when Orvano finds the domain's TXT record and the project now holds the name. With a target, the domain routes and takes a certificate. | `domain_id`, `domain`, `status`, `site_id`, `deployment_id`, `function_id`, `reason` |
 
 ## email_send
 
-| Type                  | When                                                                                                                                                                                                                                  | Payload fields                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `email_send.canceled` | Sent when a scheduled or queued send is canceled before any email of it is made: by a caller, or by Orvano when its time comes and its creator may no longer send, the daily limit is reached, or it cannot start. reason says which. | `project_id`, `send_id`, `reason`                                                  |
-| `email_send.created`  | Sent when a server key or a developer sends an email, now or scheduled for send\_at. It is queued: each recipient's message goes out in the background.                                                                               | `project_id`, `send_id`, `topic`, `user_count`, `estimated`, `template`, `send_at` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `email_send.canceled` | Sent when a scheduled or queued send is canceled before any email of it is made: by a caller, or by Orvano when its time comes and its creator may no longer send, the daily limit is reached, or it cannot start. reason says which. | `project_id`, `send_id`, `reason` |
+| `email_send.created` | Sent when a server key or a developer sends an email, now or scheduled for send\_at. It is queued: each recipient's message goes out in the background. | `project_id`, `send_id`, `topic`, `user_count`, `estimated`, `template`, `send_at` |
 
 ## email_template
 
-| Type                     | When                                                                                                                                   | Payload fields                                |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `email_template.created` | Sent when a server key or a developer creates an app email template that sends can use by its key.                                     | `project_id`, `template_id`, `key`, `changed` |
-| `email_template.deleted` | Sent when a template is deleted. Sends already made with it still go out with their copy.                                              | `project_id`, `template_id`, `key`, `changed` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `email_template.created` | Sent when a server key or a developer creates an app email template that sends can use by its key. | `project_id`, `template_id`, `key`, `changed` |
+| `email_template.deleted` | Sent when a template is deleted. Sends already made with it still go out with their copy. | `project_id`, `template_id`, `key`, `changed` |
 | `email_template.updated` | Sent when a template's name, description, subject, text or HTML changes. changed names the fields. Sends already made keep their copy. | `project_id`, `template_id`, `key`, `changed` |
 
 ## email_topic
 
-| Type                  | When                                                                                               | Payload fields                             |
-| --------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `email_topic.created` | Sent when a server key or a developer creates an email topic users can subscribe to, such as news. | `project_id`, `topic_id`, `key`, `changed` |
-| `email_topic.deleted` | Sent when a topic is deleted, with every subscription it had. Queued emails to it are skipped.     | `project_id`, `topic_id`, `key`, `changed` |
-| `email_topic.updated` | Sent when a topic's name, description or self service flag changes. changed names the fields.      | `project_id`, `topic_id`, `key`, `changed` |
+| `email_topic.deleted` | Sent when a topic is deleted, with every subscription it had. Queued emails to it are skipped. | `project_id`, `topic_id`, `key`, `changed` |
+| `email_topic.updated` | Sent when a topic's name, description or self service flag changes. changed names the fields. | `project_id`, `topic_id`, `key`, `changed` |
 
 ## function
 
-| Type               | When                                                                                                                                                                                                             | Payload fields                                                                                                                                      |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `function.created` | Sent when a developer or an agent creates a function, with its name, runtime, limits and invoke rule. It has no build yet.                                                                                       | `function_id`, `name`, `runtime`, `timeout_ms`, `memory_mb`, `concurrency`, `invoke`                                                                |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `function.created` | Sent when a developer or an agent creates a function, with its name, runtime, limits and invoke rule. It has no build yet. | `function_id`, `name`, `runtime`, `timeout_ms`, `memory_mb`, `concurrency`, `invoke` |
 | `function.deleted` | Sent when a function is deleted with every deployment, build, log and image it had. The builds and deployments send no events of their own; builds\_deleted, builds\_active and deployments\_deleted count them. | `function_id`, `name`, `runtime`, `builds_deleted`, `builds_active`, `timeout_ms`, `memory_mb`, `concurrency`, `deployments_deleted`, `approval_id` |
-| `function.updated` | Sent when a function's runtime, timeout, memory, concurrency or invoke rule changes. The next build uses the runtime, images already built keep theirs; the next call uses the limits and the rule.              | `function_id`, `name`, `runtime`, `timeout_ms`, `memory_mb`, `concurrency`, `invoke`                                                                |
+| `function.updated` | Sent when a function's runtime, timeout, memory, concurrency or invoke rule changes. The next build uses the runtime, images already built keep theirs; the next call uses the limits and the rule. | `function_id`, `name`, `runtime`, `timeout_ms`, `memory_mb`, `concurrency`, `invoke` |
 
 ## function_build
 
-| Type                       | When                                                                                                                                                                                                                                                                                                                                 | Payload fields                                                                                                                                                  |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `function_build.canceled`  | Sent when a queued or running build is canceled. A running build's container is stopped and removed.                                                                                                                                                                                                                                 | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
-| `function_build.created`   | Sent when source is uploaded for a function and its build is queued, with the runtime image it will build on.                                                                                                                                                                                                                        | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
-| `function_build.deleted`   | Sent when a finished build is deleted with its log and source; its image is removed.                                                                                                                                                                                                                                                 | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
-| `function_build.failed`    | Sent when a build ends without an image: its command failed, it passed a limit, its source was refused, the executor stayed away or it was cut off. failure\_reason says which.                                                                                                                                                      | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
-| `function_build.rebuilt`   | Sent after an instance restore when an active deployment's run image was missing and Orvano built it again from the build's kept source, with the same runtime and base image. rebuilt is false, with failure\_reason, when it could not: the source was gone (source\_missing) or the build failed; deploy the function again then. | `build_id`, `function_id`, `function`, `rebuilt`, `failure_reason`                                                                                              |
-| `function_build.started`   | Sent when the executor accepts a queued build and its build container starts.                                                                                                                                                                                                                                                        | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
-| `function_build.succeeded` | Sent when a build ends with a stored image, with how long it took.                                                                                                                                                                                                                                                                   | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `function_build.canceled` | Sent when a queued or running build is canceled. A running build's container is stopped and removed. | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
+| `function_build.created` | Sent when source is uploaded for a function and its build is queued, with the runtime image it will build on. | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
+| `function_build.deleted` | Sent when a finished build is deleted with its log and source; its image is removed. | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
+| `function_build.failed` | Sent when a build ends without an image: its command failed, it passed a limit, its source was refused, the executor stayed away or it was cut off. failure\_reason says which. | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
+| `function_build.rebuilt` | Sent after an instance restore when an active deployment's run image was missing and Orvano built it again from the build's kept source, with the same runtime and base image. rebuilt is false, with failure\_reason, when it could not: the source was gone (source\_missing) or the build failed; deploy the function again then. | `build_id`, `function_id`, `function`, `rebuilt`, `failure_reason` |
+| `function_build.started` | Sent when the executor accepts a queued build and its build container starts. | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
+| `function_build.succeeded` | Sent when a build ends with a stored image, with how long it took. | `build_id`, `function_id`, `function`, `runtime`, `base_image`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `deploy`, `source_format`, `git_commit` |
 
 ## function_deployment
 
-| Type                            | When                                                                                                                                                                                 | Payload fields                                                                   |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `function_deployment.activated` | Sent when a deployment becomes the one its function's calls run: a rollback, a deployment made active by hand, or a build started with deploy that succeeded. The next call runs it. | `deployment_id`, `function_id`, `function`, `build_id`, `previous_deployment_id` |
-| `function_deployment.created`   | Sent when a succeeded build becomes a deployment of its function, by hand or when a build started with deploy succeeds. active says whether its function's calls run it now.         | `deployment_id`, `function_id`, `function`, `build_id`, `runtime`, `active`      |
-| `function_deployment.deleted`   | Sent when an inactive deployment is deleted with its build, whose function\_build.deleted follows in the same change; its image is removed.                                          | `deployment_id`, `function_id`, `function`, `build_id`, `runtime`, `active`      |
+| `function_deployment.created` | Sent when a succeeded build becomes a deployment of its function, by hand or when a build started with deploy succeeds. active says whether its function's calls run it now. | `deployment_id`, `function_id`, `function`, `build_id`, `runtime`, `active` |
+| `function_deployment.deleted` | Sent when an inactive deployment is deleted with its build, whose function\_build.deleted follows in the same change; its image is removed. | `deployment_id`, `function_id`, `function`, `build_id`, `runtime`, `active` |
 
 ## function_github_link
 
-| Type                           | When                                                                                                                                            | Payload fields                                                               |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `function_github_link.created` | Sent when a function is linked to a repository, a branch and a folder, so pushes to that branch build and deploy it.                            | `function_id`, `function`, `repository_id`, `repository`, `branch`, `folder` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `function_github_link.created` | Sent when a function is linked to a repository, a branch and a folder, so pushes to that branch build and deploy it. | `function_id`, `function`, `repository_id`, `repository`, `branch`, `folder` |
 | `function_github_link.deleted` | Sent when a function's GitHub link is removed by itself; pushes no longer deploy it. Deleting the function removes its link without this event. | `function_id`, `function`, `repository_id`, `repository`, `branch`, `folder` |
-| `function_github_link.updated` | Sent when a function's linked repository, branch or folder changes.                                                                             | `function_id`, `function`, `repository_id`, `repository`, `branch`, `folder` |
+| `function_github_link.updated` | Sent when a function's linked repository, branch or folder changes. | `function_id`, `function`, `repository_id`, `repository`, `branch`, `folder` |
 
 ## function_trigger
 
-| Type                       | When                                                                                                                                                   | Payload fields                                                                                       |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `function_trigger.created` | Sent when an event or cron trigger is added to a function. An event trigger fires only for events that happen after it.                                | `trigger_id`, `function_id`, `function`, `kind`, `events`, `cron`, `time_zone`, `enabled`, `changed` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `function_trigger.created` | Sent when an event or cron trigger is added to a function. An event trigger fires only for events that happen after it. | `trigger_id`, `function_id`, `function`, `kind`, `events`, `cron`, `time_zone`, `enabled`, `changed` |
 | `function_trigger.deleted` | Sent when a trigger is deleted by itself; its queued firings and its schedule go with it. A function's delete removes its triggers without this event. | `trigger_id`, `function_id`, `function`, `kind`, `events`, `cron`, `time_zone`, `enabled`, `changed` |
-| `function_trigger.updated` | Sent when a trigger's patterns, cron line, time zone, description or on and off state change. changed names the fields.                                | `trigger_id`, `function_id`, `function`, `kind`, `events`, `cron`, `time_zone`, `enabled`, `changed` |
+| `function_trigger.updated` | Sent when a trigger's patterns, cron line, time zone, description or on and off state change. changed names the fields. | `trigger_id`, `function_id`, `function`, `kind`, `events`, `cron`, `time_zone`, `enabled`, `changed` |
 
 ## github_app
 
-| Type                 | When                                                                                                                                               | Payload fields                          |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `github_app.created` | Sent when an admin finishes the GitHub App manifest flow and the instance stores its new App. The App's keys and secrets are never in the payload. | `app_id`, `slug`, `owner`, `owner_type` |
-| `github_app.deleted` | Sent when an admin removes the instance's GitHub App and its sealed keys. Function links stay; the App on GitHub is deleted there.                 | `app_id`, `slug`, `owner`, `owner_type` |
+| `github_app.deleted` | Sent when an admin removes the instance's GitHub App and its sealed keys. Function links stay; the App on GitHub is deleted there. | `app_id`, `slug`, `owner`, `owner_type` |
 
 ## instance
 
-| Type                | When                                                                                                                                                                                                 | Payload fields                                                      |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `instance.claimed`  | Sent once in the life of an instance, when the first person enters the setup token and becomes its admin. The organization is created right after it.                                                | `account_id`, `organization_name`                                   |
-| `instance.restored` | Sent once when the server's CLI restored the whole instance, database and files, from a backup. Events and jobs pending at the backup's moment run once more.                                        | `backup_id`, `safety_backup_id`, `backup_version`, `orvano_version` |
-| `instance.upgraded` | Sent when the server's CLI upgraded Orvano: a pre\_upgrade backup was taken, then the new version migrated the platform database. A rollback restores that backup, so this event is gone afterwards. | `from_version`, `to_version`, `backup_id`, `migrations_applied`     |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `instance.claimed` | Sent once in the life of an instance, when the first person enters the setup token and becomes its admin. The organization is created right after it. | `account_id`, `organization_name` |
+| `instance.restored` | Sent once when the server's CLI restored the whole instance, database and files, from a backup. Events and jobs pending at the backup's moment run once more. | `backup_id`, `safety_backup_id`, `backup_version`, `orvano_version` |
+| `instance.upgraded` | Sent when the server's CLI upgraded Orvano: a pre\_upgrade backup was taken, then the new version migrated the platform database. A rollback restores that backup, so this event is gone afterwards. | `from_version`, `to_version`, `backup_id`, `migrations_applied` |
 
 ## invitation
 
-| Type                  | When                                                                                                                                                                                | Payload fields                                 |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `invitation.accepted` | Sent when an invited person sets their name and password: their account exists, and they become a member with the invited role right after (`member.added`).                        | `invitation_id`, `account_id`, `role`          |
-| `invitation.created`  | Sent when an admin invites an email with a role, or invites the same email again (`replaced: true`, same ID, a new link). `emailed` says whether an email with the link was queued. | `invitation_id`, `role`, `replaced`, `emailed` |
-| `invitation.revoked`  | Sent when an invitation is deleted before it is used: by an admin, or because the admin who created it was removed or is no longer an admin.                                        | `invitation_id`, `reason`                      |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `invitation.accepted` | Sent when an invited person sets their name and password: their account exists, and they become a member with the invited role right after (`member.added`). | `invitation_id`, `account_id`, `role` |
+| `invitation.created` | Sent when an admin invites an email with a role, or invites the same email again (`replaced: true`, same ID, a new link). `emailed` says whether an email with the link was queued. | `invitation_id`, `role`, `replaced`, `emailed` |
+| `invitation.revoked` | Sent when an invitation is deleted before it is used: by an admin, or because the admin who created it was removed or is no longer an admin. | `invitation_id`, `reason` |
 
 ## magic_link
 
-| Type                   | When                                                                                                                                                                                                             | Payload fields                                                   |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `magic_link.requested` | Sent when someone asks for a magic link and Orvano queues the email. The user is null when no user has the email yet; using the link creates one when create\_user is true. A newer link replaces the older one. | `project_id`, `user_id`, `email_id`, `expires_at`, `create_user` |
 
 ## member
 
-| Type                  | When                                                                                                                                                         | Payload fields                                             |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| `member.added`        | Sent when an account joins an organization with a role. The account that claims the instance joins as `admin`.                                               | `member_id`, `organization_id`, `account_id`, `role`       |
-| `member.removed`      | Sent when an admin removes a member. Their access ends at once, and their account, sessions and invitations are deleted right after (`account.deleted`).     | `member_id`, `organization_id`, `account_id`, `role`       |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `member.added` | Sent when an account joins an organization with a role. The account that claims the instance joins as `admin`. | `member_id`, `organization_id`, `account_id`, `role` |
+| `member.removed` | Sent when an admin removes a member. Their access ends at once, and their account, sessions and invitations are deleted right after (`account.deleted`). | `member_id`, `organization_id`, `account_id`, `role` |
 | `member.role_changed` | Sent when an admin changes a member's role. It applies from the member's next request. Moving someone off `admin` also revokes the invitations they created. | `member_id`, `organization_id`, `account_id`, `from`, `to` |
 
 ## migration
 
-| Type                  | When                                                                                                                                                                              | Payload fields                                                                              |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `migration.applied`   | Sent when a planned migration ran: the database's tables changed and its schema version moved up by one. Anything that caches the schema reads it again.                          | `migration_id`, `version`, `tables`, `database_id`, `database`, `approval_id`               |
-| `migration.discarded` | Sent when a developer throws away a planned or expired migration that was never applied.                                                                                          | `migration_id`, `database_id`, `database`                                                   |
-| `migration.planned`   | Sent when a developer plans a migration: Orvano checked the operations against the schema and stored the SQL, warnings and names to confirm. Nothing in the database changed yet. | `migration_id`, `base_version`, `destructive`, `operation_count`, `database_id`, `database` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `migration.applied` | Sent when a planned migration ran: the database's tables changed and its schema version moved up by one. Anything that caches the schema reads it again. | `migration_id`, `version`, `tables`, `database_id`, `database`, `approval_id` |
+| `migration.discarded` | Sent when a developer throws away a planned or expired migration that was never applied. | `migration_id`, `database_id`, `database` |
+| `migration.planned` | Sent when a developer plans a migration: Orvano checked the operations against the schema and stored the SQL, warnings and names to confirm. Nothing in the database changed yet. | `migration_id`, `base_version`, `destructive`, `operation_count`, `database_id`, `database` |
 
 ## oauth_provider
 
-| Type                     | When                                                                                                                                                                    | Payload fields                                              |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `oauth_provider.deleted` | Sent when a member removes the project's Google or Apple sign in settings. Users can no longer sign in with that provider; their identities stay.                       | `project_id`, `provider`                                    |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `oauth_provider.deleted` | Sent when a member removes the project's Google or Apple sign in settings. Users can no longer sign in with that provider; their identities stay. | `project_id`, `provider` |
 | `oauth_provider.updated` | Sent when a member saves the project's Google or Apple sign in settings, the first time or as a change. The client secret and the private key are never in the payload. | `project_id`, `provider`, `enabled`, `client_id`, `changed` |
 
 ## organization
 
-| Type                   | When                                                                                           | Payload fields                    |
-| ---------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------- |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `organization.created` | Sent when an organization exists. Version 1 has one, made right after the instance is claimed. | `organization_id`, `name`, `slug` |
 
 ## passcode
 
-| Type                 | When                                                                                                                                                                                                                    | Payload fields                                                   |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `passcode.requested` | Sent when someone asks for a one time passcode and Orvano queues the email. The user is null when no user has the email yet; using the code creates one when create\_user is true. A newer code replaces the older one. | `project_id`, `user_id`, `email_id`, `expires_at`, `create_user` |
 
 ## platform
 
-| Type               | When                                                                                                             | Payload fields                                            |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `platform.created` | Sent when a developer or admin registers a web origin, an iOS bundle id or an Android package name on a project. | `platform_id`, `project_id`, `type`, `name`, `identifier` |
-| `platform.deleted` | Sent when a developer or admin removes a platform. Deleting a whole project sends only `project.deleted`.        | `platform_id`, `project_id`, `type`, `identifier`         |
-| `platform.updated` | Sent when a platform's name or identifier changes.                                                               | `platform_id`, `project_id`, `type`, `name`, `identifier` |
+| `platform.deleted` | Sent when a developer or admin removes a platform. Deleting a whole project sends only `project.deleted`. | `platform_id`, `project_id`, `type`, `identifier` |
+| `platform.updated` | Sent when a platform's name or identifier changes. | `platform_id`, `project_id`, `type`, `name`, `identifier` |
 
 ## project
 
-| Type              | When                                                                                                                                                                              | Payload fields                                           |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `project.created` | Sent once, when a new project and its database schema exist.                                                                                                                      | `project_id`, `organization_id`, `name`                  |
-| `project.deleted` | Sent once, when a project, its platforms, its database schema, its roles and its data key are gone for good. Every module removes its own rows for the project when this arrives. | `project_id`, `organization_id`, `name`                  |
-| `project.renamed` | Sent when a developer or admin gives a project a new name. The ID never changes.                                                                                                  | `project_id`, `organization_id`, `name`, `previous_name` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `project.created` | Sent once, when a new project and its database schema exist. | `project_id`, `organization_id`, `name` |
+| `project.deleted` | Sent once, when a project, its platforms, its database schema, its roles and its data key are gone for good. Every module removes its own rows for the project when this arrives. | `project_id`, `organization_id`, `name` |
+| `project.renamed` | Sent when a developer or admin gives a project a new name. The ID never changes. | `project_id`, `organization_id`, `name`, `previous_name` |
 
 ## project_smtp_settings
 
-| Type                            | When                                                                                                                        | Payload fields                                                                      |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `project_smtp_settings.deleted` | Sent when an admin removes the project's own SMTP settings. The project's email then uses the instance's settings.          | `project_id`, `host`, `from_address`                                                |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `project_smtp_settings.deleted` | Sent when an admin removes the project's own SMTP settings. The project's email then uses the instance's settings. | `project_id`, `host`, `from_address` |
 | `project_smtp_settings.updated` | Sent when an admin saves the project's own SMTP settings, which then send all of the project's email, auth emails included. | `project_id`, `host`, `port`, `security`, `from_address`, `has_password`, `changed` |
 
 ## room_rule
 
-| Type                | When                                                                                                                                                                                                | Payload fields           |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| `room_rule.created` | Sent when a project gains a realtime room rule, with its prefix and its join and send lists. Live subscriptions to rooms under the prefix are checked again at this point in the log.               | `prefix`, `join`, `send` |
-| `room_rule.deleted` | Sent when a realtime room rule is deleted, with the lists it held. Rooms under its prefix fall back to a shorter prefix, the \* rule or the default (signed in users).                              | `prefix`, `join`, `send` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `room_rule.created` | Sent when a project gains a realtime room rule, with its prefix and its join and send lists. Live subscriptions to rooms under the prefix are checked again at this point in the log. | `prefix`, `join`, `send` |
+| `room_rule.deleted` | Sent when a realtime room rule is deleted, with the lists it held. Rooms under its prefix fall back to a shorter prefix, the \* rule or the default (signed in users). | `prefix`, `join`, `send` |
 | `room_rule.updated` | Sent when a realtime room rule's join or send list changes, with the lists after the change. A subscription that can no longer join is ended, and a member that can no longer send leaves the room. | `prefix`, `join`, `send` |
 
 ## secret
 
-| Type             | When                                                                                                                                                     | Payload fields |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `secret.created` | Sent when a project secret is set for a name the project did not have. Carries the name only; the next function call gets it as an environment variable. | `name`         |
-| `secret.deleted` | Sent when a project secret is deleted. The next function call no longer gets it.                                                                         | `name`         |
-| `secret.updated` | Sent when an existing project secret is set again. Carries the name only, never the value; the next function call gets the new value.                    | `name`         |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `secret.created` | Sent when a project secret is set for a name the project did not have. Carries the name only; the next function call gets it as an environment variable. | `name` |
+| `secret.deleted` | Sent when a project secret is deleted. The next function call no longer gets it. | `name` |
+| `secret.updated` | Sent when an existing project secret is set again. Carries the name only, never the value; the next function call gets the new value. | `name` |
 
 ## security_settings
 
-| Type                        | When                                                                                                                                                                                                                                                                       | Payload fields                             |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `security_settings.updated` | Sent when a member changes the project's auth limits, failed sign in lock or password rules on the console's Auth Security page, including a reset to the instance default. Only the settings whose effective value changed are named, with their values before and after. | `project_id`, `changed`, `before`, `after` |
 
 ## sign_in_methods
 
-| Type                      | When                                                                                                                                                                                                                                         | Payload fields                             |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `sign_in_methods.updated` | Sent when a member turns email and password, magic link or passcode sign in on or off, or opens or closes new sign ups, on the console's Sign in methods page. Only the switches that changed are named, with their values before and after. | `project_id`, `changed`, `before`, `after` |
 
 ## signing_key
 
-| Type                     | When                                                                                                                                                                               | Payload fields                               |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `signing_key.created`    | Sent when a project gets a new ES256 key for signing tokens: a moment after `project.created`, on each rotation, and when a session start finds the project without a current key. | `signing_key_id`, `project_id`, `algorithm`  |
-| `signing_key.deleted`    | Sent when a retired key is removed by the hourly trim (spec 0016), and after a project is deleted, when the Auth module has removed the project's signing keys.                    | `signing_key_id`, `project_id`               |
-| `signing_key.revoked`    | Sent when a key is deleted before it retires, by a revoke or by a rotation with `revoke_previous`. Access tokens it signed are refused from the next request.                      | `signing_key_id`, `project_id`               |
-| `signing_key.superseded` | Sent when a rotation makes a new current key. The old key keeps verifying tokens until `retires_at`, then leaves the JWKS.                                                         | `signing_key_id`, `project_id`, `retires_at` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `signing_key.created` | Sent when a project gets a new ES256 key for signing tokens: a moment after `project.created`, on each rotation, and when a session start finds the project without a current key. | `signing_key_id`, `project_id`, `algorithm` |
+| `signing_key.deleted` | Sent when a retired key is removed by the hourly trim (spec 0016), and after a project is deleted, when the Auth module has removed the project's signing keys. | `signing_key_id`, `project_id` |
+| `signing_key.revoked` | Sent when a key is deleted before it retires, by a revoke or by a rotation with `revoke_previous`. Access tokens it signed are refused from the next request. | `signing_key_id`, `project_id` |
+| `signing_key.superseded` | Sent when a rotation makes a new current key. The old key keeps verifying tokens until `retires_at`, then leaves the JWKS. | `signing_key_id`, `project_id`, `retires_at` |
 
 ## site
 
-| Type               | When                                                                                                                                                                                   | Payload fields                                                                     |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `site.created`     | Sent when a developer creates a site, with its name and the names of its environment variables. It has no deployment yet.                                                              | `site_id`, `name`, `env_production`, `env_preview`, `framework`                    |
-| `site.deleted`     | Sent when a site is deleted with every deployment it had. Its addresses stop answering at once and its files are removed soon after.                                                   | `site_id`, `name`, `deployments_deleted`, `approval_id`                            |
-| `site.promoted`    | Sent when a deployment of a site is promoted to its production address, by a promote or an upload with promote=true. The deployment it replaces becomes the one a rollback returns to. | `site_id`, `name`, `production_deployment_id`, `previous_production_deployment_id` |
-| `site.rolled_back` | Sent when a site's production address goes back to its previous deployment; the two swap, so a second rollback undoes the first.                                                       | `site_id`, `name`, `production_deployment_id`, `previous_production_deployment_id` |
-| `site.updated`     | Sent when a site's production or preview environment variables or its framework change. The payload names the variables, never their values; pages read the new values within seconds. | `site_id`, `name`, `env_production`, `env_preview`, `framework`                    |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `site.created` | Sent when a developer creates a site, with its name and the names of its environment variables. It has no deployment yet. | `site_id`, `name`, `env_production`, `env_preview`, `framework` |
+| `site.deleted` | Sent when a site is deleted with every deployment it had. Its addresses stop answering at once and its files are removed soon after. | `site_id`, `name`, `deployments_deleted`, `approval_id` |
+| `site.promoted` | Sent when a deployment of a site is promoted to its production address, by a promote or an upload with promote=true. The deployment it replaces becomes the one a rollback returns to. | `site_id`, `name`, `production_deployment_id`, `previous_production_deployment_id` |
+| `site.rolled_back` | Sent when a site's production address goes back to its previous deployment; the two swap, so a second rollback undoes the first. | `site_id`, `name`, `production_deployment_id`, `previous_production_deployment_id` |
+| `site.updated` | Sent when a site's production or preview environment variables or its framework change. The payload names the variables, never their values; pages read the new values within seconds. | `site_id`, `name`, `env_production`, `env_preview`, `framework` |
 
 ## site_alias
 
-| Type                 | When                                                                                                              | Payload fields                                                                          |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `site_alias.created` | Sent when a branch or an open pull request of a linked repository gets its own stable address of a site.          | `site_id`, `site`, `label`, `kind`, `branch`, `pull_request`, `deployment_id`, `closed` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `site_alias.created` | Sent when a branch or an open pull request of a linked repository gets its own stable address of a site. | `site_id`, `site`, `label`, `kind`, `branch`, `pull_request`, `deployment_id`, `closed` |
 | `site_alias.deleted` | Sent when an alias is removed: its branch was deleted, the link changed or went, or the preview prune removed it. | `site_id`, `site`, `label`, `kind`, `branch`, `pull_request`, `deployment_id`, `closed` |
-| `site_alias.updated` | Sent when an alias moves to a newer deployment, or its pull request closes or opens again.                        | `site_id`, `site`, `label`, `kind`, `branch`, `pull_request`, `deployment_id`, `closed` |
+| `site_alias.updated` | Sent when an alias moves to a newer deployment, or its pull request closes or opens again. | `site_id`, `site`, `label`, `kind`, `branch`, `pull_request`, `deployment_id`, `closed` |
 
 ## site_deployment
 
-| Type                            | When                                                                                                                                                                                                                                                                                                                                        | Payload fields                                                                                                                          |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `site_deployment.build_failed`  | Sent when a Next.js deployment's build failed, with the reason. Its build log says what went wrong; deploy again once it is fixed.                                                                                                                                                                                                          | `site_id`, `site`, `deployment_id`, `kind`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `source`, `git_commit`              |
-| `site_deployment.build_started` | Sent when the build sandbox starts building a Next.js deployment's uploaded source.                                                                                                                                                                                                                                                         | `site_id`, `site`, `deployment_id`, `kind`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `source`, `git_commit`              |
-| `site_deployment.created`       | Sent when an upload becomes a new deployment of a site. A deployment never changes; it is served at its own preview address until it is promoted.                                                                                                                                                                                           | `deployment_id`, `site_id`, `site`, `archive_format`, `file_count`, `total_bytes`, `fallback`, `kind`, `status`, `source`, `git_commit` |
-| `site_deployment.deleted`       | Sent when the daily preview prune deletes a GitHub preview deployment that no pointer, alias or custom domain names, past the retention.                                                                                                                                                                                                    | `site_id`, `site`, `deployment_id`, `kind`, `reason`                                                                                    |
-| `site_deployment.expired`       | Sent when image retention removes an older Next.js deployment's image. Its row and log stay; its preview address answers 410.                                                                                                                                                                                                               | `site_id`, `site`, `deployment_id`, `kind`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `source`, `git_commit`              |
-| `site_deployment.ready`         | Sent when a Next.js deployment's build succeeded. It is served at its preview address and may be promoted; an upload with promote=true goes to production in the same step.                                                                                                                                                                 | `site_id`, `site`, `deployment_id`, `kind`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `source`, `git_commit`              |
-| `site_deployment.rebuilt`       | Sent after an instance restore when a ready production or alias deployment's run image was missing and Orvano built it again from the deployment's kept source, with the same base image. rebuilt is false, with failure\_reason, when it could not: the source was gone (source\_missing) or the build failed; deploy the site again then. | `site_id`, `site`, `deployment_id`, `rebuilt`, `failure_reason`                                                                         |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `site_deployment.build_failed` | Sent when a Next.js deployment's build failed, with the reason. Its build log says what went wrong; deploy again once it is fixed. | `site_id`, `site`, `deployment_id`, `kind`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `source`, `git_commit` |
+| `site_deployment.build_started` | Sent when the build sandbox starts building a Next.js deployment's uploaded source. | `site_id`, `site`, `deployment_id`, `kind`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `source`, `git_commit` |
+| `site_deployment.created` | Sent when an upload becomes a new deployment of a site. A deployment never changes; it is served at its own preview address until it is promoted. | `deployment_id`, `site_id`, `site`, `archive_format`, `file_count`, `total_bytes`, `fallback`, `kind`, `status`, `source`, `git_commit` |
+| `site_deployment.deleted` | Sent when the daily preview prune deletes a GitHub preview deployment that no pointer, alias or custom domain names, past the retention. | `site_id`, `site`, `deployment_id`, `kind`, `reason` |
+| `site_deployment.expired` | Sent when image retention removes an older Next.js deployment's image. Its row and log stay; its preview address answers 410. | `site_id`, `site`, `deployment_id`, `kind`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `source`, `git_commit` |
+| `site_deployment.ready` | Sent when a Next.js deployment's build succeeded. It is served at its preview address and may be promoted; an upload with promote=true goes to production in the same step. | `site_id`, `site`, `deployment_id`, `kind`, `status`, `failure_reason`, `exit_code`, `duration_ms`, `source`, `git_commit` |
+| `site_deployment.rebuilt` | Sent after an instance restore when a ready production or alias deployment's run image was missing and Orvano built it again from the deployment's kept source, with the same base image. rebuilt is false, with failure\_reason, when it could not: the source was gone (source\_missing) or the build failed; deploy the site again then. | `site_id`, `site`, `deployment_id`, `rebuilt`, `failure_reason` |
 
 ## site_github_link
 
-| Type                       | When                                                                                                                                    | Payload fields                                                                              |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `site_github_link.created` | Sent when a site is linked to a repository, a production branch and a folder, so pushes deploy it.                                      | `site_id`, `site`, `repository_id`, `repository`, `production_branch`, `folder`, `previews` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `site_github_link.created` | Sent when a site is linked to a repository, a production branch and a folder, so pushes deploy it. | `site_id`, `site`, `repository_id`, `repository`, `production_branch`, `folder`, `previews` |
 | `site_github_link.deleted` | Sent when a site's GitHub link is removed by itself; pushes no longer deploy it. Deleting the site removes its link without this event. | `site_id`, `site`, `repository_id`, `repository`, `production_branch`, `folder`, `previews` |
-| `site_github_link.updated` | Sent when a site's linked repository, production branch, folder or preview setting changes.                                             | `site_id`, `site`, `repository_id`, `repository`, `production_branch`, `folder`, `previews` |
+| `site_github_link.updated` | Sent when a site's linked repository, production branch, folder or preview setting changes. | `site_id`, `site`, `repository_id`, `repository`, `production_branch`, `folder`, `previews` |
 
 ## smtp_settings
 
-| Type                    | When                                                                                                                                                                 | Payload fields                                                        |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `smtp_settings.deleted` | Sent when an admin removes the instance's SMTP settings and their saved password. Auth emails cannot be sent until settings are saved again.                         | `host`, `from_address`                                                |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `smtp_settings.deleted` | Sent when an admin removes the instance's SMTP settings and their saved password. Auth emails cannot be sent until settings are saved again. | `host`, `from_address` |
 | `smtp_settings.updated` | Sent when an admin saves the instance's SMTP settings, the first time or as a change. The password is never in the payload; has\_password says whether one is saved. | `host`, `port`, `security`, `from_address`, `has_password`, `changed` |
 
 ## storage
 
-| Type                   | When                                                                                                                                                                                                                                            | Payload fields                             |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `storage.file.created` | Sent when a file is uploaded into a bucket. file holds the file as the API answers it; the resource is the bucket's name. Its resource is `bucket`.                                                                                             | `file`                                     |
-| `storage.file.deleted` | Sent when one file is deleted. Deleting a bucket sends bucket.deleted instead of one event per file. file holds the file as it was; the resource is the bucket's name. Its resource is `bucket`.                                                | `file`                                     |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `storage.file.created` | Sent when a file is uploaded into a bucket. file holds the file as the API answers it; the resource is the bucket's name. Its resource is `bucket`. | `file` |
+| `storage.file.deleted` | Sent when one file is deleted. Deleting a bucket sends bucket.deleted instead of one event per file. file holds the file as it was; the resource is the bucket's name. Its resource is `bucket`. | `file` |
 | `storage.file.updated` | Sent when a file's bytes are replaced (content\_replaced true) or its name, metadata or owner change. file holds the file after the change and old\_owner\_id the owner before it; the resource is the bucket's name. Its resource is `bucket`. | `file`, `content_replaced`, `old_owner_id` |
 
 ## topic_subscription
 
-| Type                            | When                                                                                                        | Payload fields                                             |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `topic_subscription.opted_out`  | Sent when a user leaves a topic in the app or with the unsubscribe link. Only the user can subscribe again. | `project_id`, `topic_id`, `topic`, `user_id`, `changed_by` |
-| `topic_subscription.removed`    | Sent when a server key or a developer removes a user's subscription. The user may subscribe again.          | `project_id`, `topic_id`, `topic`, `user_id`, `changed_by` |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `topic_subscription.opted_out` | Sent when a user leaves a topic in the app or with the unsubscribe link. Only the user can subscribe again. | `project_id`, `topic_id`, `topic`, `user_id`, `changed_by` |
+| `topic_subscription.removed` | Sent when a server key or a developer removes a user's subscription. The user may subscribe again. | `project_id`, `topic_id`, `topic`, `user_id`, `changed_by` |
 | `topic_subscription.subscribed` | Sent when a user subscribes to a topic in the app, or a server key subscribes them. changed\_by says which. | `project_id`, `topic_id`, `topic`, `user_id`, `changed_by` |
 
 ## user
 
-| Type                            | When                                                                                                                                                                                                                                                                                                        | Payload fields                                                 |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `user.created`                  | Sent when an end user is created: by a server key, by signing up with an email and a password, or by a first sign in with a magic link, a passcode, Google or Apple. Its audit row records only whether an email and a password were set, never the email.                                                  | `user_id`, `project_id`, `email`                               |
-| `user.deleted`                  | Sent when a server key or a console member deletes a user. Their sessions, email links, sign in codes and Google or Apple accounts go with them, with no event of their own; the Email module then deletes the emails sent to them. Its audit row holds only the number of sessions ended, never the email. | `user_id`, `project_id`, `email`, `sessions_ended`             |
-| `user.email_verified`           | Sent when a user proves their email: from a verification link, by completing a password reset, by signing in with a magic link or a passcode, or by a Google or Apple sign in whose provider verified the email. It proves the inbox, not who set the password.                                             | `user_id`, `project_id`, `via`                                 |
-| `user.identity_linked`          | Sent when a user's first sign in with a Google or Apple account adds that account to the user: either to a new user (new\_user is true) or to the existing user whose email the provider verified. Later sign ins with the same account send only user\_session.created.                                    | `project_id`, `user_id`, `identity_id`, `provider`, `new_user` |
-| `user.identity_removed`         | Sent when a server key or a console member removes one of a user's Google or Apple accounts. A later sign in with that account links again under the usual rules.                                                                                                                                           | `user_id`, `project_id`, `identity_id`, `provider`             |
-| `user.password_changed`         | Sent when a user's password changes: a reset (which ends every session of the user), a change (which ends every other session), or a clear, when a passwordless sign in proves the inbox of a user whose password was set before the email was verified (which ends every older session).                   | `user_id`, `project_id`, `reason`, `sessions_ended`            |
-| `user.password_reset_requested` | Sent when someone asks for a password reset for an email a user of the project has. An email no user has sends nothing. A newer link replaces the older one.                                                                                                                                                | `user_id`, `project_id`, `email_id`, `expires_at`              |
-| `user.updated`                  | Sent when a server key or a console member changes a user: their labels, email, verified state, password, or blocks or unblocks them. `changed` names what changed. Never carries the email or the password; its audit row says only that the email changed and whether a password was set or cleared.      | `user_id`, `project_id`, `changed`, `labels`, `blocked`        |
-| `user.verification_requested`   | Sent when a sign up with a `redirect_url`, or a user asking again, queues an email whose link proves the user's email. A newer link replaces the older one.                                                                                                                                                 | `user_id`, `project_id`, `email_id`, `expires_at`              |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `user.created` | Sent when an end user is created: by a server key, by signing up with an email and a password, or by a first sign in with a magic link, a passcode, Google or Apple. Its audit row records only whether an email and a password were set, never the email. | `user_id`, `project_id`, `email` |
+| `user.deleted` | Sent when a server key or a console member deletes a user. Their sessions, email links, sign in codes and Google or Apple accounts go with them, with no event of their own; the Email module then deletes the emails sent to them. Its audit row holds only the number of sessions ended, never the email. | `user_id`, `project_id`, `email`, `sessions_ended` |
+| `user.email_verified` | Sent when a user proves their email: from a verification link, by completing a password reset, by signing in with a magic link or a passcode, or by a Google or Apple sign in whose provider verified the email. It proves the inbox, not who set the password. | `user_id`, `project_id`, `via` |
+| `user.identity_linked` | Sent when a user's first sign in with a Google or Apple account adds that account to the user: either to a new user (new\_user is true) or to the existing user whose email the provider verified. Later sign ins with the same account send only user\_session.created. | `project_id`, `user_id`, `identity_id`, `provider`, `new_user` |
+| `user.identity_removed` | Sent when a server key or a console member removes one of a user's Google or Apple accounts. A later sign in with that account links again under the usual rules. | `user_id`, `project_id`, `identity_id`, `provider` |
+| `user.password_changed` | Sent when a user's password changes: a reset (which ends every session of the user), a change (which ends every other session), or a clear, when a passwordless sign in proves the inbox of a user whose password was set before the email was verified (which ends every older session). | `user_id`, `project_id`, `reason`, `sessions_ended` |
+| `user.password_reset_requested` | Sent when someone asks for a password reset for an email a user of the project has. An email no user has sends nothing. A newer link replaces the older one. | `user_id`, `project_id`, `email_id`, `expires_at` |
+| `user.updated` | Sent when a server key or a console member changes a user: their labels, email, verified state, password, or blocks or unblocks them. `changed` names what changed. Never carries the email or the password; its audit row says only that the email changed and whether a password was set or cleared. | `user_id`, `project_id`, `changed`, `labels`, `blocked` |
+| `user.verification_requested` | Sent when a sign up with a `redirect_url`, or a user asking again, queues an email whose link proves the user's email. A newer link replaces the older one. | `user_id`, `project_id`, `email_id`, `expires_at` |
 
 ## user_session
 
-| Type                   | When                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Payload fields                                          |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `user_session.created` | Sent when a session starts for an end user, by any sign in method. A refresh sends nothing.                                                                                                                                                                                                                                                                                                                                                          | `session_id`, `user_id`, `project_id`, `sign_in_method` |
-| `user_session.ended`   | Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, the oldest session evicted at the cap, a password reset or change, a passwordless sign in that cleared a password set before the email was verified, a server key or console member setting or clearing the password, or blocking the user. Its access tokens are refused from the next request. | `session_id`, `user_id`, `project_id`, `reason`         |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `user_session.created` | Sent when a session starts for an end user, by any sign in method. A refresh sends nothing. | `session_id`, `user_id`, `project_id`, `sign_in_method` |
+| `user_session.ended` | Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, the oldest session evicted at the cap, a password reset or change, a passwordless sign in that cleared a password set before the email was verified, a server key or console member setting or clearing the password, or blocking the user. Its access tokens are refused from the next request. | `session_id`, `user_id`, `project_id`, `reason` |
 
 ## webhook
 
-| Type                     | When                                                                                                                                                                                                        | Payload fields                                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `webhook.created`        | Sent when a project gains a webhook endpoint, with its URL (query redacted), its event patterns and whether it is on. The signing secret is never in the event.                                             | `webhook_id`, `url`, `events`, `enabled`              |
-| `webhook.deleted`        | Sent when a webhook endpoint is deleted. Its pending messages are never sent.                                                                                                                               | `webhook_id`                                          |
-| `webhook.disabled`       | Sent when a webhook endpoint has failed with no success for Webhooks:DisableAfter and turns itself off. Its open messages are canceled and the organization's admins get an email. The actor is the system. | `webhook_id`, `reason`, `failing_since`, `last_error` |
-| `webhook.recovered`      | Sent when the failed and canceled messages a webhook made in a time range are reopened for one more try each.                                                                                               | `webhook_id`, `since`, `until`, `replayed`            |
-| `webhook.secret_rotated` | Sent when a webhook endpoint gets a new signing secret. Until previous\_secret\_expires\_at, deliveries carry a signature under each secret. Neither secret is in the event.                                | `webhook_id`, `previous_secret_expires_at`            |
-| `webhook.test_sent`      | Sent when a test message of type webhook.test is made for a webhook. It is tried once and never changes the webhook's health.                                                                               | `webhook_id`, `message_id`                            |
-| `webhook.updated`        | Sent when a webhook endpoint's URL, event patterns, description or on and off state changes, naming the fields that changed. The audit row holds the values.                                                | `webhook_id`, `changed`                               |
+| Type | When | Payload fields |
+| --- | --- | --- |
+| `webhook.created` | Sent when a project gains a webhook endpoint, with its URL (query redacted), its event patterns and whether it is on. The signing secret is never in the event. | `webhook_id`, `url`, `events`, `enabled` |
+| `webhook.deleted` | Sent when a webhook endpoint is deleted. Its pending messages are never sent. | `webhook_id` |
+| `webhook.disabled` | Sent when a webhook endpoint has failed with no success for Webhooks:DisableAfter and turns itself off. Its open messages are canceled and the organization's admins get an email. The actor is the system. | `webhook_id`, `reason`, `failing_since`, `last_error` |
+| `webhook.recovered` | Sent when the failed and canceled messages a webhook made in a time range are reopened for one more try each. | `webhook_id`, `since`, `until`, `replayed` |
+| `webhook.secret_rotated` | Sent when a webhook endpoint gets a new signing secret. Until previous\_secret\_expires\_at, deliveries carry a signature under each secret. Neither secret is in the event. | `webhook_id`, `previous_secret_expires_at` |
+| `webhook.test_sent` | Sent when a test message of type webhook.test is made for a webhook. It is tried once and never changes the webhook's health. | `webhook_id`, `message_id` |
+| `webhook.updated` | Sent when a webhook endpoint's URL, event patterns, description or on and off state changes, naming the fields that changed. The audit row holds the values. | `webhook_id`, `changed` |
 
 ## webhook_message
 
-| Type                       | When                                                                                                                                 | Payload fields             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------- |
+| Type | When | Payload fields |
+| --- | --- | --- |
 | `webhook_message.replayed` | Sent when a finished webhook message is reopened for one more try, with the same webhook-id and body, to the endpoint's current URL. | `webhook_id`, `message_id` |

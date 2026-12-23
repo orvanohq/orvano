@@ -18,12 +18,12 @@ List the changes agents made in the project, newest first, with the MCP tool tha
 orvano agent-activity list
 ```
 
-| Argument or flag            | What                                                                                                                 |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `--agent-token-id <string>` | Only changes this agent token made (agt\_...). A token of another project gives an empty page.                       |
-| `--via <enum>`              | mcp: only changes made through a tool call on /mcp; api: only changes made straight to the API. One of `mcp`, `api`. |
-| `--occurred-from <string>`  | Only changes at or after this time (RFC 3339 with an offset).                                                        |
-| `--occurred-until <string>` | Only changes before this time (RFC 3339 with an offset). Must be after occurred\_from.                               |
+| Argument or flag | What |
+| --- | --- |
+| `--agent-token-id <string>` | Only changes this agent token made (agt\_...). A token of another project gives an empty page. |
+| `--via <enum>` | mcp: only changes made through a tool call on /mcp; api: only changes made straight to the API. One of `mcp`, `api`. |
+| `--occurred-from <string>` | Only changes at or after this time (RFC 3339 with an offset). |
+| `--occurred-until <string>` | Only changes before this time (RFC 3339 with an offset). Must be after occurred\_from. |
 
 Calls `agent_activity.list` (`GET /v1/agent_activity`). A list: `--limit`, `--cursor` and `--all`.
 
@@ -37,8 +37,8 @@ Get one of the project's agent tokens, in any state. Never the token itself.
 orvano agent-tokens get <agent_token_id>
 ```
 
-| Argument or flag   | What                |
-| ------------------ | ------------------- |
+| Argument or flag | What |
+| --- | --- |
 | `<agent_token_id>` | The agent token id. |
 
 Calls `agent_token.get` (`GET /v1/agent_tokens/{agent_token_id}`).
@@ -53,10 +53,10 @@ Approve a pending approval: its change runs now, once, as you, after the agent's
 orvano approvals approve <approval_id>
 ```
 
-| Argument or flag  | What             |
-| ----------------- | ---------------- |
-| `<approval_id>`   | The approval id. |
-| `--note <string>` | -                |
+| Argument or flag | What |
+| --- | --- |
+| `<approval_id>` | The approval id. |
+| `--note <string>` | - |
 
 Calls `approval.approve` (`POST /v1/approvals/{approval_id}/approve`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -78,9 +78,9 @@ Get one approval in any state: what waits, who asked and why, and the decision. 
 orvano approvals get <approval_id>
 ```
 
-| Argument or flag | What             |
-| ---------------- | ---------------- |
-| `<approval_id>`  | The approval id. |
+| Argument or flag | What |
+| --- | --- |
+| `<approval_id>` | The approval id. |
 
 Calls `approval.get` (`GET /v1/approvals/{approval_id}`).
 
@@ -92,9 +92,9 @@ List the project's approvals: pending (the default, newest first), decided (newe
 orvano approvals list
 ```
 
-| Argument or flag    | What |
-| ------------------- | ---- |
-| `--status <string>` | -    |
+| Argument or flag | What |
+| --- | --- |
+| `--status <string>` | - |
 
 Calls `approval.list` (`GET /v1/approvals`). A list: `--limit`, `--cursor` and `--all`.
 
@@ -106,10 +106,10 @@ Reject a pending approval, with an optional note the agent can read. Nothing run
 orvano approvals reject <approval_id>
 ```
 
-| Argument or flag  | What             |
-| ----------------- | ---------------- |
-| `<approval_id>`   | The approval id. |
-| `--note <string>` | -                |
+| Argument or flag | What |
+| --- | --- |
+| `<approval_id>` | The approval id. |
+| `--note <string>` | - |
 
 Calls `approval.reject` (`POST /v1/approvals/{approval_id}/reject`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -123,8 +123,8 @@ Get one audit event with every field and its diff.
 orvano audit get <audit_event_id>
 ```
 
-| Argument or flag   | What                |
-| ------------------ | ------------------- |
+| Argument or flag | What |
+| --- | --- |
 | `<audit_event_id>` | The audit event id. |
 
 Calls `audit_events.get` (`GET /v1/audit_events/{audit_event_id}`).
@@ -137,17 +137,17 @@ List the instance's audit events, newest first, narrowed by project, actor, acti
 orvano audit list
 ```
 
-| Argument or flag            | What                                                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `--project-id <string>`     | Only events of this project (prj\_...), deleted or not.                                                                   |
-| `--actor-type <enum>`       | Only events made by this kind of caller. One of `system`, `account`, `user`, `api_key`, `agent`, `anonymous`, `function`. |
-| `--actor-id <string>`       | Only events made by this caller: an account, user, API key or agent ID.                                                   |
-| `--action <string>`         | One action, such as api\_key.created, or a family ending in .\*, such as api\_key.\*.                                     |
-| `--target-type <string>`    | Only events about this kind of thing, such as project or api\_key.                                                        |
-| `--target-id <string>`      | Only events about this thing, by its ID or name. Needs target\_type.                                                      |
-| `--occurred-from <string>`  | Only events at or after this time (RFC 3339 with an offset).                                                              |
-| `--occurred-until <string>` | Only events before this time (RFC 3339 with an offset). Must be after occurred\_from.                                     |
-| `--request-id <string>`     | Only events made by this request (req\_...).                                                                              |
+| Argument or flag | What |
+| --- | --- |
+| `--project-id <string>` | Only events of this project (prj\_...), deleted or not. |
+| `--actor-type <enum>` | Only events made by this kind of caller. One of `system`, `account`, `user`, `api_key`, `agent`, `anonymous`, `function`. |
+| `--actor-id <string>` | Only events made by this caller: an account, user, API key or agent ID. |
+| `--action <string>` | One action, such as api\_key.created, or a family ending in .\*, such as api\_key.\*. |
+| `--target-type <string>` | Only events about this kind of thing, such as project or api\_key. |
+| `--target-id <string>` | Only events about this thing, by its ID or name. Needs target\_type. |
+| `--occurred-from <string>` | Only events at or after this time (RFC 3339 with an offset). |
+| `--occurred-until <string>` | Only events before this time (RFC 3339 with an offset). Must be after occurred\_from. |
+| `--request-id <string>` | Only events made by this request (req\_...). |
 
 Calls `audit_events.list` (`GET /v1/audit_events`). A list: `--limit`, `--cursor` and `--all`.
 
@@ -171,12 +171,12 @@ Turn email and password, magic link or passcode sign in on or off, or open or cl
 orvano auth methods update
 ```
 
-| Argument or flag                  | What |
-| --------------------------------- | ---- |
-| `--password`, `--no-password`     | -    |
-| `--magic-link`, `--no-magic-link` | -    |
-| `--passcode`, `--no-passcode`     | -    |
-| `--sign-up`, `--no-sign-up`       | -    |
+| Argument or flag | What |
+| --- | --- |
+| `--password`, `--no-password` | - |
+| `--magic-link`, `--no-magic-link` | - |
+| `--passcode`, `--no-passcode` | - |
+| `--sign-up`, `--no-sign-up` | - |
 
 Calls `sign_in_methods.update` (`PATCH /v1/auth/sign_in_methods`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -188,9 +188,9 @@ Remove the project's settings for a sign in provider and its saved secret. Users
 orvano auth providers delete <provider>
 ```
 
-| Argument or flag | What          |
-| ---------------- | ------------- |
-| `<provider>`     | The provider. |
+| Argument or flag | What |
+| --- | --- |
+| `<provider>` | The provider. |
 
 Calls `oauth_provider.delete` (`DELETE /v1/oauth_providers/{provider}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -202,9 +202,9 @@ Get one of the project's sign in providers, google or apple. The secret is never
 orvano auth providers get <provider>
 ```
 
-| Argument or flag | What          |
-| ---------------- | ------------- |
-| `<provider>`     | The provider. |
+| Argument or flag | What |
+| --- | --- |
+| `<provider>` | The provider. |
 
 Calls `oauth_provider.get` (`GET /v1/oauth_providers/{provider}`).
 
@@ -226,16 +226,16 @@ Save the project's Google or Apple sign in settings. The first save needs client
 orvano auth providers update <provider>
 ```
 
-| Argument or flag                          | What                                                           |
-| ----------------------------------------- | -------------------------------------------------------------- |
-| `<provider>`                              | The provider.                                                  |
-| `--enabled`, `--no-enabled`               | -                                                              |
-| `--client-id <string>`                    | -                                                              |
-| `--client-secret-file <path>`             | A secret: read from the file, or from standard input with `-`. |
-| `--apple-team-id <string>`                | -                                                              |
-| `--apple-key-id <string>`                 | -                                                              |
-| `--apple-private-key-file <path>`         | A secret: read from the file, or from standard input with `-`. |
-| `--native-client-ids <value>`, repeatable | -                                                              |
+| Argument or flag | What |
+| --- | --- |
+| `<provider>` | The provider. |
+| `--enabled`, `--no-enabled` | - |
+| `--client-id <string>` | - |
+| `--client-secret-file <path>` | A secret: read from the file, or from standard input with `-`. |
+| `--apple-team-id <string>` | - |
+| `--apple-key-id <string>` | - |
+| `--apple-private-key-file <path>` | A secret: read from the file, or from standard input with `-`. |
+| `--native-client-ids <value>`, repeatable | - |
 
 Calls `oauth_provider.update` (`PATCH /v1/oauth_providers/{provider}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -257,12 +257,12 @@ Change the project's auth limits, failed sign in lock or password rules. Only th
 orvano auth security update
 ```
 
-| Argument or flag                                            | What |
-| ----------------------------------------------------------- | ---- |
-| `--limits <json\|@file\|->`                                 | -    |
-| `--sign-in-lock <json\|@file\|->`                           | -    |
-| `--password-min-length <integer>`                           | -    |
-| `--breached-password-check`, `--no-breached-password-check` | -    |
+| Argument or flag | What |
+| --- | --- |
+| `--limits <json\|@file\|->` | - |
+| `--sign-in-lock <json\|@file\|->` | - |
+| `--password-min-length <integer>` | - |
+| `--breached-password-check`, `--no-breached-password-check` | - |
 
 Calls `security_settings.update` (`PATCH /v1/auth/security_settings`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -274,8 +274,8 @@ Get one of the project's current or retiring signing keys.
 orvano auth signing-keys get <signing_key_id>
 ```
 
-| Argument or flag   | What                |
-| ------------------ | ------------------- |
+| Argument or flag | What |
+| --- | --- |
 | `<signing_key_id>` | The signing key id. |
 
 Calls `signing_key.get` (`GET /v1/signing_keys/{signing_key_id}`).
@@ -298,8 +298,8 @@ Revoke a retiring signing key at once: tokens it signed are refused from the nex
 orvano auth signing-keys revoke <signing_key_id>
 ```
 
-| Argument or flag   | What                |
-| ------------------ | ------------------- |
+| Argument or flag | What |
+| --- | --- |
 | `<signing_key_id>` | The signing key id. |
 
 Calls `signing_key.revoke` (`DELETE /v1/signing_keys/{signing_key_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
@@ -312,9 +312,9 @@ Make a new current signing key. The old one keeps verifying tokens for the acces
 orvano auth signing-keys rotate
 ```
 
-| Argument or flag                            | What |
-| ------------------------------------------- | ---- |
-| `--revoke-previous`, `--no-revoke-previous` | -    |
+| Argument or flag | What |
+| --- | --- |
+| `--revoke-previous`, `--no-revoke-previous` | - |
 
 Calls `signing_key.rotate` (`POST /v1/signing_keys`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -338,9 +338,9 @@ Get one instance backup, with the command that restores the instance from it.
 orvano backups get <backup_id>
 ```
 
-| Argument or flag | What           |
-| ---------------- | -------------- |
-| `<backup_id>`    | The backup id. |
+| Argument or flag | What |
+| --- | --- |
+| `<backup_id>` | The backup id. |
 
 Calls `backup.get` (`GET /v1/backups/{backup_id}`).
 
@@ -374,10 +374,10 @@ Create a database with its own tables, rules, migrations and SQL console. Only p
 orvano databases create
 ```
 
-| Argument or flag  | What               |
-| ----------------- | ------------------ |
-| `--name <string>` | Required.          |
-| `--type <enum>`   | One of `postgres`. |
+| Argument or flag | What |
+| --- | --- |
+| `--name <string>` | Required. |
+| `--type <enum>` | One of `postgres`. |
 
 Calls `project_database.create` (`POST /v1/db/databases`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -389,10 +389,10 @@ Delete a database with every table and row in it, its migrations and its SQL con
 orvano databases delete <database> --confirm <string>
 ```
 
-| Argument or flag     | What                                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------------- |
-| `<database>`         | The database's name. Every project has the database default; other names come from creating a database. |
-| `--confirm <string>` | Required. The database's name again, so a delete never happens by a slip.                               |
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
+| `--confirm <string>` | Required. The database's name again, so a delete never happens by a slip. |
 
 Calls `project_database.delete` (`DELETE /v1/db/databases/{database}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question. With an agent token it calls `project_database.request_delete` and waits for a person's approval; `--reason` explains why.
 
@@ -404,9 +404,9 @@ Get one of the project's databases by name.
 orvano databases get <database>
 ```
 
-| Argument or flag | What                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `<database>`     | The database's name. Every project has the database default; other names come from creating a database. |
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
 
 Calls `project_database.get` (`GET /v1/db/databases/{database}`).
 
@@ -430,9 +430,9 @@ Get one backup that holds this project's rows.
 orvano db backups get <backup_id>
 ```
 
-| Argument or flag | What           |
-| ---------------- | -------------- |
-| `<backup_id>`    | The backup id. |
+| Argument or flag | What |
+| --- | --- |
+| `<backup_id>` | The backup id. |
 
 Calls `db_backup.get` (`GET /v1/db/backups/{backup_id}`).
 
@@ -454,10 +454,10 @@ Discard a planned or expired migration that was never applied.
 orvano db migrate discard <database> <migration_id>
 ```
 
-| Argument or flag | What                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `<database>`     | The database's name. Every project has the database default; other names come from creating a database. |
-| `<migration_id>` | The migration id.                                                                                       |
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
+| `<migration_id>` | The migration id. |
 
 Calls `migration.discard` (`DELETE /v1/db/{database}/migrations/{migration_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -469,10 +469,10 @@ Get one migration: its operations, SQL, warnings, the names to confirm, and whet
 orvano db migrate get <database> <migration_id>
 ```
 
-| Argument or flag | What                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `<database>`     | The database's name. Every project has the database default; other names come from creating a database. |
-| `<migration_id>` | The migration id.                                                                                       |
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
+| `<migration_id>` | The migration id. |
 
 Calls `migration.get` (`GET /v1/db/{database}/migrations/{migration_id}`).
 
@@ -484,9 +484,9 @@ Get a database's schema: its version and every table with its columns and indexe
 orvano db schema get <database>
 ```
 
-| Argument or flag | What                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `<database>`     | The database's name. Every project has the database default; other names come from creating a database. |
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
 
 Calls `schema.get` (`GET /v1/db/{database}/schema`).
 
@@ -498,9 +498,9 @@ Get every table's estimated row count in a database, from Postgres statistics.
 orvano db schema stats <database>
 ```
 
-| Argument or flag | What                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `<database>`     | The database's name. Every project has the database default; other names come from creating a database. |
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
 
 Calls `schema.stats` (`GET /v1/db/{database}/schema/stats`).
 
@@ -512,11 +512,11 @@ Run one read only query (SELECT, WITH, VALUES or TABLE) on one database's tables
 orvano db sql <database>
 ```
 
-| Argument or flag       | What                                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `<database>`           | The database's name. Every project has the database default; other names come from creating a database. |
-| `--sql <string>`       | Required.                                                                                               |
-| `--max-rows <integer>` | -                                                                                                       |
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
+| `--sql <string>` | Required. |
+| `--max-rows <integer>` | - |
 
 Calls `sql_query.run` (`POST /v1/db/{database}/sql`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -528,10 +528,10 @@ Get one table of a database with its columns and indexes.
 orvano db tables get <database> <table>
 ```
 
-| Argument or flag | What                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `<database>`     | The database's name. Every project has the database default; other names come from creating a database. |
-| `<table>`        | The table.                                                                                              |
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
+| `<table>` | The table. |
 
 Calls `table.get` (`GET /v1/db/{database}/tables/{table}`).
 
@@ -543,15 +543,15 @@ Plan new permission rules for one table: a migration with one set\_rules operati
 orvano db tables plan-rules <database> <table>
 ```
 
-| Argument or flag               | What                                                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `<database>`                   | The database's name. Every project has the database default; other names come from creating a database. |
-| `<table>`                      | The table.                                                                                              |
-| `--read <value>`, repeatable   | -                                                                                                       |
-| `--create <value>`, repeatable | -                                                                                                       |
-| `--update <value>`, repeatable | -                                                                                                       |
-| `--delete <value>`, repeatable | -                                                                                                       |
-| `--description <string>`       | -                                                                                                       |
+| Argument or flag | What |
+| --- | --- |
+| `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
+| `<table>` | The table. |
+| `--read <value>`, repeatable | - |
+| `--create <value>`, repeatable | - |
+| `--update <value>`, repeatable | - |
+| `--delete <value>`, repeatable | - |
+| `--description <string>` | - |
 
 Calls `table.plan_rules` (`POST /v1/db/{database}/tables/{table}/rules`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -565,8 +565,8 @@ Read one docs page as Markdown, by its slug.
 orvano docs get --slug <string>
 ```
 
-| Argument or flag  | What                                                                  |
-| ----------------- | --------------------------------------------------------------------- |
+| Argument or flag | What |
+| --- | --- |
 | `--slug <string>` | Required. The page's slug, such as start/mcp or database/permissions. |
 
 Calls `doc.get` (`GET /v1/docs/page`).
@@ -589,10 +589,10 @@ Search the docs built into this server: the best pages for a few words, each wit
 orvano docs search --q <string>
 ```
 
-| Argument or flag    | What                                                                                                      |
-| ------------------- | --------------------------------------------------------------------------------------------------------- |
-| `--q <string>`      | Required. A few words to search for, such as "upload a large file" or an error code: 1 to 200 characters. |
-| `--limit <integer>` | The most pages to answer: 1 to 10, default 5.                                                             |
+| Argument or flag | What |
+| --- | --- |
+| `--q <string>` | Required. A few words to search for, such as "upload a large file" or an error code: 1 to 200 characters. |
+| `--limit <integer>` | The most pages to answer: 1 to 10, default 5. |
 
 Calls `doc.search` (`GET /v1/docs/search`).
 
@@ -606,10 +606,10 @@ Add a custom domain to the project, optionally attached to a site, a pinned site
 orvano domains create
 ```
 
-| Argument or flag            | What      |
-| --------------------------- | --------- |
-| `--domain <string>`         | Required. |
-| `--target <json\|@file\|->` | -         |
+| Argument or flag | What |
+| --- | --- |
+| `--domain <string>` | Required. |
+| `--target <json\|@file\|->` | - |
 
 Calls `domain.create` (`POST /v1/domains`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -621,9 +621,9 @@ Remove a custom domain from the project. It stops routing at once and the name i
 orvano domains delete <domain>
 ```
 
-| Argument or flag | What        |
-| ---------------- | ----------- |
-| `<domain>`       | The domain. |
+| Argument or flag | What |
+| --- | --- |
+| `<domain>` | The domain. |
 
 Calls `domain.delete` (`DELETE /v1/domains/{domain}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -635,9 +635,9 @@ Get one of the project's custom domains by name, with its records, status and la
 orvano domains get <domain>
 ```
 
-| Argument or flag | What        |
-| ---------------- | ----------- |
-| `<domain>`       | The domain. |
+| Argument or flag | What |
+| --- | --- |
+| `<domain>` | The domain. |
 
 Calls `domain.get` (`GET /v1/domains/{domain}`).
 
@@ -659,10 +659,10 @@ Attach a custom domain to a site, a pinned site deployment or a function, or det
 orvano domains update <domain>
 ```
 
-| Argument or flag            | What        |
-| --------------------------- | ----------- |
-| `<domain>`                  | The domain. |
-| `--target <json\|@file\|->` | -           |
+| Argument or flag | What |
+| --- | --- |
+| `<domain>` | The domain. |
+| `--target <json\|@file\|->` | - |
 
 Calls `domain.update` (`PATCH /v1/domains/{domain}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -674,9 +674,9 @@ Check the domain's TXT record now. A found record verifies the domain; the answe
 orvano domains verify <domain>
 ```
 
-| Argument or flag | What        |
-| ---------------- | ----------- |
-| `<domain>`       | The domain. |
+| Argument or flag | What |
+| --- | --- |
+| `<domain>` | The domain. |
 
 Calls `domain.verify` (`POST /v1/domains/{domain}/verify`). `--dry-run` checks it and changes nothing.
 
@@ -690,10 +690,10 @@ List the instance's account emails (invite links and console password resets), n
 orvano email account-messages list
 ```
 
-| Argument or flag    | What |
-| ------------------- | ---- |
-| `--status <string>` | -    |
-| `--kind <string>`   | -    |
+| Argument or flag | What |
+| --- | --- |
+| `--status <string>` | - |
+| `--kind <string>` | - |
 
 Calls `account_email.list` (`GET /v1/email/account_messages`). A list: `--limit`, `--cursor` and `--all`.
 
@@ -705,9 +705,9 @@ Get one of the project's auth email templates.
 orvano email auth-templates get <kind>
 ```
 
-| Argument or flag | What      |
-| ---------------- | --------- |
-| `<kind>`         | The kind. |
+| Argument or flag | What |
+| --- | --- |
+| `<kind>` | The kind. |
 
 Calls `auth_template.get` (`GET /v1/email/auth_templates/{kind}`).
 
@@ -729,9 +729,9 @@ Remove the project's version of an auth email, so the built in default is used a
 orvano email auth-templates reset <kind>
 ```
 
-| Argument or flag | What      |
-| ---------------- | --------- |
-| `<kind>`         | The kind. |
+| Argument or flag | What |
+| --- | --- |
+| `<kind>` | The kind. |
 
 Calls `auth_template.reset` (`DELETE /v1/email/auth_templates/{kind}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -743,9 +743,9 @@ Send the project's current version of an auth email, with sample values, to your
 orvano email auth-templates test <kind>
 ```
 
-| Argument or flag | What      |
-| ---------------- | --------- |
-| `<kind>`         | The kind. |
+| Argument or flag | What |
+| --- | --- |
+| `<kind>` | The kind. |
 
 Calls `auth_template.test` (`POST /v1/email/auth_templates/{kind}/test`). `--dry-run` checks it and changes nothing.
 
@@ -757,12 +757,12 @@ Edit one of the project's auth emails. Only the kind's variables are allowed, an
 orvano email auth-templates update <kind>
 ```
 
-| Argument or flag     | What      |
-| -------------------- | --------- |
-| `<kind>`             | The kind. |
-| `--subject <string>` | -         |
-| `--html <string>`    | -         |
-| `--text <string>`    | -         |
+| Argument or flag | What |
+| --- | --- |
+| `<kind>` | The kind. |
+| `--subject <string>` | - |
+| `--html <string>` | - |
+| `--text <string>` | - |
 
 Calls `auth_template.update` (`PATCH /v1/email/auth_templates/{kind}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -774,13 +774,13 @@ List the project's emails, newest first, with their status and the last SMTP err
 orvano email messages list
 ```
 
-| Argument or flag     | What                                                |
-| -------------------- | --------------------------------------------------- |
-| `--status <string>`  | -                                                   |
-| `--kind <string>`    | -                                                   |
-| `--send-id <string>` | Only the emails of this send (snd\_).               |
-| `--source <string>`  | auth for auth emails, send for emails the app sent. |
-| `--user-id <string>` | Only the emails to this end user (usr\_).           |
+| Argument or flag | What |
+| --- | --- |
+| `--status <string>` | - |
+| `--kind <string>` | - |
+| `--send-id <string>` | Only the emails of this send (snd\_). |
+| `--source <string>` | auth for auth emails, send for emails the app sent. |
+| `--user-id <string>` | Only the emails to this end user (usr\_). |
 
 Calls `email_message.list` (`GET /v1/email/messages`). A list: `--limit`, `--cursor` and `--all`.
 
@@ -822,15 +822,15 @@ Save the project's own SMTP settings. The first save needs host, port, security 
 orvano email project-smtp update
 ```
 
-| Argument or flag          | What                                                           |
-| ------------------------- | -------------------------------------------------------------- |
-| `--host <string>`         | -                                                              |
-| `--port <integer>`        | -                                                              |
-| `--security <string>`     | -                                                              |
-| `--username <string>`     | -                                                              |
-| `--password-file <path>`  | A secret: read from the file, or from standard input with `-`. |
-| `--from-address <string>` | -                                                              |
-| `--from-name <string>`    | -                                                              |
+| Argument or flag | What |
+| --- | --- |
+| `--host <string>` | - |
+| `--port <integer>` | - |
+| `--security <string>` | - |
+| `--username <string>` | - |
+| `--password-file <path>` | A secret: read from the file, or from standard input with `-`. |
+| `--from-address <string>` | - |
+| `--from-name <string>` | - |
 
 Calls `project_smtp_settings.update` (`PATCH /v1/email/project_smtp`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -842,17 +842,17 @@ Send an email to some of the project's users or to a topic's subscribers, now or
 orvano email send
 ```
 
-| Argument or flag                 | What |
-| -------------------------------- | ---- |
-| `--user-ids <value>`, repeatable | -    |
-| `--topic <string>`               | -    |
-| `--template <string>`            | -    |
-| `--subject <string>`             | -    |
-| `--text <string>`                | -    |
-| `--html <string>`                | -    |
-| `--variables <json\|@file\|->`   | -    |
-| `--send-at <string>`             | -    |
-| `--reply-to <string>`            | -    |
+| Argument or flag | What |
+| --- | --- |
+| `--user-ids <value>`, repeatable | - |
+| `--topic <string>` | - |
+| `--template <string>` | - |
+| `--subject <string>` | - |
+| `--text <string>` | - |
+| `--html <string>` | - |
+| `--variables <json\|@file\|->` | - |
+| `--send-at <string>` | - |
+| `--reply-to <string>` | - |
 
 Calls `email_send.create` (`POST /v1/email/sends`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -864,9 +864,9 @@ Cancel a send that has not started, such as a scheduled one. A canceled send sta
 orvano email sends cancel <send_id>
 ```
 
-| Argument or flag | What         |
-| ---------------- | ------------ |
-| `<send_id>`      | The send id. |
+| Argument or flag | What |
+| --- | --- |
+| `<send_id>` | The send id. |
 
 Calls `email_send.cancel` (`POST /v1/email/sends/{send_id}/cancel`). `--dry-run` checks it and changes nothing.
 
@@ -878,9 +878,9 @@ Get one send and how its emails stand.
 orvano email sends get <send_id>
 ```
 
-| Argument or flag | What         |
-| ---------------- | ------------ |
-| `<send_id>`      | The send id. |
+| Argument or flag | What |
+| --- | --- |
+| `<send_id>` | The send id. |
 
 Calls `email_send.get` (`GET /v1/email/sends/{send_id}`).
 
@@ -922,9 +922,9 @@ Send a test email through the saved SMTP settings. A failure answers the SMTP se
 orvano email smtp test
 ```
 
-| Argument or flag | What      |
-| ---------------- | --------- |
-| `--to <string>`  | Required. |
+| Argument or flag | What |
+| --- | --- |
+| `--to <string>` | Required. |
 
 Calls `smtp_settings.test` (`POST /v1/email/smtp/test`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -936,15 +936,15 @@ Save the instance's SMTP settings. The first save needs host, port, security and
 orvano email smtp update
 ```
 
-| Argument or flag          | What                                                           |
-| ------------------------- | -------------------------------------------------------------- |
-| `--host <string>`         | -                                                              |
-| `--port <integer>`        | -                                                              |
-| `--security <string>`     | -                                                              |
-| `--username <string>`     | -                                                              |
-| `--password-file <path>`  | A secret: read from the file, or from standard input with `-`. |
-| `--from-address <string>` | -                                                              |
-| `--from-name <string>`    | -                                                              |
+| Argument or flag | What |
+| --- | --- |
+| `--host <string>` | - |
+| `--port <integer>` | - |
+| `--security <string>` | - |
+| `--username <string>` | - |
+| `--password-file <path>` | A secret: read from the file, or from standard input with `-`. |
+| `--from-address <string>` | - |
+| `--from-name <string>` | - |
 
 Calls `smtp_settings.update` (`PATCH /v1/email/smtp`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -956,14 +956,14 @@ Create an email template with your own variables, such as {{order\_id}}, for sen
 orvano email templates create
 ```
 
-| Argument or flag         | What      |
-| ------------------------ | --------- |
-| `--key <string>`         | Required. |
-| `--name <string>`        | Required. |
-| `--description <string>` | -         |
-| `--subject <string>`     | Required. |
-| `--text <string>`        | Required. |
-| `--html <string>`        | -         |
+| Argument or flag | What |
+| --- | --- |
+| `--key <string>` | Required. |
+| `--name <string>` | Required. |
+| `--description <string>` | - |
+| `--subject <string>` | Required. |
+| `--text <string>` | Required. |
+| `--html <string>` | - |
 
 Calls `email_template.create` (`POST /v1/email/templates`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -975,9 +975,9 @@ Delete an email template. Sends already made with it still go out.
 orvano email templates delete <key>
 ```
 
-| Argument or flag | What     |
-| ---------------- | -------- |
-| `<key>`          | The key. |
+| Argument or flag | What |
+| --- | --- |
+| `<key>` | The key. |
 
 Calls `email_template.delete` (`DELETE /v1/email/templates/{key}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -989,9 +989,9 @@ Get one email template by its key.
 orvano email templates get <key>
 ```
 
-| Argument or flag | What     |
-| ---------------- | -------- |
-| `<key>`          | The key. |
+| Argument or flag | What |
+| --- | --- |
+| `<key>` | The key. |
 
 Calls `email_template.get` (`GET /v1/email/templates/{key}`).
 
@@ -1013,10 +1013,10 @@ Send the saved template, with sample values, to your own account email (an agent
 orvano email templates test <key>
 ```
 
-| Argument or flag               | What     |
-| ------------------------------ | -------- |
-| `<key>`                        | The key. |
-| `--variables <json\|@file\|->` | -        |
+| Argument or flag | What |
+| --- | --- |
+| `<key>` | The key. |
+| `--variables <json\|@file\|->` | - |
 
 Calls `email_template.test` (`POST /v1/email/templates/{key}/test`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1028,14 +1028,14 @@ Change a template's name, description, subject, text or HTML. Its key never chan
 orvano email templates update <key>
 ```
 
-| Argument or flag         | What     |
-| ------------------------ | -------- |
-| `<key>`                  | The key. |
-| `--name <string>`        | -        |
-| `--description <string>` | -        |
-| `--subject <string>`     | -        |
-| `--text <string>`        | -        |
-| `--html <string>`        | -        |
+| Argument or flag | What |
+| --- | --- |
+| `<key>` | The key. |
+| `--name <string>` | - |
+| `--description <string>` | - |
+| `--subject <string>` | - |
+| `--text <string>` | - |
+| `--html <string>` | - |
 
 Calls `email_template.update` (`PATCH /v1/email/templates/{key}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1047,12 +1047,12 @@ Create an email topic users can subscribe to, such as news.
 orvano email topics create
 ```
 
-| Argument or flag                      | What      |
-| ------------------------------------- | --------- |
-| `--key <string>`                      | Required. |
-| `--name <string>`                     | Required. |
-| `--description <string>`              | -         |
-| `--self-service`, `--no-self-service` | -         |
+| Argument or flag | What |
+| --- | --- |
+| `--key <string>` | Required. |
+| `--name <string>` | Required. |
+| `--description <string>` | - |
+| `--self-service`, `--no-self-service` | - |
 
 Calls `email_topic.create` (`POST /v1/email/topics`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1064,9 +1064,9 @@ Delete a topic with every subscription it had. Its queued emails are skipped.
 orvano email topics delete <topic>
 ```
 
-| Argument or flag | What       |
-| ---------------- | ---------- |
-| `<topic>`        | The topic. |
+| Argument or flag | What |
+| --- | --- |
+| `<topic>` | The topic. |
 
 Calls `email_topic.delete` (`DELETE /v1/email/topics/{topic}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -1078,9 +1078,9 @@ Get one email topic by its key.
 orvano email topics get <topic>
 ```
 
-| Argument or flag | What       |
-| ---------------- | ---------- |
-| `<topic>`        | The topic. |
+| Argument or flag | What |
+| --- | --- |
+| `<topic>` | The topic. |
 
 Calls `email_topic.get` (`GET /v1/email/topics/{topic}`).
 
@@ -1102,9 +1102,9 @@ List a topic's subscribers and opt outs, by user ID, with each user's email.
 orvano email topics list-subscribers <topic>
 ```
 
-| Argument or flag   | What                                               |
-| ------------------ | -------------------------------------------------- |
-| `<topic>`          | The topic.                                         |
+| Argument or flag | What |
+| --- | --- |
+| `<topic>` | The topic. |
 | `--state <string>` | Only rows in this state: subscribed or opted\_out. |
 
 Calls `email_topic.list_subscribers` (`GET /v1/email/topics/{topic}/subscribers`). A list: `--limit`, `--cursor` and `--all`.
@@ -1117,10 +1117,10 @@ Take a user off a topic. A user's own opt out is kept.
 orvano email topics remove-subscriber <topic> <user_id>
 ```
 
-| Argument or flag | What         |
-| ---------------- | ------------ |
-| `<topic>`        | The topic.   |
-| `<user_id>`      | The user id. |
+| Argument or flag | What |
+| --- | --- |
+| `<topic>` | The topic. |
+| `<user_id>` | The user id. |
 
 Calls `email_topic.remove_subscriber` (`DELETE /v1/email/topics/{topic}/subscribers/{user_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -1132,12 +1132,12 @@ Change a topic's name, description or self service flag. Its key never changes.
 orvano email topics update <topic>
 ```
 
-| Argument or flag                      | What       |
-| ------------------------------------- | ---------- |
-| `<topic>`                             | The topic. |
-| `--name <string>`                     | -          |
-| `--description <string>`              | -          |
-| `--self-service`, `--no-self-service` | -          |
+| Argument or flag | What |
+| --- | --- |
+| `<topic>` | The topic. |
+| `--name <string>` | - |
+| `--description <string>` | - |
+| `--self-service`, `--no-self-service` | - |
 
 Calls `email_topic.update` (`PATCH /v1/email/topics/{topic}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1151,10 +1151,10 @@ Delete a finished build with its log and image. A build with a deployment is del
 orvano functions builds delete <function> <build>
 ```
 
-| Argument or flag | What          |
-| ---------------- | ------------- |
-| `<function>`     | The function. |
-| `<build>`        | The build.    |
+| Argument or flag | What |
+| --- | --- |
+| `<function>` | The function. |
+| `<build>` | The build. |
 
 Calls `function_build.delete` (`DELETE /v1/functions/{function}/builds/{build}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -1166,10 +1166,10 @@ Get one build of a function: its status, failure, base image, source size and ti
 orvano functions builds get <function> <build>
 ```
 
-| Argument or flag | What          |
-| ---------------- | ------------- |
-| `<function>`     | The function. |
-| `<build>`        | The build.    |
+| Argument or flag | What |
+| --- | --- |
+| `<function>` | The function. |
+| `<build>` | The build. |
 
 Calls `function_build.get` (`GET /v1/functions/{function}/builds/{build}`).
 
@@ -1181,11 +1181,11 @@ Make a deployment from a succeeded build of the function, active by default.
 orvano functions deployments create <function>
 ```
 
-| Argument or flag              | What          |
-| ----------------------------- | ------------- |
-| `<function>`                  | The function. |
-| `--build <string>`            | Required.     |
-| `--activate`, `--no-activate` | -             |
+| Argument or flag | What |
+| --- | --- |
+| `<function>` | The function. |
+| `--build <string>` | Required. |
+| `--activate`, `--no-activate` | - |
 
 Calls `function_deployment.create` (`POST /v1/functions/{function}/deployments`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1197,10 +1197,10 @@ Get one deployment of a function.
 orvano functions deployments get <function> <deployment>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<function>`     | The function.   |
-| `<deployment>`   | The deployment. |
+| Argument or flag | What |
+| --- | --- |
+| `<function>` | The function. |
+| `<deployment>` | The deployment. |
 
 Calls `function_deployment.get` (`GET /v1/functions/{function}/deployments/{deployment}`).
 
@@ -1212,9 +1212,9 @@ Get one of the project's functions by name, with its latest build.
 orvano functions get <function>
 ```
 
-| Argument or flag | What          |
-| ---------------- | ------------- |
-| `<function>`     | The function. |
+| Argument or flag | What |
+| --- | --- |
+| `<function>` | The function. |
 
 Calls `function.get` (`GET /v1/functions/{function}`).
 
@@ -1236,10 +1236,10 @@ Get one of a function's triggers by ID.
 orvano functions triggers get <function> <trigger>
 ```
 
-| Argument or flag | What          |
-| ---------------- | ------------- |
-| `<function>`     | The function. |
-| `<trigger>`      | The trigger.  |
+| Argument or flag | What |
+| --- | --- |
+| `<function>` | The function. |
+| `<trigger>` | The trigger. |
 
 Calls `function_trigger.get` (`GET /v1/functions/{function}/triggers/{trigger}`).
 
@@ -1251,16 +1251,16 @@ Change a trigger's event patterns, cron line, time zone, description, or turn it
 orvano functions triggers update <function> <trigger>
 ```
 
-| Argument or flag               | What          |
-| ------------------------------ | ------------- |
-| `<function>`                   | The function. |
-| `<trigger>`                    | The trigger.  |
-| `--kind <string>`              | -             |
-| `--events <value>`, repeatable | -             |
-| `--cron <string>`              | -             |
-| `--time-zone <string>`         | -             |
-| `--description <string>`       | -             |
-| `--enabled`, `--no-enabled`    | -             |
+| Argument or flag | What |
+| --- | --- |
+| `<function>` | The function. |
+| `<trigger>` | The trigger. |
+| `--kind <string>` | - |
+| `--events <value>`, repeatable | - |
+| `--cron <string>` | - |
+| `--time-zone <string>` | - |
+| `--description <string>` | - |
+| `--enabled`, `--no-enabled` | - |
 
 Calls `function_trigger.update` (`PATCH /v1/functions/{function}/triggers/{trigger}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1314,8 +1314,8 @@ List the repositories one installation lets the GitHub App read, live from GitHu
 orvano github repositories list <installation>
 ```
 
-| Argument or flag | What              |
-| ---------------- | ----------------- |
+| Argument or flag | What |
+| --- | --- |
 | `<installation>` | The installation. |
 
 Calls `github_repository.list` (`GET /v1/github/installations/{installation}/repositories`). A list: `--limit`, `--cursor` and `--all`.
@@ -1330,11 +1330,11 @@ Invite an email with a role, email it the link (unless send\_email is false or S
 orvano invitations create
 ```
 
-| Argument or flag                  | What      |
-| --------------------------------- | --------- |
-| `--email <string>`                | Required. |
-| `--role <string>`                 | Required. |
-| `--send-email`, `--no-send-email` | -         |
+| Argument or flag | What |
+| --- | --- |
+| `--email <string>` | Required. |
+| `--role <string>` | Required. |
+| `--send-email`, `--no-send-email` | - |
 
 Calls `invitation.create` (`POST /v1/invitations`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing. Shows a secret once.
 
@@ -1346,8 +1346,8 @@ Get one invitation.
 orvano invitations get <invitation_id>
 ```
 
-| Argument or flag  | What               |
-| ----------------- | ------------------ |
+| Argument or flag | What |
+| --- | --- |
 | `<invitation_id>` | The invitation id. |
 
 Calls `invitation.get` (`GET /v1/invitations/{invitation_id}`).
@@ -1370,8 +1370,8 @@ Revoke an invitation: its link stops working at once.
 orvano invitations revoke <invitation_id>
 ```
 
-| Argument or flag  | What               |
-| ----------------- | ------------------ |
+| Argument or flag | What |
+| --- | --- |
 | `<invitation_id>` | The invitation id. |
 
 Calls `invitation.revoke` (`DELETE /v1/invitations/{invitation_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
@@ -1386,11 +1386,11 @@ Create a server key with a name, its scopes and an optional expiry. The answer h
 orvano keys create
 ```
 
-| Argument or flag               | What                                                                                                                                                                                                                                                                                                                        |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--name <string>`              | Required.                                                                                                                                                                                                                                                                                                                   |
+| Argument or flag | What |
+| --- | --- |
+| `--name <string>` | Required. |
 | `--scopes <value>`, repeatable | Required. One of `auth.read`, `auth.write`, `auth.forward_client_ip`, `database.read`, `database.write`, `email.read`, `email.write`, `functions.read`, `functions.write`, `logs.read`, `realtime.read`, `realtime.write`, `sites.read`, `sites.write`, `storage.read`, `storage.write`, `webhooks.read`, `webhooks.write`. |
-| `--expires-at <string>`        | -                                                                                                                                                                                                                                                                                                                           |
+| `--expires-at <string>` | - |
 
 Calls `api_key.create` (`POST /v1/api_keys`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing. Shows a secret once.
 
@@ -1402,9 +1402,9 @@ Get one of the project's keys, in any state. Never its secret.
 orvano keys get <api_key_id>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<api_key_id>`   | The api key id. |
+| Argument or flag | What |
+| --- | --- |
+| `<api_key_id>` | The api key id. |
 
 Calls `api_key.get` (`GET /v1/api_keys/{api_key_id}`).
 
@@ -1416,9 +1416,9 @@ List the project's keys, newest first: live ones only, or all of them with statu
 orvano keys list
 ```
 
-| Argument or flag    | What |
-| ------------------- | ---- |
-| `--status <string>` | -    |
+| Argument or flag | What |
+| --- | --- |
+| `--status <string>` | - |
 
 Calls `api_key.list` (`GET /v1/api_keys`). A list: `--limit`, `--cursor` and `--all`.
 
@@ -1430,9 +1430,9 @@ Revoke a key: the very next request with it is refused. The key stays in the lis
 orvano keys revoke <api_key_id>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<api_key_id>`   | The api key id. |
+| Argument or flag | What |
+| --- | --- |
+| `<api_key_id>` | The api key id. |
 
 Calls `api_key.revoke` (`DELETE /v1/api_keys/{api_key_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -1444,10 +1444,10 @@ Replace a key with a new one of the same name and scopes. The old key keeps work
 orvano keys roll <api_key_id>
 ```
 
-| Argument or flag                   | What            |
-| ---------------------------------- | --------------- |
-| `<api_key_id>`                     | The api key id. |
-| `--grace-period-seconds <integer>` | -               |
+| Argument or flag | What |
+| --- | --- |
+| `<api_key_id>` | The api key id. |
+| `--grace-period-seconds <integer>` | - |
 
 Calls `api_key.roll` (`POST /v1/api_keys/{api_key_id}/roll`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question. Shows a secret once.
 
@@ -1459,10 +1459,10 @@ Rename a key. Its scopes and expiry never change.
 orvano keys update <api_key_id>
 ```
 
-| Argument or flag  | What            |
-| ----------------- | --------------- |
-| `<api_key_id>`    | The api key id. |
-| `--name <string>` | -               |
+| Argument or flag | What |
+| --- | --- |
+| `<api_key_id>` | The api key id. |
+| `--name <string>` | - |
 
 Calls `api_key.update` (`PATCH /v1/api_keys/{api_key_id}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1476,9 +1476,9 @@ Explain one request of the project: its logged call, the error catalog's entry f
 orvano logs explain <request_id>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<request_id>`   | The request id. |
+| Argument or flag | What |
+| --- | --- |
+| `<request_id>` | The request id. |
 
 Calls `log.explain` (`GET /v1/logs/requests/{request_id}`).
 
@@ -1502,9 +1502,9 @@ Remove a member: their access ends at once, and their account is deleted.
 orvano members remove <member_id>
 ```
 
-| Argument or flag | What           |
-| ---------------- | -------------- |
-| `<member_id>`    | The member id. |
+| Argument or flag | What |
+| --- | --- |
+| `<member_id>` | The member id. |
 
 Calls `member.remove` (`DELETE /v1/members/{member_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -1516,10 +1516,10 @@ Change a member's role. It applies from their next request.
 orvano members update <member_id>
 ```
 
-| Argument or flag  | What           |
-| ----------------- | -------------- |
-| `<member_id>`     | The member id. |
-| `--role <string>` | -              |
+| Argument or flag | What |
+| --- | --- |
+| `<member_id>` | The member id. |
+| `--role <string>` | - |
 
 Calls `member.update` (`PATCH /v1/members/{member_id}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1533,10 +1533,10 @@ Register a platform on the project: a web origin, an iOS bundle id or an Android
 orvano platforms create
 ```
 
-| Argument or flag        | What      |
-| ----------------------- | --------- |
-| `--type <string>`       | Required. |
-| `--name <string>`       | Required. |
+| Argument or flag | What |
+| --- | --- |
+| `--type <string>` | Required. |
+| `--name <string>` | Required. |
 | `--identifier <string>` | Required. |
 
 Calls `platform.create` (`POST /v1/platforms`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
@@ -1549,9 +1549,9 @@ Remove a platform: its pages and apps can no longer read the project's answers f
 orvano platforms delete <platform_id>
 ```
 
-| Argument or flag | What             |
-| ---------------- | ---------------- |
-| `<platform_id>`  | The platform id. |
+| Argument or flag | What |
+| --- | --- |
+| `<platform_id>` | The platform id. |
 
 Calls `platform.delete` (`DELETE /v1/platforms/{platform_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -1563,9 +1563,9 @@ Get one of the project's platforms.
 orvano platforms get <platform_id>
 ```
 
-| Argument or flag | What             |
-| ---------------- | ---------------- |
-| `<platform_id>`  | The platform id. |
+| Argument or flag | What |
+| --- | --- |
+| `<platform_id>` | The platform id. |
 
 Calls `platform.get` (`GET /v1/platforms/{platform_id}`).
 
@@ -1587,11 +1587,11 @@ Change a platform's name or identifier. Its type never changes.
 orvano platforms update <platform_id>
 ```
 
-| Argument or flag        | What             |
-| ----------------------- | ---------------- |
-| `<platform_id>`         | The platform id. |
-| `--name <string>`       | -                |
-| `--identifier <string>` | -                |
+| Argument or flag | What |
+| --- | --- |
+| `<platform_id>` | The platform id. |
+| `--name <string>` | - |
+| `--identifier <string>` | - |
 
 Calls `platform.update` (`PATCH /v1/platforms/{platform_id}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1605,8 +1605,8 @@ Create a project: its own database schema, roles and, a moment later, its signin
 orvano projects create
 ```
 
-| Argument or flag  | What      |
-| ----------------- | --------- |
+| Argument or flag | What |
+| --- | --- |
 | `--name <string>` | Required. |
 
 Calls `project.create` (`POST /v1/projects`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
@@ -1619,9 +1619,9 @@ Delete a project for good: its data, platforms, database roles and keys. It cann
 orvano projects delete <project_id>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<project_id>`   | The project id. |
+| Argument or flag | What |
+| --- | --- |
+| `<project_id>` | The project id. |
 
 Calls `project.delete` (`DELETE /v1/projects/{project_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -1633,9 +1633,9 @@ Get one project.
 orvano projects get <project_id>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<project_id>`   | The project id. |
+| Argument or flag | What |
+| --- | --- |
+| `<project_id>` | The project id. |
 
 Calls `project.get` (`GET /v1/projects/{project_id}`).
 
@@ -1667,10 +1667,10 @@ Rename a project. Its ID never changes.
 orvano projects update <project_id>
 ```
 
-| Argument or flag  | What            |
-| ----------------- | --------------- |
-| `<project_id>`    | The project id. |
-| `--name <string>` | -               |
+| Argument or flag | What |
+| --- | --- |
+| `<project_id>` | The project id. |
+| `--name <string>` | - |
 
 Calls `project.update` (`PATCH /v1/projects/{project_id}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1694,12 +1694,12 @@ Read the events after an inspector cursor, oldest first, with the cursor for the
 orvano realtime inspector read --cursor <string>
 ```
 
-| Argument or flag     | What                                                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `--cursor <string>`  | Required. The cursor realtime\_inspector.open or the last read answered (ins\_...).                                       |
-| `--limit <integer>`  | The most events to answer: 1 to Realtime:InspectorMaxEvents (100 by default), which is also the default.                  |
+| Argument or flag | What |
+| --- | --- |
+| `--cursor <string>` | Required. The cursor realtime\_inspector.open or the last read answered (ins\_...). |
+| `--limit <integer>` | The most events to answer: 1 to Realtime:InspectorMaxEvents (100 by default), which is also the default. |
 | `--channel <string>` | Only events on this realtime channel: db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account. |
-| `--types <string>`   | Only these event types, separated by commas, such as db.row.created,db.row.deleted.                                       |
+| `--types <string>` | Only these event types, separated by commas, such as db.row.created,db.row.deleted. |
 
 Calls `realtime_inspector.read` (`GET /v1/realtime/inspector/events`).
 
@@ -1711,9 +1711,9 @@ Get one of the project's room rules by prefix.
 orvano realtime rules get <prefix>
 ```
 
-| Argument or flag | What        |
-| ---------------- | ----------- |
-| `<prefix>`       | The prefix. |
+| Argument or flag | What |
+| --- | --- |
+| `<prefix>` | The prefix. |
 
 Calls `room_rule.get` (`GET /v1/realtime/room_rules/{prefix}`).
 
@@ -1737,8 +1737,8 @@ Run the instance's setup checks live: the domain, HTTPS, the function runner, th
 orvano setup check
 ```
 
-| Argument or flag      | What                                                                                                                                                         |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Argument or flag | What |
+| --- | --- |
 | `--max-age <integer>` | Reuse the last run of this server when it is younger than this many seconds: 0 to 3600, default 15. 0 runs the checks again, at most once every few seconds. |
 
 Calls `setup.get_checks` (`GET /v1/setup/checks`).
@@ -1753,9 +1753,9 @@ List a site's branch and pull request aliases, the stable preview addresses GitH
 orvano sites aliases list <site>
 ```
 
-| Argument or flag | What      |
-| ---------------- | --------- |
-| `<site>`         | The site. |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
 
 Calls `site_alias.list` (`GET /v1/sites/{site}/aliases`). A list: `--limit`, `--cursor` and `--all`.
 
@@ -1767,12 +1767,12 @@ Create a site with a name, its host label, its framework (static files or a Next
 orvano sites create
 ```
 
-| Argument or flag                    | What      |
-| ----------------------------------- | --------- |
-| `--name <string>`                   | Required. |
-| `--env-production <json\|@file\|->` | -         |
-| `--env-preview <json\|@file\|->`    | -         |
-| `--framework <string>`              | -         |
+| Argument or flag | What |
+| --- | --- |
+| `--name <string>` | Required. |
+| `--env-production <json\|@file\|->` | - |
+| `--env-preview <json\|@file\|->` | - |
+| `--framework <string>` | - |
 
 Calls `site.create` (`POST /v1/sites`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1784,9 +1784,9 @@ Delete a site with every deployment it has. Its addresses stop answering at once
 orvano sites delete <site>
 ```
 
-| Argument or flag | What      |
-| ---------------- | --------- |
-| `<site>`         | The site. |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
 
 Calls `site.delete` (`DELETE /v1/sites/{site}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question. With an agent token it calls `site.request_delete` and waits for a person's approval; `--reason` explains why.
 
@@ -1798,10 +1798,10 @@ Get one deployment of a site: its preview address, files, fallback and whether i
 orvano sites deployments get <site> <deployment>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<site>`         | The site.       |
-| `<deployment>`   | The deployment. |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `<deployment>` | The deployment. |
 
 Calls `site_deployment.get` (`GET /v1/sites/{site}/deployments/{deployment}`).
 
@@ -1813,9 +1813,9 @@ List a site's deployments, newest first.
 orvano sites deployments list <site>
 ```
 
-| Argument or flag | What      |
-| ---------------- | --------- |
-| `<site>`         | The site. |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
 
 Calls `site_deployment.list` (`GET /v1/sites/{site}/deployments`). A list: `--limit`, `--cursor` and `--all`.
 
@@ -1827,13 +1827,13 @@ Read a Next.js deployment's build log lines after a sequence number; with wait, 
 orvano sites deployments logs <site> <deployment>
 ```
 
-| Argument or flag    | What                                                                                                |
-| ------------------- | --------------------------------------------------------------------------------------------------- |
-| `<site>`            | The site.                                                                                           |
-| `<deployment>`      | The deployment.                                                                                     |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `<deployment>` | The deployment. |
 | `--after <integer>` | Return lines after this sequence number (0 or more, default 0): pass the last answer's next\_after. |
-| `--limit <integer>` | The most lines to return: 1 to 1000, default 500.                                                   |
-| `--wait <integer>`  | Seconds to wait for new lines while the build runs: 0 to 25, default 0.                             |
+| `--limit <integer>` | The most lines to return: 1 to 1000, default 500. |
+| `--wait <integer>` | Seconds to wait for new lines while the build runs: 0 to 25, default 0. |
 
 Calls `site_deployment.logs` (`GET /v1/sites/{site}/deployments/{deployment}/logs`).
 
@@ -1845,9 +1845,9 @@ Get one of the project's sites by name, with its production deployment and envir
 orvano sites get <site>
 ```
 
-| Argument or flag | What      |
-| ---------------- | --------- |
-| `<site>`         | The site. |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
 
 Calls `site.get` (`GET /v1/sites/{site}`).
 
@@ -1859,9 +1859,9 @@ Remove a site's GitHub link and its aliases. Pushes no longer deploy it; its dep
 orvano sites github delete <site>
 ```
 
-| Argument or flag | What      |
-| ---------------- | --------- |
-| `<site>`         | The site. |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
 
 Calls `site_github_link.delete` (`DELETE /v1/sites/{site}/github`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -1873,10 +1873,10 @@ Deploy the head of a linked site's branch from GitHub now: the production branch
 orvano sites github deploy <site>
 ```
 
-| Argument or flag    | What      |
-| ------------------- | --------- |
-| `<site>`            | The site. |
-| `--branch <string>` | -         |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `--branch <string>` | - |
 
 Calls `site_github_link.deploy` (`POST /v1/sites/{site}/github/deploy`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1888,9 +1888,9 @@ Get where a site deploys from on GitHub, with its newest deployment from GitHub.
 orvano sites github get <site>
 ```
 
-| Argument or flag | What      |
-| ---------------- | --------- |
-| `<site>`         | The site. |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
 
 Calls `site_github_link.get` (`GET /v1/sites/{site}/github`).
 
@@ -1902,13 +1902,13 @@ Link a site to a GitHub repository, a production branch and a folder, so pushes 
 orvano sites github set <site>
 ```
 
-| Argument or flag               | What      |
-| ------------------------------ | --------- |
-| `<site>`                       | The site. |
-| `--repository <string>`        | Required. |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `--repository <string>` | Required. |
 | `--production-branch <string>` | Required. |
-| `--folder <string>`            | -         |
-| `--previews <string>`          | -         |
+| `--folder <string>` | - |
+| `--previews <string>` | - |
 
 Calls `site_github_link.set` (`POST /v1/sites/{site}/github`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1930,10 +1930,10 @@ Point the site's production address at this deployment, at once. The deployment 
 orvano sites promote <site> <deployment>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<site>`         | The site.       |
-| `<deployment>`   | The deployment. |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `<deployment>` | The deployment. |
 
 Calls `site_deployment.promote` (`POST /v1/sites/{site}/deployments/{deployment}/promote`). `--dry-run` checks it and changes nothing.
 
@@ -1945,9 +1945,9 @@ Point the site's production address back at its previous deployment, at once. A 
 orvano sites rollback <site>
 ```
 
-| Argument or flag | What      |
-| ---------------- | --------- |
-| `<site>`         | The site. |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
 
 Calls `site.rollback` (`POST /v1/sites/{site}/rollback`). `--dry-run` checks it and changes nothing.
 
@@ -1959,12 +1959,12 @@ Replace a site's production or preview environment variables, or change its fram
 orvano sites update <site>
 ```
 
-| Argument or flag                    | What      |
-| ----------------------------------- | --------- |
-| `<site>`                            | The site. |
-| `--env-production <json\|@file\|->` | -         |
-| `--env-preview <json\|@file\|->`    | -         |
-| `--framework <string>`              | -         |
+| Argument or flag | What |
+| --- | --- |
+| `<site>` | The site. |
+| `--env-production <json\|@file\|->` | - |
+| `--env-preview <json\|@file\|->` | - |
+| `--framework <string>` | - |
 
 Calls `site.update` (`PATCH /v1/sites/{site}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1978,9 +1978,9 @@ Read one Orvano skill as Markdown: when to use it, the SDK calls, common mistake
 orvano skills get <name>
 ```
 
-| Argument or flag | What                                                            |
-| ---------------- | --------------------------------------------------------------- |
-| `<name>`         | The skill's name, such as orvano-quickstart or orvano-realtime. |
+| Argument or flag | What |
+| --- | --- |
+| `<name>` | The skill's name, such as orvano-quickstart or orvano-realtime. |
 
 Calls `skill.get` (`GET /v1/skills/{name}`).
 
@@ -2004,13 +2004,13 @@ Create a bucket with a size limit, the file types it takes, a public flag and it
 orvano storage buckets create
 ```
 
-| Argument or flag                           | What      |
-| ------------------------------------------ | --------- |
-| `--name <string>`                          | Required. |
-| `--max-file-size <integer>`                | -         |
-| `--allowed-mime-types <value>`, repeatable | -         |
-| `--public`, `--no-public`                  | -         |
-| `--rules <json\|@file\|->`                 | -         |
+| Argument or flag | What |
+| --- | --- |
+| `--name <string>` | Required. |
+| `--max-file-size <integer>` | - |
+| `--allowed-mime-types <value>`, repeatable | - |
+| `--public`, `--no-public` | - |
+| `--rules <json\|@file\|->` | - |
 
 Calls `bucket.create` (`POST /v1/storage/buckets`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -2022,9 +2022,9 @@ Delete a bucket and every file in it. The bytes leave the disk shortly after.
 orvano storage buckets delete <bucket>
 ```
 
-| Argument or flag | What        |
-| ---------------- | ----------- |
-| `<bucket>`       | The bucket. |
+| Argument or flag | What |
+| --- | --- |
+| `<bucket>` | The bucket. |
 
 Calls `bucket.delete` (`DELETE /v1/storage/buckets/{bucket}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question. With an agent token it calls `bucket.request_delete` and waits for a person's approval; `--reason` explains why.
 
@@ -2036,9 +2036,9 @@ Get one of the project's buckets by name.
 orvano storage buckets get <bucket>
 ```
 
-| Argument or flag | What        |
-| ---------------- | ----------- |
-| `<bucket>`       | The bucket. |
+| Argument or flag | What |
+| --- | --- |
+| `<bucket>` | The bucket. |
 
 Calls `bucket.get` (`GET /v1/storage/buckets/{bucket}`).
 
@@ -2060,13 +2060,13 @@ Change a bucket's size limit, allowed types, public flag or rules. Its name neve
 orvano storage buckets update <bucket>
 ```
 
-| Argument or flag                           | What        |
-| ------------------------------------------ | ----------- |
-| `<bucket>`                                 | The bucket. |
-| `--max-file-size <integer>`                | -           |
-| `--allowed-mime-types <value>`, repeatable | -           |
-| `--public`, `--no-public`                  | -           |
-| `--rules <json\|@file\|->`                 | -           |
+| Argument or flag | What |
+| --- | --- |
+| `<bucket>` | The bucket. |
+| `--max-file-size <integer>` | - |
+| `--allowed-mime-types <value>`, repeatable | - |
+| `--public`, `--no-public` | - |
+| `--rules <json\|@file\|->` | - |
 
 Calls `bucket.update` (`PATCH /v1/storage/buckets/{bucket}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -2078,10 +2078,10 @@ Get a file's name, size, type, SHA-256, owner and metadata.
 orvano storage files get <bucket> <file_id>
 ```
 
-| Argument or flag | What         |
-| ---------------- | ------------ |
-| `<bucket>`       | The bucket.  |
-| `<file_id>`      | The file id. |
+| Argument or flag | What |
+| --- | --- |
+| `<bucket>` | The bucket. |
+| `<file_id>` | The file id. |
 
 Calls `bucket_file.get` (`GET /v1/storage/buckets/{bucket}/files/{file_id}`).
 
@@ -2093,9 +2093,9 @@ List a bucket's files ordered by name, optionally only names starting with a pre
 orvano storage files list <bucket>
 ```
 
-| Argument or flag    | What                                                                                                              |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `<bucket>`          | The bucket.                                                                                                       |
+| Argument or flag | What |
+| --- | --- |
+| `<bucket>` | The bucket. |
 | `--prefix <string>` | Only files whose name starts with this text, matched literally (% and \_ are not wildcards). At most 1,024 bytes. |
 
 Calls `bucket_file.list` (`GET /v1/storage/buckets/{bucket}/files`). A list: `--limit`, `--cursor` and `--all`.
@@ -2108,13 +2108,13 @@ Rename a file, replace its metadata or change its owner. Its bytes stay.
 orvano storage files update <bucket> <file_id>
 ```
 
-| Argument or flag              | What         |
-| ----------------------------- | ------------ |
-| `<bucket>`                    | The bucket.  |
-| `<file_id>`                   | The file id. |
-| `--name <string>`             | -            |
-| `--metadata <json\|@file\|->` | -            |
-| `--owner-id <string>`         | -            |
+| Argument or flag | What |
+| --- | --- |
+| `<bucket>` | The bucket. |
+| `<file_id>` | The file id. |
+| `--name <string>` | - |
+| `--metadata <json\|@file\|->` | - |
+| `--owner-id <string>` | - |
 
 Calls `bucket_file.update` (`PATCH /v1/storage/buckets/{bucket}/files/{file_id}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -2128,8 +2128,8 @@ Read whether a newer Orvano release is out, from this server's last check of the
 orvano updates status
 ```
 
-| Argument or flag      | What                                                                                                                             |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Argument or flag | What |
+| --- | --- |
 | `--max-age <integer>` | Reuse the last check when it is younger than this many seconds: 0 to 86400, default 3600. 0 checks again, at most once a minute. |
 
 Calls `update.get_status` (`GET /v1/updates/status`).
@@ -2144,8 +2144,8 @@ Get the project's usage and health: requests, errors and function runs hour by h
 orvano usage
 ```
 
-| Argument or flag  | What                                                     |
-| ----------------- | -------------------------------------------------------- |
+| Argument or flag | What |
+| --- | --- |
 | `--window <enum>` | The window: 24h (the default) or 7d. One of `24h`, `7d`. |
 
 Calls `project_usage.get` (`GET /v1/usage`).
@@ -2160,9 +2160,9 @@ Delete a user with their sessions, email links, sign in codes and Google or Appl
 orvano users delete <user_id>
 ```
 
-| Argument or flag | What         |
-| ---------------- | ------------ |
-| `<user_id>`      | The user id. |
+| Argument or flag | What |
+| --- | --- |
+| `<user_id>` | The user id. |
 
 Calls `auth_user.delete` (`DELETE /v1/auth/users/{user_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -2174,10 +2174,10 @@ Remove one of the user's Google or Apple accounts. A user with no email keeps at
 orvano users delete-identity <user_id> <identity_id>
 ```
 
-| Argument or flag | What             |
-| ---------------- | ---------------- |
-| `<user_id>`      | The user id.     |
-| `<identity_id>`  | The identity id. |
+| Argument or flag | What |
+| --- | --- |
+| `<user_id>` | The user id. |
+| `<identity_id>` | The identity id. |
 
 Calls `auth_user.delete_identity` (`DELETE /v1/auth/users/{user_id}/identities/{identity_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -2189,10 +2189,10 @@ End one session of the user. Its tokens are refused from the next request.
 orvano users end-session <user_id> <session_id>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<user_id>`      | The user id.    |
-| `<session_id>`   | The session id. |
+| Argument or flag | What |
+| --- | --- |
+| `<user_id>` | The user id. |
+| `<session_id>` | The session id. |
 
 Calls `auth_user.end_session` (`DELETE /v1/auth/users/{user_id}/sessions/{session_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -2204,9 +2204,9 @@ End every session of the user. Their tokens are refused from the next request.
 orvano users end-sessions <user_id>
 ```
 
-| Argument or flag | What         |
-| ---------------- | ------------ |
-| `<user_id>`      | The user id. |
+| Argument or flag | What |
+| --- | --- |
+| `<user_id>` | The user id. |
 
 Calls `auth_user.end_sessions` (`DELETE /v1/auth/users/{user_id}/sessions`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -2218,9 +2218,9 @@ Get one of the project's users.
 orvano users get <user_id>
 ```
 
-| Argument or flag | What         |
-| ---------------- | ------------ |
-| `<user_id>`      | The user id. |
+| Argument or flag | What |
+| --- | --- |
+| `<user_id>` | The user id. |
 
 Calls `auth_user.get` (`GET /v1/auth/users/{user_id}`).
 
@@ -2232,11 +2232,11 @@ List the project's users, newest first. Search by user ID or part of the email, 
 orvano users list
 ```
 
-| Argument or flag     | What |
-| -------------------- | ---- |
-| `--search <string>`  | -    |
-| `--label <string>`   | -    |
-| `--blocked <string>` | -    |
+| Argument or flag | What |
+| --- | --- |
+| `--search <string>` | - |
+| `--label <string>` | - |
+| `--blocked <string>` | - |
 
 Calls `auth_user.list` (`GET /v1/auth/users`). A list: `--limit`, `--cursor` and `--all`.
 
@@ -2248,9 +2248,9 @@ List the user's live sessions, newest first.
 orvano users list-sessions <user_id>
 ```
 
-| Argument or flag | What         |
-| ---------------- | ------------ |
-| `<user_id>`      | The user id. |
+| Argument or flag | What |
+| --- | --- |
+| `<user_id>` | The user id. |
 
 Calls `auth_user.list_sessions` (`GET /v1/auth/users/{user_id}/sessions`). A list: `--limit`, `--cursor` and `--all`.
 
@@ -2262,14 +2262,14 @@ Change a user: their labels, email, verified state or password, or block or unbl
 orvano users update <user_id>
 ```
 
-| Argument or flag                          | What                                                           |
-| ----------------------------------------- | -------------------------------------------------------------- |
-| `<user_id>`                               | The user id.                                                   |
-| `--email <string>`                        | -                                                              |
-| `--email-verified`, `--no-email-verified` | -                                                              |
-| `--password-file <path>`                  | A secret: read from the file, or from standard input with `-`. |
-| `--labels <value>`, repeatable            | -                                                              |
-| `--blocked`, `--no-blocked`               | -                                                              |
+| Argument or flag | What |
+| --- | --- |
+| `<user_id>` | The user id. |
+| `--email <string>` | - |
+| `--email-verified`, `--no-email-verified` | - |
+| `--password-file <path>` | A secret: read from the file, or from standard input with `-`. |
+| `--labels <value>`, repeatable | - |
+| `--blocked`, `--no-blocked` | - |
 
 Calls `auth_user.update` (`PATCH /v1/auth/users/{user_id}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -2283,12 +2283,12 @@ Create a webhook: an HTTPS URL that receives the project's events matching its p
 orvano webhooks create
 ```
 
-| Argument or flag               | What      |
-| ------------------------------ | --------- |
-| `--endpoint-url <string>`      | Required. |
+| Argument or flag | What |
+| --- | --- |
+| `--endpoint-url <string>` | Required. |
 | `--events <value>`, repeatable | Required. |
-| `--description <string>`       | -         |
-| `--enabled`, `--no-enabled`    | -         |
+| `--description <string>` | - |
+| `--enabled`, `--no-enabled` | - |
 
 Calls `webhook.create` (`POST /v1/webhooks`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing. Shows a secret once.
 
@@ -2300,9 +2300,9 @@ Delete a webhook and its messages. Pending messages are never sent.
 orvano webhooks delete <webhook_id>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<webhook_id>`   | The webhook id. |
+| Argument or flag | What |
+| --- | --- |
+| `<webhook_id>` | The webhook id. |
 
 Calls `webhook.delete` (`DELETE /v1/webhooks/{webhook_id}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question.
 
@@ -2324,9 +2324,9 @@ Get one of the project's webhooks with its newest delivery.
 orvano webhooks get <webhook_id>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<webhook_id>`   | The webhook id. |
+| Argument or flag | What |
+| --- | --- |
+| `<webhook_id>` | The webhook id. |
 
 Calls `webhook.get` (`GET /v1/webhooks/{webhook_id}`).
 
@@ -2338,10 +2338,10 @@ Get one webhook message with the exact body sent and every try's request, respon
 orvano webhooks messages get <webhook_id> <message_id>
 ```
 
-| Argument or flag | What            |
-| ---------------- | --------------- |
-| `<webhook_id>`   | The webhook id. |
-| `<message_id>`   | The message id. |
+| Argument or flag | What |
+| --- | --- |
+| `<webhook_id>` | The webhook id. |
+| `<message_id>` | The message id. |
 
 Calls `webhook_message.get` (`GET /v1/webhooks/{webhook_id}/messages/{message_id}`).
 
@@ -2353,11 +2353,11 @@ Send again, oldest first, up to 1,000 of a webhook's failed and canceled message
 orvano webhooks recover <webhook_id>
 ```
 
-| Argument or flag   | What            |
-| ------------------ | --------------- |
-| `<webhook_id>`     | The webhook id. |
-| `--since <string>` | Required.       |
-| `--until <string>` | -               |
+| Argument or flag | What |
+| --- | --- |
+| `<webhook_id>` | The webhook id. |
+| `--since <string>` | Required. |
+| `--until <string>` | - |
 
 Calls `webhook.recover` (`POST /v1/webhooks/{webhook_id}/recover`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -2369,10 +2369,10 @@ Give a webhook a new signing secret. The old one keeps signing beside it for the
 orvano webhooks rotate-secret <webhook_id>
 ```
 
-| Argument or flag            | What            |
-| --------------------------- | --------------- |
-| `<webhook_id>`              | The webhook id. |
-| `--grace-seconds <integer>` | -               |
+| Argument or flag | What |
+| --- | --- |
+| `<webhook_id>` | The webhook id. |
+| `--grace-seconds <integer>` | - |
 
 Calls `webhook.rotate_secret` (`POST /v1/webhooks/{webhook_id}/rotate_secret`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question. Shows a secret once.
 
@@ -2384,13 +2384,13 @@ Change a webhook's URL, event patterns, description, or turn it on or off.
 orvano webhooks update <webhook_id>
 ```
 
-| Argument or flag               | What            |
-| ------------------------------ | --------------- |
-| `<webhook_id>`                 | The webhook id. |
-| `--endpoint-url <string>`      | -               |
-| `--events <value>`, repeatable | -               |
-| `--description <string>`       | -               |
-| `--enabled`, `--no-enabled`    | -               |
+| Argument or flag | What |
+| --- | --- |
+| `<webhook_id>` | The webhook id. |
+| `--endpoint-url <string>` | - |
+| `--events <value>`, repeatable | - |
+| `--description <string>` | - |
+| `--enabled`, `--no-enabled` | - |
 
 Calls `webhook.update` (`PATCH /v1/webhooks/{webhook_id}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -2398,88 +2398,88 @@ Calls `webhook.update` (`PATCH /v1/webhooks/{webhook_id}`). `--data <json|@file|
 
 These operations are called by commands written by hand, documented on their own pages.
 
-| Command                                 | Operations                                                                               |
-| --------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `orvano agent-tokens create`            | `agent_token.create`                                                                     |
-| `orvano agent-tokens list`              | `agent_token.list`                                                                       |
-| `orvano agent-tokens revoke`            | `agent_token.revoke`                                                                     |
-| `orvano db backup`                      | `db_backup.create`                                                                       |
-| `orvano db migrate status`              | `migration.list`                                                                         |
-| `orvano db migrate up`                  | `migration.plan`, `migration.apply`                                                      |
-| `orvano db restore`                     | `db_backup.restore`, `db_restore.get`                                                    |
-| `orvano db rows count`                  | `table_row.count`                                                                        |
-| `orvano db rows delete`                 | `table_row.delete`                                                                       |
-| `orvano db rows get`                    | `table_row.get`                                                                          |
-| `orvano db rows insert`                 | `table_row.create`, `table_row.create_many`                                              |
-| `orvano db rows list`                   | `table_row.list`                                                                         |
-| `orvano db rows update`                 | `table_row.update`                                                                       |
-| `orvano dev up`                         | `setup.claim`                                                                            |
-| `orvano functions build`                | `function_build.create`                                                                  |
-| `orvano functions builds cancel`        | `function_build.cancel`                                                                  |
-| `orvano functions builds list`          | `function_build.list`                                                                    |
-| `orvano functions builds logs`          | `function_build.logs`                                                                    |
-| `orvano functions create`               | `function.create`                                                                        |
-| `orvano functions delete`               | `function.delete`                                                                        |
-| `orvano functions deploy`               | `function.deploy`                                                                        |
-| `orvano functions deployments activate` | `function_deployment.activate`                                                           |
-| `orvano functions deployments delete`   | `function_deployment.delete`                                                             |
-| `orvano functions deployments list`     | `function_deployment.list`                                                               |
-| `orvano functions github deploy`        | `function_github_link.deploy`                                                            |
-| `orvano functions github link`          | `function_github_link.set`                                                               |
-| `orvano functions github show`          | `function_github_link.get`                                                               |
-| `orvano functions github unlink`        | `function_github_link.delete`                                                            |
-| `orvano functions invoke`               | `function.test_invoke`                                                                   |
-| `orvano functions list`                 | `function.list`                                                                          |
-| `orvano functions runs get`             | `function_run.get`                                                                       |
-| `orvano functions runs list`            | `function_run.list`                                                                      |
-| `orvano functions triggers add`         | `function_trigger.create`                                                                |
-| `orvano functions triggers list`        | `function_trigger.list`                                                                  |
-| `orvano functions triggers remove`      | `function_trigger.delete`                                                                |
-| `orvano functions update`               | `function.update`                                                                        |
-| `orvano login`                          | `cli_login.start`, `cli_login.exchange`, `setup.get_status`                              |
-| `orvano logout`                         | `account.delete_session`                                                                 |
-| `orvano logs`                           | `log.list`                                                                               |
-| `orvano realtime rules create`          | `room_rule.create`                                                                       |
-| `orvano realtime rules delete`          | `room_rule.delete`                                                                       |
-| `orvano realtime rules list`            | `room_rule.list`                                                                         |
-| `orvano realtime rules update`          | `room_rule.update`                                                                       |
-| `orvano secrets list`                   | `secret.list`                                                                            |
-| `orvano secrets set`                    | `secret.set`                                                                             |
-| `orvano secrets unset`                  | `secret.delete`                                                                          |
-| `orvano sites deploy`                   | `site_deployment.create`                                                                 |
-| `orvano storage cp`                     | `bucket_file.upload`, `bucket_file.download`, `bucket_file.replace`, `bucket_upload.get` |
-| `orvano storage ls`                     | `bucket_file.browse`                                                                     |
-| `orvano storage rm`                     | `bucket_file.delete`                                                                     |
-| `orvano storage sign`                   | `bucket_file.sign_url`                                                                   |
-| `orvano types`                          | `schema.types`                                                                           |
-| `orvano webhooks list`                  | `webhook.list`                                                                           |
-| `orvano webhooks messages`              | `webhook_message.list`                                                                   |
-| `orvano webhooks replay`                | `webhook_message.replay`                                                                 |
-| `orvano webhooks test`                  | `webhook.send_test`                                                                      |
-| `orvano whoami`                         | `account.get_session`                                                                    |
+| Command | Operations |
+| --- | --- |
+| `orvano agent-tokens create` | `agent_token.create` |
+| `orvano agent-tokens list` | `agent_token.list` |
+| `orvano agent-tokens revoke` | `agent_token.revoke` |
+| `orvano db backup` | `db_backup.create` |
+| `orvano db migrate status` | `migration.list` |
+| `orvano db migrate up` | `migration.plan`, `migration.apply` |
+| `orvano db restore` | `db_backup.restore`, `db_restore.get` |
+| `orvano db rows count` | `table_row.count` |
+| `orvano db rows delete` | `table_row.delete` |
+| `orvano db rows get` | `table_row.get` |
+| `orvano db rows insert` | `table_row.create`, `table_row.create_many` |
+| `orvano db rows list` | `table_row.list` |
+| `orvano db rows update` | `table_row.update` |
+| `orvano dev up` | `setup.claim` |
+| `orvano functions build` | `function_build.create` |
+| `orvano functions builds cancel` | `function_build.cancel` |
+| `orvano functions builds list` | `function_build.list` |
+| `orvano functions builds logs` | `function_build.logs` |
+| `orvano functions create` | `function.create` |
+| `orvano functions delete` | `function.delete` |
+| `orvano functions deploy` | `function.deploy` |
+| `orvano functions deployments activate` | `function_deployment.activate` |
+| `orvano functions deployments delete` | `function_deployment.delete` |
+| `orvano functions deployments list` | `function_deployment.list` |
+| `orvano functions github deploy` | `function_github_link.deploy` |
+| `orvano functions github link` | `function_github_link.set` |
+| `orvano functions github show` | `function_github_link.get` |
+| `orvano functions github unlink` | `function_github_link.delete` |
+| `orvano functions invoke` | `function.test_invoke` |
+| `orvano functions list` | `function.list` |
+| `orvano functions runs get` | `function_run.get` |
+| `orvano functions runs list` | `function_run.list` |
+| `orvano functions triggers add` | `function_trigger.create` |
+| `orvano functions triggers list` | `function_trigger.list` |
+| `orvano functions triggers remove` | `function_trigger.delete` |
+| `orvano functions update` | `function.update` |
+| `orvano login` | `cli_login.start`, `cli_login.exchange`, `setup.get_status` |
+| `orvano logout` | `account.delete_session` |
+| `orvano logs` | `log.list` |
+| `orvano realtime rules create` | `room_rule.create` |
+| `orvano realtime rules delete` | `room_rule.delete` |
+| `orvano realtime rules list` | `room_rule.list` |
+| `orvano realtime rules update` | `room_rule.update` |
+| `orvano secrets list` | `secret.list` |
+| `orvano secrets set` | `secret.set` |
+| `orvano secrets unset` | `secret.delete` |
+| `orvano sites deploy` | `site_deployment.create` |
+| `orvano storage cp` | `bucket_file.upload`, `bucket_file.download`, `bucket_file.replace`, `bucket_upload.get` |
+| `orvano storage ls` | `bucket_file.browse` |
+| `orvano storage rm` | `bucket_file.delete` |
+| `orvano storage sign` | `bucket_file.sign_url` |
+| `orvano types` | `schema.types` |
+| `orvano webhooks list` | `webhook.list` |
+| `orvano webhooks messages` | `webhook_message.list` |
+| `orvano webhooks replay` | `webhook_message.replay` |
+| `orvano webhooks test` | `webhook.send_test` |
+| `orvano whoami` | `account.get_session` |
 
 ## Operations with no command
 
-| Operation                         | Why                                                                                                        |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `account.create_session`          | The CLI signs in with orvano login, not a password.                                                        |
-| `account.delete_sessions`         | A member ends their other sessions in the console.                                                         |
-| `account.reset_password`          | Password recovery runs in the console.                                                                     |
-| `account.send_password_reset`     | Password recovery runs in the console.                                                                     |
-| `account.update`                  | A member changes their own account in the console.                                                         |
-| `agent_authorization.approve`     | A person grants an agent access in the console at /console/authorize/.                                     |
-| `agent_authorization.deny`        | A person refuses an agent access in the console at /console/authorize/.                                    |
-| `agent_authorization.get`         | A person grants an agent access in the console at /console/authorize/.                                     |
-| `bucket.request_delete`           | orvano storage buckets delete calls it when an agent token runs it.                                        |
-| `cli_login.approve`               | A person approves a CLI login in the console.                                                              |
-| `cli_login.deny`                  | A person denies a CLI login in the console.                                                                |
-| `cli_login.get`                   | A person approves a CLI login in the console.                                                              |
-| `function.request_delete`         | orvano functions delete calls it when an agent token runs it.                                              |
-| `github_app.start`                | The GitHub App manifest flow needs a browser; start it in the console.                                     |
-| `invitation.accept`               | It needs the invitation link's token and a browser session.                                                |
-| `invitation.preview`              | It needs the invitation link's token; the invited person opens the link.                                   |
-| `mcp_setup.get`                   | the console's Connect your AI card; orvano mcp and the docs set an editor up                               |
-| `project_database.request_delete` | orvano databases delete calls it when an agent token runs it.                                              |
-| `project_usage.list`              | The console's Projects page reads it for its cards; orvano usage reads the project in use.                 |
-| `site.deploy`                     | The inline deploy is for agents through MCP; orvano sites deploy uploads the folder as an archive instead. |
-| `site.request_delete`             | orvano sites delete calls it when an agent token runs it.                                                  |
+| Operation | Why |
+| --- | --- |
+| `account.create_session` | The CLI signs in with orvano login, not a password. |
+| `account.delete_sessions` | A member ends their other sessions in the console. |
+| `account.reset_password` | Password recovery runs in the console. |
+| `account.send_password_reset` | Password recovery runs in the console. |
+| `account.update` | A member changes their own account in the console. |
+| `agent_authorization.approve` | A person grants an agent access in the console at /console/authorize/. |
+| `agent_authorization.deny` | A person refuses an agent access in the console at /console/authorize/. |
+| `agent_authorization.get` | A person grants an agent access in the console at /console/authorize/. |
+| `bucket.request_delete` | orvano storage buckets delete calls it when an agent token runs it. |
+| `cli_login.approve` | A person approves a CLI login in the console. |
+| `cli_login.deny` | A person denies a CLI login in the console. |
+| `cli_login.get` | A person approves a CLI login in the console. |
+| `function.request_delete` | orvano functions delete calls it when an agent token runs it. |
+| `github_app.start` | The GitHub App manifest flow needs a browser; start it in the console. |
+| `invitation.accept` | It needs the invitation link's token and a browser session. |
+| `invitation.preview` | It needs the invitation link's token; the invited person opens the link. |
+| `mcp_setup.get` | the console's Connect your AI card; orvano mcp and the docs set an editor up |
+| `project_database.request_delete` | orvano databases delete calls it when an agent token runs it. |
+| `project_usage.list` | The console's Projects page reads it for its cards; orvano usage reads the project in use. |
+| `site.deploy` | The inline deploy is for agents through MCP; orvano sites deploy uploads the folder as an archive instead. |
+| `site.request_delete` | orvano sites delete calls it when an agent token runs it. |

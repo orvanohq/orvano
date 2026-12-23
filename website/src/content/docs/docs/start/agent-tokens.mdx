@@ -52,6 +52,8 @@ A delete of a database, a bucket, a function or a site always waits for a person
 
 Without `admin`, some more changes answer `403` `agent.approval_required`, because they decide who gets in or run code that holds your secrets: sign in methods, room rules, bucket rules, a new webhook, deploying a function or a Next.js site, triggers and a user's labels. A person makes them in the console, or gives the agent a token with `admin`.
 
+An agent never sends email to your users and never changes who is on an email topic, not even with `admin`. It can only try both as a [dry run](/docs/api/dry-runs/).
+
 ## Call Orvano with a token
 
 Send the token in the `Authorization` header, like a server key. With the TypeScript SDK, pass it as `agentToken`:

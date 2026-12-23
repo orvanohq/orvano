@@ -10,6 +10,7 @@ What a self hoster runs: the Docker Compose file, the Caddyfile and the Dockerfi
 - Pin the Postgres image to the `17` tag, the same as the AppHost and Testcontainers setups.
 - The executor reaches Docker only through `docker-socket-proxy`; never mount the raw Docker socket into `orvano`.
 - Logs are structured JSON on stdout; health is `/healthz` and readiness is `/readyz`.
+- Every variable of `compose.yaml` and `.env.example` is on `website/src/content/docs/docs/operate/settings.mdx` with its default; the CLI test `DocsSettingsTests` compares them (spec 0099).
 - `compose.yaml` names images only and never holds `build`; `compose.build.yaml` holds nothing but `build`. Required settings use `${NAME:?NAME is required}`, and no setting has a default password.
 - Only `caddy` publishes ports. Three networks: `edge` (caddy, orvano), `data` and `executor` (both `internal: true`); the executor never joins `data`.
 - Spec 0053 adds two networks: `docker` (`internal: true`, only `docker-socket-proxy` and the executor) and `egress` (a plain bridge, the executor only, for its egress proxy). The executor never joins `data` or `edge`. `docker-socket-proxy` (`wollomatic/socket-proxy:1.14.0`) is the only service that mounts `/var/run/docker.sock`, read only; its command flags are the allowlist, and the AppHost and the executor tests read them from `compose.yaml`, so change them only here.

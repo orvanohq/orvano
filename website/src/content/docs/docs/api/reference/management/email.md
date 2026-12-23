@@ -10,30 +10,30 @@ The console's side of [sending email](/docs/email/sending/), [topics](/docs/emai
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                                                        | Request                                                 |
-| ---------------------------------------------------------------- | ------------------------------------------------------- |
-| [`email_send.list`](#email_sendlist)                             | `GET /v1/email/sends`                                   |
-| [`email_send.create`](#email_sendcreate)                         | `POST /v1/email/sends`                                  |
-| [`email_send.get`](#email_sendget)                               | `GET /v1/email/sends/{send_id}`                         |
-| [`email_send.cancel`](#email_sendcancel)                         | `POST /v1/email/sends/{send_id}/cancel`                 |
-| [`email_message.list`](#email_messagelist)                       | `GET /v1/email/messages`                                |
-| [`email_topic.list`](#email_topiclist)                           | `GET /v1/email/topics`                                  |
-| [`email_topic.create`](#email_topiccreate)                       | `POST /v1/email/topics`                                 |
-| [`email_topic.get`](#email_topicget)                             | `GET /v1/email/topics/{topic}`                          |
-| [`email_topic.update`](#email_topicupdate)                       | `PATCH /v1/email/topics/{topic}`                        |
-| [`email_topic.delete`](#email_topicdelete)                       | `DELETE /v1/email/topics/{topic}`                       |
-| [`email_topic.list_subscribers`](#email_topiclist_subscribers)   | `GET /v1/email/topics/{topic}/subscribers`              |
+| Operation | Request |
+| --- | --- |
+| [`email_send.list`](#email_sendlist) | `GET /v1/email/sends` |
+| [`email_send.create`](#email_sendcreate) | `POST /v1/email/sends` |
+| [`email_send.get`](#email_sendget) | `GET /v1/email/sends/{send_id}` |
+| [`email_send.cancel`](#email_sendcancel) | `POST /v1/email/sends/{send_id}/cancel` |
+| [`email_message.list`](#email_messagelist) | `GET /v1/email/messages` |
+| [`email_topic.list`](#email_topiclist) | `GET /v1/email/topics` |
+| [`email_topic.create`](#email_topiccreate) | `POST /v1/email/topics` |
+| [`email_topic.get`](#email_topicget) | `GET /v1/email/topics/{topic}` |
+| [`email_topic.update`](#email_topicupdate) | `PATCH /v1/email/topics/{topic}` |
+| [`email_topic.delete`](#email_topicdelete) | `DELETE /v1/email/topics/{topic}` |
+| [`email_topic.list_subscribers`](#email_topiclist_subscribers) | `GET /v1/email/topics/{topic}/subscribers` |
 | [`email_topic.remove_subscriber`](#email_topicremove_subscriber) | `DELETE /v1/email/topics/{topic}/subscribers/{user_id}` |
-| [`email_template.list`](#email_templatelist)                     | `GET /v1/email/templates`                               |
-| [`email_template.create`](#email_templatecreate)                 | `POST /v1/email/templates`                              |
-| [`email_template.get`](#email_templateget)                       | `GET /v1/email/templates/{key}`                         |
-| [`email_template.update`](#email_templateupdate)                 | `PATCH /v1/email/templates/{key}`                       |
-| [`email_template.delete`](#email_templatedelete)                 | `DELETE /v1/email/templates/{key}`                      |
-| [`email_template.test`](#email_templatetest)                     | `POST /v1/email/templates/{key}/test`                   |
-| [`project_smtp_settings.get`](#project_smtp_settingsget)         | `GET /v1/email/project_smtp`                            |
-| [`project_smtp_settings.update`](#project_smtp_settingsupdate)   | `PATCH /v1/email/project_smtp`                          |
-| [`project_smtp_settings.delete`](#project_smtp_settingsdelete)   | `DELETE /v1/email/project_smtp`                         |
-| [`project_smtp_settings.test`](#project_smtp_settingstest)       | `POST /v1/email/project_smtp/test`                      |
+| [`email_template.list`](#email_templatelist) | `GET /v1/email/templates` |
+| [`email_template.create`](#email_templatecreate) | `POST /v1/email/templates` |
+| [`email_template.get`](#email_templateget) | `GET /v1/email/templates/{key}` |
+| [`email_template.update`](#email_templateupdate) | `PATCH /v1/email/templates/{key}` |
+| [`email_template.delete`](#email_templatedelete) | `DELETE /v1/email/templates/{key}` |
+| [`email_template.test`](#email_templatetest) | `POST /v1/email/templates/{key}/test` |
+| [`project_smtp_settings.get`](#project_smtp_settingsget) | `GET /v1/email/project_smtp` |
+| [`project_smtp_settings.update`](#project_smtp_settingsupdate) | `PATCH /v1/email/project_smtp` |
+| [`project_smtp_settings.delete`](#project_smtp_settingsdelete) | `DELETE /v1/email/project_smtp` |
+| [`project_smtp_settings.test`](#project_smtp_settingstest) | `POST /v1/email/project_smtp/test` |
 
 ## email_send.list
 
@@ -65,17 +65,17 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field       | Type                                           | What |
-| ----------- | ---------------------------------------------- | ---- |
-| `user_ids`  | list of ID (`usr_…`) or null                   | -    |
-| `topic`     | string or null                                 | -    |
-| `template`  | string or null                                 | -    |
-| `subject`   | string or null                                 | -    |
-| `text`      | string or null                                 | -    |
-| `html`      | string or null                                 | -    |
-| `variables` | [EmailVariables](#emailvariables-type) or null | -    |
-| `send_at`   | timestamp or null                              | -    |
-| `reply_to`  | string or null                                 | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `user_ids` | list of ID (`usr_…`) or null | - |
+| `topic` | string or null | - |
+| `template` | string or null | - |
+| `subject` | string or null | - |
+| `text` | string or null | - |
+| `html` | string or null | - |
+| `variables` | [EmailVariables](#emailvariables-type) or null | - |
+| `send_at` | timestamp or null | - |
+| `reply_to` | string or null | - |
 
 Answers `201` with [EmailSend](#emailsend-type).
 
@@ -91,8 +91,8 @@ GET /v1/email/sends/{send_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `send_id` | path | string | Required. |
 
 Answers `200` with [EmailSend](#emailsend-type).
@@ -111,8 +111,8 @@ POST /v1/email/sends/{send_id}/cancel
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `send_id` | path | string | Required. |
 
 Answers `200` with [EmailSend](#emailsend-type).
@@ -131,13 +131,13 @@ GET /v1/email/messages
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In    | Type   | What                                                |
-| --------- | ----- | ------ | --------------------------------------------------- |
-| `status`  | query | string | -                                                   |
-| `kind`    | query | string | -                                                   |
-| `send_id` | query | string | Only the emails of this send (snd\_).               |
-| `source`  | query | string | auth for auth emails, send for emails the app sent. |
-| `user_id` | query | string | Only the emails to this end user (usr\_).           |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `status` | query | string | - |
+| `kind` | query | string | - |
+| `send_id` | query | string | Only the emails of this send (snd\_). |
+| `source` | query | string | auth for auth emails, send for emails the app sent. |
+| `user_id` | query | string | Only the emails to this end user (usr\_). |
 
 Answers `200` with [a page](/docs/api/pagination/) of [EmailMessageBody](#emailmessagebody-type).
 
@@ -173,12 +173,12 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field          | Type            | What      |
-| -------------- | --------------- | --------- |
-| `key`          | string          | Required. |
-| `name`         | string          | Required. |
-| `description`  | string or null  | -         |
-| `self_service` | boolean or null | -         |
+| Field | Type | What |
+| --- | --- | --- |
+| `key` | string | Required. |
+| `name` | string | Required. |
+| `description` | string or null | - |
+| `self_service` | boolean or null | - |
 
 Answers `201` with [EmailTopic](#emailtopic-type).
 
@@ -194,9 +194,9 @@ GET /v1/email/topics/{topic}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
-| `topic`   | path | string | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `topic` | path | string | Required. |
 
 Answers `200` with [EmailTopic](#emailtopic-type).
 
@@ -214,17 +214,17 @@ PATCH /v1/email/topics/{topic}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
-| `topic`   | path | string | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `topic` | path | string | Required. |
 
 The body is JSON:
 
-| Field          | Type            | What |
-| -------------- | --------------- | ---- |
-| `name`         | string or null  | -    |
-| `description`  | string or null  | -    |
-| `self_service` | boolean or null | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `name` | string or null | - |
+| `description` | string or null | - |
+| `self_service` | boolean or null | - |
 
 Answers `200` with [EmailTopic](#emailtopic-type).
 
@@ -242,9 +242,9 @@ DELETE /v1/email/topics/{topic}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
-| `topic`   | path | string | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `topic` | path | string | Required. |
 
 Answers `204` with no body.
 
@@ -262,10 +262,10 @@ GET /v1/email/topics/{topic}/subscribers
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In    | Type   | What                                               |
-| --------- | ----- | ------ | -------------------------------------------------- |
-| `topic`   | path  | string | Required.                                          |
-| `state`   | query | string | Only rows in this state: subscribed or opted\_out. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `topic` | path | string | Required. |
+| `state` | query | string | Only rows in this state: subscribed or opted\_out. |
 
 Answers `200` with [a page](/docs/api/pagination/) of [TopicSubscriber](#topicsubscriber-type).
 
@@ -283,9 +283,9 @@ DELETE /v1/email/topics/{topic}/subscribers/{user_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type         | What      |
-| --------- | ---- | ------------ | --------- |
-| `topic`   | path | string       | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `topic` | path | string | Required. |
 | `user_id` | path | ID (`usr_…`) | Required. |
 
 Answers `204` with no body.
@@ -322,14 +322,14 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field         | Type           | What      |
-| ------------- | -------------- | --------- |
-| `key`         | string         | Required. |
-| `name`        | string         | Required. |
-| `description` | string or null | -         |
-| `subject`     | string         | Required. |
-| `text`        | string         | Required. |
-| `html`        | string or null | -         |
+| Field | Type | What |
+| --- | --- | --- |
+| `key` | string | Required. |
+| `name` | string | Required. |
+| `description` | string or null | - |
+| `subject` | string | Required. |
+| `text` | string | Required. |
+| `html` | string or null | - |
 
 Answers `201` with [EmailTemplate](#emailtemplate-type).
 
@@ -345,9 +345,9 @@ GET /v1/email/templates/{key}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
-| `key`     | path | string | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `key` | path | string | Required. |
 
 Answers `200` with [EmailTemplate](#emailtemplate-type).
 
@@ -365,19 +365,19 @@ PATCH /v1/email/templates/{key}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
-| `key`     | path | string | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `key` | path | string | Required. |
 
 The body is JSON:
 
-| Field         | Type           | What |
-| ------------- | -------------- | ---- |
-| `name`        | string or null | -    |
-| `description` | string or null | -    |
-| `subject`     | string or null | -    |
-| `text`        | string or null | -    |
-| `html`        | string or null | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `name` | string or null | - |
+| `description` | string or null | - |
+| `subject` | string or null | - |
+| `text` | string or null | - |
+| `html` | string or null | - |
 
 Answers `200` with [EmailTemplate](#emailtemplate-type).
 
@@ -395,9 +395,9 @@ DELETE /v1/email/templates/{key}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
-| `key`     | path | string | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `key` | path | string | Required. |
 
 Answers `204` with no body.
 
@@ -415,15 +415,15 @@ POST /v1/email/templates/{key}/test
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
-| `key`     | path | string | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `key` | path | string | Required. |
 
 The body is JSON:
 
-| Field       | Type                                           | What |
-| ----------- | ---------------------------------------------- | ---- |
-| `variables` | [EmailVariables](#emailvariables-type) or null | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `variables` | [EmailVariables](#emailvariables-type) or null | - |
 
 Answers `200` with [TemplateTestBody](#templatetestbody-type).
 
@@ -459,15 +459,15 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field          | Type            | What      |
-| -------------- | --------------- | --------- |
-| `host`         | string or null  | -         |
-| `port`         | integer or null | -         |
-| `security`     | string or null  | -         |
-| `username`     | string or null  | -         |
-| `password`     | string or null  | A secret. |
-| `from_address` | string or null  | -         |
-| `from_name`    | string or null  | -         |
+| Field | Type | What |
+| --- | --- | --- |
+| `host` | string or null | - |
+| `port` | integer or null | - |
+| `security` | string or null | - |
+| `username` | string or null | - |
+| `password` | string or null | A secret. |
+| `from_address` | string or null | - |
+| `from_name` | string or null | - |
 
 Answers `200` with [SmtpSettingsBody](#smtpsettingsbody-type).
 
@@ -511,89 +511,89 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### EmailMessageBody type
 
-| Field        | Type                 |
-| ------------ | -------------------- |
-| `id`         | ID (`eml_…`)         |
-| `send_id`    | ID (`snd_…`) or null |
-| `kind`       | string               |
-| `to`         | string               |
-| `user_id`    | ID (`usr_…`) or null |
-| `status`     | string               |
-| `attempts`   | integer              |
-| `error`      | string or null       |
-| `created_at` | timestamp            |
-| `updated_at` | timestamp            |
-| `sent_at`    | timestamp or null    |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`eml_…`) |
+| `send_id` | ID (`snd_…`) or null |
+| `kind` | string |
+| `to` | string |
+| `user_id` | ID (`usr_…`) or null |
+| `status` | string |
+| `attempts` | integer |
+| `error` | string or null |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
+| `sent_at` | timestamp or null |
 
 ### EmailSend type
 
-| Field         | Type                                             |
-| ------------- | ------------------------------------------------ |
-| `id`          | ID (`snd_…`)                                     |
-| `topic`       | string or null                                   |
-| `user_ids`    | list of ID (`usr_…`) or null                     |
-| `template`    | string or null                                   |
-| `subject`     | string                                           |
-| `status`      | string                                           |
-| `error`       | string or null                                   |
-| `recipients`  | [EmailSendRecipients](#emailsendrecipients-type) |
-| `send_at`     | timestamp                                        |
-| `canceled_at` | timestamp or null                                |
-| `created_at`  | timestamp                                        |
-| `updated_at`  | timestamp                                        |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`snd_…`) |
+| `topic` | string or null |
+| `user_ids` | list of ID (`usr_…`) or null |
+| `template` | string or null |
+| `subject` | string |
+| `status` | string |
+| `error` | string or null |
+| `recipients` | [EmailSendRecipients](#emailsendrecipients-type) |
+| `send_at` | timestamp |
+| `canceled_at` | timestamp or null |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
 
 ### EmailSendRecipients type
 
-| Field       | Type    |
-| ----------- | ------- |
+| Field | Type |
+| --- | --- |
 | `estimated` | integer |
-| `queued`    | integer |
-| `sent`      | integer |
-| `failed`    | integer |
-| `skipped`   | integer |
+| `queued` | integer |
+| `sent` | integer |
+| `failed` | integer |
+| `skipped` | integer |
 
 ### EmailTemplate type
 
-| Field         | Type           |
-| ------------- | -------------- |
-| `id`          | ID (`tpl_…`)   |
-| `key`         | string         |
-| `name`        | string         |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`tpl_…`) |
+| `key` | string |
+| `name` | string |
 | `description` | string or null |
-| `subject`     | string         |
-| `text`        | string         |
-| `html`        | string or null |
-| `variables`   | list of string |
-| `topic_only`  | boolean        |
-| `created_at`  | timestamp      |
-| `updated_at`  | timestamp      |
+| `subject` | string |
+| `text` | string |
+| `html` | string or null |
+| `variables` | list of string |
+| `topic_only` | boolean |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
 
 ### EmailTemplateSummary type
 
-| Field         | Type           |
-| ------------- | -------------- |
-| `id`          | ID (`tpl_…`)   |
-| `key`         | string         |
-| `name`        | string         |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`tpl_…`) |
+| `key` | string |
+| `name` | string |
 | `description` | string or null |
-| `subject`     | string         |
-| `variables`   | list of string |
-| `topic_only`  | boolean        |
-| `created_at`  | timestamp      |
-| `updated_at`  | timestamp      |
+| `subject` | string |
+| `variables` | list of string |
+| `topic_only` | boolean |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
 
 ### EmailTopic type
 
-| Field              | Type           |
-| ------------------ | -------------- |
-| `id`               | ID (`tpc_…`)   |
-| `key`              | string         |
-| `name`             | string         |
-| `description`      | string or null |
-| `self_service`     | boolean        |
-| `subscriber_count` | integer        |
-| `created_at`       | timestamp      |
-| `updated_at`       | timestamp      |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`tpc_…`) |
+| `key` | string |
+| `name` | string |
+| `description` | string or null |
+| `self_service` | boolean |
+| `subscriber_count` | integer |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
 
 ### EmailVariables type
 
@@ -601,39 +601,39 @@ A JSON object whose fields depend on your project.
 
 ### SmtpSettingsBody type
 
-| Field          | Type              |
-| -------------- | ----------------- |
-| `configured`   | boolean           |
-| `host`         | string or null    |
-| `port`         | integer or null   |
-| `security`     | string or null    |
-| `username`     | string or null    |
-| `has_password` | boolean           |
-| `from_address` | string or null    |
-| `from_name`    | string or null    |
-| `updated_at`   | timestamp or null |
+| Field | Type |
+| --- | --- |
+| `configured` | boolean |
+| `host` | string or null |
+| `port` | integer or null |
+| `security` | string or null |
+| `username` | string or null |
+| `has_password` | boolean |
+| `from_address` | string or null |
+| `from_name` | string or null |
+| `updated_at` | timestamp or null |
 
 ### TemplateTestBody type
 
-| Field     | Type              |
-| --------- | ----------------- |
-| `to`      | string or null    |
+| Field | Type |
+| --- | --- |
+| `to` | string or null |
 | `sent_at` | timestamp or null |
 
 ### TestEmailBody type
 
-| Field     | Type              |
-| --------- | ----------------- |
-| `to`      | string            |
+| Field | Type |
+| --- | --- |
+| `to` | string |
 | `sent_at` | timestamp or null |
 
 ### TopicSubscriber type
 
-| Field        | Type           | What             |
-| ------------ | -------------- | ---------------- |
-| `user_id`    | ID (`usr_…`)   | -                |
-| `email`      | string or null | May be left out. |
-| `state`      | string         | -                |
-| `changed_by` | string         | -                |
-| `created_at` | timestamp      | -                |
-| `updated_at` | timestamp      | -                |
+| Field | Type | What |
+| --- | --- | --- |
+| `user_id` | ID (`usr_…`) | - |
+| `email` | string or null | May be left out. |
+| `state` | string | - |
+| `changed_by` | string | - |
+| `created_at` | timestamp | - |
+| `updated_at` | timestamp | - |
