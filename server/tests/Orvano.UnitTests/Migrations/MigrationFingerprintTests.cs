@@ -14,7 +14,8 @@ namespace Orvano.UnitTests.Migrations;
 /// A migration's ID is all the migration path rule (spec 0095, AC-7) sees, so a baseline generated again under the same
 /// ID would slip past it. This test keeps the SHA-256 of each migration's generated SQL in <c>fingerprints.json</c> and
 /// fails when a script changes while its ID stays: a rebuilt baseline must get a new ID (a new timestamp). A new ID adds
-/// its line; set <c>ORVANO_UPDATE_FINGERPRINTS=1</c> and run the test again to write the file after such a change.
+/// its line; set <c>ORVANO_UPDATE_FINGERPRINTS=1</c> and run the test again to write the file after such a change. From
+/// the first beta tag on, <c>.github/scripts/release-freeze.sh</c> also compares the file with every frozen tag (spec 0102).
 /// </summary>
 public sealed class MigrationFingerprintTests
 {
@@ -35,27 +36,34 @@ public sealed class MigrationFingerprintTests
             return;
         }
 
-        var changed = new List<string>();
-        var missing = new List<string>();
-        foreach (var (schema, migrations) in current)
-        {
-            foreach (var (id, hash) in migrations)
-            {
-                if (!stored.TryGetValue(schema, out var known) || !known.TryGetValue(id, out var storedHash))
-                {
-                    missing.Add($"{schema}/{id}");
-                }
-                else if (storedHash != hash)
-                {
-                    changed.Add($"{schema}/{id}");
-                }
-            }
-        }
+        var problems = Compare(stored, current);
+        Assert.True(problems.Changed.Count == 0,
+            $"These migrations changed under the same ID: {string.Join(", ", problems.Changed)}. A rebuilt baseline needs a new ID (delete it and generate it again, server/AGENTS.md), so an upgrade sees baseline_changed instead of a database it cannot migrate.");
+        Assert.True(problems.Missing.Count == 0,
+            $"These migrations have no fingerprint yet: {string.Join(", ", problems.Missing)}. Run the test with ORVANO_UPDATE_FINGERPRINTS=1 and commit fingerprints.json.");
+        Assert.True(problems.Gone.Count == 0,
+            $"fingerprints.json lists migrations the code no longer has: {string.Join(", ", problems.Gone)}. One that shipped in a beta must come back (spec 0102); for any other, run the test with ORVANO_UPDATE_FINGERPRINTS=1 and commit fingerprints.json.");
+    }
 
-        Assert.True(changed.Count == 0,
-            $"These migrations changed under the same ID: {string.Join(", ", changed)}. A rebuilt baseline needs a new ID (delete it and generate it again, server/AGENTS.md), so an upgrade sees baseline_changed instead of a database it cannot migrate.");
-        Assert.True(missing.Count == 0,
-            $"These migrations have no fingerprint yet: {string.Join(", ", missing)}. Run the test with ORVANO_UPDATE_FINGERPRINTS=1 and commit fingerprints.json.");
+    [Fact]
+    public void A_changed_a_new_and_a_deleted_migration_are_each_noticed()
+    {
+        // Deleting a shipped migration while its line stays would otherwise pass this test and release-freeze.sh both.
+        var stored = new Dictionary<string, Dictionary<string, string>>
+        {
+            ["core"] = new() { ["1_Same"] = "a", ["2_Changed"] = "b", ["3_Gone"] = "c" },
+            ["old"] = new() { ["1_Old"] = "d" },
+        };
+        var current = new SortedDictionary<string, SortedDictionary<string, string>>(StringComparer.Ordinal)
+        {
+            ["core"] = new(StringComparer.Ordinal) { ["1_Same"] = "a", ["2_Changed"] = "x", ["4_New"] = "e" },
+        };
+
+        var problems = Compare(stored, current);
+
+        Assert.Equal(["core/2_Changed"], problems.Changed);
+        Assert.Equal(["core/4_New"], problems.Missing);
+        Assert.Equal(["core/3_Gone", "old/1_Old"], problems.Gone);
     }
 
     [Fact]
@@ -65,6 +73,17 @@ public sealed class MigrationFingerprintTests
         Assert.Contains("core", Current().Keys);
         Assert.Contains("backups", Current().Keys);
         Assert.True(Current().Count >= 15, string.Join(", ", Current().Keys));
+    }
+
+    private static (List<string> Changed, List<string> Missing, List<string> Gone) Compare(
+        Dictionary<string, Dictionary<string, string>> stored, SortedDictionary<string, SortedDictionary<string, string>> current)
+    {
+        var old = stored.SelectMany(s => s.Value.Select(m => (Name: $"{s.Key}/{m.Key}", Hash: m.Value))).ToDictionary(m => m.Name, m => m.Hash);
+        var now = current.SelectMany(s => s.Value.Select(m => (Name: $"{s.Key}/{m.Key}", Hash: m.Value))).ToDictionary(m => m.Name, m => m.Hash);
+        return (
+            [.. now.Where(m => old.TryGetValue(m.Key, out var hash) && hash != m.Value).Select(m => m.Key).Order(StringComparer.Ordinal)],
+            [.. now.Keys.Except(old.Keys).Order(StringComparer.Ordinal)],
+            [.. old.Keys.Except(now.Keys).Order(StringComparer.Ordinal)]);
     }
 
     private static SortedDictionary<string, SortedDictionary<string, string>> Current()
@@ -80,8 +99,7 @@ public sealed class MigrationFingerprintTests
             var previous = Migration.InitialDatabase;
             foreach (var id in migrations)
             {
-                var script = migrator.GenerateScript(previous, id).ReplaceLineEndings("\n");
-                hashes[id] = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(script)));
+                hashes[id] = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Script(migrator, previous, id))));
                 previous = id;
             }
 
@@ -89,6 +107,18 @@ public sealed class MigrationFingerprintTests
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// One migration's SQL without the EF Core version its history row names: that is the tool that ran, not the schema, and
+    /// a frozen fingerprint (spec 0102, AC-7) must outlive every EF Core update.
+    /// </summary>
+    private static string Script(IMigrator migrator, string from, string id)
+    {
+        var script = migrator.GenerateScript(from, id).ReplaceLineEndings("\n");
+        var row = $"VALUES ('{id}', '{ProductInfo.GetVersion()}')";
+        Assert.Contains(row, script, StringComparison.Ordinal);
+        return script.Replace(row, $"VALUES ('{id}', '')", StringComparison.Ordinal);
     }
 
     private static string SchemaOf(DbContext context)

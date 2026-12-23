@@ -1,5 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
@@ -111,8 +113,10 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
 
         var appUser = one.Services.GetRequiredService<DatabaseLogins>().AppUser;
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_roles WHERE rolname = $1", Cancel, appUser));
-        // Until v1.0 core keeps exactly one baseline migration, InitialCore (spec 0010), and it is applied once.
-        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.__ef_migrations_history", Cancel));
+        // Each of core's migrations is applied once: only the baseline today, more from the first beta on (spec 0102).
+        await using var scope = one.Services.CreateAsyncScope();
+        var known = scope.ServiceProvider.GetRequiredService<CoreDbContext>().Database.GetMigrations().LongCount();
+        Assert.Equal(known, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.__ef_migrations_history", Cancel));
     }
 
     [Fact]
