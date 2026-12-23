@@ -70,4 +70,10 @@ Attach `orvano-strip` to the Orvano router, through the platform's custom labels
 
 Upgrade by changing `ORVANO_VERSION` and deploying again, after reading the release notes and backing up. When a release changes `compose.yaml`, take the new file and delete its `caddy` service again.
 
-Orvano backs itself up every night here too, to `ORVANO_BACKUP_PATH` on the server or to an S3 bucket: see [Backups and restore](/docs/operate/backups/). The `orvano server` commands do not manage a stack that a platform runs. Keep a copy of your settings somewhere else, `ORVANO_MASTER_KEY` above all.
+Orvano backs itself up every night here too, to `ORVANO_BACKUP_PATH` on the server or to an S3 bucket: see [Backups and restore](/docs/operate/backups/). For the folder, make it on the server once, owned by the user Orvano's container runs as, or every backup fails:
+
+```bash
+sudo mkdir -p /opt/orvano/backups && sudo chown 1654:1654 /opt/orvano/backups && sudo chmod 700 /opt/orvano/backups
+```
+
+The `orvano server` commands do not manage a stack that a platform runs. Keep a copy of your settings somewhere else, `ORVANO_MASTER_KEY` above all.

@@ -129,6 +129,9 @@ public sealed partial class ReferenceTests
     [InlineData("label: Gizmos", "lable: Gizmos", "Unknown key lable.")]
     [InlineData("[auth.required]", "[auth.unheard_of]", "The contract has no error code auth.unheard_of.")]
     [InlineData("version: 1", "version: 2", "version must be 1.")]
+    [InlineData("gadget.get: api_key", "gadget.get: anyone", "Must be one of user, api_key, agent.")]
+    [InlineData("gadget.get: api_key", "gadget.gone: api_key", "The contract has no client or server operation gadget.gone.")]
+    [InlineData("gadget.get: api_key", "gadget.gone: api_key", "gadget.get needs a credential and no scope: say who may call it.")]
     public void A_wrong_map_is_refused(string from, string to, string text)
     {
         var map = PageMap(fixture: true);

@@ -10,20 +10,20 @@ Console accounts, not the users of your app. A CLI signs in through the browser,
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                                                    | Request                                           |
-| ------------------------------------------------------------ | ------------------------------------------------- |
-| [`account.update`](#accountupdate)                           | `PATCH /v1/account`                               |
-| [`account.send_password_reset`](#accountsend_password_reset) | `POST /v1/account/password/recovery`              |
-| [`account.reset_password`](#accountreset_password)           | `POST /v1/account/password/reset`                 |
-| [`account.get_session`](#accountget_session)                 | `GET /v1/account/session`                         |
-| [`account.delete_session`](#accountdelete_session)           | `DELETE /v1/account/session`                      |
-| [`account.create_session`](#accountcreate_session)           | `POST /v1/account/sessions`                       |
-| [`account.delete_sessions`](#accountdelete_sessions)         | `DELETE /v1/account/sessions`                     |
-| [`cli_login.start`](#cli_loginstart)                         | `POST /v1/account/cli_logins`                     |
-| [`cli_login.exchange`](#cli_loginexchange)                   | `POST /v1/account/cli_logins/exchange`            |
-| [`cli_login.get`](#cli_loginget)                             | `GET /v1/account/cli_logins/{user_code}`          |
-| [`cli_login.approve`](#cli_loginapprove)                     | `POST /v1/account/cli_logins/{user_code}/approve` |
-| [`cli_login.deny`](#cli_logindeny)                           | `POST /v1/account/cli_logins/{user_code}/deny`    |
+| Operation | Request |
+| --- | --- |
+| [`account.update`](#accountupdate) | `PATCH /v1/account` |
+| [`account.send_password_reset`](#accountsend_password_reset) | `POST /v1/account/password/recovery` |
+| [`account.reset_password`](#accountreset_password) | `POST /v1/account/password/reset` |
+| [`account.get_session`](#accountget_session) | `GET /v1/account/session` |
+| [`account.delete_session`](#accountdelete_session) | `DELETE /v1/account/session` |
+| [`account.create_session`](#accountcreate_session) | `POST /v1/account/sessions` |
+| [`account.delete_sessions`](#accountdelete_sessions) | `DELETE /v1/account/sessions` |
+| [`cli_login.start`](#cli_loginstart) | `POST /v1/account/cli_logins` |
+| [`cli_login.exchange`](#cli_loginexchange) | `POST /v1/account/cli_logins/exchange` |
+| [`cli_login.get`](#cli_loginget) | `GET /v1/account/cli_logins/{user_code}` |
+| [`cli_login.approve`](#cli_loginapprove) | `POST /v1/account/cli_logins/{user_code}/approve` |
+| [`cli_login.deny`](#cli_logindeny) | `POST /v1/account/cli_logins/{user_code}/deny` |
 
 ## account.update
 
@@ -39,11 +39,11 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field              | Type   | What |
-| ------------------ | ------ | ---- |
-| `name`             | string | -    |
-| `new_password`     | string | -    |
-| `current_password` | string | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `name` | string | - |
+| `new_password` | string | - |
+| `current_password` | string | - |
 
 Answers `200` with [AccountBody](#accountbody-type).
 
@@ -63,8 +63,8 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field   | Type   | What      |
-| ------- | ------ | --------- |
+| Field | Type | What |
+| --- | --- | --- |
 | `email` | string | Required. |
 
 Answers `202` with no body.
@@ -85,9 +85,9 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field      | Type   | What      |
-| ---------- | ------ | --------- |
-| `token`    | string | Required. |
+| Field | Type | What |
+| --- | --- | --- |
+| `token` | string | Required. |
 | `password` | string | Required. |
 
 Answers `201` with [SessionBody](#sessionbody-type).
@@ -142,9 +142,9 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field      | Type   | What      |
-| ---------- | ------ | --------- |
-| `email`    | string | Required. |
+| Field | Type | What |
+| --- | --- | --- |
+| `email` | string | Required. |
 | `password` | string | Required. |
 
 Answers `201` with [SessionBody](#sessionbody-type).
@@ -183,8 +183,8 @@ Takes [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
 The body is JSON:
 
-| Field         | Type   | What      |
-| ------------- | ------ | --------- |
+| Field | Type | What |
+| --- | --- | --- |
 | `client_name` | string | Required. |
 
 Answers `200` with [CliLoginStartBody](#cliloginstartbody-type).
@@ -207,8 +207,8 @@ Takes [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
 The body is JSON:
 
-| Field         | Type   | What      |
-| ------------- | ------ | --------- |
+| Field | Type | What |
+| --- | --- | --- |
 | `device_code` | string | Required. |
 
 Answers `200` with [CliLoginTokenBody](#clilogintokenbody-type).
@@ -227,8 +227,8 @@ GET /v1/account/cli_logins/{user_code}
 
 **Who can call it:** A console sign in, for your own account.
 
-| Parameter   | In   | Type   | What      |
-| ----------- | ---- | ------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `user_code` | path | string | Required. |
 
 Answers `200` with [CliLoginRequestBody](#cliloginrequestbody-type).
@@ -247,8 +247,8 @@ POST /v1/account/cli_logins/{user_code}/approve
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter   | In   | Type   | What      |
-| ----------- | ---- | ------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `user_code` | path | string | Required. |
 
 Answers `200` with [CliLoginRequestBody](#cliloginrequestbody-type).
@@ -267,8 +267,8 @@ POST /v1/account/cli_logins/{user_code}/deny
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter   | In   | Type   | What      |
-| ----------- | ---- | ------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `user_code` | path | string | Required. |
 
 Answers `200` with [CliLoginRequestBody](#cliloginrequestbody-type).
@@ -281,87 +281,87 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### AccountBody type
 
-| Field                 | Type         |
-| --------------------- | ------------ |
-| `id`                  | ID (`acc_…`) |
-| `email`               | string       |
-| `name`                | string       |
-| `created_at`          | timestamp    |
-| `updated_at`          | timestamp    |
-| `password_changed_at` | timestamp    |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`acc_…`) |
+| `email` | string |
+| `name` | string |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
+| `password_changed_at` | timestamp |
 
 ### CliLoginRequestBody type
 
-| Field         | Type           |
-| ------------- | -------------- |
-| `user_code`   | string         |
-| `client_name` | string         |
-| `client_ip`   | string or null |
+| Field | Type |
+| --- | --- |
+| `user_code` | string |
+| `client_name` | string |
+| `client_ip` | string or null |
 | `approver_ip` | string or null |
-| `created_at`  | timestamp      |
-| `expires_at`  | timestamp      |
-| `status`      | string         |
+| `created_at` | timestamp |
+| `expires_at` | timestamp |
+| `status` | string |
 
 ### CliLoginStartBody type
 
-| Field              | Type      |
-| ------------------ | --------- |
-| `device_code`      | string    |
-| `user_code`        | string    |
-| `verification_url` | string    |
-| `expires_at`       | timestamp |
-| `expires_in`       | integer   |
-| `interval`         | integer   |
+| Field | Type |
+| --- | --- |
+| `device_code` | string |
+| `user_code` | string |
+| `verification_url` | string |
+| `expires_at` | timestamp |
+| `expires_in` | integer |
+| `interval` | integer |
 
 ### CliLoginTokenBody type
 
-| Field                | Type                                                     |
-| -------------------- | -------------------------------------------------------- |
-| `token`              | string or null                                           |
-| `sessions_ended`     | integer                                                  |
-| `ended_client_names` | list of string                                           |
-| `session`            | [SessionTimes](#sessiontimes-type)                       |
-| `account`            | [SessionAccount](#sessionaccount-type)                   |
-| `organization`       | [SessionOrganization](#sessionorganization-type) or null |
-| `role`               | string or null                                           |
-| `access`             | string                                                   |
-| `csrf_token`         | string or null                                           |
+| Field | Type |
+| --- | --- |
+| `token` | string or null |
+| `sessions_ended` | integer |
+| `ended_client_names` | list of string |
+| `session` | [SessionTimes](#sessiontimes-type) |
+| `account` | [SessionAccount](#sessionaccount-type) |
+| `organization` | [SessionOrganization](#sessionorganization-type) or null |
+| `role` | string or null |
+| `access` | string |
+| `csrf_token` | string or null |
 
 ### SessionAccount type
 
-| Field        | Type         |
-| ------------ | ------------ |
-| `id`         | ID (`acc_…`) |
-| `email`      | string       |
-| `name`       | string       |
-| `created_at` | timestamp    |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`acc_…`) |
+| `email` | string |
+| `name` | string |
+| `created_at` | timestamp |
 
 ### SessionBody type
 
-| Field          | Type                                                     |
-| -------------- | -------------------------------------------------------- |
-| `session`      | [SessionTimes](#sessiontimes-type)                       |
-| `account`      | [SessionAccount](#sessionaccount-type)                   |
+| Field | Type |
+| --- | --- |
+| `session` | [SessionTimes](#sessiontimes-type) |
+| `account` | [SessionAccount](#sessionaccount-type) |
 | `organization` | [SessionOrganization](#sessionorganization-type) or null |
-| `role`         | string or null                                           |
-| `access`       | string                                                   |
-| `csrf_token`   | string or null                                           |
+| `role` | string or null |
+| `access` | string |
+| `csrf_token` | string or null |
 
 ### SessionOrganization type
 
-| Field  | Type         |
-| ------ | ------------ |
-| `id`   | ID (`org_…`) |
-| `name` | string       |
-| `slug` | string       |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`org_…`) |
+| `name` | string |
+| `slug` | string |
 
 ### SessionTimes type
 
-| Field             | Type         |
-| ----------------- | ------------ |
-| `id`              | ID (`ses_…`) |
-| `kind`            | string       |
-| `created_at`      | timestamp    |
-| `last_seen_at`    | timestamp    |
-| `idle_expires_at` | timestamp    |
-| `expires_at`      | timestamp    |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`ses_…`) |
+| `kind` | string |
+| `created_at` | timestamp |
+| `last_seen_at` | timestamp |
+| `idle_expires_at` | timestamp |
+| `expires_at` | timestamp |

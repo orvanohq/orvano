@@ -44,7 +44,7 @@ Get one gadget and its sprocket.
 GET /v1/gadgets/{gadget_id}
 ```
 
-**Who can call it:** Any API key or agent token.
+**Who can call it:** Only an API key. An agent token is refused.
 
 | Parameter | In | Type | What |
 | --- | --- | --- | --- |

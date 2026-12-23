@@ -62,6 +62,8 @@ An operator can change these times for the whole server, as [settings that are n
 | `Auth:UserSessions:MaxPerUser`          | 50         | How many sessions one user keeps in a project |
 | `Auth:UserSessions:RefreshReuseGrace`   | 10 seconds | How long a swapped refresh token may repeat   |
 
+These are for your app's users. Members of the console have [sessions of their own](/docs/start/first-run/#sign-in-and-out).
+
 ## Sign out
 
 - `DELETE /v1/auth/session` with the access token ends this session.

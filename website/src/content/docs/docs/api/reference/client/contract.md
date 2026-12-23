@@ -10,10 +10,10 @@ A running server answers its own [contract](/docs/api/contract/) to anyone, so a
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                                      | Request                    |
-| ---------------------------------------------- | -------------------------- |
-| [`contract.get_errors`](#contractget_errors)   | `GET /v1/contract/errors`  |
-| [`contract.get_events`](#contractget_events)   | `GET /v1/contract/events`  |
+| Operation | Request |
+| --- | --- |
+| [`contract.get_errors`](#contractget_errors) | `GET /v1/contract/errors` |
+| [`contract.get_events`](#contractget_events) | `GET /v1/contract/events` |
 | [`contract.get_openapi`](#contractget_openapi) | `GET /v1/contract/openapi` |
 
 ## contract.get_errors
@@ -58,39 +58,39 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### ErrorCatalogDocument type
 
-| Field       | Type                                                 |
-| ----------- | ---------------------------------------------------- |
-| `version`   | integer                                              |
-| `type_base` | string                                               |
-| `problem`   | any JSON                                             |
-| `errors`    | list of [ErrorCatalogEntry](#errorcatalogentry-type) |
+| Field | Type |
+| --- | --- |
+| `version` | integer |
+| `type_base` | string |
+| `problem` | any JSON |
+| `errors` | list of [ErrorCatalogEntry](#errorcatalogentry-type) |
 
 ### ErrorCatalogEntry type
 
-| Field          | Type    |
-| -------------- | ------- |
-| `code`         | string  |
-| `status`       | integer |
-| `title`        | string  |
-| `description`  | string  |
-| `default_hint` | string  |
-| `docs_path`    | string  |
-| `type`         | string  |
+| Field | Type |
+| --- | --- |
+| `code` | string |
+| `status` | integer |
+| `title` | string |
+| `description` | string |
+| `default_hint` | string |
+| `docs_path` | string |
+| `type` | string |
 
 ### EventCatalogDocument type
 
-| Field      | Type                                                 |
-| ---------- | ---------------------------------------------------- |
-| `version`  | integer                                              |
-| `envelope` | any JSON                                             |
-| `events`   | list of [EventCatalogEntry](#eventcatalogentry-type) |
+| Field | Type |
+| --- | --- |
+| `version` | integer |
+| `envelope` | any JSON |
+| `events` | list of [EventCatalogEntry](#eventcatalogentry-type) |
 
 ### EventCatalogEntry type
 
-| Field         | Type           |
-| ------------- | -------------- |
-| `type`        | string         |
-| `summary`     | string         |
-| `description` | string         |
-| `resource`    | string or null |
-| `payload`     | any JSON       |
+| Field | Type |
+| --- | --- |
+| `type` | string |
+| `summary` | string |
+| `description` | string |
+| `resource` | string or null |
+| `payload` | any JSON |

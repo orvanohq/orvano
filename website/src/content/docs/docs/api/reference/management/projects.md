@@ -10,21 +10,21 @@ See [projects and platforms](/docs/start/projects-and-platforms/) and [the proje
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                                      | Request                              |
-| ---------------------------------------------- | ------------------------------------ |
-| [`project.get_overview`](#projectget_overview) | `GET /v1/project/overview`           |
-| [`project.list`](#projectlist)                 | `GET /v1/projects`                   |
-| [`project.create`](#projectcreate)             | `POST /v1/projects`                  |
-| [`project.get`](#projectget)                   | `GET /v1/projects/{project_id}`      |
-| [`project.update`](#projectupdate)             | `PATCH /v1/projects/{project_id}`    |
-| [`project.delete`](#projectdelete)             | `DELETE /v1/projects/{project_id}`   |
-| [`platform.list`](#platformlist)               | `GET /v1/platforms`                  |
-| [`platform.create`](#platformcreate)           | `POST /v1/platforms`                 |
-| [`platform.get`](#platformget)                 | `GET /v1/platforms/{platform_id}`    |
-| [`platform.update`](#platformupdate)           | `PATCH /v1/platforms/{platform_id}`  |
-| [`platform.delete`](#platformdelete)           | `DELETE /v1/platforms/{platform_id}` |
-| [`project_usage.get`](#project_usageget)       | `GET /v1/usage`                      |
-| [`project_usage.list`](#project_usagelist)     | `GET /v1/usage/projects`             |
+| Operation | Request |
+| --- | --- |
+| [`project.get_overview`](#projectget_overview) | `GET /v1/project/overview` |
+| [`project.list`](#projectlist) | `GET /v1/projects` |
+| [`project.create`](#projectcreate) | `POST /v1/projects` |
+| [`project.get`](#projectget) | `GET /v1/projects/{project_id}` |
+| [`project.update`](#projectupdate) | `PATCH /v1/projects/{project_id}` |
+| [`project.delete`](#projectdelete) | `DELETE /v1/projects/{project_id}` |
+| [`platform.list`](#platformlist) | `GET /v1/platforms` |
+| [`platform.create`](#platformcreate) | `POST /v1/platforms` |
+| [`platform.get`](#platformget) | `GET /v1/platforms/{platform_id}` |
+| [`platform.update`](#platformupdate) | `PATCH /v1/platforms/{platform_id}` |
+| [`platform.delete`](#platformdelete) | `DELETE /v1/platforms/{platform_id}` |
+| [`project_usage.get`](#project_usageget) | `GET /v1/usage` |
+| [`project_usage.list`](#project_usagelist) | `GET /v1/usage/projects` |
 
 ## project.get_overview
 
@@ -72,8 +72,8 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field  | Type   | What      |
-| ------ | ------ | --------- |
+| Field | Type | What |
+| --- | --- | --- |
 | `name` | string | Required. |
 
 Answers `201` with [ProjectBody](#projectbody-type).
@@ -90,8 +90,8 @@ GET /v1/projects/{project_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or any agent token of the project.
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `project_id` | path | ID (`prj_…`) | Required. |
 
 Answers `200` with [ProjectBody](#projectbody-type).
@@ -110,15 +110,15 @@ PATCH /v1/projects/{project_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `project_id` | path | ID (`prj_…`) | Required. |
 
 The body is JSON:
 
-| Field  | Type           | What |
-| ------ | -------------- | ---- |
-| `name` | string or null | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `name` | string or null | - |
 
 Answers `200` with [ProjectBody](#projectbody-type).
 
@@ -136,8 +136,8 @@ DELETE /v1/projects/{project_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `project_id` | path | ID (`prj_…`) | Required. |
 
 Answers `204` with no body.
@@ -174,10 +174,10 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field        | Type   | What      |
-| ------------ | ------ | --------- |
-| `type`       | string | Required. |
-| `name`       | string | Required. |
+| Field | Type | What |
+| --- | --- | --- |
+| `type` | string | Required. |
+| `name` | string | Required. |
 | `identifier` | string | Required. |
 
 Answers `201` with [PlatformBody](#platformbody-type).
@@ -194,8 +194,8 @@ GET /v1/platforms/{platform_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter     | In   | Type         | What      |
-| ------------- | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `platform_id` | path | ID (`plt_…`) | Required. |
 
 Answers `200` with [PlatformBody](#platformbody-type).
@@ -214,16 +214,16 @@ PATCH /v1/platforms/{platform_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter     | In   | Type         | What      |
-| ------------- | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `platform_id` | path | ID (`plt_…`) | Required. |
 
 The body is JSON:
 
-| Field        | Type           | What |
-| ------------ | -------------- | ---- |
-| `name`       | string or null | -    |
-| `identifier` | string or null | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `name` | string or null | - |
+| `identifier` | string or null | - |
 
 Answers `200` with [PlatformBody](#platformbody-type).
 
@@ -241,8 +241,8 @@ DELETE /v1/platforms/{platform_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter     | In   | Type         | What      |
-| ------------- | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `platform_id` | path | ID (`plt_…`) | Required. |
 
 Answers `204` with no body.
@@ -259,9 +259,9 @@ GET /v1/usage
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or any agent token of the project. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In    | Type          | What                                 |
-| --------- | ----- | ------------- | ------------------------------------ |
-| `window`  | query | `24h` or `7d` | The window: 24h (the default) or 7d. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `window` | query | `24h` or `7d` | The window: 24h (the default) or 7d. |
 
 Answers `200` with [ProjectUsage](#projectusage-type).
 
@@ -279,8 +279,8 @@ GET /v1/usage/projects
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher.
 
-| Parameter     | In    | Type   | What                                                                        |
-| ------------- | ----- | ------ | --------------------------------------------------------------------------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `project_ids` | query | string | Required. 1 to 100 project IDs (prj\_...), comma separated, with no spaces. |
 
 Answers `200` with [ProjectUsageList](#projectusagelist-type).
@@ -293,160 +293,160 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### HealthIssue type
 
-| Field      | Type            |
-| ---------- | --------------- |
-| `kind`     | string          |
-| `count`    | integer         |
+| Field | Type |
+| --- | --- |
+| `kind` | string |
+| `count` | integer |
 | `requests` | integer or null |
 
 ### OverviewCaller type
 
-| Field          | Type                   |
-| -------------- | ---------------------- |
-| `type`         | string                 |
-| `id`           | string                 |
-| `name`         | string or null         |
-| `role`         | string or null         |
-| `scopes`       | list of string or null |
-| `dry_run_only` | boolean or null        |
-| `expires_at`   | timestamp or null      |
+| Field | Type |
+| --- | --- |
+| `type` | string |
+| `id` | string |
+| `name` | string or null |
+| `role` | string or null |
+| `scopes` | list of string or null |
+| `dry_run_only` | boolean or null |
+| `expires_at` | timestamp or null |
 
 ### OverviewDatabase type
 
-| Field        | Type                                         |
-| ------------ | -------------------------------------------- |
-| `name`       | string                                       |
-| `type`       | string                                       |
-| `version`    | integer                                      |
-| `updated_at` | timestamp or null                            |
-| `tables`     | list of [OverviewTable](#overviewtable-type) |
+| Field | Type |
+| --- | --- |
+| `name` | string |
+| `type` | string |
+| `version` | integer |
+| `updated_at` | timestamp or null |
+| `tables` | list of [OverviewTable](#overviewtable-type) |
 
 ### OverviewProject type
 
-| Field  | Type         |
-| ------ | ------------ |
-| `id`   | ID (`prj_…`) |
-| `name` | string       |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`prj_…`) |
+| `name` | string |
 
 ### OverviewRules type
 
-| Field    | Type           |
-| -------- | -------------- |
-| `read`   | list of string |
+| Field | Type |
+| --- | --- |
+| `read` | list of string |
 | `create` | list of string |
 | `update` | list of string |
 | `delete` | list of string |
 
 ### OverviewTable type
 
-| Field     | Type                                 |
-| --------- | ------------------------------------ |
-| `name`    | string                               |
-| `columns` | list of string                       |
-| `rules`   | [OverviewRules](#overviewrules-type) |
+| Field | Type |
+| --- | --- |
+| `name` | string |
+| `columns` | list of string |
+| `rules` | [OverviewRules](#overviewrules-type) |
 
 ### OverviewUrls type
 
-| Field     | Type           |
-| --------- | -------------- |
-| `api`     | string         |
-| `mcp`     | string or null |
-| `console` | string         |
+| Field | Type |
+| --- | --- |
+| `api` | string |
+| `mcp` | string or null |
+| `console` | string |
 
 ### PlatformBody type
 
-| Field        | Type         |
-| ------------ | ------------ |
-| `id`         | ID (`plt_…`) |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`plt_…`) |
 | `project_id` | ID (`prj_…`) |
-| `type`       | string       |
-| `name`       | string       |
-| `identifier` | string       |
-| `created_at` | timestamp    |
-| `updated_at` | timestamp    |
+| `type` | string |
+| `name` | string |
+| `identifier` | string |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
 
 ### ProjectBody type
 
-| Field             | Type         |
-| ----------------- | ------------ |
-| `id`              | ID (`prj_…`) |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`prj_…`) |
 | `organization_id` | ID (`org_…`) |
-| `name`            | string       |
-| `created_at`      | timestamp    |
-| `updated_at`      | timestamp    |
+| `name` | string |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |
 
 ### ProjectHealth type
 
-| Field    | Type                                     |
-| -------- | ---------------------------------------- |
-| `status` | string                                   |
+| Field | Type |
+| --- | --- |
+| `status` | string |
 | `issues` | list of [HealthIssue](#healthissue-type) |
 
 ### ProjectOverviewBody type
 
-| Field        | Type                                                       |
-| ------------ | ---------------------------------------------------------- |
-| `project`    | [OverviewProject](#overviewproject-type)                   |
-| `caller`     | [OverviewCaller](#overviewcaller-type)                     |
-| `urls`       | [OverviewUrls](#overviewurls-type)                         |
-| `databases`  | list of [OverviewDatabase](#overviewdatabase-type) or null |
-| `next_steps` | list of string                                             |
+| Field | Type |
+| --- | --- |
+| `project` | [OverviewProject](#overviewproject-type) |
+| `caller` | [OverviewCaller](#overviewcaller-type) |
+| `urls` | [OverviewUrls](#overviewurls-type) |
+| `databases` | list of [OverviewDatabase](#overviewdatabase-type) or null |
+| `next_steps` | list of string |
 
 ### ProjectUsage type
 
-| Field               | Type                                       |
-| ------------------- | ------------------------------------------ |
-| `window`            | string                                     |
-| `since`             | timestamp                                  |
-| `until`             | timestamp                                  |
-| `requests`          | integer                                    |
-| `errors`            | integer                                    |
-| `function_runs`     | integer                                    |
-| `function_failures` | integer                                    |
-| `hours`             | list of [UsageHour](#usagehour-type)       |
-| `users`             | [UsageUsers](#usageusers-type) or null     |
-| `storage`           | [UsageStorage](#usagestorage-type) or null |
-| `health`            | [ProjectHealth](#projecthealth-type)       |
-| `measured_at`       | timestamp or null                          |
+| Field | Type |
+| --- | --- |
+| `window` | string |
+| `since` | timestamp |
+| `until` | timestamp |
+| `requests` | integer |
+| `errors` | integer |
+| `function_runs` | integer |
+| `function_failures` | integer |
+| `hours` | list of [UsageHour](#usagehour-type) |
+| `users` | [UsageUsers](#usageusers-type) or null |
+| `storage` | [UsageStorage](#usagestorage-type) or null |
+| `health` | [ProjectHealth](#projecthealth-type) |
+| `measured_at` | timestamp or null |
 
 ### ProjectUsageList type
 
-| Field  | Type                                                     |
-| ------ | -------------------------------------------------------- |
+| Field | Type |
+| --- | --- |
 | `data` | list of [ProjectUsageSummary](#projectusagesummary-type) |
 
 ### ProjectUsageSummary type
 
-| Field           | Type                                 |
-| --------------- | ------------------------------------ |
-| `project_id`    | ID (`prj_…`)                         |
-| `requests`      | integer                              |
-| `errors`        | integer                              |
-| `users_total`   | integer or null                      |
-| `storage_bytes` | integer or null                      |
-| `health`        | [ProjectHealth](#projecthealth-type) |
-| `measured_at`   | timestamp or null                    |
+| Field | Type |
+| --- | --- |
+| `project_id` | ID (`prj_…`) |
+| `requests` | integer |
+| `errors` | integer |
+| `users_total` | integer or null |
+| `storage_bytes` | integer or null |
+| `health` | [ProjectHealth](#projecthealth-type) |
+| `measured_at` | timestamp or null |
 
 ### UsageHour type
 
-| Field               | Type      |
-| ------------------- | --------- |
-| `at`                | timestamp |
-| `requests`          | integer   |
-| `errors`            | integer   |
-| `function_runs`     | integer   |
-| `function_failures` | integer   |
+| Field | Type |
+| --- | --- |
+| `at` | timestamp |
+| `requests` | integer |
+| `errors` | integer |
+| `function_runs` | integer |
+| `function_failures` | integer |
 
 ### UsageStorage type
 
-| Field   | Type    |
-| ------- | ------- |
+| Field | Type |
+| --- | --- |
 | `bytes` | integer |
 | `files` | integer |
 
 ### UsageUsers type
 
-| Field    | Type    |
-| -------- | ------- |
-| `total`  | integer |
+| Field | Type |
+| --- | --- |
+| `total` | integer |
 | `active` | integer |

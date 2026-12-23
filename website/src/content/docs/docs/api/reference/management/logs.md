@@ -10,12 +10,12 @@ See [logs](/docs/start/logs/) and the [audit log](/docs/start/audit-log/).
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                                | Request                                 |
-| ---------------------------------------- | --------------------------------------- |
-| [`log.list`](#loglist)                   | `GET /v1/logs`                          |
-| [`log.explain`](#logexplain)             | `GET /v1/logs/requests/{request_id}`    |
-| [`audit_events.list`](#audit_eventslist) | `GET /v1/audit_events`                  |
-| [`audit_events.get`](#audit_eventsget)   | `GET /v1/audit_events/{audit_event_id}` |
+| Operation | Request |
+| --- | --- |
+| [`log.list`](#loglist) | `GET /v1/logs` |
+| [`log.explain`](#logexplain) | `GET /v1/logs/requests/{request_id}` |
+| [`audit_events.list`](#audit_eventslist) | `GET /v1/audit_events` |
+| [`audit_events.get`](#audit_eventsget) | `GET /v1/audit_events/{audit_event_id}` |
 
 ## log.list
 
@@ -29,16 +29,16 @@ GET /v1/logs
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter    | In    | Type                                  | What                                                                                                                             |
-| ------------ | ----- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `since`      | query | timestamp                             | Only entries at or after this time (RFC 3339 with an offset). Default: one hour before until, or the retention with request\_id. |
-| `until`      | query | timestamp                             | Only entries at or before this time (RFC 3339 with an offset). Default: now.                                                     |
-| `service`    | query | `api`, `functions`, `logs` or `sites` | Only entries of this service.                                                                                                    |
-| `level`      | query | `debug`, `info`, `warn` or `error`    | Only entries at this level or above.                                                                                             |
-| `request_id` | query | ID (`req_…`)                          | Only entries of this request (req\_...). The range may then span the whole retention.                                            |
-| `function`   | query | ID (`fnc_…`)                          | Only entries of this function (fnc\_...).                                                                                        |
-| `q`          | query | string                                | Only entries whose message holds this text, any case; % and \_ match themselves. At most 200 characters.                         |
-| `order`      | query | `desc` or `asc`                       | desc (newest first, the default) or asc.                                                                                         |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `since` | query | timestamp | Only entries at or after this time (RFC 3339 with an offset). Default: one hour before until, or the retention with request\_id. |
+| `until` | query | timestamp | Only entries at or before this time (RFC 3339 with an offset). Default: now. |
+| `service` | query | `api`, `functions`, `logs` or `sites` | Only entries of this service. |
+| `level` | query | `debug`, `info`, `warn` or `error` | Only entries at this level or above. |
+| `request_id` | query | ID (`req_…`) | Only entries of this request (req\_...). The range may then span the whole retention. |
+| `function` | query | ID (`fnc_…`) | Only entries of this function (fnc\_...). |
+| `q` | query | string | Only entries whose message holds this text, any case; % and \_ match themselves. At most 200 characters. |
+| `order` | query | `desc` or `asc` | desc (newest first, the default) or asc. |
 
 Answers `200` with [a page](/docs/api/pagination/) of [LogEntry](#logentry-type).
 
@@ -56,8 +56,8 @@ GET /v1/logs/requests/{request_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `logs.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter    | In   | Type         | What      |
-| ------------ | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `request_id` | path | ID (`req_…`) | Required. |
 
 Answers `200` with [RequestExplanation](#requestexplanation-type).
@@ -78,17 +78,17 @@ GET /v1/audit_events
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter        | In    | Type                                                                       | What                                                                                         |
-| ---------------- | ----- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `project_id`     | query | ID (`prj_…`)                                                               | Only events of this project (prj\_...), deleted or not.                                      |
-| `actor_type`     | query | `system`, `account`, `user`, `api_key`, `agent`, `anonymous` or `function` | Only events made by this kind of caller.                                                     |
-| `actor_id`       | query | string                                                                     | Only events made by this caller: an account, user, API key or agent ID.                      |
-| `action`         | query | string                                                                     | One action, such as api\_key.created, or a family ending in .\*, such as api\_key.\*.        |
-| `target_type`    | query | string                                                                     | Only events about this kind of thing, such as project or api\_key.                           |
-| `target_id`      | query | string                                                                     | Only events about this thing, by its ID or name. Needs target\_type. At most 255 characters. |
-| `occurred_from`  | query | timestamp                                                                  | Only events at or after this time (RFC 3339 with an offset).                                 |
-| `occurred_until` | query | timestamp                                                                  | Only events before this time (RFC 3339 with an offset). Must be after occurred\_from.        |
-| `request_id`     | query | ID (`req_…`)                                                               | Only events made by this request (req\_...).                                                 |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `project_id` | query | ID (`prj_…`) | Only events of this project (prj\_...), deleted or not. |
+| `actor_type` | query | `system`, `account`, `user`, `api_key`, `agent`, `anonymous` or `function` | Only events made by this kind of caller. |
+| `actor_id` | query | string | Only events made by this caller: an account, user, API key or agent ID. |
+| `action` | query | string | One action, such as api\_key.created, or a family ending in .\*, such as api\_key.\*. |
+| `target_type` | query | string | Only events about this kind of thing, such as project or api\_key. |
+| `target_id` | query | string | Only events about this thing, by its ID or name. Needs target\_type. At most 255 characters. |
+| `occurred_from` | query | timestamp | Only events at or after this time (RFC 3339 with an offset). |
+| `occurred_until` | query | timestamp | Only events before this time (RFC 3339 with an offset). Must be after occurred\_from. |
+| `request_id` | query | ID (`req_…`) | Only events made by this request (req\_...). |
 
 Answers `200` with [a page](/docs/api/pagination/) of [AuditEvent](#auditevent-type).
 
@@ -104,8 +104,8 @@ GET /v1/audit_events/{audit_event_id}
 
 **Who can call it:** A console or CLI sign in with the role `admin` or higher.
 
-| Parameter        | In   | Type         | What      |
-| ---------------- | ---- | ------------ | --------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `audit_event_id` | path | ID (`aud_…`) | Required. |
 
 Answers `200` with [AuditEvent](#auditevent-type).
@@ -118,11 +118,11 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### AuditActor type
 
-| Field  | Type                                   |
-| ------ | -------------------------------------- |
+| Field | Type |
+| --- | --- |
 | `type` | [AuditActorType](#auditactortype-type) |
-| `id`   | string or null                         |
-| `name` | string or null                         |
+| `id` | string or null |
+| `name` | string or null |
 
 ### AuditActorType type
 
@@ -130,82 +130,82 @@ One of `system`, `account`, `user`, `api_key`, `agent`, `anonymous`, `function`.
 
 ### AuditDiffBody type
 
-| Field    | Type     |
-| -------- | -------- |
+| Field | Type |
+| --- | --- |
 | `before` | any JSON |
-| `after`  | any JSON |
+| `after` | any JSON |
 
 ### AuditEvent type
 
-| Field             | Type                                         |
-| ----------------- | -------------------------------------------- |
-| `id`              | ID (`aud_…`)                                 |
-| `occurred_at`     | timestamp                                    |
-| `actor`           | [AuditActor](#auditactor-type)               |
-| `action`          | string                                       |
-| `target`          | [AuditTarget](#audittarget-type)             |
-| `organization_id` | ID (`org_…`) or null                         |
-| `project_id`      | ID (`prj_…`) or null                         |
-| `diff`            | [AuditDiffBody](#auditdiffbody-type) or null |
-| `ip`              | string or null                               |
-| `request_id`      | ID (`req_…`) or null                         |
-| `mcp_tool`        | string or null                               |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`aud_…`) |
+| `occurred_at` | timestamp |
+| `actor` | [AuditActor](#auditactor-type) |
+| `action` | string |
+| `target` | [AuditTarget](#audittarget-type) |
+| `organization_id` | ID (`org_…`) or null |
+| `project_id` | ID (`prj_…`) or null |
+| `diff` | [AuditDiffBody](#auditdiffbody-type) or null |
+| `ip` | string or null |
+| `request_id` | ID (`req_…`) or null |
+| `mcp_tool` | string or null |
 
 ### AuditTarget type
 
-| Field  | Type           |
-| ------ | -------------- |
-| `type` | string         |
-| `id`   | string or null |
+| Field | Type |
+| --- | --- |
+| `type` | string |
+| `id` | string or null |
 
 ### ExplainedError type
 
-| Field         | Type    |
-| ------------- | ------- |
-| `code`        | string  |
-| `status`      | integer |
-| `title`       | string  |
-| `description` | string  |
-| `hint`        | string  |
-| `docs_url`    | string  |
+| Field | Type |
+| --- | --- |
+| `code` | string |
+| `status` | integer |
+| `title` | string |
+| `description` | string |
+| `hint` | string |
+| `docs_url` | string |
 
 ### ExplainedRequest type
 
-| Field         | Type            |
-| ------------- | --------------- |
-| `at`          | timestamp       |
-| `method`      | string or null  |
-| `route`       | string or null  |
-| `operation`   | string or null  |
-| `status`      | integer or null |
+| Field | Type |
+| --- | --- |
+| `at` | timestamp |
+| `method` | string or null |
+| `route` | string or null |
+| `operation` | string or null |
+| `status` | integer or null |
 | `duration_ms` | integer or null |
-| `error_code`  | string or null  |
-| `actor_type`  | string or null  |
-| `actor_id`    | string or null  |
+| `error_code` | string or null |
+| `actor_type` | string or null |
+| `actor_id` | string or null |
 
 ### LogEntry type
 
-| Field         | Type                                 |
-| ------------- | ------------------------------------ |
-| `id`          | string                               |
-| `at`          | timestamp                            |
-| `service`     | string                               |
-| `level`       | string                               |
-| `message`     | string                               |
-| `request_id`  | string or null                       |
-| `fields`      | [LogFields](#logfields-type) or null |
-| `method`      | string or null                       |
-| `route`       | string or null                       |
-| `operation`   | string or null                       |
-| `status`      | integer or null                      |
-| `duration_ms` | integer or null                      |
-| `error_code`  | string or null                       |
-| `actor_type`  | string or null                       |
-| `actor_id`    | string or null                       |
-| `function_id` | string or null                       |
-| `run_id`      | string or null                       |
-| `stream`      | string or null                       |
-| `outcome`     | string or null                       |
+| Field | Type |
+| --- | --- |
+| `id` | string |
+| `at` | timestamp |
+| `service` | string |
+| `level` | string |
+| `message` | string |
+| `request_id` | string or null |
+| `fields` | [LogFields](#logfields-type) or null |
+| `method` | string or null |
+| `route` | string or null |
+| `operation` | string or null |
+| `status` | integer or null |
+| `duration_ms` | integer or null |
+| `error_code` | string or null |
+| `actor_type` | string or null |
+| `actor_id` | string or null |
+| `function_id` | string or null |
+| `run_id` | string or null |
+| `stream` | string or null |
+| `outcome` | string or null |
 
 ### LogFields type
 
@@ -213,11 +213,11 @@ A JSON object whose fields depend on your project.
 
 ### RequestExplanation type
 
-| Field                 | Type                                               |
-| --------------------- | -------------------------------------------------- |
-| `request_id`          | string                                             |
-| `summary`             | string                                             |
-| `request`             | [ExplainedRequest](#explainedrequest-type) or null |
-| `error`               | [ExplainedError](#explainederror-type) or null     |
-| `functions`           | list of [LogEntry](#logentry-type)                 |
-| `functions_truncated` | boolean                                            |
+| Field | Type |
+| --- | --- |
+| `request_id` | string |
+| `summary` | string |
+| `request` | [ExplainedRequest](#explainedrequest-type) or null |
+| `error` | [ExplainedError](#explainederror-type) or null |
+| `functions` | list of [LogEntry](#logentry-type) |
+| `functions_truncated` | boolean |

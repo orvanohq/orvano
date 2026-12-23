@@ -3,6 +3,9 @@ version: 1
 
 common_errors: [auth.required]
 
+callers:
+  gadget.get: api_key
+
 pages:
   - path: client/shop
     title: "Client API: shop"

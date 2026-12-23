@@ -105,6 +105,7 @@ A page keeps the address its first group gave it (`docs/start/mcp` stays under A
 |---|---|
 | `version` | `1` |
 | `common_errors` | the codes listed once on the first page and left out of each operation. Each must exist and be declared by an operation |
+| `callers` | the one kind of caller (`user`, `api_key` or `agent`) of an operation whose contract cannot say it: every client or server operation that needs a credential and no scope must be here, and one that refuses agents may be. An entry the contract does not have stops the run |
 | `pages[].path` | `<surface>/<name>`, the page's address under `docs/api/reference/` and the surface it shows |
 | `pages[].title`, `label`, `description` | the page's front matter; titles are unique across the map |
 | `pages[].intro` | Markdown at the top, linking to the guides |
@@ -116,7 +117,7 @@ A page keeps the address its first group gave it (`docs/start/mcp` stays under A
 |---|---|
 | Operation ID, summary, description, method, path | `openapi.json` `paths` |
 | Surface and group | `x-orvano-sdk` |
-| Who may call it | `security`, `x-orvano-role`, `x-orvano-scope`, `x-orvano-agent-scope` |
+| Who may call it | `security`, `x-orvano-role`, `x-orvano-scope`, `x-orvano-agent-scope`, and `callers` of the page map |
 | Idempotency, dry run, paging, a secret shown once | `x-orvano-sdk` flags |
 | MCP tool | `x-mcp` |
 | Parameters, body, answers, types | `parameters`, `requestBody`, `responses`, `components.schemas` |

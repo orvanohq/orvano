@@ -66,6 +66,7 @@ internal sealed partial class MarkdownReferenceTarget
         var entries = Operations(document).ToList();
         target.Place(entries, map);
         target.CheckCommonErrors(entries, errors, map);
+        target.CheckCallers(entries, map);
         var pages = new List<object>();
         foreach (var page in map.Pages)
         {
@@ -166,6 +167,30 @@ internal sealed partial class MarkdownReferenceTarget
             _problems.Add(new ContractProblem(_openApiFile, lost.First().Pointer,
                 $"The {Name(lost.Key.Surface)} group {lost.Key.Group} has no page in the API reference. Add it to a {Name(lost.Key.Surface)} page in {map.File}."));
         }
+    }
+
+    /// <summary>
+    /// A client or server operation that needs a credential but no scope takes one kind of caller, which the contract does not
+    /// name, so the map must. An entry for an operation that is gone, or for a management one, is a problem too.
+    /// </summary>
+    private void CheckCallers(List<Entry> entries, ReferenceMap map)
+    {
+        var open = entries.Where(e => e.Surface != Surface.Management).ToDictionary(Id, StringComparer.Ordinal);
+        foreach (var operation in map.Callers.Keys.Where(o => !open.ContainsKey(o)))
+        {
+            _problems.Add(new ContractProblem(map.File, "/callers/" + operation, $"The contract has no client or server operation {operation}."));
+        }
+
+        foreach (var (operation, entry) in open.Where(e => !map.Callers.ContainsKey(e.Key)))
+        {
+            var needsCredential = entry.Node["security"] is JsonArray security && security.OfType<JsonObject>().Any() && security.OfType<JsonObject>().All(s => s.Count > 0);
+            if (needsCredential && entry.Node["x-orvano-scope"]?.GetValue<string>() is null or "none")
+            {
+                _problems.Add(new ContractProblem(map.File, "/callers", $"{operation} needs a credential and no scope: say who may call it."));
+            }
+        }
+
+        static string Id(Entry entry) => entry.Node["operationId"]!.GetValue<string>();
     }
 
     private void CheckCommonErrors(List<Entry> entries, IReadOnlyList<ErrorRecord> errors, ReferenceMap map)
@@ -299,7 +324,7 @@ internal sealed partial class MarkdownReferenceTarget
             Summary = Text(node["summary"]!.GetValue<string>()),
             Description = Text(node["description"]?.GetValue<string>()),
             Request = $"{entry.Method} {entry.Path}",
-            Who = Who(entry, shared),
+            Who = Who(entry, shared, map),
             Takes = takes.Count > 0 ? "Takes " + Join(takes, "and") + "." : "",
             Rows = rows,
             Body = body,
@@ -313,7 +338,7 @@ internal sealed partial class MarkdownReferenceTarget
 
     // ---- Who may call it ----
 
-    private static string Who(Entry entry, HashSet<string?> shared)
+    private static string Who(Entry entry, HashSet<string?> shared, ReferenceMap map)
     {
         var security = entry.Node["security"] as JsonArray ?? [];
         var schemes = security.OfType<JsonObject>().SelectMany(s => s.Select(p => p.Key)).ToHashSet(StringComparer.Ordinal);
@@ -339,7 +364,18 @@ internal sealed partial class MarkdownReferenceTarget
             return who + "." + project;
         }
 
-        var key = scope is null or "none" ? "any API key or agent token" : $"an API key or agent token with the scope `{scope}`";
+        if (map.Callers.TryGetValue(entry.Node["operationId"]!.GetValue<string>(), out var only))
+        {
+            var held = scope is null or "none" ? "" : $" with the scope `{scope}`";
+            return only switch
+            {
+                "user" => "Only a signed in user, for themselves." + project,
+                "api_key" => $"Only an API key{held}. An agent token is refused." + project,
+                _ => $"Only an agent token{held}." + project,
+            };
+        }
+
+        var key = $"an API key or agent token with the scope `{scope}`";
         var callers = entry.Surface == Surface.Server ? Capital(key) : $"A signed in user, or {key}";
         return callers + (guests ? ". Guests may call it too: rules and settings decide what they get" : "") + "." + project;
     }

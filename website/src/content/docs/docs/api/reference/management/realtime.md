@@ -10,16 +10,16 @@ See [room rules](/docs/realtime/room-rules/) and [realtime in the console](/docs
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                                            | Request                                   |
-| ---------------------------------------------------- | ----------------------------------------- |
-| [`room_rule.list`](#room_rulelist)                   | `GET /v1/realtime/room_rules`             |
-| [`room_rule.create`](#room_rulecreate)               | `POST /v1/realtime/room_rules`            |
-| [`room_rule.get`](#room_ruleget)                     | `GET /v1/realtime/room_rules/{prefix}`    |
-| [`room_rule.update`](#room_ruleupdate)               | `PATCH /v1/realtime/room_rules/{prefix}`  |
-| [`room_rule.delete`](#room_ruledelete)               | `DELETE /v1/realtime/room_rules/{prefix}` |
-| [`realtime_stats.get`](#realtime_statsget)           | `GET /v1/realtime/stats`                  |
-| [`realtime_inspector.open`](#realtime_inspectoropen) | `POST /v1/realtime/inspector`             |
-| [`realtime_inspector.read`](#realtime_inspectorread) | `GET /v1/realtime/inspector/events`       |
+| Operation | Request |
+| --- | --- |
+| [`room_rule.list`](#room_rulelist) | `GET /v1/realtime/room_rules` |
+| [`room_rule.create`](#room_rulecreate) | `POST /v1/realtime/room_rules` |
+| [`room_rule.get`](#room_ruleget) | `GET /v1/realtime/room_rules/{prefix}` |
+| [`room_rule.update`](#room_ruleupdate) | `PATCH /v1/realtime/room_rules/{prefix}` |
+| [`room_rule.delete`](#room_ruledelete) | `DELETE /v1/realtime/room_rules/{prefix}` |
+| [`realtime_stats.get`](#realtime_statsget) | `GET /v1/realtime/stats` |
+| [`realtime_inspector.open`](#realtime_inspectoropen) | `POST /v1/realtime/inspector` |
+| [`realtime_inspector.read`](#realtime_inspectorread) | `GET /v1/realtime/inspector/events` |
 
 ## room_rule.list
 
@@ -53,11 +53,11 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field    | Type                   | What      |
-| -------- | ---------------------- | --------- |
-| `prefix` | string                 | Required. |
-| `join`   | list of string or null | -         |
-| `send`   | list of string or null | -         |
+| Field | Type | What |
+| --- | --- | --- |
+| `prefix` | string | Required. |
+| `join` | list of string or null | - |
+| `send` | list of string or null | - |
 
 Answers `201` with [RoomRule](#roomrule-type).
 
@@ -75,9 +75,9 @@ GET /v1/realtime/room_rules/{prefix}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `realtime.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
-| `prefix`  | path | string | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `prefix` | path | string | Required. |
 
 Answers `200` with [RoomRule](#roomrule-type).
 
@@ -95,16 +95,16 @@ PATCH /v1/realtime/room_rules/{prefix}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
-| `prefix`  | path | string | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `prefix` | path | string | Required. |
 
 The body is JSON:
 
-| Field  | Type                   | What |
-| ------ | ---------------------- | ---- |
-| `join` | list of string or null | -    |
-| `send` | list of string or null | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `join` | list of string or null | - |
+| `send` | list of string or null | - |
 
 Answers `200` with [RoomRule](#roomrule-type).
 
@@ -124,9 +124,9 @@ DELETE /v1/realtime/room_rules/{prefix}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In   | Type   | What      |
-| --------- | ---- | ------ | --------- |
-| `prefix`  | path | string | Required. |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `prefix` | path | string | Required. |
 
 Answers `204` with no body.
 
@@ -176,12 +176,12 @@ GET /v1/realtime/inspector/events
 
 **Who can call it:** A console or CLI sign in with the role `developer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In    | Type    | What                                                                                                                      |
-| --------- | ----- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `cursor`  | query | string  | Required. The cursor realtime\_inspector.open or the last read answered (ins\_...).                                       |
-| `limit`   | query | integer | The most events to answer: 1 to Realtime:InspectorMaxEvents (100 by default), which is also the default.                  |
-| `channel` | query | string  | Only events on this realtime channel: db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account. |
-| `types`   | query | string  | Only these event types, separated by commas, such as db.row.created,db.row.deleted.                                       |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `cursor` | query | string | Required. The cursor realtime\_inspector.open or the last read answered (ins\_...). |
+| `limit` | query | integer | The most events to answer: 1 to Realtime:InspectorMaxEvents (100 by default), which is also the default. |
+| `channel` | query | string | Only events on this realtime channel: db.{database}.{table}, db.{database}.{table}.{row id}, storage.{bucket} or account. |
+| `types` | query | string | Only these event types, separated by commas, such as db.row.created,db.row.deleted. |
 
 Answers `200` with [RealtimeInspectorPage](#realtimeinspectorpage-type).
 
@@ -197,61 +197,61 @@ A JSON object whose fields depend on your project.
 
 ### RealtimeCallerCounts type
 
-| Field      | Type    |
-| ---------- | ------- |
-| `users`    | integer |
-| `guests`   | integer |
+| Field | Type |
+| --- | --- |
+| `users` | integer |
+| `guests` | integer |
 | `api_keys` | integer |
-| `agents`   | integer |
+| `agents` | integer |
 
 ### RealtimeInspectorEvent type
 
-| Field         | Type                                           | What             |
-| ------------- | ---------------------------------------------- | ---------------- |
-| `id`          | ID (`evt_…`)                                   | -                |
-| `type`        | string                                         | -                |
-| `topic`       | string                                         | -                |
-| `occurred_at` | timestamp                                      | -                |
-| `channels`    | list of string                                 | -                |
-| `data`        | [InspectorEventData](#inspectoreventdata-type) | -                |
-| `truncated`   | boolean or null                                | May be left out. |
+| Field | Type | What |
+| --- | --- | --- |
+| `id` | ID (`evt_…`) | - |
+| `type` | string | - |
+| `topic` | string | - |
+| `occurred_at` | timestamp | - |
+| `channels` | list of string | - |
+| `data` | [InspectorEventData](#inspectoreventdata-type) | - |
+| `truncated` | boolean or null | May be left out. |
 
 ### RealtimeInspectorPage type
 
-| Field       | Type                                                           |
-| ----------- | -------------------------------------------------------------- |
-| `events`    | list of [RealtimeInspectorEvent](#realtimeinspectorevent-type) |
-| `cursor`    | string                                                         |
-| `caught_up` | boolean                                                        |
-| `gap`       | boolean                                                        |
+| Field | Type |
+| --- | --- |
+| `events` | list of [RealtimeInspectorEvent](#realtimeinspectorevent-type) |
+| `cursor` | string |
+| `caught_up` | boolean |
+| `gap` | boolean |
 
 ### RealtimeInspectorSession type
 
-| Field              | Type           |
-| ------------------ | -------------- |
-| `cursor`           | string or null |
-| `opened_at`        | timestamp      |
-| `expires_at`       | timestamp      |
-| `poll_interval_ms` | integer        |
-| `max_events`       | integer        |
+| Field | Type |
+| --- | --- |
+| `cursor` | string or null |
+| `opened_at` | timestamp |
+| `expires_at` | timestamp |
+| `poll_interval_ms` | integer |
+| `max_events` | integer |
 
 ### RealtimeStats type
 
-| Field              | Type                                               |
-| ------------------ | -------------------------------------------------- |
-| `connections`      | integer                                            |
-| `callers`          | [RealtimeCallerCounts](#realtimecallercounts-type) |
-| `subscriptions`    | integer                                            |
-| `presence_members` | integer                                            |
-| `scope`            | string                                             |
-| `measured_at`      | timestamp                                          |
+| Field | Type |
+| --- | --- |
+| `connections` | integer |
+| `callers` | [RealtimeCallerCounts](#realtimecallercounts-type) |
+| `subscriptions` | integer |
+| `presence_members` | integer |
+| `scope` | string |
+| `measured_at` | timestamp |
 
 ### RoomRule type
 
-| Field        | Type           |
-| ------------ | -------------- |
-| `prefix`     | string         |
-| `join`       | list of string |
-| `send`       | list of string |
-| `created_at` | timestamp      |
-| `updated_at` | timestamp      |
+| Field | Type |
+| --- | --- |
+| `prefix` | string |
+| `join` | list of string |
+| `send` | list of string |
+| `created_at` | timestamp |
+| `updated_at` | timestamp |

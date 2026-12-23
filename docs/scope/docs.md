@@ -23,12 +23,12 @@ The full public docs: structure, search and a generated API reference.
 **Done when:** the docs cover every v1 feature in a clear structure; search works; the API reference is generated from the contract; the site is live at `orvano.dev/docs`.
 Spec [0099](../specs/0099-docs-site-complete/index.md) · code in `website/`, `tools/Orvano.SdkGen/Reference/`
 - [x] Design it (spec): `/architect docs site complete`
-- [ ] Build it: `/develop docs site complete`
-  - [ ] The API reference and event list generated from the contract, compared in CI (AC-5 to AC-12)
-  - [ ] Structure: the sidebar groups, folded reference groups and the "View as Markdown" link (AC-1 to AC-4)
-  - [ ] Search and link tests, inside the docs and from the code that links to them (AC-13 to AC-15, AC-24, AC-25)
-  - [ ] Content: every wrong, stale and thin page, first app, settings, and lists compared with the code (AC-16 to AC-23)
-- [ ] Verify it: `/check verify docs site complete`
+- [x] Build it: `/develop docs site complete`
+  - [x] The API reference and event list generated from the contract, compared in CI (AC-5 to AC-12)
+  - [x] Structure: the sidebar groups, folded reference groups and the "View as Markdown" link (AC-1 to AC-4)
+  - [x] Search and link tests, inside the docs and from the code that links to them (AC-13 to AC-15, AC-24, AC-25)
+  - [x] Content: every wrong, stale and thin page, first app, settings, and lists compared with the code (AC-16 to AC-23)
+- [x] Verify it: `/check verify docs site complete`
 - [ ] Live at `orvano.dev/docs`: left open on purpose. No workflow deploys `website/` yet, because it needs a Cloudflare token only the maintainer can create, so the deploy is its own later piece
 
 ### 91. Machine readable docs · done

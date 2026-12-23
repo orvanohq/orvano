@@ -12,7 +12,7 @@ Every operation belongs to one surface, which says who it is for.
 
 | Surface | Who calls it | How to sign in |
 | --- | --- | --- |
-| Client | Your app, in the hands of its users | No credential for a guest, or `Authorization: Bearer` with the user's access token. A server side key works too. |
+| Client | Your app, in the hands of its users | No credential for a guest, or `Authorization: Bearer` with the user's access token. Many also take an API key or an agent token; each operation says who may call it. |
 | Server | Your own backend | `Authorization: Bearer` with an [API key](/docs/start/api-keys/) (`ork_…`) or an [agent token](/docs/start/agent-tokens/) (`ora_…`) that holds the scope. |
 | Management | The console, the CLI and agents | A console session, or `Authorization: Bearer` with a CLI login (`orl_…`) or an agent token. An API key is refused. |
 

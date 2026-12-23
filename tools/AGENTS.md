@@ -10,7 +10,8 @@ Repo tools that are not part of any shipped program. Today that is `Orvano.SdkGe
 |---|---|
 | `Orvano.SdkGen/Contract/` | The strict reader of `openapi.json`, `events.yaml` and `errors.yaml`; it collects every problem in one run, each with its JSON pointer |
 | `Orvano.SdkGen/Model/` | One model per target: the surface filter, what each target reaches, the name checks |
-| `Orvano.SdkGen/Targets/` | The eight targets (`ts-client`, `ts-server`, `ts-management`, `dart-client`, `dart-server`, from spec 0070 `cli` and `cli-docs`, and from spec 0073 `cs-server`, `CSharpSdkTarget`, language `CSharpSdk`, which writes `sdks/csharp/Orvano.Sdk/Generated/` and the fixture into `sdks/csharp/Orvano.Sdk.Tests/Fixture/Generated/`) and the view objects the templates read |
+| `Orvano.SdkGen/Targets/` | The nine targets (from spec 0099 `api-docs`, `MarkdownReferenceTarget` in `Reference/`; `ts-client`, `ts-server`, `ts-management`, `dart-client`, `dart-server`, from spec 0070 `cli` and `cli-docs`, and from spec 0073 `cs-server`, `CSharpSdkTarget`, language `CSharpSdk`, which writes `sdks/csharp/Orvano.Sdk/Generated/` and the fixture into `sdks/csharp/Orvano.Sdk.Tests/Fixture/Generated/`) and the view objects the templates read |
+| `Orvano.SdkGen/Reference/` | The API reference (spec 0099): `ReferenceMap` reads `website/api-reference.yaml` strictly, `MarkdownReferenceTarget` writes every operation and event type as Markdown pages under `website/src/content/docs/docs/api/reference/`. A new operation group goes on a page of the map, and a client or server operation with no scope names its caller under `callers`, or the run stops |
 | `Orvano.SdkGen/Cli/` | The CLI targets (spec 0070): `CommandMap` reads `cli/commands.yaml` strictly, `CliModelBuilder` places every management operation and refuses a shape the CLI runtime cannot drive, `CSharpCliTarget` writes `cli/Orvano.Cli/Generated/`, `MarkdownCliTarget` writes the command list page |
 | `Orvano.SdkGen/Templates/ts/`, `Templates/dart/`, `Templates/cli/`, `Templates/cs/` | The Scriban (`.sbn`) templates, embedded in the tool |
 | `Orvano.SdkGen/Output/` | Writes, removes or compares the owned folders |
@@ -69,6 +70,7 @@ No credible Scriban skill exists (searched 2026-12-05; the two found are tied to
 - [0022 Google and Apple sign in](../docs/specs/0022-google-apple-sign-in/index.md) (the OIDC stub)
 - [0026 Auth abuse protection](../docs/specs/0026-auth-abuse-protection/index.md) (the test server's forwarding key)
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md) (`alpha-gate/`)
+- [0099 Docs site complete](../docs/specs/0099-docs-site-complete/index.md) (the `api-docs` target)
 - [0081 Skills eval harness](../docs/specs/0081-skills-eval-harness/index.md) (`skills-eval/`)
 
 _Drafted by /sync from the introducing change, worth a quick human pass._

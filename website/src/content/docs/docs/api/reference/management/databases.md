@@ -10,24 +10,24 @@ See [databases](/docs/database/databases/), [tables and migrations](/docs/databa
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation                                                            | Request                                                  |
-| -------------------------------------------------------------------- | -------------------------------------------------------- |
-| [`project_database.list`](#project_databaselist)                     | `GET /v1/db/databases`                                   |
-| [`project_database.create`](#project_databasecreate)                 | `POST /v1/db/databases`                                  |
-| [`project_database.get`](#project_databaseget)                       | `GET /v1/db/databases/{database}`                        |
-| [`project_database.delete`](#project_databasedelete)                 | `DELETE /v1/db/databases/{database}`                     |
-| [`project_database.request_delete`](#project_databaserequest_delete) | `POST /v1/db/databases/{database}/request_delete`        |
-| [`migration.list`](#migrationlist)                                   | `GET /v1/db/{database}/migrations`                       |
-| [`migration.plan`](#migrationplan)                                   | `POST /v1/db/{database}/migrations`                      |
-| [`migration.get`](#migrationget)                                     | `GET /v1/db/{database}/migrations/{migration_id}`        |
-| [`migration.discard`](#migrationdiscard)                             | `DELETE /v1/db/{database}/migrations/{migration_id}`     |
-| [`migration.apply`](#migrationapply)                                 | `POST /v1/db/{database}/migrations/{migration_id}/apply` |
-| [`schema.get`](#schemaget)                                           | `GET /v1/db/{database}/schema`                           |
-| [`schema.stats`](#schemastats)                                       | `GET /v1/db/{database}/schema/stats`                     |
-| [`schema.types`](#schematypes)                                       | `GET /v1/db/{database}/types`                            |
-| [`table.get`](#tableget)                                             | `GET /v1/db/{database}/tables/{table}`                   |
-| [`table.plan_rules`](#tableplan_rules)                               | `POST /v1/db/{database}/tables/{table}/rules`            |
-| [`sql_query.run`](#sql_queryrun)                                     | `POST /v1/db/{database}/sql`                             |
+| Operation | Request |
+| --- | --- |
+| [`project_database.list`](#project_databaselist) | `GET /v1/db/databases` |
+| [`project_database.create`](#project_databasecreate) | `POST /v1/db/databases` |
+| [`project_database.get`](#project_databaseget) | `GET /v1/db/databases/{database}` |
+| [`project_database.delete`](#project_databasedelete) | `DELETE /v1/db/databases/{database}` |
+| [`project_database.request_delete`](#project_databaserequest_delete) | `POST /v1/db/databases/{database}/request_delete` |
+| [`migration.list`](#migrationlist) | `GET /v1/db/{database}/migrations` |
+| [`migration.plan`](#migrationplan) | `POST /v1/db/{database}/migrations` |
+| [`migration.get`](#migrationget) | `GET /v1/db/{database}/migrations/{migration_id}` |
+| [`migration.discard`](#migrationdiscard) | `DELETE /v1/db/{database}/migrations/{migration_id}` |
+| [`migration.apply`](#migrationapply) | `POST /v1/db/{database}/migrations/{migration_id}/apply` |
+| [`schema.get`](#schemaget) | `GET /v1/db/{database}/schema` |
+| [`schema.stats`](#schemastats) | `GET /v1/db/{database}/schema/stats` |
+| [`schema.types`](#schematypes) | `GET /v1/db/{database}/types` |
+| [`table.get`](#tableget) | `GET /v1/db/{database}/tables/{table}` |
+| [`table.plan_rules`](#tableplan_rules) | `POST /v1/db/{database}/tables/{table}/rules` |
+| [`sql_query.run`](#sql_queryrun) | `POST /v1/db/{database}/sql` |
 
 ## project_database.list
 
@@ -61,10 +61,10 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field  | Type               | What      |
-| ------ | ------------------ | --------- |
-| `name` | string             | Required. |
-| `type` | `postgres` or null | -         |
+| Field | Type | What |
+| --- | --- | --- |
+| `name` | string | Required. |
+| `type` | `postgres` or null | - |
 
 Answers `201` with [DatabaseInfo](#databaseinfo-type).
 
@@ -82,8 +82,8 @@ GET /v1/db/databases/{database}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `database.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter  | In   | Type   | What                                                                                                              |
-| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
 
 Answers `200` with [DatabaseInfo](#databaseinfo-type).
@@ -102,10 +102,10 @@ DELETE /v1/db/databases/{database}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter  | In    | Type   | What                                                                                                              |
-| ---------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------- |
-| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `confirm`  | query | string | Required. The database's name again, so a delete never happens by a slip. At most 32 characters.                  |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
+| `confirm` | query | string | Required. The database's name again, so a delete never happens by a slip. At most 32 characters. |
 
 Answers `204` with no body.
 
@@ -123,15 +123,15 @@ POST /v1/db/databases/{database}/request_delete
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter  | In   | Type   | What                                                                                                              |
-| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
 
 The body is JSON:
 
-| Field    | Type           | What |
-| -------- | -------------- | ---- |
-| `reason` | string or null | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `reason` | string or null | - |
 
 Answers `200` with [DeleteRequestAnswer](#deleterequestanswer-type).
 
@@ -151,10 +151,10 @@ GET /v1/db/{database}/migrations
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter  | In    | Type   | What                                                                                                              |
-| ---------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------- |
-| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `status`   | query | string | -                                                                                                                 |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
+| `status` | query | string | - |
 
 Answers `200` with [a page](/docs/api/pagination/) of [MigrationBody](#migrationbody-type).
 
@@ -172,16 +172,16 @@ POST /v1/db/{database}/migrations
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter  | In   | Type   | What                                                                                                              |
-| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
 
 The body is JSON:
 
-| Field         | Type                                                   | What      |
-| ------------- | ------------------------------------------------------ | --------- |
-| `description` | string or null                                         | -         |
-| `operations`  | list of [MigrationOperation](#migrationoperation-type) | Required. |
+| Field | Type | What |
+| --- | --- | --- |
+| `description` | string or null | - |
+| `operations` | list of [MigrationOperation](#migrationoperation-type) | Required. |
 
 Answers `201` with [MigrationBody](#migrationbody-type).
 
@@ -199,10 +199,10 @@ GET /v1/db/{database}/migrations/{migration_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `database.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter      | In   | Type         | What                                                                                                              |
-| -------------- | ---- | ------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `database`     | path | string       | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `migration_id` | path | ID (`mig_…`) | Required.                                                                                                         |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
+| `migration_id` | path | ID (`mig_…`) | Required. |
 
 Answers `200` with [MigrationBody](#migrationbody-type).
 
@@ -220,10 +220,10 @@ DELETE /v1/db/{database}/migrations/{migration_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter      | In   | Type         | What                                                                                                              |
-| -------------- | ---- | ------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `database`     | path | string       | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `migration_id` | path | ID (`mig_…`) | Required.                                                                                                         |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
+| `migration_id` | path | ID (`mig_…`) | Required. |
 
 Answers `204` with no body.
 
@@ -241,17 +241,17 @@ POST /v1/db/{database}/migrations/{migration_id}/apply
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter      | In   | Type         | What                                                                                                              |
-| -------------- | ---- | ------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `database`     | path | string       | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `migration_id` | path | ID (`mig_…`) | Required.                                                                                                         |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
+| `migration_id` | path | ID (`mig_…`) | Required. |
 
 The body is JSON:
 
-| Field     | Type                   | What |
-| --------- | ---------------------- | ---- |
-| `confirm` | list of string or null | -    |
-| `reason`  | string or null         | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `confirm` | list of string or null | - |
+| `reason` | string or null | - |
 
 Answers `200` with [MigrationBody](#migrationbody-type).
 
@@ -269,8 +269,8 @@ GET /v1/db/{database}/schema
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `database.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter  | In   | Type   | What                                                                                                              |
-| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
 
 Answers `200` with [SchemaBody](#schemabody-type).
@@ -289,8 +289,8 @@ GET /v1/db/{database}/schema/stats
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `database.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter  | In   | Type   | What                                                                                                              |
-| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
 
 Answers `200` with [SchemaStats](#schemastats-type).
@@ -307,10 +307,10 @@ GET /v1/db/{database}/types
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `database.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter  | In    | Type   | What                                                                                                              |
-| ---------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------- |
-| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `lang`     | query | string | Required.                                                                                                         |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
+| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
+| `lang` | query | string | Required. |
 
 Answers `200` with [DbTypes](#dbtypes-type).
 
@@ -328,10 +328,10 @@ GET /v1/db/{database}/tables/{table}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `database.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter  | In   | Type   | What                                                                                                              |
-| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table`    | path | string | Required.                                                                                                         |
+| `table` | path | string | Required. |
 
 Answers `200` with [TableModel](#tablemodel-type).
 
@@ -349,20 +349,20 @@ POST /v1/db/{database}/tables/{table}/rules
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter  | In   | Type   | What                                                                                                              |
-| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table`    | path | string | Required.                                                                                                         |
+| `table` | path | string | Required. |
 
 The body is JSON:
 
-| Field         | Type                   | What |
-| ------------- | ---------------------- | ---- |
-| `read`        | list of string or null | -    |
-| `create`      | list of string or null | -    |
-| `update`      | list of string or null | -    |
-| `delete`      | list of string or null | -    |
-| `description` | string or null         | -    |
+| Field | Type | What |
+| --- | --- | --- |
+| `read` | list of string or null | - |
+| `create` | list of string or null | - |
+| `update` | list of string or null | - |
+| `delete` | list of string or null | - |
+| `description` | string or null | - |
 
 Answers `201` with [MigrationBody](#migrationbody-type).
 
@@ -382,16 +382,16 @@ POST /v1/db/{database}/sql
 
 Takes [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter  | In   | Type   | What                                                                                                              |
-| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| Parameter | In | Type | What |
+| --- | --- | --- | --- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
 
 The body is JSON:
 
-| Field      | Type            | What                                 |
-| ---------- | --------------- | ------------------------------------ |
-| `sql`      | string          | Required. At most 100000 characters. |
-| `max_rows` | integer or null | 1 to 1000.                           |
+| Field | Type | What |
+| --- | --- | --- |
+| `sql` | string | Required. At most 100000 characters. |
+| `max_rows` | integer or null | 1 to 1000. |
 
 Answers `200` with [DbSqlResult](#dbsqlresult-type).
 
@@ -403,11 +403,11 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### AuditActor type
 
-| Field  | Type                                   |
-| ------ | -------------------------------------- |
+| Field | Type |
+| --- | --- |
 | `type` | [AuditActorType](#auditactortype-type) |
-| `id`   | string or null                         |
-| `name` | string or null                         |
+| `id` | string or null |
+| `name` | string or null |
 
 ### AuditActorType type
 
@@ -415,17 +415,17 @@ One of `system`, `account`, `user`, `api_key`, `agent`, `anonymous`, `function`.
 
 ### ColumnModel type
 
-| Field           | Type                                     | What             |
-| --------------- | ---------------------------------------- | ---------------- |
-| `name`          | string                                   | -                |
-| `type`          | [ColumnType](#columntype-type)           | -                |
-| `required`      | boolean                                  | -                |
-| `default`       | any JSON                                 | -                |
-| `values`        | list of string or null                   | -                |
-| `references`    | string or null                           | -                |
-| `on_delete`     | [OnDelete](#ondelete-type) or null       | -                |
-| `system`        | boolean                                  | -                |
-| `bucket`        | string or null                           | May be left out. |
+| Field | Type | What |
+| --- | --- | --- |
+| `name` | string | - |
+| `type` | [ColumnType](#columntype-type) | - |
+| `required` | boolean | - |
+| `default` | any JSON | - |
+| `values` | list of string or null | - |
+| `references` | string or null | - |
+| `on_delete` | [OnDelete](#ondelete-type) or null | - |
+| `system` | boolean | - |
+| `bucket` | string or null | May be left out. |
 | `on_row_delete` | [OnRowDelete](#onrowdelete-type) or null | May be left out. |
 
 ### ColumnType type
@@ -434,110 +434,110 @@ One of `text`, `integer`, `decimal`, `boolean`, `datetime`, `json`, `enum`, `fil
 
 ### DatabaseInfo type
 
-| Field         | Type         |
-| ------------- | ------------ |
-| `id`          | ID (`dbs_…`) |
-| `name`        | string       |
-| `type`        | string       |
-| `default`     | boolean      |
-| `table_count` | integer      |
-| `created_at`  | timestamp    |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`dbs_…`) |
+| `name` | string |
+| `type` | string |
+| `default` | boolean |
+| `table_count` | integer |
+| `created_at` | timestamp |
 
 ### DbSqlColumn type
 
-| Field  | Type   |
-| ------ | ------ |
+| Field | Type |
+| --- | --- |
 | `name` | string |
 | `type` | string |
 
 ### DbSqlResult type
 
-| Field              | Type                                     |
-| ------------------ | ---------------------------------------- |
-| `columns`          | list of [DbSqlColumn](#dbsqlcolumn-type) |
-| `rows`             | list of list of string or null           |
-| `row_count`        | integer                                  |
-| `truncated`        | boolean                                  |
-| `values_truncated` | boolean                                  |
-| `duration_ms`      | integer                                  |
+| Field | Type |
+| --- | --- |
+| `columns` | list of [DbSqlColumn](#dbsqlcolumn-type) |
+| `rows` | list of list of string or null |
+| `row_count` | integer |
+| `truncated` | boolean |
+| `values_truncated` | boolean |
+| `duration_ms` | integer |
 
 ### DbTypes type
 
-| Field            | Type    |
-| ---------------- | ------- |
-| `lang`           | string  |
+| Field | Type |
+| --- | --- |
+| `lang` | string |
 | `schema_version` | integer |
-| `file_name`      | string  |
-| `content`        | string  |
+| `file_name` | string |
+| `content` | string |
 
 ### DeleteRequestAnswer type
 
-| Field              | Type                                             |
-| ------------------ | ------------------------------------------------ |
+| Field | Type |
+| --- | --- |
 | `pending_approval` | [PendingApprovalBody](#pendingapprovalbody-type) |
 
 ### IndexModel type
 
-| Field     | Type           |
-| --------- | -------------- |
-| `name`    | string         |
+| Field | Type |
+| --- | --- |
+| `name` | string |
 | `columns` | list of string |
-| `unique`  | boolean        |
-| `system`  | boolean        |
+| `unique` | boolean |
+| `system` | boolean |
 
 ### MigrationBody type
 
-| Field              | Type                                                     |
-| ------------------ | -------------------------------------------------------- |
-| `id`               | ID (`mig_…`)                                             |
-| `status`           | string                                                   |
-| `stale`            | boolean                                                  |
-| `description`      | string or null                                           |
-| `operations`       | list of [MigrationOperation](#migrationoperation-type)   |
-| `sql`              | list of string                                           |
-| `warnings`         | list of [MigrationWarning](#migrationwarning-type)       |
-| `confirm`          | list of string                                           |
-| `destructive`      | boolean                                                  |
-| `tables`           | list of string                                           |
-| `base_version`     | integer                                                  |
-| `version`          | integer or null                                          |
-| `planned_by`       | [AuditActor](#auditactor-type)                           |
-| `applied_by`       | [AuditActor](#auditactor-type) or null                   |
-| `created_at`       | timestamp                                                |
-| `expires_at`       | timestamp                                                |
-| `applied_at`       | timestamp or null                                        |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`mig_…`) |
+| `status` | string |
+| `stale` | boolean |
+| `description` | string or null |
+| `operations` | list of [MigrationOperation](#migrationoperation-type) |
+| `sql` | list of string |
+| `warnings` | list of [MigrationWarning](#migrationwarning-type) |
+| `confirm` | list of string |
+| `destructive` | boolean |
+| `tables` | list of string |
+| `base_version` | integer |
+| `version` | integer or null |
+| `planned_by` | [AuditActor](#auditactor-type) |
+| `applied_by` | [AuditActor](#auditactor-type) or null |
+| `created_at` | timestamp |
+| `expires_at` | timestamp |
+| `applied_at` | timestamp or null |
 | `pending_approval` | [PendingApprovalBody](#pendingapprovalbody-type) or null |
 
 ### MigrationOperation type
 
-| Field           | Type                                               | What             |
-| --------------- | -------------------------------------------------- | ---------------- |
-| `type`          | string                                             | -                |
-| `table`         | string or null                                     | May be left out. |
-| `new_name`      | string or null                                     | May be left out. |
-| `column`        | string or null                                     | May be left out. |
-| `column_type`   | string or null                                     | May be left out. |
-| `required`      | boolean or null                                    | May be left out. |
-| `default`       | any JSON                                           | May be left out. |
-| `drop_default`  | boolean or null                                    | May be left out. |
-| `values`        | list of string or null                             | May be left out. |
-| `references`    | string or null                                     | May be left out. |
-| `on_delete`     | string or null                                     | May be left out. |
-| `bucket`        | string or null                                     | May be left out. |
-| `on_row_delete` | string or null                                     | May be left out. |
-| `unique`        | boolean or null                                    | May be left out. |
-| `columns`       | list of string or null                             | May be left out. |
-| `index`         | string or null                                     | May be left out. |
-| `rules`         | [TableRulesChange](#tableruleschange-type) or null | May be left out. |
+| Field | Type | What |
+| --- | --- | --- |
+| `type` | string | - |
+| `table` | string or null | May be left out. |
+| `new_name` | string or null | May be left out. |
+| `column` | string or null | May be left out. |
+| `column_type` | string or null | May be left out. |
+| `required` | boolean or null | May be left out. |
+| `default` | any JSON | May be left out. |
+| `drop_default` | boolean or null | May be left out. |
+| `values` | list of string or null | May be left out. |
+| `references` | string or null | May be left out. |
+| `on_delete` | string or null | May be left out. |
+| `bucket` | string or null | May be left out. |
+| `on_row_delete` | string or null | May be left out. |
+| `unique` | boolean or null | May be left out. |
+| `columns` | list of string or null | May be left out. |
+| `index` | string or null | May be left out. |
+| `rules` | [TableRulesChange](#tableruleschange-type) or null | May be left out. |
 
 ### MigrationWarning type
 
-| Field       | Type    |
-| ----------- | ------- |
+| Field | Type |
+| --- | --- |
 | `operation` | integer |
-| `kind`      | string  |
-| `target`    | string  |
-| `message`   | string  |
+| `kind` | string |
+| `target` | string |
+| `message` | string |
 
 ### OnDelete type
 
@@ -549,56 +549,56 @@ One of `keep`, `delete`.
 
 ### PendingApprovalBody type
 
-| Field        | Type         |
-| ------------ | ------------ |
-| `id`         | ID (`apr_…`) |
-| `status`     | string       |
-| `expires_at` | timestamp    |
+| Field | Type |
+| --- | --- |
+| `id` | ID (`apr_…`) |
+| `status` | string |
+| `expires_at` | timestamp |
 
 ### SchemaBody type
 
-| Field        | Type                                   |
-| ------------ | -------------------------------------- |
-| `version`    | integer                                |
-| `updated_at` | timestamp or null                      |
-| `tables`     | list of [TableModel](#tablemodel-type) |
+| Field | Type |
+| --- | --- |
+| `version` | integer |
+| `updated_at` | timestamp or null |
+| `tables` | list of [TableModel](#tablemodel-type) |
 
 ### SchemaStats type
 
-| Field    | Type                                   |
-| -------- | -------------------------------------- |
+| Field | Type |
+| --- | --- |
 | `tables` | list of [TableStats](#tablestats-type) |
 
 ### TableModel type
 
-| Field     | Type                                     |
-| --------- | ---------------------------------------- |
-| `name`    | string                                   |
+| Field | Type |
+| --- | --- |
+| `name` | string |
 | `columns` | list of [ColumnModel](#columnmodel-type) |
-| `indexes` | list of [IndexModel](#indexmodel-type)   |
-| `rules`   | [TableRules](#tablerules-type)           |
+| `indexes` | list of [IndexModel](#indexmodel-type) |
+| `rules` | [TableRules](#tablerules-type) |
 
 ### TableRules type
 
-| Field    | Type           |
-| -------- | -------------- |
-| `read`   | list of string |
+| Field | Type |
+| --- | --- |
+| `read` | list of string |
 | `create` | list of string |
 | `update` | list of string |
 | `delete` | list of string |
 
 ### TableRulesChange type
 
-| Field    | Type                   | What             |
-| -------- | ---------------------- | ---------------- |
-| `read`   | list of string or null | May be left out. |
+| Field | Type | What |
+| --- | --- | --- |
+| `read` | list of string or null | May be left out. |
 | `create` | list of string or null | May be left out. |
 | `update` | list of string or null | May be left out. |
 | `delete` | list of string or null | May be left out. |
 
 ### TableStats type
 
-| Field          | Type    |
-| -------------- | ------- |
-| `name`         | string  |
+| Field | Type |
+| --- | --- |
+| `name` | string |
 | `row_estimate` | integer |

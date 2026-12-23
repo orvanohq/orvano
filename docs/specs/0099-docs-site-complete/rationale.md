@@ -176,6 +176,10 @@ Correct as they are, checked claim by claim: the pages marked good.
 
 Read on 2026-12-22 by a different model from the one that wrote the spec. It found twelve gaps, all resolved in the spec: links from the server's embedded docs to generated pages (now AC-25), the rule for which outside addresses count (AC-15), the named way to rank the reference lower (AC-13), how the `llms-small.txt` exclusions are built (AC-12), the exact set and defaults of the settings page (AC-19), the files a build may write (AC-24), how the MCP tables are compared (AC-20), the order of the sidebar and the new pages (*Build plan*), the content of the first app (*First app*), the event table's format (AC-21), what counts as a link (AC-14), and which gaps stay (*Known gaps*).
 
+## Review
+
+A fresh model reviewed the built change on 2026-12-22 against the code. It found seven things, all fixed: the reference said too broadly who may call an operation that needs no scope (now `callers` in the page map, which the generator demands), the settings page left out Coolify, the backup folder's owner on Coolify, `compose.yaml` and `Caddyfile` replaced by an upgrade of a hand made install, email an agent never sends, the mode of a hand made `.env`, and an MCP claim that was too wide.
+
 ## References
 
 - [0085 Machine readable docs](../0085-machine-readable-docs/index.md), [0070 Full CLI command set](../0070-full-cli-command-set/index.md) (the `cli-docs` target), [0015 SDK generator](../0015-sdk-generator/index.md), [0069 MCP resources and prompts](../0069-mcp-resources-prompts/index.md) (the server's docs pack), [0004 Docs site skeleton](../0004-docs-site-skeleton/index.md)
