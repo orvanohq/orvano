@@ -8,7 +8,7 @@ using System.Text.Json.Serialization.Metadata;
 namespace Orvano.Executor.Docker;
 
 /// <summary>
-/// The executor's only way to Docker (spec 0053): a small client for the Engine API routes the socket proxy allows,
+/// The executor's only way to Docker (spec 0053): a small client for the Engine API routes docker-guard and the socket proxy allow,
 /// always on API version 1.44, over <c>Executor:Docker:Url</c>. Containers, networks and images are always named in
 /// paths by their <c>orvano-sb-</c> names, never by ID, because the proxy allows only those names.
 /// </summary>
@@ -244,7 +244,15 @@ internal sealed class DockerClient(HttpClient http, Microsoft.Extensions.Options
         var started = Stopwatch.GetTimestamp();
         try
         {
-            return await http.SendAsync(request, completion, timeout.Token);
+            var response = await http.SendAsync(request, completion, timeout.Token);
+            if (response.StatusCode == HttpStatusCode.BadGateway)
+            {
+                // docker-guard answers for a socket proxy it cannot reach, and the socket proxy for a silent Docker.
+                response.Dispose();
+                throw new DockerUnavailableException($"{method} {Route(path)} found no Docker behind docker-guard", null);
+            }
+
+            return response;
         }
         catch (HttpRequestException e)
         {
@@ -324,6 +332,5 @@ internal sealed class DockerException(HttpStatusCode status, string message) : E
     public HttpStatusCode Status { get; } = status;
 }
 
-/// <summary>The socket proxy could not be reached.</summary>
-/// <summary>Docker did not answer through the socket proxy; the message names the call and how long it waited.</summary>
-internal sealed class DockerUnavailableException(string message, Exception inner) : Exception(message, inner);
+/// <summary>Docker did not answer through docker-guard and the socket proxy; the message names the call and how long it waited.</summary>
+internal sealed class DockerUnavailableException(string message, Exception? inner) : Exception(message, inner);

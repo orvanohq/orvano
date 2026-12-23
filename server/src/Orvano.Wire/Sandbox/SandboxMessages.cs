@@ -210,7 +210,7 @@ public sealed record SandboxBuildLine(
 public sealed record SandboxImage(string ImageId);
 
 /// <summary>What the executor knows about Docker and its own containers (<c>GET /v1/sandbox/status</c>).</summary>
-/// <param name="Docker">Docker through the socket proxy.</param>
+/// <param name="Docker">Docker through docker-guard and the socket proxy.</param>
 /// <param name="Runtime">The configured container runtime.</param>
 /// <param name="WarmContainers">Run containers waiting for a call.</param>
 /// <param name="BusyContainers">Run containers serving a call or starting.</param>
@@ -230,7 +230,7 @@ public sealed record SandboxStatus(
 }
 
 /// <summary>Docker as the executor sees it.</summary>
-/// <param name="Reachable">Whether the socket proxy answered.</param>
+/// <param name="Reachable">Whether Docker answered through docker-guard and the socket proxy.</param>
 /// <param name="Supported">Whether the engine is 25.0.5 or newer.</param>
 /// <param name="EngineVersion">The engine version, or null when not reachable.</param>
 /// <param name="ApiVersion">The engine's newest API version, or null.</param>

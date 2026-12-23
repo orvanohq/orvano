@@ -207,7 +207,7 @@ public sealed class NextSiteTests(SandboxEnvironment sandbox)
     }
 
     /// <summary>
-    /// AC-13: from inside the app, no direct connect reaches Postgres, the executors, the socket proxy, another project's
+    /// AC-13: from inside the app, no direct connect reaches Postgres, the executors, docker-guard, the socket proxy, another project's
     /// container or a public address, and the proxy refuses a private one (fetch tunnels, so its refusal arrives as an error). Each live target is first reached by a control
     /// container outside the sandbox, so a failure is the wall and not a dead target.
     /// </summary>
@@ -215,11 +215,13 @@ public sealed class NextSiteTests(SandboxEnvironment sandbox)
         Func<string, string?, string, int, IReadOnlyList<SandboxHeader>?, IReadOnlyDictionary<string, string>?, SandboxSiteRequest> request)
     {
         var postgres = await SandboxEnvironment.AddressOnAsync(sandbox.Postgres, sandbox.DataNetwork);
-        var proxy = await SandboxEnvironment.AddressOnAsync(sandbox.Proxy, sandbox.DockerNetwork);
+        var proxy = await SandboxEnvironment.AddressOnAsync(sandbox.Proxy, sandbox.SocketNetwork);
+        var guard = await SandboxEnvironment.AddressOnAsync(sandbox.Guard, sandbox.DockerNetwork);
         var mainExecutor = await SandboxEnvironment.AddressOnAsync(sandbox.Executor, sandbox.ExecutorNetwork);
         var thisExecutor = await SandboxEnvironment.AddressOnAsync(executor, sandbox.DockerNetwork);
         Assert.Equal(0, (await SandboxEnvironment.RunControlAsync(sandbox.DataNetwork, "sh", "-c", $"nc -z -w 3 {postgres} 5432")).ExitCode);
-        Assert.Equal(0, (await SandboxEnvironment.RunControlAsync(sandbox.DockerNetwork, "sh", "-c", $"nc -z -w 3 {proxy} 2375")).ExitCode);
+        Assert.Equal(0, (await SandboxEnvironment.RunControlAsync(sandbox.SocketNetwork, "sh", "-c", $"nc -z -w 3 {proxy} 2375")).ExitCode);
+        Assert.Equal(0, (await SandboxEnvironment.RunControlAsync(sandbox.DockerNetwork, "sh", "-c", $"nc -z -w 3 {guard} 2375")).ExitCode);
 
         // Another project's container on this executor: the node22 starter, built and called once so it stays warm.
         var other = ProjectId.New().ToString();
@@ -230,7 +232,7 @@ public sealed class NextSiteTests(SandboxEnvironment sandbox)
         var neighbourAddress = inspect.GetProperty("NetworkSettings").GetProperty("Networks").EnumerateObject().Single().Value.GetProperty("IPAddress").GetString()!;
         try
         {
-            foreach (var target in new[] { $"{postgres}:5432", $"{proxy}:2375", $"{mainExecutor}:8080", $"{thisExecutor}:8080", $"{neighbourAddress}:8080",
+            foreach (var target in new[] { $"{postgres}:5432", $"{proxy}:2375", $"{guard}:2375", $"{mainExecutor}:8080", $"{thisExecutor}:8080", $"{neighbourAddress}:8080",
                 "1.1.1.1:443", "169.254.169.254:80" })
             {
                 var probe = JsonDocument.Parse((await SendAsync(client, request("/api/probe", $"tcp={Uri.EscapeDataString(target)}", "GET", 30_000, null, null))).Text);

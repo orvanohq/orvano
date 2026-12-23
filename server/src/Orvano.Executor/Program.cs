@@ -1,11 +1,13 @@
 // The orvano executor (spec 0053): builds and runs function code in hardened containers on per project internal
-// networks, reaches Docker only through the socket proxy, and is the only way out of a sandbox (its egress proxy).
+// networks, reaches Docker only through docker-guard and the socket proxy behind it (spec 0101), and is the only way out
+// of a sandbox (its egress proxy). Started with the argument docker-guard, it is that guard instead.
 
 using Microsoft.Extensions.Options;
 using Orvano.Executor;
 using Orvano.Executor.Api;
 using Orvano.Executor.Docker;
 using Orvano.Executor.Egress;
+using Orvano.Executor.Guard;
 using Orvano.Executor.Sandbox;
 
 // The container health probe runs before any host is built (spec 0002, "The healthcheck argument").
@@ -18,8 +20,14 @@ if (HealthProbe.IsRequested(args))
 if (File.Exists("/var/run/docker.sock") || Directory.Exists("/var/run/docker.sock"))
 {
     await Console.Error.WriteLineAsync("The executor refuses to start: /var/run/docker.sock exists in its file system. " +
-        "Mount the Docker socket only into docker-socket-proxy and set Executor:Docker:Url to the proxy.");
+        "Mount the Docker socket only into docker-socket-proxy and set Executor:Docker:Url to docker-guard.");
     return 1;
+}
+
+// The guard in front of the socket proxy (spec 0101, AC-12): the same image, a container and a process of its own.
+if (GuardHost.IsRequested(args))
+{
+    return await GuardHost.RunAsync(args[1..]);
 }
 
 var builder = WebApplication.CreateBuilder(args);
@@ -101,6 +109,7 @@ builder.Services.AddSingleton<SandboxContainers>();
 builder.Services.AddSingleton<RunPool>();
 builder.Services.AddSingleton<ContainerDeath>();
 builder.Services.AddSingleton<RunInvoker>();
+builder.Services.AddSingleton<BuildDiskQuota>();
 builder.Services.AddSingleton<BuildRunner>();
 builder.Services.AddSingleton<Purger>();
 builder.Services.AddSingleton<ImageLookup>();

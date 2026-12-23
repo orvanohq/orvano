@@ -88,7 +88,7 @@ internal sealed partial class BuildJob(
     private static readonly string[] RetryCodes =
     [
         SandboxErrors.Busy.Code, SandboxErrors.DockerUnavailable.Code, SandboxErrors.RuntimeUnavailable.Code, SandboxErrors.DockerTooOld.Code,
-        SandboxErrors.BaseImageUnavailable.Code, SandboxErrors.BuildExists.Code,
+        SandboxErrors.DiskQuotaUnavailable.Code, SandboxErrors.BaseImageUnavailable.Code, SandboxErrors.BuildExists.Code,
     ];
 
     public async Task HandleAsync(JobContext<RunBuild> job, CancellationToken cancellationToken)

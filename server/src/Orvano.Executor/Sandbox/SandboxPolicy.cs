@@ -19,6 +19,9 @@ internal sealed record ContainerPlan
     public required int MemoryMb { get; init; }
     public required double Cpus { get; init; }
     public required IReadOnlyList<string> Cmd { get; init; }
+
+    /// <summary>Whether Docker is asked to hold a build's writable layer to <c>Builds:MaxDiskMb</c> (<see cref="BuildDiskQuota"/>).</summary>
+    public bool DiskQuota { get; init; }
     public IReadOnlyDictionary<string, string>? Env { get; init; }
 }
 
@@ -75,7 +78,8 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
                 MemorySwap = memory,
                 NanoCpus = (long)Math.Round(plan.Cpus * 1_000_000_000),
                 PidsLimit = build ? s.Builds.PidsLimit : s.Sandbox.PidsLimit,
-                Ulimits = [new DockerUlimit("nofile", 1024, 1024)],
+                Ulimits = Ulimits(build),
+                StorageOpt = build && plan.DiskQuota ? new() { ["size"] = DiskSize() } : null,
                 OomScoreAdj = 500,
                 RestartPolicy = new RestartPolicy("no"),
                 AutoRemove = false,
@@ -90,6 +94,16 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
         Check(body, plan);
         return body;
     }
+
+    /// <summary>1,024 open files, and for a build no single file past its disk cap (spec 0101, AC-5), whatever Docker's storage driver.</summary>
+    private List<DockerUlimit> Ulimits(bool build)
+    {
+        var files = new DockerUlimit("nofile", 1024, 1024);
+        var size = Settings.Builds.MaxDiskMb * 1024L * 1024;
+        return build ? [files, new DockerUlimit("fsize", size, size)] : [files];
+    }
+
+    private string DiskSize() => Settings.Builds.MaxDiskMb.ToString(CultureInfo.InvariantCulture) + "m";
 
     /// <summary>The variables the sandbox sets itself, in order, before the function's own.</summary>
     private List<string> FixedEnv(ContainerPlan plan)
@@ -153,7 +167,7 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
         Require(h.CapDrop is ["ALL"], "CapDrop");
         Require(h.SecurityOpt is ["no-new-privileges:true", "seccomp=builtin"], "SecurityOpt");
         Require(h.Binds is null && h.Mounts is null && h.Devices is null && h.VolumesFrom is null && h.Links is null
-                && h.ExtraHosts is null && h.Dns is null && h.Sysctls is null && h.PortBindings is null && h.StorageOpt is null
+                && h.ExtraHosts is null && h.Dns is null && h.Sysctls is null && h.PortBindings is null
                 && h.GroupAdd is null && !h.PublishAllPorts, "mounts, devices, ports and host entries");
         Require(h.NetworkMode == plan.Network, "NetworkMode");
         Require(IsPrivate(h.PidMode) && IsPrivate(h.IpcMode) && IsPrivate(h.UTSMode) && h.UsernsMode is null or "" && IsPrivate(h.CgroupnsMode),
@@ -163,7 +177,8 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
         Require(h.Memory == memory && h.MemorySwap == memory && memory > 0, "Memory");
         Require(h.NanoCpus == (long)Math.Round(plan.Cpus * 1_000_000_000) && h.NanoCpus > 0, "NanoCpus");
         Require(h.PidsLimit == (build ? s.Builds.PidsLimit : s.Sandbox.PidsLimit), "PidsLimit");
-        Require(h.Ulimits is [{ Name: "nofile", Soft: 1024, Hard: 1024 }], "Ulimits");
+        Require(h.Ulimits is not null && h.Ulimits.SequenceEqual(Ulimits(build)), "Ulimits");
+        Require(build && plan.DiskQuota ? h.StorageOpt is { Count: 1 } o && o.GetValueOrDefault("size") == DiskSize() : h.StorageOpt is null, "StorageOpt");
         Require(h.OomScoreAdj == 500 && h.OomKillDisable is null, "OomScoreAdj");
         Require(h.RestartPolicy is { Name: "no" } && !h.AutoRemove, "RestartPolicy");
         Require(h.LogConfig is { Type: "json-file", Config.Count: 2 } log

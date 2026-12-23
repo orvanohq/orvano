@@ -120,7 +120,7 @@ internal static class ServerUpgrade
         if (!resume)
         {
             var services = await stack.ServicesAsync(cancellationToken).ConfigureAwait(false);
-            var waiting = ServerStack.Services.Where(name => services.FirstOrDefault(s => s.Service == name) is not { Healthy: true }).ToList();
+            var waiting = stack.Expected().Where(name => services.FirstOrDefault(s => s.Service == name) is not { Healthy: true }).ToList();
             if (waiting.Count > 0)
             {
                 throw UpgradeErrors.Blocked("stack_unhealthy", $"{Join(waiting)} {(waiting.Count == 1 ? "is" : "are")} not running healthy.",
@@ -158,6 +158,7 @@ internal static class ServerUpgrade
             [
                 $"stage the {to} compose.yaml, Caddyfile and upgrade.env in {stagedDir}{(additions.Count == 0 ? "" : $" (new settings: {string.Join(", ", additions.Select(a => a.Name))})")}",
                 $"pull the {to} images and run instance status in one: not run in a dry run",
+                $"make and remove the Docker network {ServerIpv6.Network} to see whether Docker has IPv6; if not, add {ServerEnv.Ipv6}=false to .env",
                 "ask for the typed word upgrade, unless --yes",
                 "stop orvano (Caddy answers 502 for the API, functions and server rendered sites until it starts again)",
                 $"back up the database and files with the {from} image (kind pre_upgrade)",
@@ -166,6 +167,13 @@ internal static class ServerUpgrade
                 "start the stack and wait until every service is healthy and orvano answers /readyz",
             ]);
             return;
+        }
+
+        // A server from before IPv6 gets it, unless its Docker refuses; a value already in .env stays (spec 0101, AC-4).
+        if (!ServerEnv.Read(File.ReadAllText(folder.EnvPath)).ContainsKey(ServerEnv.Ipv6)
+            && !await ServerIpv6.SupportedAsync(context, cancellationToken).ConfigureAwait(false))
+        {
+            additions = [.. additions, (ServerEnv.Ipv6, "false")];
         }
 
         var stagingRoot = Path.Combine(folder.Dir, UpgradeFiles.StagingFolder);
@@ -274,11 +282,11 @@ internal static class ServerUpgrade
         return ServerBackups.Parse(outcome, ServerJsonContext.Default.InstanceStatus);
     }
 
-    /// <summary>Whether all five services run, healthy where they have a health check.</summary>
+    /// <summary>Whether every service runs, healthy where they have a health check.</summary>
     public static async Task<bool> AllHealthyAsync(ServerStack stack, CancellationToken cancellationToken)
     {
         var services = await stack.ServicesAsync(cancellationToken).ConfigureAwait(false);
-        return ServerStack.Services.All(name => services.FirstOrDefault(s => s.Service == name) is { Healthy: true });
+        return stack.Expected().All(name => services.FirstOrDefault(s => s.Service == name) is { Healthy: true });
     }
 
     /// <summary>The tag of an image reference (<c>ghcr.io/orvanohq/orvano:0.4.0</c> → <c>0.4.0</c>), or null.</summary>
@@ -487,6 +495,7 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
                 $"A slow start can still recover: check it with {session.Command("status")}. Run {session.Command("upgrade")} again to wait once more, or go back to {from} with {session.Command("rollback")} (writes since the backup are lost).");
         }
 
+        await ServerIpv6.NoticeOldNetworkAsync(context, Folder, cancellationToken).ConfigureAwait(false);
         Save(_record with { Stage = UpgradeStages.Started, Status = UpgradeStatuses.Succeeded, FailureReason = null, FinishedAt = Now });
         var result = new ServerUpgradeResult(from, to, _record.BackupId, _record.BackupExpiresAt, applied, session.Command("rollback"));
         context.Output.Result(result, ServerJsonContext.Default.ServerUpgradeResult, text =>

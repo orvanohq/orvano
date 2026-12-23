@@ -712,6 +712,35 @@ public sealed class ServerInitCommandTests : IDisposable
         Assert.Contains("logs", (string?)_cli.ErrorJson["error"]!["hint"], StringComparison.Ordinal);
     }
 
+    // Spec 0101, AC-13: the one shot service that gives Caddy its volumes ends on purpose, but only a good end counts.
+    [Fact]
+    public async Task A_one_shot_service_that_failed_fails_the_start()
+    {
+        FreshApi();
+        _cli.Docker.VolumesExitCode = 1;
+
+        var code = await RunAsync([.. Flags("--no-smtp"), "--json"]);
+
+        Assert.Equal(ExitCodes.Failed, code);
+        Assert.Contains("caddy-volumes stopped", (string?)_cli.ErrorJson["error"]!["detail"], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("could not find an available, non-overlapping IPv6 address pool among the defaults to assign to the network")]
+    public async Task A_fresh_install_turns_ipv6_off_only_where_docker_refuses_it(string? refused)
+    {
+        FreshApi();
+        _cli.TlsOk = true;
+        _cli.Docker.Ipv6Error = refused;
+
+        Assert.Equal(0, await RunAsync(Flags("--no-smtp")));
+
+        var env = ServerEnv.Read(await File.ReadAllTextAsync(Path.Combine(Dir, ".env"), TestContext.Current.CancellationToken));
+        Assert.Equal(refused is null ? null : "false", env.GetValueOrDefault("ORVANO_IPV6"));
+        Assert.Equal(refused is not null, _cli.Error.Contains("ORVANO_IPV6=false", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task The_deadline_fails_the_start_naming_the_services()
     {

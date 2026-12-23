@@ -148,7 +148,7 @@ public sealed class WebhookDeliveryTests(PostgresFixture postgres) : IClassFixtu
     [Fact]
     public async Task A_name_that_resolves_to_a_private_address_at_send_time_is_refused_before_any_byte()
     {
-        var (host, owner, admin) = await StartWithDnsAsync(new Dictionary<string, string> { ["Webhooks:AllowPrivateRanges"] = "" }, "8.8.8.8", "127.0.0.1");
+        var (host, owner, admin) = await StartWithDnsAsync(new Dictionary<string, string> { ["Webhooks:AllowPrivateRanges"] = "192.168.99.0/24" }, "8.8.8.8", "127.0.0.1");
         await using var _h = host;
         using var client = host.Client();
         await host.ArmWebhooksAsync();

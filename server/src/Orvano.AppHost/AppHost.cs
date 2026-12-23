@@ -10,9 +10,10 @@ var database = builder.AddPostgres("postgres")
     .AddDatabase("orvano-db", databaseName: "orvano");
 
 // The function sandbox (spec 0053): the executor runs as a container built from its Dockerfile, so it can join the
-// per project networks it creates, and reaches Docker only through the socket proxy beside it, with the same flags as
+// per project networks it creates, and reaches Docker only through docker-guard (the same image, spec 0101) and the socket
+// proxy behind it, with the same flags as
 // deploy/compose.yaml. Its own instance name and subnet pool keep its objects apart from a Compose stack on this machine.
-// Unlike Compose, neither container gets a read only root here: Aspire copies files into each container before it starts
+// Unlike Compose, no container here gets a read only root here: Aspire copies files into each container before it starts
 // it, which Docker refuses on a read only root ("container rootfs is marked read-only").
 var executorToken = builder.AddParameter("executor-token", new GenerateParameterDefault { MinLength = 48, Special = false },
     secret: true, persist: true);
@@ -23,12 +24,16 @@ builder.AddContainer("docker-socket-proxy", "wollomatic/socket-proxy", "1.14.0")
     .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock", isReadOnly: true)
     .WithContainerRuntimeArgs("--user", "0:0", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true");
 
+builder.AddDockerfile("docker-guard", repoRoot, "deploy/orvano-executor.Dockerfile")
+    .WithArgs("docker-guard")
+    .WithContainerRuntimeArgs("--cap-drop", "ALL", "--security-opt", "no-new-privileges:true");
+
 var executor = builder.AddDockerfile("orvano-executor", repoRoot, "deploy/orvano-executor.Dockerfile")
     .WithHttpEndpoint(targetPort: 8080, name: "http")
     .WithHttpHealthCheck("/healthz")
     .WithContainerRuntimeArgs("--tmpfs", "/tmp:size=1g", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true")
     .WithEnvironment("Executor__Token", executorToken)
-    .WithEnvironment("Executor__Docker__Url", "http://docker-socket-proxy:2375")
+    .WithEnvironment("Executor__Docker__Url", "http://docker-guard:2375")
     .WithEnvironment("Executor__Sandbox__Instance", "dev")
     .WithEnvironment("Executor__Sandbox__SubnetPool", "10.212.0.0/16")
     // The runtime images deploy/build-runtimes.sh orvano-dev builds from this checkout (spec 0055).

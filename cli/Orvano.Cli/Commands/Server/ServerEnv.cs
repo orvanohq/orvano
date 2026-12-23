@@ -22,11 +22,14 @@ internal static partial class ServerEnv
     /// <summary>The host folder of the local backup target (spec 0092, AC-23), set on a fresh install to <c>&lt;dir&gt;/backups</c>.</summary>
     public const string BackupPath = "ORVANO_BACKUP_PATH";
 
+    /// <summary>IPv6 on the <c>edge</c> network (spec 0101, AC-4), set to <c>false</c> only where Docker refuses it.</summary>
+    public const string Ipv6 = "ORVANO_IPV6";
+
     /// <summary>The settings this command generates, in the order the plan lists them.</summary>
     public static readonly IReadOnlyList<string> Generated = [PostgresPassword, MasterKey, ExecutorToken, SetupToken];
 
-    /// <summary>Every commented line the build sets: the generated ones, the domain and the backup folder.</summary>
-    public static readonly IReadOnlyList<string> Set = [.. Generated, Domain, BackupPath];
+    /// <summary>Every commented line the build may set: the generated ones, the domain, the backup folder and IPv6.</summary>
+    public static readonly IReadOnlyList<string> Set = [.. Generated, Domain, BackupPath, Ipv6];
 
     [GeneratedRegex(@"^# (?<name>[A-Z][A-Z0-9_]*)=", RegexOptions.CultureInvariant)]
     private static partial Regex CommentedSetting();

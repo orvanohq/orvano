@@ -17,7 +17,7 @@ namespace Orvano.Executor.Tests.Support;
 
 /// <summary>
 /// The Docker world of the executor's suites (spec 0053, AC-8): the socket proxy with the flags from
-/// <c>deploy/compose.yaml</c>, the real executor (its build output mounted into the image's own base), Postgres, a stand
+/// <c>deploy/compose.yaml</c>, <c>docker-guard</c> in front of it (spec 0101), the real executor (its build output mounted into the image's own base), Postgres, a stand
 /// in for <c>orvano</c>, an egress target the test process serves at the host gateway, and the probe function built
 /// once. One per test run (<see cref="SandboxSuite"/>); everything it and the executor made is removed at the end.
 /// </summary>
@@ -50,6 +50,9 @@ public sealed class SandboxEnvironment : IAsyncLifetime
 
     public INetwork DockerNetwork { get; private set; } = null!;
 
+    /// <summary>What only docker-guard and the socket proxy share (spec 0101).</summary>
+    public INetwork SocketNetwork { get; private set; } = null!;
+
     public INetwork ExecutorNetwork { get; private set; } = null!;
 
     public INetwork DataNetwork { get; private set; } = null!;
@@ -57,6 +60,8 @@ public sealed class SandboxEnvironment : IAsyncLifetime
     public INetwork EgressNetwork { get; private set; } = null!;
 
     public IContainer Proxy { get; private set; } = null!;
+
+    public IContainer Guard { get; private set; } = null!;
 
     public IContainer Executor { get; private set; } = null!;
 
@@ -97,6 +102,7 @@ public sealed class SandboxEnvironment : IAsyncLifetime
         StartListener();
 
         DockerNetwork = await NetworkAsync("docker", @internal: true);
+        SocketNetwork = await NetworkAsync("docker-socket", @internal: true);
         ExecutorNetwork = await NetworkAsync("executor", @internal: true);
         DataNetwork = await NetworkAsync("data", @internal: true);
         EgressNetwork = await NetworkAsync("egress", @internal: false);
@@ -123,6 +129,29 @@ public sealed class SandboxEnvironment : IAsyncLifetime
             .Build();
         _containers.Add(OrvanoStandIn);
         await OrvanoStandIn.StartAsync();
+
+        // The guard first: the executor asks Docker as soon as it starts.
+        Guard = new ContainerBuilder(ExecutorBaseImage)
+            .WithName($"orvano-test-guard-{_suffix}")
+            .WithNetwork(DockerNetwork)
+            .WithNetwork(SocketNetwork)
+            .WithNetworkAliases("docker-guard")
+            .WithBindMount(ExecutorBinaries(), "/app", AccessMode.ReadOnly)
+            .WithWorkingDirectory("/app")
+            .WithEntrypoint("dotnet", "/app/Orvano.Executor.dll", "docker-guard")
+            .WithTmpfsMount("/tmp")
+            .WithEnvironment("Guard__Runtime", Runtime)
+            .WithCreateParameterModifier(create =>
+            {
+                create.HostConfig ??= new HostConfig();
+                create.HostConfig.ReadonlyRootfs = true;
+                create.HostConfig.CapDrop = ["ALL"];
+                create.HostConfig.SecurityOpt = ["no-new-privileges:true"];
+            })
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("dotnet", "/app/Orvano.Executor.dll", "docker-guard", "healthcheck"))
+            .Build();
+        _containers.Add(Guard);
+        await Guard.StartAsync();
 
         Executor = new ContainerBuilder(ExecutorBaseImage)
             .WithName($"orvano-test-executor-{_suffix}")
@@ -153,7 +182,7 @@ public sealed class SandboxEnvironment : IAsyncLifetime
 
         Proxy = new ContainerBuilder(ProxyImage)
             .WithName($"orvano-test-proxy-{_suffix}")
-            .WithNetwork(DockerNetwork)
+            .WithNetwork(SocketNetwork)
             .WithNetworkAliases("docker-socket-proxy")
             .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock", AccessMode.ReadOnly)
             .WithCommand([.. ProxyFlags])
@@ -182,6 +211,11 @@ public sealed class SandboxEnvironment : IAsyncLifetime
             await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory, "executor.log"), await ExecutorLogsAsync());
         }
 
+        if (Guard is not null)
+        {
+            await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory, "docker-guard.log"), await GuardLogsAsync());
+        }
+
         _listenerStop?.Cancel();
         _listener?.Stop();
         _listenerStop?.Dispose();
@@ -200,7 +234,7 @@ public sealed class SandboxEnvironment : IAsyncLifetime
 
     /// <summary>
     /// Starts a second executor beside the first, with its own instance, pool and settings, reaching Docker through the
-    /// same socket proxy (it carries the proxy's allowed name too). The caller disposes it.
+    /// same <c>docker-guard</c> (it carries the guard's allowed name too). The caller disposes it.
     /// </summary>
     public async Task<IContainer> StartExtraExecutorAsync(string instance, string pool, IReadOnlyDictionary<string, string> settings,
         bool waitReady = true)
@@ -350,6 +384,13 @@ public sealed class SandboxEnvironment : IAsyncLifetime
         return stdout + stderr;
     }
 
+    /// <summary>Everything docker-guard has logged so far.</summary>
+    public async Task<string> GuardLogsAsync()
+    {
+        var (stdout, stderr) = await Guard.GetLogsAsync(timestampsEnabled: false);
+        return stdout + stderr;
+    }
+
     private async Task<INetwork> NetworkAsync(string name, bool @internal)
     {
         var network = new NetworkBuilder()
@@ -364,7 +405,7 @@ public sealed class SandboxEnvironment : IAsyncLifetime
     private Dictionary<string, string> ExecutorEnvironment() => new(StringComparer.Ordinal)
     {
         ["Executor__Token"] = Token,
-        ["Executor__Docker__Url"] = "http://docker-socket-proxy:2375",
+        ["Executor__Docker__Url"] = "http://docker-guard:2375",
         ["Executor__Sandbox__Instance"] = Instance,
         ["Executor__Sandbox__SubnetPool"] = SubnetPool,
         ["Executor__Sandbox__Runtime"] = Runtime,

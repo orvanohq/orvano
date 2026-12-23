@@ -300,6 +300,57 @@ public sealed class ServerUpgradeCommandTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Dir, ".orvano-release.json")));
     }
 
+    // Spec 0101, AC-4: Docker decides whether the edge network can have IPv6.
+    [Theory]
+    [InlineData(null, "", null)]
+    [InlineData("could not find an available, non-overlapping IPv6 address pool", "", "false")]
+    [InlineData("could not find an available, non-overlapping IPv6 address pool", "ORVANO_IPV6=true\n", "true")]
+    public async Task Upgrade_turns_ipv6_off_only_where_docker_refuses_it_and_the_env_says_nothing(string? refused, string env, string? expected)
+    {
+        File.AppendAllText(Path.Combine(Dir, ".env"), env);
+        _cli.Docker.Ipv6Error = refused;
+        ScriptStatus();
+        ScriptBackup();
+        ScriptMigrate();
+
+        Assert.Equal(0, await RunAsync("server", "upgrade", "--yes"));
+
+        Assert.Equal(expected, ServerEnv.Read(Env).GetValueOrDefault("ORVANO_IPV6"));
+        Assert.Equal(expected == "false", _cli.Error.Contains("ORVANO_IPV6=false", StringComparison.Ordinal));
+        Assert.Equal(refused is null, Lines.Contains("network rm orvano-ipv6-check"));
+    }
+
+    [Fact]
+    public async Task Upgrade_says_how_to_recreate_an_edge_network_compose_kept_without_ipv6()
+    {
+        _cli.Docker.EdgeIpv6 = false;
+        ScriptStatus();
+        ScriptBackup();
+        ScriptMigrate();
+
+        Assert.Equal(0, await RunAsync("server", "upgrade", "--yes"));
+        Assert.Contains($"docker compose --project-directory {Dir} down", _cli.Error, StringComparison.Ordinal);
+    }
+
+    // Spec 0101: a server from before docker-guard is healthy without it, and the new compose file brings it.
+    [Fact]
+    public async Task Upgrade_of_a_stack_from_before_docker_guard_does_not_miss_it_and_then_waits_for_it()
+    {
+        _cli.Docker.ServerStates.Enqueue(new() { ["docker-guard"] = ("missing", "") });
+        ScriptStatus();
+        ScriptBackup();
+        ScriptMigrate();
+        _cli.Docker.On(" up --detach --remove-orphans", _ =>
+        {
+            _cli.Docker.ServerStates.Enqueue(new() { ["docker-guard"] = ("running", "starting") });
+            _cli.Docker.ServerStates.Enqueue([]);
+            return new ProcessResult(0, "", "");
+        });
+
+        Assert.Equal(0, await RunAsync("server", "upgrade", "--yes", "--json"));
+        Assert.Empty(_cli.Docker.ServerStates);
+    }
+
     [Fact]
     public async Task Upgrade_refuses_an_unhealthy_stack_and_a_version_mismatch()
     {

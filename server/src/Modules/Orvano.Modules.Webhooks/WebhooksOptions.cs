@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Outbound;
 
 namespace Orvano.Modules.Webhooks;
@@ -26,7 +27,11 @@ internal sealed class WebhooksOptions
     /// <summary>How many open (<c>pending</c> or <c>retrying</c>) messages one endpoint may hold before new ones fail with <c>backlog</c>: 10 to 100,000, default 1,000.</summary>
     public int MaxPendingPerEndpoint { get; set; } = 1_000;
 
-    /// <summary>Whether <c>http</c> URLs are accepted. Default off; the AppHost and test hosts turn it on for loopback receivers.</summary>
+    /// <summary>
+    /// Whether <c>http</c> URLs are accepted. Default off. Only with a loopback <c>Api:PublicUrl</c> or with
+    /// <see cref="AllowPrivateRanges"/> set (spec 0101, AC-13): plain <c>http</c> is for a receiver on this machine or
+    /// your own network, never for tenant data over the internet.
+    /// </summary>
     public bool AllowHttp { get; set; }
 
     /// <summary>
@@ -53,7 +58,7 @@ internal sealed class WebhookMessagesOptions
 }
 
 /// <summary>Checks the <c>Webhooks</c> settings; each error names its setting.</summary>
-internal sealed class WebhooksOptionsValidator : IValidateOptions<WebhooksOptions>
+internal sealed class WebhooksOptionsValidator(IOptions<PublicUrlOptions> publicUrl) : IValidateOptions<WebhooksOptions>
 {
     public ValidateOptionsResult Validate(string? name, WebhooksOptions options)
     {
@@ -106,6 +111,11 @@ internal sealed class WebhooksOptionsValidator : IValidateOptions<WebhooksOption
         catch (FormatException exception)
         {
             errors.Add($"The setting Webhooks:AllowPrivateRanges holds {exception.Message}");
+        }
+
+        if (options.AllowHttp && string.IsNullOrWhiteSpace(options.AllowPrivateRanges) && !PublicUrl.IsLoopback(publicUrl.Value.PublicUrl))
+        {
+            errors.Add($"The setting Webhooks:AllowHttp may be true only when {PublicUrlOptions.Setting} is a loopback address, such as http://localhost:8080, or Webhooks:AllowPrivateRanges names your own network.");
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);

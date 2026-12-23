@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The executor's tests (spec 0053): unit tests over the policy, archive, egress and settings code, and the Docker
-       suites (trait Sandbox=docker) that run the real executor container, the socket proxy with the flags from
+       suites (trait Sandbox=docker) that run the real executor container, docker-guard, the socket proxy with the flags from
        deploy/compose.yaml, Postgres and the probe function. The one test project that may reference Orvano.Executor
        (ReferenceRules). -->
   <PropertyGroup>

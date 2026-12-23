@@ -32,7 +32,7 @@ Next: in your app's folder, run orvano link --url http://localhost:7480 --projec
 Behind that one command, the CLI:
 
 1. Writes the Compose files and a `.env` of random secrets into its own folder (`~/.config/orvano/dev/default/` on Linux and macOS).
-2. Runs `docker compose up` for `caddy`, `orvano`, `orvano-executor`, `docker-socket-proxy`, `postgres` and `mailpit`, under the Compose project `orvano-dev-default`.
+2. Runs `docker compose up` for `caddy`, `orvano`, `orvano-executor`, `docker-guard`, `docker-socket-proxy`, `postgres` and `mailpit`, under the Compose project `orvano-dev-default`.
 3. Claims the instance as `admin@orvano.localhost` with a 24 character random password.
 4. Signs the CLI in to `http://localhost:7480`, and makes it your default server if you had none.
 5. Points the instance's email at the local inbox and creates the project `local`.

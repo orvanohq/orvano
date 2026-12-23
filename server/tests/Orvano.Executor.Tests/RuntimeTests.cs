@@ -59,7 +59,7 @@ public sealed class RuntimeTests(SandboxEnvironment sandbox)
     [Theory]
     [InlineData("unix:///var/run/docker.sock")]
     [InlineData("/var/run/docker.sock")]
-    [InlineData("tcp://docker-socket-proxy:2375")]
+    [InlineData("tcp://docker-guard:2375")]
     public async Task A_docker_url_that_is_not_http_stops_the_executor_naming_the_setting(string url)
     {
         var (exit, output, error) = await RunExecutorAsync([], SettingsWith(("Executor__Docker__Url", url)));

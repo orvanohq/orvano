@@ -33,8 +33,8 @@ internal sealed class ExecutorSettings
 
 internal sealed class DockerSettings
 {
-    /// <summary>The socket proxy, an absolute <c>http</c> or <c>https</c> address. Never a socket path.</summary>
-    public string Url { get; set; } = "http://docker-socket-proxy:2375";
+    /// <summary><c>docker-guard</c> (spec 0101, AC-12), an absolute <c>http</c> or <c>https</c> address. Never a socket path.</summary>
+    public string Url { get; set; } = "http://docker-guard:2375";
 
     /// <summary>How long one Docker call may take (pulls and waits excepted).</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);
@@ -145,7 +145,14 @@ internal sealed class BuildSettings
 
     public int MaxSourceEntries { get; set; } = 50_000;
 
+    /// <summary>The most a build may write to its disk; no single file may pass it either.</summary>
     public int MaxDiskMb { get; set; } = 2048;
+
+    /// <summary>
+    /// Whether Docker holds a build to <see cref="MaxDiskMb"/> (spec 0101, Compose <c>ORVANO_BUILD_DISK_QUOTA</c>):
+    /// <c>auto</c> where its storage driver can, <c>required</c> to refuse builds where it cannot, <c>off</c> never.
+    /// </summary>
+    public string DiskQuota { get; set; } = BuildDiskQuota.Auto;
 
     public int MaxLogBytes { get; set; } = 5 * 1024 * 1024;
 
@@ -226,6 +233,10 @@ internal sealed partial class ExecutorSettingsValidator : IValidateOptions<Execu
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
 
+    // docker-guard lets through no other network (spec 0101, AC-12).
+    private static readonly IPNetwork[] PrivateRanges =
+        [IPNetwork.Parse("10.0.0.0/8"), IPNetwork.Parse("172.16.0.0/12"), IPNetwork.Parse("192.168.0.0/16")];
+
     public static List<string> Check(ExecutorSettings o)
     {
         var errors = new List<string>();
@@ -243,7 +254,7 @@ internal sealed partial class ExecutorSettingsValidator : IValidateOptions<Execu
         Need(Uri.TryCreate(o.Docker.Url, UriKind.Absolute, out var docker)
              && (docker.Scheme == Uri.UriSchemeHttp || docker.Scheme == Uri.UriSchemeHttps)
              && docker.AbsolutePath == "/" && string.IsNullOrEmpty(docker.Query),
-            "Docker:Url", "must be an absolute http or https address of the socket proxy, such as http://docker-socket-proxy:2375; a unix socket path is never allowed");
+            "Docker:Url", "must be an absolute http or https address of docker-guard, such as http://docker-guard:2375; a unix socket path is never allowed");
         Need(o.Docker.Timeout >= TimeSpan.FromSeconds(1) && o.Docker.Timeout <= TimeSpan.FromMinutes(5), "Docker:Timeout", "must be from 1 second to 5 minutes");
 
         var s = o.Sandbox;
@@ -251,12 +262,12 @@ internal sealed partial class ExecutorSettingsValidator : IValidateOptions<Execu
         Need(RuntimeText().IsMatch(s.Runtime ?? ""), "Sandbox:Runtime", "must be a Docker runtime name such as runc or runsc");
         var poolOk = SubnetPool.TryParse(s.SubnetPool, out var pool);
         Need(poolOk, "Sandbox:SubnetPool", "must be an IPv4 network in CIDR form, such as 10.213.0.0/16");
-        Need(s.SubnetPrefix is >= 16 and <= 28, "Sandbox:SubnetPrefix", "must be from 16 to 28");
+        Need(s.SubnetPrefix is >= 24 and <= 28, "Sandbox:SubnetPrefix", "must be from 24 to 28");
         if (poolOk)
         {
             Need(s.SubnetPrefix > pool!.PrefixLength, "Sandbox:SubnetPrefix", $"must be longer than the pool's prefix (/{pool.PrefixLength})");
-            Need(!pool.Overlaps(IPNetwork.Parse("127.0.0.0/8")) && !pool.Overlaps(IPNetwork.Parse("169.254.0.0/16")),
-                "Sandbox:SubnetPool", "must not overlap loopback or link local addresses");
+            Need(PrivateRanges.Any(range => range.PrefixLength <= pool!.PrefixLength && range.Contains(pool.Network.BaseAddress)),
+                "Sandbox:SubnetPool", "must lie inside a private range: 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16");
         }
 
         Need(s.MaxContainers is >= 1 and <= 10_000, "Sandbox:MaxContainers", "must be from 1 to 10000");
@@ -307,11 +318,13 @@ internal sealed partial class ExecutorSettingsValidator : IValidateOptions<Execu
         Need(b.MaxSourceMb is >= 1 and <= 4096, "Builds:MaxSourceMb", "must be from 1 to 4096");
         Need(b.MaxSourceEntries is >= 1 and <= 1_000_000, "Builds:MaxSourceEntries", "must be from 1 to 1000000");
         Need(b.MaxDiskMb is >= 16 and <= 1_048_576, "Builds:MaxDiskMb", "must be from 16 to 1048576");
+        Need(b.DiskQuota is BuildDiskQuota.Auto or BuildDiskQuota.Required or BuildDiskQuota.Off, "Builds:DiskQuota",
+            "must be auto, required or off (Compose: ORVANO_BUILD_DISK_QUOTA)");
         Need(b.MaxLogBytes is >= 1024 and <= 1024 * 1024 * 1024, "Builds:MaxLogBytes", "must be from 1024 to 1073741824");
         Need(b.DiskCheckInterval >= TimeSpan.FromMilliseconds(500) && b.DiskCheckInterval <= TimeSpan.FromMinutes(1), "Builds:DiskCheckInterval",
             "must be from 0.5 seconds to 1 minute");
 
-        if (poolOk && s.SubnetPrefix is >= 16 and <= 28)
+        if (poolOk && s.SubnetPrefix is >= 24 and <= 28)
         {
             // Every address of a project network but the network address, the broadcast address and the executor's .2.
             var usable = (1L << (32 - s.SubnetPrefix)) - 3;

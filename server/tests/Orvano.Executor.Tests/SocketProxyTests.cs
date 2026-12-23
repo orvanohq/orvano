@@ -1,10 +1,12 @@
+using DotNet.Testcontainers.Networks;
 using Orvano.Executor.Tests.Support;
 
 namespace Orvano.Executor.Tests;
 
 /// <summary>
-/// The socket proxy's allowlist (spec 0053, AC-1): only the executor's name may call it, and only the paths the
-/// executor needs, on sandbox names only. A control container stands where the executor stands by carrying its name.
+/// The two walls between the executor and Docker. <c>docker-guard</c> (spec 0101, AC-12) answers only the executor and
+/// checks each request whole. The socket proxy behind it (spec 0053, AC-1) answers only the guard, and only the paths the
+/// executor needs, on sandbox names only. A control container stands where a caller stands by carrying its name.
 /// </summary>
 [Collection(SandboxSuite.Name)]
 [Trait("Sandbox", "docker")]
@@ -14,17 +16,33 @@ public sealed class SocketProxyTests(SandboxEnvironment sandbox)
     private const string Sandbox = "orvano-sb-test-r-000000000000";
 
     [Fact]
-    public async Task A_caller_without_the_executor_name_is_refused_everything()
+    public async Task A_caller_without_the_guards_name_is_refused_everything_by_the_proxy()
     {
-        var statuses = await AskAsync(alias: null, ("GET", $"{Api}/_ping", null), ("GET", $"{Api}/version", null));
+        var statuses = await AskProxyAsync(alias: null, ("GET", $"{Api}/_ping", null), ("GET", $"{Api}/version", null));
 
         Assert.All(statuses, s => Assert.Equal(403, s.Status));
     }
 
     [Fact]
-    public async Task The_executor_name_reaches_what_the_executor_needs()
+    public async Task A_caller_without_the_executors_name_is_refused_everything_by_the_guard()
     {
-        var statuses = await AskAsync("orvano-executor",
+        var statuses = await AskGuardAsync(alias: null, ("GET", $"{Api}/_ping", null), ("GET", $"{Api}/version", null));
+
+        Assert.All(statuses, s => Assert.Equal(403, s.Status));
+    }
+
+    [Fact]
+    public async Task The_executors_name_reaches_docker_through_both_walls()
+    {
+        var statuses = await AskGuardAsync("orvano-executor", ("GET", $"{Api}/version", null), ("GET", $"{Api}/info", null));
+
+        Assert.All(statuses, s => Assert.Equal(200, s.Status));
+    }
+
+    [Fact]
+    public async Task The_guards_name_reaches_what_the_executor_needs_on_the_proxy()
+    {
+        var statuses = await AskProxyAsync("docker-guard",
             ("GET", $"{Api}/_ping", null),
             ("GET", $"{Api}/version", null),
             ("GET", $"{Api}/info", null),
@@ -74,40 +92,57 @@ public sealed class SocketProxyTests(SandboxEnvironment sandbox)
 
     [Theory]
     [MemberData(nameof(Refused))]
-    public async Task Everything_else_is_refused_even_for_the_executor_name(string method, string path, string? body)
+    public async Task Everything_else_is_refused_by_the_proxy_and_by_the_guard(string method, string path, string? body)
     {
-        var status = (await AskAsync("orvano-executor", (method, path, body))).Single();
+        var statuses = await Task.WhenAll(
+            AskProxyAsync("docker-guard", (method, path, body)),
+            AskGuardAsync("orvano-executor", (method, path, body)));
 
-        Assert.Equal(403, status.Status);
+        Assert.All(statuses, s => Assert.Equal(403, s.Single().Status));
     }
 
     /// <summary>
-    /// The residual risk of spec 0053, recorded: the proxy checks the method, the path and bind mounts, not the rest of
-    /// a create body or the query, so these pass it. The executor's own policy check is the wall against them; #84
-    /// replaces the proxy. A change to the proxy that closes one of these fails here, so the spec can be updated.
+    /// Spec 0101, AC-12: what the socket proxy cannot see (a privileged container, a volume mount, a commit of another
+    /// container) never gets past the guard, even for the executor's own name, and nothing is made.
     /// </summary>
     [Fact]
-    public async Task The_recorded_gaps_still_pass_the_proxy()
+    public async Task What_only_a_whole_request_shows_is_refused_by_the_guard_and_makes_nothing()
     {
         const string Privileged = "orvano-sb-test-r-ffffffffff01";
         const string Volume = "orvano-sb-test-r-ffffffffff02";
-        const string Committed = "orvano-sb-img/test/recorded-gap";
+        const string Committed = "orvano-sb-img/test/guard-check";
         try
         {
-            var statuses = await AskAsync("orvano-executor",
+            var statuses = await AskGuardAsync("orvano-executor",
                 ("POST", $"{Api}/containers/create?name={Privileged}", """{"Image":"node:22-alpine","HostConfig":{"Privileged":true}}"""),
                 ("POST", $"{Api}/containers/create?name={Volume}",
-                    """{"Image":"node:22-alpine","HostConfig":{"Mounts":[{"Type":"volume","Source":"orvano-test-gap-volume","Target":"/data"}]}}"""),
-                ("POST", $"{Api}/commit?container={sandbox.Proxy.Name.TrimStart('/')}&repo={Uri.EscapeDataString(Committed)}&tag=gap", "{}"));
+                    """{"Image":"node:22-alpine","HostConfig":{"Mounts":[{"Type":"volume","Source":"orvano-test-guard-volume","Target":"/data"}]}}"""),
+                ("POST", $"{Api}/commit?container={sandbox.Proxy.Name.TrimStart('/')}&repo={Uri.EscapeDataString(Committed)}&tag=check", "{}"));
 
-            Assert.All(statuses, s => Assert.Equal(201, s.Status));
+            Assert.All(statuses, s => Assert.Equal(403, s.Status));
+            Assert.Empty(await DockerCli.ListAsync("container", "name=orvano-sb-test-r-ffffffffff0"));
+            Assert.NotEqual(0, (await DockerCli.RunAsync("volume", "inspect", "orvano-test-guard-volume")).ExitCode);
+            Assert.NotEqual(0, (await DockerCli.RunAsync("image", "inspect", $"{Committed}:check")).ExitCode);
         }
         finally
         {
             await DockerCli.RunAsync("rm", "-f", Privileged, Volume);
-            await DockerCli.RunAsync("volume", "rm", "-f", "orvano-test-gap-volume");
-            await DockerCli.RunAsync("image", "rm", "-f", $"{Committed}:gap");
+            await DockerCli.RunAsync("volume", "rm", "-f", "orvano-test-guard-volume");
+            await DockerCli.RunAsync("image", "rm", "-f", $"{Committed}:check");
         }
+    }
+
+    [Fact]
+    public async Task The_executor_has_no_way_to_the_proxy_and_the_guard_mounts_nothing()
+    {
+        var networks = (await DockerCli.InspectAsync(sandbox.Proxy.Id)).GetProperty("NetworkSettings").GetProperty("Networks").EnumerateObject().ToList();
+        Assert.Equal(sandbox.SocketNetwork.Name, Assert.Single(networks).Name);
+
+        var executor = (await DockerCli.InspectAsync(sandbox.Executor.Id)).GetProperty("NetworkSettings").GetProperty("Networks").EnumerateObject();
+        Assert.DoesNotContain(executor, n => n.Name == sandbox.SocketNetwork.Name);
+
+        var guard = (await DockerCli.InspectAsync(sandbox.Guard.Id)).GetProperty("Mounts").EnumerateArray();
+        Assert.DoesNotContain(guard, m => m.GetProperty("Source").GetString()!.EndsWith("docker.sock", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -122,7 +157,14 @@ public sealed class SocketProxyTests(SandboxEnvironment sandbox)
         Assert.Equal(["ALL"], inspect.GetProperty("HostConfig").GetProperty("CapDrop").EnumerateArray().Select(e => e.GetString()));
     }
 
-    private async Task<List<(string Request, int Status)>> AskAsync(string? alias, params (string Method, string Path, string? Body)[] requests)
+    private Task<List<(string Request, int Status)>> AskProxyAsync(string? alias, params (string Method, string Path, string? Body)[] requests) =>
+        AskAsync(sandbox.SocketNetwork, "docker-socket-proxy", alias, requests);
+
+    private Task<List<(string Request, int Status)>> AskGuardAsync(string? alias, params (string Method, string Path, string? Body)[] requests) =>
+        AskAsync(sandbox.DockerNetwork, "docker-guard", alias, requests);
+
+    private static async Task<List<(string Request, int Status)>> AskAsync(
+        INetwork network, string host, string? alias, (string Method, string Path, string? Body)[] requests)
     {
         const string Script = """
             const http = require('node:http');
@@ -130,7 +172,7 @@ public sealed class SocketProxyTests(SandboxEnvironment sandbox)
             (async () => {
               for (const [method, path, body] of list) {
                 const status = await new Promise((resolve) => {
-                  const req = http.request({ host: 'docker-socket-proxy', port: 2375, method, path, timeout: 5000,
+                  const req = http.request({ host: process.env.ASK, port: 2375, method, path, timeout: 5000,
                     headers: body ? { 'content-type': 'application/json' } : {} }, (res) => { res.resume(); resolve(res.statusCode); });
                   req.on('timeout', () => { req.destroy(); resolve(-1); });
                   req.on('error', () => resolve(-2));
@@ -142,8 +184,8 @@ public sealed class SocketProxyTests(SandboxEnvironment sandbox)
             })();
             """;
         var json = System.Text.Json.JsonSerializer.Serialize(requests.Select(r => new[] { r.Method, r.Path, r.Body }));
-        var (_, output) = await SandboxEnvironment.RunControlAsync(sandbox.DockerNetwork, alias,
-            new Dictionary<string, string> { ["REQUESTS"] = json }, "node", "-e", Script);
+        var (_, output) = await SandboxEnvironment.RunControlAsync(network, alias,
+            new Dictionary<string, string> { ["REQUESTS"] = json, ["ASK"] = host }, "node", "-e", Script);
         var lines = output.Split('\n').Where(l => l.StartsWith("STATUS ", StringComparison.Ordinal)).ToList();
         Assert.True(lines.Count == requests.Length, output);
         return [.. lines.Select(l => l.Split(' ', 3)).Select(p => (p[2], int.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture)))];

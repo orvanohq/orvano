@@ -32,8 +32,6 @@ NAME="orvano-install-test-$DISTRO"
 VOLUME="$NAME-docker"
 SDK_IMAGE="mcr.microsoft.com/dotnet/sdk:10.0.404"
 MAILPIT_IMAGE="axllent/mailpit:v1.34.1"
-POSTGRES_IMAGE="postgres:17"
-PROXY_IMAGE="wollomatic/socket-proxy:1.14.0"
 ADMIN_EMAIL="admin@example.com"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/$NAME.XXXXXX")"
 # mktemp makes it 0700 and owned by you; the server mounts it as /release and checks a plain user's refusal, so that
@@ -129,7 +127,7 @@ cp "$release/$archive.tar.gz" "$WORK/tampered/v$VERSION/"
 printf 'x' >>"$WORK/tampered/v$VERSION/$archive.tar.gz"
 pass "release in place"
 
-# ---- The images (the server loads them, so no registry is needed) ----------------------------------------------------
+# ---- The images (the server loads Orvano's, so no registry needs them) ----------------------------------------------------
 
 step "The Orvano images tagged $VERSION"
 for image in orvano orvano-executor orvano-caddy; do
@@ -153,11 +151,10 @@ if [[ ${#missing[@]} -gt 0 ]]; then
     TAGGED+=("ghcr.io/orvanohq/$image:$VERSION")
   done
 fi
-for image in "$POSTGRES_IMAGE" "$PROXY_IMAGE" "$MAILPIT_IMAGE"; do
-  docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
-done
+docker image inspect "$MAILPIT_IMAGE" >/dev/null 2>&1 || docker pull -q "$MAILPIT_IMAGE" >/dev/null
+# Postgres and the socket proxy are pinned by digest, which a saved image does not keep: the server pulls those two.
 docker save -o "$WORK/images.tar" "ghcr.io/orvanohq/orvano:$VERSION" "ghcr.io/orvanohq/orvano-executor:$VERSION" \
-  "ghcr.io/orvanohq/orvano-caddy:$VERSION" "$POSTGRES_IMAGE" "$PROXY_IMAGE" "$MAILPIT_IMAGE"
+  "ghcr.io/orvanohq/orvano-caddy:$VERSION" "$MAILPIT_IMAGE"
 pass "images saved"
 
 # ---- A fresh server ----------------------------------------------------------------------------------------------------
