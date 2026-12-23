@@ -77,7 +77,7 @@ What crosses: every request, on the instance host (`Api:PublicUrl`), the sites w
 | I | Metrics scraped from the public port | Prometheus answers only on its own port, which no Caddy block forwards and Compose never publishes (spec 0093) | `TelemetryPortTests` |
 | D | Flooding the instance | Caddy limits, the API rate limiter (spec 0013), body size caps per endpoint | `ApiRateLimitTests` |
 | E | The TLS ask reached from the public address by a path variant | Caddy refuses every path under `/sites/tls/ask` on public blocks, and `orvano` answers it only to a private caller (spec 0083; SR-09, fixed) | `deploy/smoke-test.sh`, `DomainRoutingTests` |
-| E | The shipped stack runs with more privilege or less pinning than it needs | least privilege on pinned images; open, SR-21 | open, SR-21 |
+| E | The shipped stack runs with more privilege or less pinning than it needs | Caddy runs as uid 1654 with no capability and a read only root, every image has a digest, and startup refuses `Webhooks:AllowHttp` on a public server (spec 0101) (SR-21, fixed) | `deploy/smoke-test.sh`, `release-test.sh`, `WebhooksOptionsTests` |
 
 ### B2. Caddy to `orvano`
 
@@ -85,10 +85,10 @@ What crosses: the forwarded request, with the client address and the original ho
 
 | | Threat | Control | Proof |
 |---|---|---|---|
-| S | A forged `X-Forwarded-For` picks someone else's rate limit or throttle bucket | forwarded headers are trusted only from Caddy's address on the Compose network | `ForwardingTests` |
+| S | A forged `X-Forwarded-For` picks someone else's rate limit or throttle bucket | forwarded headers are believed only from the hosts named in `Api:ProxyHosts` (spec 0101) | `ForwardingTests` |
 | E | A request on a site or custom host reaches an API, console or MCP route | the host branches run only stages 2 to 4 and their own handler (`AddApiHostBranch`, specs 0076, 0083) | `SiteIsolationTests`, `DomainRoutingTests` |
-| S | Many clients counted as one by the per address limits | the real client address reaches `orvano`; open, SR-06 | open, SR-06 |
-| S | A forwarded address set by something other than Caddy | the trusted proxy ranges (`Api:`); open, SR-22 | `ForwardingTests` |
+| S | Many clients counted as one by the per address limits | the `edge` network has IPv6, so a client keeps its own address on both; `ORVANO_IPV6=false` only where Docker cannot (spec 0101) (SR-06, fixed) | `deploy/smoke-test.sh` |
+| S | A forwarded address set by something other than Caddy | forwarded headers are dropped unless the peer is a host named in `Api:ProxyHosts`, `caddy` under Compose (spec 0101) (SR-22, fixed) | `CallerAddressTests`, `ForwardingTests` |
 
 ### B3. The console session
 
@@ -102,7 +102,7 @@ What crosses: a member's sign in, their `__Host-` session cookie, CLI logins.
 | E | A member acts above their role | every `management` endpoint has exactly one access mark, and the role is checked on every request (spec 0011) | `RoleCoverageTests`, `RoleMatrixTests`, `MemberRulesTests` |
 | E | A CLI login approved by the wrong person, or reused | single use codes, the approving member's own session, ended with the account's sessions (spec 0031) | `CliLoginTests` |
 | R | A member denies a change | every event writes its audit row in the same transaction; `core.audit_events` is append only (spec 0014) | `AuditCoverageTests`, `AuditImmutabilityTests`, `AuditTableAllowListTests` |
-| S | Password guessing against console accounts | the sign in throttle (spec 0010); open, SR-13 | `SignInTests` |
+| S | Password guessing against console accounts | the sign in throttle per email (spec 0010) and a failure limit per address (spec 0101) (SR-13, fixed) | `SignInTests`, `CallerAddressTests` |
 
 ### B4. The API surfaces and `Orvano-Project`
 
@@ -115,8 +115,8 @@ What crosses: every `/v1` request on `client`, `server` and `management`, with t
 | T | A replayed `Idempotency-Key` returns another caller's stored answer | the stored answer is keyed by caller and project as well as the key (spec 0007) | `PasswordIdempotencyTests`, `ApiPipelineTests` |
 | I | Error answers leak internals | problem+json with a stable `code` and `hint`, no exception text | `ApiPipelineTests` |
 | E | An agent token on a `/v1` route with no surface tag | `Authorize` refuses an agent there as it refuses every other credential (SR-10, fixed) | `AgentMarkRuleTests` |
-| D | Refused credential lookups flood the database or lock other callers out | per address refusal limits (`RejectionLimiter`); open, SR-03 | `ApiKeyEndpointsTests` |
-| I | One caller sees another's stored idempotent answer | answers keyed by actor and project, withheld when secret (spec 0006); open, SR-14 | `ApiPipelineTests` |
+| D | Refused credential lookups flood the database or lock other callers out | per address refusal limits (`RejectionLimiter`), which a credential that worked before passes; a project's sandboxes count under a source the executor signs (spec 0101) (SR-03, fixed) | `ApiKeyEndpointsTests`, `CallerAddressTests`, `CallerAddressUnitTests` |
+| I | One caller sees another's stored idempotent answer | answers keyed by actor and project, an anonymous one by its whole request, withheld when secret (specs 0006, 0101) (SR-14, fixed) | `ApiPipelineTests`, `ApiDatabaseTests` |
 
 ### B5. End users and guests
 
@@ -154,10 +154,10 @@ What crosses: agent tokens (`ora_`) on `/v1` and `/mcp`, the agent OAuth flow, a
 | I | An agent reads a secret shown once | `.WithholdsSecretFromAgents()` answers `null`, enforced by `McpTools.Lint` (spec 0067); from spec 0097 `AgentCoverage` also refuses any endpoint an agent can reach that answers such a secret without `.WithholdsSecretFromAgents()` or `.RefusesAgents()` (SR-01, fixed) | `McpToolTests`, `SecretLeakTests`, `AgentMarkRuleTests` |
 | E | An agent gets or sets an end user's credentials (a session, a password, an email) and acts as that user after its own token ends | `user.create_session` carries `.RefusesAgents()`; `user.update` refuses an agent's password, email and verified state (SR-01, fixed) | `AgentEndUserCredentialTests` |
 | E | An agent gives a user rule privileges its own scopes lack (a label), then a person signs in as that user | an agent without `admin` may remove a user's labels but never add one (SR-25, fixed) | `AgentEndUserCredentialTests`, `McpAppToolTests` |
-| E | An agent lets in a person the project would not let sign up | `user.create` needs `auth.write`; open, SR-26 | open, SR-26 |
+| E | An agent lets in a person the project would not let sign up | `user.create` refuses an agent without `admin` while sign up is off (spec 0101) (SR-26, fixed) | `AgentEndUserCredentialTests` |
 | E | A change marked for agents takes no write scope | `AgentCoverage` refuses a scopeless agent mark on a change (SR-11, fixed) | `AgentMarkRuleTests` |
 | E | A person approves a sign in other than the one the consent page showed | approve must send the `request_tag` `agent_authorization.get` answered, else `409` `agent_authorization.changed` (SR-02, fixed) | `AgentOAuthConsentTests` |
-| E | A revoked agent's approved plan still runs | `AgentCap` rechecks the token before the run (spec 0061); open, SR-12 | `ApprovalScenarioTests` |
+| E | A revoked agent's approved plan still runs | `AgentCap` rechecks the token before the run (spec 0061) and holds it and its issuer's membership until the run commits (spec 0101) (SR-12, fixed) | `ApprovalScenarioTests` |
 | S | An OAuth client steals a code by a lookalike redirect | redirect URIs matched exactly (only a loopback port may differ), PKCE `S256` only (spec 0063) | `AgentOAuthAuthorizeTests`, `AgentOAuthTokenTests` |
 | S | A code replayed | single use, a second exchange revokes the token (spec 0063) | `AgentOAuthTokenTests`, `AgentOAuthLifecycleTests` |
 | E | Consent given by a CLI login | `.RefusesCliLogin()` on consent (spec 0063) | `AgentOAuthConsentTests` |
@@ -185,7 +185,7 @@ What crosses: WebSocket connections, row and file events, presence, broadcast an
 | I | A resume crosses a rules change or a revoked key | `ResumeCursor` binds project and credential, and stops at changes (spec 0046) | `RealtimeResumeIsolationTests`, `ResumeCursorTests` |
 | E | Joining or sending to a room the rules deny | room rules, longest prefix (spec 0044) | `RealtimeRoomsTests`, `RoomRuleEndpointTests` |
 | I | The inspector reached by an agent or viewer | `management` only, developer and up, no agent mark, audit row per open (spec 0050) | `RealtimeInspectorAccessTests` |
-| I | A channel tells a subscriber more than its REST twin would | each row checked with `PermissionRules.CanRead` (spec 0042); open, SR-17 | `RealtimeIsolationTests` |
+| I | A channel tells a subscriber more than its REST twin would | each row checked with `PermissionRules.CanRead` (spec 0042); a table closed to the caller answers like a missing one (spec 0101) (SR-17, fixed) | `RealtimeIsolationTests`, `RealtimeProtocolTests` |
 
 ### B10. Tenant SQL, RLS, migrations and the SQL console
 
@@ -199,7 +199,7 @@ What crosses: every row read and write, each run under the project's role with R
 | E | The SQL console writes, or reads another project | its own read only login `prj_<s>_sql`, the project's schemas only (spec 0039) | `SqlConsoleAccessTests`, `SqlWallTests`, `SqlLoginCatalogTests`, `ProjectSqlLoginAllowListTests` |
 | E | One project names another's database | `DatabaseDirectory` finds a name only in the caller's project (spec 0094) | `DatabaseIsolationTests` |
 | I | Platform schemas read from tenant SQL | project roles have no grant on platform schemas | `DbSafetyTests`, `TransactionsIsolationTests` |
-| E | The SQL console reaches beyond its own project | its own login with no memberships, a read only cursor (spec 0039); open, SR-04 | `SqlConsoleTests` |
+| E | The SQL console reaches beyond its own project | its own login with no memberships, a read only cursor (spec 0039), and no Postgres function that reaches every session (`DatabaseGrants`, spec 0101) (SR-04, fixed) | `SqlConsoleTests`, `SqlFunctionCatalogTests` |
 | I | The SQL console reads the system catalog | accepted in spec 0039: names only, never rows or values (SR-15, accepted) | `SqlConsoleTests` |
 | I | A unique or foreign key error tells that an unreadable row exists | inherent to constraints under RLS (SR-16, accepted) | `RowsAccessTests` |
 
@@ -209,11 +209,11 @@ What crosses: `orvano` asks `orvano-executor` to build and run tenant code; that
 
 | | Threat | Control | Proof |
 |---|---|---|---|
-| E | Tenant code escapes the container | every create body from `SandboxPolicy` and checked against the canonical one; Docker only through `docker-socket-proxy` (spec 0053) | `SandboxPolicyTests`, `EscapeTests`, `SocketProxyTests` |
+| E | Tenant code escapes the container | every create body from `SandboxPolicy` and checked against the canonical one; Docker only through `docker-guard`, then `docker-socket-proxy` (specs 0053, 0101) | `SandboxPolicyTests`, `EscapeTests`, `SocketProxyTests` |
 | I | Tenant code reaches `orvano`, Postgres, the executor or another project | each project on its own internal network with no DNS; egress only through the proxy with its allowlist and denied ranges | `IsolationTests`, `EgressRuleTests` |
 | D | Tenant code exhausts the host | memory, CPU, pids and time limits in `SandboxPolicy`; run limits per call | `FunctionRunLimitsTests`, `RunPoolTests` |
 | S | Something other than `orvano` drives the executor | the executor's API is on the internal network only, authenticated by its shared token | `ApiRouteTests` |
-| E | A container create body differs from the policy | `SandboxPolicy` checks every body (spec 0053); open, SR-20 | `SandboxPolicyTests`, `SocketProxyTests` |
+| E | A container create body differs from the policy | `SandboxPolicy` checks every body (spec 0053), then `docker-guard`, a process of its own, checks every Docker request by its own code (spec 0101) (SR-20, fixed) | `SandboxPolicyTests`, `DockerGuardTests`, `SocketProxyTests` |
 
 ### B12. Builds and source archives
 
@@ -226,7 +226,7 @@ What crosses: uploaded function and site sources, and GitHub archives.
 | E | A build picks its own base image or reads our secrets | base image only from `FunctionRuntimes`; no secret and no environment of ours (spec 0055) | `FunctionBuildSecurityTests` |
 | I | Build logs or sources reach logs, events or audit rows | none of them does (spec 0055) | `FunctionBuildTests` |
 | D | A build uses more disk or files than its caps | the build caps (spec 0055); open, SR-07 | `BuildTests` |
-| T | A GitHub delivery is forged or altered | HMAC in fixed time, caps before parsing (spec 0066); open, SR-23 | `GitHubLinkTests` |
+| T | A GitHub delivery is forged or altered | HMAC in fixed time, caps before parsing (spec 0066); a signed body counts once and its event has to fit it (spec 0101) (SR-23, fixed) | `GitHubLinkTests`, `GitHubWebhookTests` |
 
 ### B13. Site hosts and custom domain hosts
 
@@ -249,8 +249,8 @@ What crosses: requests Orvano makes to addresses a tenant chose: webhooks, OAuth
 | I | A webhook secret or signature kept in the delivery log | `LogRedaction` (spec 0058) | `WebhookDeliveryTests` |
 | I | Traces carry tenant URLs or secrets | `Orvano.Untraced` on tenant addresses, the span and log scrubbers (spec 0093) | `TelemetrySpanLeakTests`, `TelemetryLogLeakTests` |
 | T | A forged GitHub delivery | HMAC checked with a constant time compare before anything is read (spec 0066) | `GitHubWebhookTests` |
-| E | A tenant URL reaches the server itself | `GuardedConnector` and `OutboundAddressRule` (spec 0057); open, SR-05 | `WebhookUnitTests` |
-| E | A project's SMTP host reaches a private address | the private host check in `SmtpSender` (spec 0054); open, SR-19 | `SmtpSettingsTests` |
+| E | A tenant URL reaches the server itself | `GuardedConnector` and `OutboundAddressRule` (spec 0057), with every address of this server from `OwnAddresses` (spec 0101) (SR-05, fixed) | `WebhookUnitTests`, `OwnAddressesTests`, `WebhookDeliveryTests` |
+| E | A project's SMTP host reaches a private address | `SmtpSender` connects through `GuardedConnector` (spec 0101) (SR-19, fixed) | `SmtpSettingsTests`, `WebhookDeliveryTests` |
 
 ### B15. Storage, uploads, signed links and transforms
 
@@ -264,7 +264,7 @@ What crosses: uploaded files, downloads, signed links, resumable uploads and ima
 | E | Someone else appends to a resumable upload | bound to its creator; others get `404` (spec 0045) | `ResumableUploadSecurityTests` |
 | D | A decompression bomb through a transform | header size caps before decode (spec 0049) | `ImageTransformSecurityTests` |
 | E | A file column points at a file the writer may not read | `IFileReferences` with `StorageAccess` (spec 0051) | `FileColumnIsolationTests` |
-| D | One project starves another's image transforms | transform slots and the queue timeout (spec 0049); open, SR-08 | `ImageTransformTests` |
+| D | One project starves another's image transforms | transform slots, the queue timeout (spec 0049) and a turn for each project (spec 0101) (SR-08, fixed) | `ImageTransformTests`, `TransformGateTests` |
 | T | A file passes the MIME allow list on its declared type when its bytes have no known signature | every download is an attachment with `nosniff` and a sandbox CSP (SR-18, accepted) | `StorageFileTests` |
 
 ### B16. Backups, restore and upgrades
@@ -287,7 +287,7 @@ What crosses: source to images, archives and packages, and those to self hosters
 | T | A poisoned image or archive | keyless signatures on promoted digests, attestations, SBOM, digest pinned bases (spec 0096) | `.github/scripts/release-test.sh` |
 | E | A pull request reads release secrets | only `Publish` reads the `release` secrets, after approval; untrusted pull requests run no secret job (spec 0029) | `release-check` (`actionlint`), `release-test.sh` |
 | T | An unsigned or unreviewed commit | DCO check, Dependabot exception only for verified bot commits | `check-dco-test.sh` |
-| T | A dependency carries a published advisory | dependency audits at review and release; open, SR-24 | `release-test.sh` |
+| T | A dependency carries a published advisory | dependency audits at review and release, weekly updates (spec 0096) (SR-24, fixed) | `release-test.sh` |
 
 ### B18. Email and anonymous signed links
 
@@ -300,7 +300,7 @@ What crosses: emails Orvano sends for a project (auth emails, topic sends, app t
 | S | A forged unsubscribe link, or one that acts on a `GET` | `UnsubscribeToken` is an `IKeyedHash` over project, topic and user; the `GET` changes nothing (spec 0054) | `UnsubscribeTests` |
 | E | A send outlives its creator's right to send | `SendDispatch` asks `IActorStanding` again at fan out (spec 0056) | `ScheduledSendTests` |
 | I | A recipient's address in a stored SMTP error | `RecipientRedaction` (spec 0056) | `EmailSendLeakTests` |
-| E | A project's own SMTP host points into the host network | the private host check in `SmtpSender`, off unless `Email:Smtp:AllowPrivateHosts` | `ProjectSmtpSettingsTests` |
+| E | A project's own SMTP host points into the host network | `SmtpSender` connects through `GuardedConnector`; private hosts are refused unless `Email:Smtp:AllowPrivateHosts` (spec 0101) | `ProjectSmtpSettingsTests` |
 
 ### B19. Logs, telemetry and metrics
 

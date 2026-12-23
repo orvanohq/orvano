@@ -125,23 +125,23 @@ Spec [0097](../specs/0097-security-review-threat-model/index.md) · code in `doc
 - [x] Test it: `/test security review & threat model`
 
 **Follow ups from spec 0097** (medium and low findings, by the invariant each weakens; the spec's *Findings* has the rest):
-- [ ] SR-03 (Medium): one caller's refused credentials never limit another caller
-- [ ] SR-04 (Medium): a project's SQL console touches only that project
-- [ ] SR-05 (Medium): a tenant URL never reaches the server itself
-- [ ] SR-06 (Medium): per address limits count each client on its own
+- [x] SR-03 (Medium): one caller's refused credentials never limit another caller
+- [x] SR-04 (Medium): a project's SQL console touches only that project
+- [x] SR-05 (Medium): a tenant URL never reaches the server itself
+- [x] SR-06 (Medium): per address limits count each client on its own
 - [ ] SR-07 (Medium): a build never uses more than its caps
-- [ ] SR-08 (Medium): one project cannot starve another's transforms
-- [ ] SR-12 (Low): a revoked agent's approval never runs
-- [ ] SR-13 (Low): console sign in resists guessing from any angle
-- [ ] SR-14 (Low): one caller never sees another's stored answer
-- [ ] SR-17 (Low): a channel answers like its REST twin
-- [ ] SR-19 (Low): one list of denied ranges
-- [ ] SR-20 (Low): two independent checks on every container create
-- [ ] SR-21 (Low): the shipped stack runs least privilege on pinned images
-- [ ] SR-22 (Low): only Caddy may set a forwarded address
-- [ ] SR-23 (Low): every value a delivery acts on is signed
-- [ ] SR-24 (Low): no known advisory in any dependency
-- [ ] SR-26 (Low): an agent never lets in a person the project's own sign up rules would refuse
+- [x] SR-08 (Medium): one project cannot starve another's transforms
+- [x] SR-12 (Low): a revoked agent's approval never runs
+- [x] SR-13 (Low): console sign in resists guessing from any angle
+- [x] SR-14 (Low): one caller never sees another's stored answer
+- [x] SR-17 (Low): a channel answers like its REST twin
+- [x] SR-19 (Low): one list of denied ranges
+- [x] SR-20 (Low): two independent checks on every container create
+- [x] SR-21 (Low): the shipped stack runs least privilege on pinned images
+- [x] SR-22 (Low): only Caddy may set a forwarded address
+- [x] SR-23 (Low): every value a delivery acts on is signed
+- [x] SR-24 (Low): no known advisory in any dependency
+- [x] SR-26 (Low): an agent never lets in a person the project's own sign up rules would refuse
 
 ### 105. Security follow-ups · in-progress · Beta
 Every open finding of the security review fixed before strangers run Orvano.
@@ -151,8 +151,8 @@ Spec [0101](../specs/0101-security-follow-ups/index.md)
 - [ ] Build it: `/develop security follow-ups`
   - [x] Limits, addresses, approvals and the database (AC-1, AC-2, AC-7 to AC-9, AC-14, AC-15)
   - [x] Outbound, fairness and access (AC-3, AC-6, AC-10, AC-11, AC-17)
-  - [ ] The sandbox: `docker-guard` and the build disk (AC-5, AC-12)
-  - [ ] The shipped stack and the dependencies (AC-4, AC-13, AC-16)
+  - [x] The sandbox: `docker-guard` and the build disk (AC-5, AC-12)
+  - [x] The shipped stack and the dependencies (AC-4, AC-13, AC-16)
   - [ ] The threat model, the findings and the docs (AC-18)
 - [ ] Verify it: `/check verify security follow-ups`
 - [ ] Test it: `/test security follow-ups`
