@@ -4,7 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
  * Playwright and axe against the built export (spec 0003, "Tests"). Build first:
  *   pnpm --filter @orvano/console build && pnpm --filter @orvano/console test:e2e
  * The web server builds nothing; it serves console/out at /console with the host's rules.
- * Chromium only for now; Firefox and WebKit arrive with feature 89.
+ * `test:e2e` runs Chromium; `test:e2e:all` runs Firefox and WebKit too, as CI does (spec 0098). axe scans on Chromium
+ * only (`tests/axe.ts`).
  */
 export default defineConfig({
   testDir: "./tests",
@@ -19,7 +20,11 @@ export default defineConfig({
     timezoneId: "UTC",
     locale: "en-US",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+  ],
   webServer: {
     command: "node scripts/serve-export.mjs --port 3100",
     url: "http://localhost:3100/console/",

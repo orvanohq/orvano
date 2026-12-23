@@ -168,9 +168,10 @@ while IFS= read -r path; do
   esac
   if dotnet_root "$path" || node_root "$path"; then sdk_integration=true; fi
 
-  # Console Playwright and axe tests. The console imports the TypeScript SDK packages.
+  # Console Playwright and axe tests. The console imports the TypeScript SDK packages, the page walk reads the roles of
+  # contract/openapi.json, and the export's tests read its fixtures (spec 0098).
   case "$path" in
-    console/* | sdks/ts/* | docs/design/design-system/*) console_e2e=true ;;
+    console/* | sdks/ts/* | docs/design/design-system/* | contract/* | tools/fixtures/config/*) console_e2e=true ;;
   esac
   if node_root "$path"; then console_e2e=true; fi
 
