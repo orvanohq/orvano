@@ -61,6 +61,26 @@ test.describe("instance settings, email", () => {
     expect(api.sent("GET /v1/email/smtp")).toHaveLength(0);
   });
 
+  test("every role gets the link to report a problem, with nothing about the server in it (spec 0102, AC-2)", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/account/session", {
+      status: 200,
+      body: { ...signedIn, role: "viewer" },
+    });
+    await page.goto(settingsPath);
+    const link = page
+      .getByRole("region", { name: "Feedback" })
+      .getByRole("link", { name: "Report a problem on GitHub" });
+    await expect(link).toHaveAttribute(
+      "href",
+      "https://github.com/orvanohq/orvano/issues/new/choose",
+    );
+    await expect(link).toHaveAttribute("rel", "noreferrer");
+    await expect(link).toHaveAttribute("target", "_blank");
+  });
+
   test("a first save sends every filled field, then the test send turns on", async ({
     page,
     api,

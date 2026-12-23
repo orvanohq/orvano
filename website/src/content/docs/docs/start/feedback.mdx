@@ -1,0 +1,23 @@
+---
+title: Feedback and problems
+description: The one place to report a problem, ask a question or share an idea about Orvano, what to write, and what to leave out.
+---
+
+There is one place for all of it: [open an issue on GitHub](https://github.com/orvanohq/orvano/issues/new/choose) and pick a form. You need a GitHub account. The same link is in the console (**Instance settings**, **Feedback**, or type "report" in the [command palette](/docs/start/command-palette/)) and at the end of `orvano --help`. Orvano never sends anything by itself: the link carries nothing about your server.
+
+Look at [Known gaps](/docs/start/known-gaps/) first. If it is there, we know, and an issue that says it blocks you still helps us choose what comes next.
+
+## What helps us most
+
+- **What you did, what you expected and what you saw.** One small thing at a time.
+- **The version.** Instance settings shows it under **Updates**, and so does `sudo orvano server status` on the server.
+- **The error's `code`**, such as `auth.scope_required`, and the few log lines around it. `docker compose logs orvano` in the server folder prints them.
+- **For an install or an upgrade**: the system, and what `docker version` and `docker compose version` print. After a failed upgrade, `/opt/orvano/upgrade.json` holds every step and no secret.
+
+## What to leave out
+
+An issue is public. Never paste your `.env`, a password, a key or token (`orl_`, `ora_`, `ork_`, `ors_`), or anything about your users. If a key got out, [rotate it](/docs/start/api-keys/) first and write the issue after.
+
+## A security problem
+
+Report it [privately](https://github.com/orvanohq/orvano/security/advisories/new), never in an issue. [SECURITY.md](https://github.com/orvanohq/orvano/blob/main/SECURITY.md) says what is in scope and what happens next.

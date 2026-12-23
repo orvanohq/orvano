@@ -136,7 +136,12 @@ test.describe("every catalog action runs its owner's function (spec 0088, AC-8, 
   for (const id of paletteActionIds) {
     test(id, async ({ page, api }) => {
       answerResources(api);
-      const seen = { chooser: false };
+      const seen = { chooser: false, opened: [] as string[] };
+      // A new tab to another site never leaves the test: its address is noted and answered here.
+      await page.context().route("https://github.com/**", async (route) => {
+        seen.opened.push(route.request().url());
+        await route.fulfill({ contentType: "text/html", body: "" });
+      });
       page.on("filechooser", () => {
         seen.chooser = true;
       });

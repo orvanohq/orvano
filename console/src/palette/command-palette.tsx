@@ -16,6 +16,7 @@ import {
   ListPlus,
   LogOut,
   Mail,
+  MessageSquareWarning,
   Monitor,
   MonitorSmartphone,
   Moon,
@@ -61,6 +62,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { feedbackUrl } from "@/feedback/feedback";
 import { inDialog, isModKey, shortcutLabel } from "@/lib/keys";
 import { databaseOf, withDatabase } from "@/database/database-name";
 import { cn } from "@/lib/utils";
@@ -143,6 +145,7 @@ const actionIcons: Record<PaletteActionId, LucideIcon> = {
   "account.change_password": KeyRound,
   "account.sign_out": LogOut,
   "account.sign_out_everywhere": MonitorSmartphone,
+  "feedback.report": MessageSquareWarning,
   "project.copy_id": Copy,
   "project.new": FolderPlus,
   "members.invite": UserPlus,
@@ -538,6 +541,13 @@ function PaletteBody({
     }
     if (id === "sidebar.toggle") {
       onChoose({ restoreFocus: true, run: () => toggleSidebar?.() });
+      return;
+    }
+    if (id === "feedback.report") {
+      onChoose({
+        restoreFocus: true,
+        run: () => window.open(feedbackUrl, "_blank", "noopener,noreferrer"),
+      });
       return;
     }
     if (id === "project.copy_id") {

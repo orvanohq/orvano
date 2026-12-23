@@ -1,0 +1,9 @@
+# Issues are the one place for feedback and problems (spec 0102, AC-1).
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/orvanohq/orvano/security/advisories/new
+    about: Privately, never in an issue. SECURITY.md says what happens next.
+  - name: Known gaps
+    url: https://github.com/orvanohq/orvano/blob/main/website/src/content/docs/docs/start/known-gaps.mdx
+    about: What Orvano does not do yet, so you can tell a gap from a bug.

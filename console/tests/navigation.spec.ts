@@ -142,5 +142,36 @@ test.describe("page changes (spec 0074, AC-4 to AC-7)", () => {
       "The console was updated",
     );
     await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+    // A reload fixes it, so there is nothing to report.
+    await expect(
+      page.getByRole("link", { name: "Report a problem" }),
+    ).toHaveCount(0);
+  });
+
+  test("a page that crashes offers a way to report it, with no error text in the link (spec 0102, AC-2)", async ({
+    page,
+  }) => {
+    await page.goto(path("/"));
+    await hydrated(page);
+    // Any module that throws while it loads ends at the same error page.
+    await page.route("**/console/assets/members-page-*.js", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: 'throw new Error("secret detail");',
+      }),
+    );
+    await page
+      .getByRole("navigation", { name: "Instance" })
+      .getByRole("link", { name: "Members" })
+      .click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Something went wrong",
+    );
+    const link = page.getByRole("link", { name: "Report a problem" });
+    await expect(link).toHaveAttribute(
+      "href",
+      "https://github.com/orvanohq/orvano/issues/new/choose",
+    );
+    await expect(link).toHaveAttribute("rel", "noreferrer");
   });
 });

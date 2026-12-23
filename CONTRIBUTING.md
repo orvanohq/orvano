@@ -1,10 +1,10 @@
 # Contributing to Orvano
 
-Thanks for taking an interest. Orvano is **pre alpha**: the design is settled, but most of the code doesn't exist yet and things move fast. Small, focused pull requests are the easiest to review.
+Thanks for taking an interest. Orvano is in **alpha**: the design is settled and most of v1 is built, but things still move fast. Small, focused pull requests are the easiest to review.
 
 ## Before you start
 
-- For anything bigger than a small fix, open an issue first so we can agree on the approach.
+- For anything bigger than a small fix, [open an issue](https://github.com/orvanohq/orvano/issues/new/choose) first so we can agree on the approach.
 - What Orvano should do is described in [`docs/design/spec.md`](docs/design/spec.md). The order of work is in [`docs/scope/`](docs/scope/), and the technical decisions are in [`docs/specs/`](docs/specs/). A change that goes against a spec needs the spec updated first.
 - Conventions for each part of the repo are in the `AGENTS.md` files (the root one, plus one in `server/`, `cli/`, `console/`, `website/` and `deploy/`). They are written for people and coding agents alike.
 

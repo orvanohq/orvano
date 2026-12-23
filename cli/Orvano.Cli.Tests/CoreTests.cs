@@ -255,6 +255,16 @@ public sealed class CoreTests : IDisposable
         {
             Assert.Contains(command, _cli.Out, StringComparison.Ordinal);
         }
+
+        Assert.EndsWith("Report a problem: https://github.com/orvanohq/orvano/issues/new/choose", _cli.Out.TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_commands_own_help_stays_as_it_is()
+    {
+        Assert.Equal(0, await _cli.RunAsync("login", "--help"));
+
+        Assert.DoesNotContain("Report a problem", _cli.Out, StringComparison.Ordinal);
     }
 
     [Fact]

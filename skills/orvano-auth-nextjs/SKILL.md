@@ -34,7 +34,7 @@ orvano platforms list
 orvano platforms create --type web --name web --identifier https://app.example.com
 ```
 
-4. Install the SDK at the server's release (`npm install orvano@next` while Orvano is in alpha) and set two variables in `.env.local`:
+4. Install the SDK at the server's release (`npm install orvano@next` until the first stable release) and set two variables in `.env.local`:
 
 ```dotenv
 NEXT_PUBLIC_ORVANO_URL=https://orvano.example.com

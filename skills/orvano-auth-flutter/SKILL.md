@@ -17,10 +17,10 @@ The `orvano_flutter` package wraps the `orvano` Dart SDK for a Flutter app on iO
 
 ## Before you write code
 
-1. Add the package at the server's release, and always name the version: pub.dev also holds an older `0.2.0` from before the alpha, which a plain `flutter pub add orvano_flutter` picks. Replace `0.3.0-alpha.1` with the release (`orvano --version` prints the CLI's):
+1. Add the package at the server's release, and always name the version: pub.dev also holds an old `0.2.0` from before the first release, which a plain `flutter pub add orvano_flutter` picks. Replace `0.3.0-alpha.3` with the release (`orvano --version` prints the CLI's):
 
 ```bash
-flutter pub add "orvano_flutter:^0.3.0-alpha.1"
+flutter pub add "orvano_flutter:0.3.0-alpha.3"
 ```
 
 Add only `orvano_flutter`: it exports everything `package:orvano/orvano.dart` does and never the server library, since an app holds no key.
@@ -315,7 +315,7 @@ Further reading: `get_doc sdks/flutter`, `get_doc sdks/dart`, `get_doc start/goo
 
 ## Common mistakes
 
-- Adding `orvano_flutter` without a version, which installs the pre alpha `0.2.0`, or adding `orvano` beside it.
+- Adding `orvano_flutter` without a version, which installs the old `0.2.0`, or adding `orvano` beside it.
 - Putting a server key (`ork_`), an agent token (`ora_`), a function secret or a provider secret in the app or its `--dart-define` values. The app holds only the server URL and the project ID.
 - Using the `google_sign_in` package's `GoogleSignIn.instance` in the app as well: the plugin is one per process and the package configures it before each sign in.
 - Google sign in on Android answering `null` at once: a wrong package name or SHA-1 on the Android client shows up as a cancel. Check that first, and that `serverClientId` is the web client ID.

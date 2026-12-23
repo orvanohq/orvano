@@ -566,6 +566,6 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
 
         Save(_record with { Status = UpgradeStatuses.RolledBack, FailureReason = "migration_failed", RolledBackAt = Now, FinishedAt = Now });
         throw UpgradeErrors.Failed("migrate", $"{why} Orvano {from} runs again, with the database as it was before the upgrade (nothing is lost: orvano was stopped since backup {id}).",
-            $"Look at what failed with docker compose --project-directory {Folder.Dir} logs, and report it at https://github.com/orvanohq/orvano/issues before you try {to} again.");
+            $"Look at what failed with docker compose --project-directory {Folder.Dir} logs, and report it at {CliText.FeedbackUrl} before you try {to} again.");
     }
 }

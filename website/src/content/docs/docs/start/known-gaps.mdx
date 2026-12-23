@@ -3,7 +3,7 @@ title: Known gaps
 description: What Orvano does not have yet, what is still rough, and what is put off until after v1.0, so you can tell a gap from a bug.
 ---
 
-This page lists what Orvano does not do, so you can tell a gap from a bug. If something is not here and does not work, please [open an issue](https://github.com/orvanohq/orvano/issues).
+This page lists what Orvano does not do, so you can tell a gap from a bug. If something is not here and does not work, please [tell us](/docs/start/feedback/).
 
 ## The newest release is older than these docs
 
@@ -11,9 +11,11 @@ These docs describe the next release. The newest one you can install today, `0.3
 
 ## In the version these docs describe
 
-- **The API may still change.** Until v1.0, any release may change an endpoint, a setting or an SDK method. Pin an exact version and read the release notes before you [upgrade](/docs/operate/upgrades/).
+- **The API may still change.** Until v1.0, any release may change an endpoint, a setting or an SDK method. [Versions and compatibility](/docs/operate/compatibility/) says what you can count on.
 - **One server only.** Orvano runs as one Compose stack on one machine. There is no clustering and no automatic failover. [Backups](/docs/operate/backups/) bring a server back on a new machine.
 - **The command line tool is not code signed.** macOS and Windows warn the first time you run an `orvano` you downloaded. You can [check a release](/docs/operate/verify-a-release/) yourself instead.
+- **The API reference does not describe every field.** It lists each operation with its fields and types, but no sentence per field yet. The guides explain the ones that matter.
+- **One security finding is open.** `SR-07` (medium) weakens the rule that a build never uses more than its caps (boundaries B11 and B12 of the [threat model](https://github.com/orvanohq/orvano/blob/main/docs/security/threat-model.md)).
 - **No `date` column type.** Use `datetime` for a day, at midnight UTC.
 
 ## After v1.0

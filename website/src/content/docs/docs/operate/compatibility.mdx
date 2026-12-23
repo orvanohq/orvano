@@ -1,0 +1,61 @@
+---
+title: Versions and compatibility
+description: Which version of the CLI and each SDK goes with your server, what each needs, what a prerelease may change, and what stays true from one beta to the next.
+---
+
+A release of Orvano is one number for everything. The server images, the `orvano` command line tool and every SDK of a release carry the same version, are built from the same commit and are tested together. So there is one rule: **use the version your server runs**.
+
+Your server's version is in the console under **Instance settings**, **Updates**, and `sudo orvano server status` prints it on the server.
+
+## What each part needs
+
+| Package                                    | From    | Version to use | Needs at least                       |
+| ------------------------------------------ | ------- | -------------- | ------------------------------------ |
+| `ghcr.io/orvanohq/orvano`                  | GHCR    | the server's   | Docker Engine 25.0.0, Compose 2.24.4 |
+| `ghcr.io/orvanohq/orvano-executor`         | GHCR    | the server's   | Docker Engine 25.0.0, Compose 2.24.4 |
+| `ghcr.io/orvanohq/orvano-caddy`            | GHCR    | the server's   | Docker Engine 25.0.0, Compose 2.24.4 |
+| `ghcr.io/orvanohq/orvano-runtime-node22`   | GHCR    | the server's   | nothing, the server pulls it         |
+| `ghcr.io/orvanohq/orvano-runtime-dart3`    | GHCR    | the server's   | nothing, the server pulls it         |
+| `ghcr.io/orvanohq/orvano-runtime-dotnet10` | GHCR    | the server's   | nothing, the server pulls it         |
+| `@orvano/cli`                              | npm     | the server's   | Node.js 18                           |
+| `orvano`                                   | npm     | the server's   | Node.js 22                           |
+| `orvano`                                   | pub.dev | the server's   | Dart 3.8.0                           |
+| `orvano_flutter`                           | pub.dev | the server's   | Flutter 3.44.0, Dart 3.12.0          |
+| `Orvano.Sdk`                               | NuGet   | the server's   | .NET 10                              |
+
+- `orvano/next`, the Next.js part of the npm package, needs Next.js 16.0.0 and React 19.0.0.
+- The command line tool runs on Linux, macOS and Windows, on x64 and arm64. Only the npm package needs Node.js; the [other ways to install it](/docs/cli/quickstart/) need nothing.
+
+## Pin the exact version
+
+Name the exact version in your app, with no `^` or `~`. Those take the next beta as soon as it is out, and it may not match your server. Put your server's version in the place of `<version>`:
+
+```sh
+npm install --save-exact "orvano@<version>"
+dart pub add "orvano:<version>"
+flutter pub add "orvano_flutter:<version>"
+dotnet add package Orvano.Sdk --version "<version>"
+```
+
+An install that names no version is not a safe way to get the newest one before the first stable release: npm and pub.dev may give you an older package. The apps `orvano init` starts are pinned for you.
+
+## What you can count on during the beta
+
+- **Your data comes along.** From the first beta on, a new version adds to the database's schema and never rebuilds it, so `sudo orvano server upgrade` moves a server from any beta to a later one in place, behind a backup. The alphas did not promise that ([Before v1.0](/docs/operate/upgrades/#before-v10)).
+- **Anything else may change.** A beta may change an endpoint, a setting, a CLI command, an SDK method or `orvano.json`. [Breaking changes](#breaking-changes) and the top of the [release notes](https://github.com/orvanohq/orvano/releases) list every one.
+- **Matching versions work together.** An SDK or CLI of another version may well work, but nobody tests it and we do not promise it.
+- **Only the newest prerelease gets fixes.** A security fix ships in the next release, never as a patch to an older one.
+
+From v1.0 on, version numbers follow semantic versioning, and this page will say how far apart a server and an SDK may be.
+
+## Breaking changes
+
+What a beta broke, and what you change, newest first. No beta has broken anything so far.
+
+## Upgrade in this order
+
+1. Read [Breaking changes](#breaking-changes).
+2. [Upgrade the server](/docs/operate/upgrades/), which updates the command line tool on it first.
+3. Set the new version in your apps, build and test them, then ship them soon after.
+
+An app that people have already installed keeps the old SDK until they update it. Before you upgrade a server that such an app talks to, try the old app against the new version on a second server.

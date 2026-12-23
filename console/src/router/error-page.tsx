@@ -1,5 +1,7 @@
 import { isRouteErrorResponse, useRouteError } from "react-router";
 
+import { feedbackUrl } from "@/feedback/feedback";
+
 import { basePath } from "./navigation";
 
 /**
@@ -57,9 +59,20 @@ export function ErrorPage() {
             Reload
           </button>
           {!stale && (
-            <a href={`${basePath}/`} className={linkClass}>
-              Go to your projects
-            </a>
+            <>
+              <a href={`${basePath}/`} className={linkClass}>
+                Go to your projects
+              </a>
+              <a
+                href={feedbackUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={linkClass}
+              >
+                Report a problem
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </>
           )}
         </div>
       </main>

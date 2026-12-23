@@ -185,6 +185,7 @@ export type Effect =
   | { upload: true }
   | { theme: "light" | "dark" | "system" }
   | { sidebar: true }
+  | { opens: string }
   | { announced: RegExp };
 
 export const effects: Record<PaletteActionId, Effect> = {
@@ -195,6 +196,9 @@ export const effects: Record<PaletteActionId, Effect> = {
   "account.change_password": { dialog: "Change password" },
   "account.sign_out": { request: "DELETE /v1/account/session" },
   "account.sign_out_everywhere": { dialog: "Sign out everywhere?" },
+  "feedback.report": {
+    opens: "https://github.com/orvanohq/orvano/issues/new/choose",
+  },
   "project.copy_id": {
     announced: new RegExp(
       `Project ID copied|The project ID is ${sampleProject.id}`,
@@ -262,7 +266,7 @@ export async function expectEffect(
   page: Page,
   api: ApiMock,
   effect: Effect,
-  seen: { chooser: boolean },
+  seen: { chooser: boolean; opened: string[] },
 ) {
   if ("dialog" in effect) {
     await expect(
@@ -285,6 +289,8 @@ export async function expectEffect(
             .evaluate((button) => button === document.activeElement)),
       )
       .toBe(true);
+  } else if ("opens" in effect) {
+    await expect.poll(() => seen.opened).toEqual([effect.opens]);
   } else if ("theme" in effect) {
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem("orvano-theme")))

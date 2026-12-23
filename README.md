@@ -3,7 +3,7 @@
 **The AI native backend you host yourself.** Auth, database, storage, realtime, functions, webhooks, sites and email on .NET 10 and PostgreSQL, built for app developers and for the coding agents that build with them.
 
 > [!WARNING]
-> **Orvano is pre alpha.** Nothing here is ready for real use yet. There is no release, APIs and data formats will change without notice, there is no upgrade path between builds, and it has not had a security review. Please don't run it with data you care about. You're welcome to follow along, read the code and open issues.
+> **Orvano is in alpha.** Alpha releases are out, and the newest one is older than the code and the docs here ([Known gaps](website/src/content/docs/docs/start/known-gaps.mdx)). Any release may change the API, the settings and the data format, and there is no upgrade path from an alpha. The project reviewed itself against a written [threat model](docs/security/threat-model.md); nobody outside it has tested Orvano yet. Please don't run it with data you care about. A public beta comes next.
 
 ## Where things are
 
@@ -18,7 +18,7 @@
 | `deploy/` | Docker Compose, Caddy and Dockerfiles for self hosting | Apache-2.0 |
 | `docs/` | Design, scope and specs for building Orvano | Apache-2.0 |
 
-SDKs will live in `sdks/`, each MIT licensed with its own `LICENSE` file.
+The TypeScript, Dart, Flutter and C# SDKs are in `sdks/`, each MIT licensed with its own `LICENSE` file. [Versions and compatibility](website/src/content/docs/docs/operate/compatibility.mdx) says which version goes with which server.
 
 ## Try it from source
 
@@ -32,6 +32,10 @@ pnpm install && pnpm -r build
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the full setup and how to send a change.
+
+## Something broke, or something is missing?
+
+[Tell us on GitHub](https://github.com/orvanohq/orvano/issues/new/choose). One place for problems, ideas and questions; the forms ask for what we need to help.
 
 ## Security
 
