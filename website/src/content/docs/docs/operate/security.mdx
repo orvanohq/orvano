@@ -23,7 +23,7 @@ Each line is one trust boundary of the threat model.
 - **Function calls.** The invoke rule is checked before any secret opens, and a function key works only for its own call.
 - **Realtime.** An event reaches a subscriber only if the REST API would show them that row or file.
 - **Database rules.** Your tables are protected by row level security under each project's own role; no SQL is built from request text, and the SQL console only reads.
-- **The sandbox.** Code you deploy runs in a locked down container on its own network, reaches the internet only through an allowlisted proxy, and never reaches the Docker socket.
+- **The sandbox.** Code you deploy runs in a locked down container on its own network, reaches the internet only through an allowlisted proxy, and never reaches the Docker socket. A separate service checks every request Orvano makes to Docker.
 - **Builds.** Uploaded sources are checked file by file, and a build gets no secret.
 - **Sites and custom domains.** A site is served on its own host, apart from the API, and sets no cookie.
 - **Outbound requests.** A webhook or any other URL a project gives never reaches your private network or the cloud metadata address.

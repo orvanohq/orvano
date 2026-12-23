@@ -168,30 +168,30 @@ Filled in by `/develop`, one row per confirmed finding. A finding not yet fixed 
 |---|---|---|---|---|---|---|
 | SR-01 | High | B7 | An agent token could get or set an end user's credentials: `user.create_session` answered it a user's tokens, and `user.update` let it set a user's password, email or verified state, so it could act as that user after its own token ended. Now `.RefusesAgents()` and a handler check; `AgentCoverage` refuses any endpoint an agent can reach that answers a secret shown once without `.WithholdsSecretFromAgents()` or `.RefusesAgents()` | `Users/UserEndpoints.cs`, `Users/Admin/UserAdminEndpoints.cs`, `Access/AgentMarks.cs` | fixed | `AgentEndUserCredentialTests.An_agent_never_starts_a_session_for_an_end_user`, `AgentEndUserCredentialTests.An_agent_never_sets_an_end_users_password_or_email`, `AgentEndUserCredentialTests.An_agent_never_removes_an_end_users_password_or_email`, `AgentMarkRuleTests.A_secret_an_agent_can_reach_a_scopeless_agent_change_and_a_refusal_off_client_and_server_are_reported`, red before fix |
 | SR-02 | High (rounded up) | B7 | The consent approve was bound only to the browser's request cookie, which a later sign in in the same browser replaces, so a person could approve a request other than the one the page showed. Now `agent_authorization.get` answers a `request_tag` (an `IKeyedHash` of the request) and approve refuses another with `409` `agent_authorization.changed` | `OAuth/AgentAuthorizationEndpoints.cs` | fixed | `AgentOAuthConsentTests.Approve_takes_only_the_request_the_page_read_even_after_the_browsers_cookie_changed`, red before fix |
-| SR-03 | Medium | B4, B11 | withheld until fixed | withheld until fixed | follow up | the invariant: one caller's refused credentials never limit another caller |
-| SR-04 | Medium | B10 | withheld until fixed | withheld until fixed | follow up | the invariant: a project's SQL console touches only that project |
-| SR-05 | Medium | B14 | withheld until fixed | withheld until fixed | follow up | the invariant: a tenant URL never reaches the server itself |
-| SR-06 | Medium | B1, B2 | withheld until fixed | withheld until fixed | follow up | the invariant: per address limits count each client on its own |
+| SR-03 | Medium | B4, B11 | Refused credentials from one address could fill the limit for everyone behind it, sandboxed functions included. Now a credential that worked is remembered and passes a full limit, and each project's sandboxes count apart (spec 0101) | `Api/Access/RejectionLimiter.cs`, `Api/Requests/SandboxSourceMiddleware.cs` | fixed | `CallerAddressTests.Wrong_credentials_from_a_shared_address_never_refuse_the_ones_that_work`, `CallerAddressTests.Only_a_source_the_executor_signed_becomes_the_client_address`, red before fix |
+| SR-04 | Medium | B10 | The SQL console's login could call Postgres functions that reach every session of the server. Now only Orvano's own logins may, and the console answers `db.sql_unavailable` where that cannot be ensured (spec 0101) | `Database/DatabaseGrants.cs`, `Database/ProjectSqlLogin.cs` | fixed | `SqlFunctionCatalogTests.A_query_cannot_take_a_lock_every_project_shares`, `SqlFunctionCatalogTests.Every_volatile_function_the_login_can_run_was_reviewed`, red before fix |
+| SR-05 | Medium | B14 | A tenant URL could name the server's own public address. Now `OwnAddresses` holds every address of this server and the guard refuses them (spec 0101) | `Outbound/OwnAddresses.cs`, `Outbound/GuardedConnector.cs` | fixed | `WebhookDeliveryTests.No_webhook_and_no_project_smtp_server_reaches_this_servers_own_public_address`, `OwnAddressesTests`, red before fix |
+| SR-06 | Medium | B1, B2 | Docker hid the address of a client over IPv6, so all of them counted as one. Now the `edge` network has IPv6 and each keeps its own address (spec 0101) | `deploy/compose.yaml` | fixed | `deploy/smoke-test.sh` (the visitor over IPv6 step) |
 | SR-07 | Medium | B11, B12 | withheld until fixed | withheld until fixed | follow up | the invariant: a build never uses more than its caps |
-| SR-08 | Medium | B15 | withheld until fixed | withheld until fixed | follow up | the invariant: one project cannot starve another's transforms |
+| SR-08 | Medium | B15 | One project could hold every place in the transform queue. Now each project waits in a queue of its own and takes its turn (spec 0101) | `Transforms/TransformGate.cs` | fixed | `TransformGateTests.One_project_fills_at_most_half_the_waiting_places`, `TransformGateTests.A_free_slot_goes_to_the_waiting_project_that_holds_the_fewest_in_turn`, red before fix |
 | SR-09 | Low | B1, B13 | Caddy refused the TLS ask on the public address by its exact path only, while `orvano`'s routing also takes a trailing slash. Now every path under it | `deploy/Caddyfile` | fixed | `deploy/smoke-test.sh` (the TLS ask paths step) |
 | SR-10 | Low | B4 | An agent token passed `Authorize` on a `/v1` route with no surface tag, which every other credential is refused on | `Sessions/AuthStages.cs` | fixed | `AgentMarkRuleTests.An_agent_is_refused_by_a_v1_route_with_no_surface_tag`, red before fix |
 | SR-11 | Low | B7 | `AgentCoverage` accepted an agent mark with no scope on a change | `Access/AgentMarks.cs` | fixed | `AgentMarkRuleTests.A_secret_an_agent_can_reach_a_scopeless_agent_change_and_a_refusal_off_client_and_server_are_reported` |
-| SR-12 | Low | B7 | withheld until fixed | withheld until fixed | follow up | the invariant: a revoked agent's approval never runs |
-| SR-13 | Low | B3 | withheld until fixed | withheld until fixed | follow up | the invariant: console sign in resists guessing from any angle |
-| SR-14 | Low | B4 | withheld until fixed | withheld until fixed | follow up | the invariant: one caller never sees another's stored answer |
+| SR-12 | Low | B7 | An agent token revoked while its approved plan ran could still have the plan finish as if it were live. Now the decision holds the token and the issuer's membership until it commits (spec 0101) | `Approvals/AgentCap.cs`, `Members/MembershipDirectory.cs` | fixed | `ApprovalScenarioTests.What_ends_an_agents_cap_waits_for_a_running_plan_and_voids_the_next_one`, red before fix |
+| SR-13 | Low | B3 | Failed console sign ins were counted per email only. Now they count per address too (spec 0101) | `Security/AuthLimiter.cs`, `Sessions/SessionEndpoints.cs` | fixed | `CallerAddressTests.Guesses_across_many_emails_stop_at_the_addresss_own_limit`, red before fix |
+| SR-14 | Low | B4 | Anonymous callers at one address shared their idempotency keys. Now a stored answer is bound to the whole request that made it (spec 0101) | `Idempotency/IdempotencyMiddleware.cs` | fixed | `ApiDatabaseTests.Two_people_at_one_address_never_meet_through_an_anonymous_key`, red before fix |
 | SR-15 | Low | B10 | The SQL console's login can read the instance's system catalog | `Database/ProjectSqlLogin.cs` | accepted | spec 0039 accepts it: the catalog holds names, never rows or values |
 | SR-16 | Low | B10 | A unique or foreign key error can tell a caller that a row they may not read exists | `Rows/RowErrors.cs` | accepted | inherent to constraints under RLS; the same holds in every RLS backend |
-| SR-17 | Low | B9 | withheld until fixed | withheld until fixed | follow up | the invariant: a channel answers like its REST twin |
+| SR-17 | Low | B9 | Joining a table channel answered differently for a table that exists and one that does not. Now a table whose rules can never match the caller answers like a missing one (spec 0101) | `Dispatch/ProjectRules.cs` | fixed | `RealtimeProtocolTests.A_table_whose_rules_never_match_the_caller_answers_like_one_that_does_not_exist`, red before fix |
 | SR-18 | Low | B15 | A bucket's MIME allow list trusts the declared type when the bytes have no known signature | `Files/MimeTypes.cs` | accepted | every download is an attachment with `nosniff` and a sandbox CSP, so the declared type never runs |
-| SR-19 | Low | B14 | withheld until fixed | withheld until fixed | follow up | the invariant: one list of denied ranges |
-| SR-20 | Low | B11 | withheld until fixed | withheld until fixed | follow up | the invariant: two independent checks on every container create |
-| SR-21 | Low | B1, B17 | withheld until fixed | withheld until fixed | follow up | the invariant: the shipped stack runs least privilege on pinned images |
-| SR-22 | Low | B2, B8 | withheld until fixed | withheld until fixed | follow up | the invariant: only Caddy may set a forwarded address |
-| SR-23 | Low | B12 | withheld until fixed | withheld until fixed | follow up | the invariant: every value a delivery acts on is signed |
-| SR-24 | Low | B17 | withheld until fixed | withheld until fixed | follow up | the invariant: no known advisory in any dependency |
+| SR-19 | Low | B14 | A project's SMTP host was checked against a list of its own. Now SMTP connects through `GuardedConnector` as webhooks do (spec 0101) | `Smtp/SmtpSender.cs` | fixed | `WebhookDeliveryTests.No_webhook_and_no_project_smtp_server_reaches_this_servers_own_public_address`, red before fix |
+| SR-20 | Low | B11 | The executor checked its own create bodies, and the socket proxy behind it only routes. Now `docker-guard`, a process of its own, checks every request by its own code (spec 0101) | `Orvano.Executor/Guard/` | fixed | `SocketProxyTests.What_only_a_whole_request_shows_is_refused_by_the_guard_and_makes_nothing`, `SocketProxyTests.The_executor_has_no_way_to_the_proxy_and_the_guard_mounts_nothing`, red before fix |
+| SR-21 | Low | B1, B17 | Caddy ran as root with a writable file system, two images were pinned by tag alone, and plain `http` webhooks could be allowed on a public server. Now Caddy has no privilege, every image has a digest and startup refuses that setting (spec 0101) | `deploy/compose.yaml`, `WebhooksOptions.cs` | fixed | `WebhooksOptionsTests.Http_is_allowed_only_on_loopback_or_with_private_ranges`, `deploy/smoke-test.sh` (AC-11), `.github/scripts/release-test.sh` (the Compose image pins), red before fix |
+| SR-22 | Low | B2, B8 | Any private address could set a forwarded address. Now only the hosts named in `Api:ProxyHosts` can (spec 0101) | `Requests/ProxyHosts.cs` | fixed | `CallerAddressTests.A_neighbor_on_a_private_address_cannot_name_a_client_when_the_proxy_is_named`, red before fix |
+| SR-23 | Low | B12 | A GitHub delivery's ID and event name come from headers its signature does not cover. Now a signed body counts once, and its event has to fit it (spec 0101) | `Webhooks/WebhookEndpoint.cs` | fixed | `GitHubWebhookTests.A_signed_body_is_acted_on_once_whatever_its_unsigned_headers_say`, red before fix |
+| SR-24 | Low | B17 | Four packages of the JavaScript workspace had published advisories. Now each is on its fixed version (spec 0101) | `pnpm-lock.yaml`, `pnpm-workspace.yaml` | fixed | `.github/scripts/release-test.sh` (the fixed JavaScript packages) |
 | SR-25 | High | B5, B7 | An agent token without `admin` could give a user a label, a principal in table and bucket rules, on create or update, so a person signing in as a user whose email the agent chose held rule privileges the token never had, after the token ended. Found by the fresh model review. Now an agent without `admin` may remove labels but never add one (`agent.approval_required`) | `Users/UserEndpoints.cs`, `Users/Admin/UserAdmin.cs` | fixed | `AgentEndUserCredentialTests.An_agent_without_admin_never_gives_a_user_a_label_but_may_remove_one`, red before fix |
-| SR-26 | Low | B5, B7 | withheld until fixed | withheld until fixed | follow up | the invariant: an agent never lets in a person the project's own sign up rules would refuse |
+| SR-26 | Low | B5, B7 | An agent without `admin` could create a user in a project whose sign up is off. Now it waits for a person (`agent.approval_required`, spec 0101) | `Users/UserEndpoints.cs` | fixed | `AgentEndUserCredentialTests.An_agent_without_admin_creates_no_user_while_sign_ups_are_closed`, red before fix |
 
 ## Build plan
 
@@ -225,23 +225,23 @@ Tracer Bullet: the model first (it is the yardstick), then one review and fix pa
 ## Follow-up
 
 - [ ] An external pen test before a hosted cloud launch (already on the scope's Deferred list).
-- [ ] SR-03: one caller's refused credentials never limit another caller.
-- [ ] SR-04: a project's SQL console touches only that project.
-- [ ] SR-05: a tenant URL never reaches the server itself.
-- [ ] SR-06: per address limits count each client on its own.
+- [x] SR-03: one caller's refused credentials never limit another caller.
+- [x] SR-04: a project's SQL console touches only that project.
+- [x] SR-05: a tenant URL never reaches the server itself.
+- [x] SR-06: per address limits count each client on its own.
 - [ ] SR-07: a build never uses more than its caps.
-- [ ] SR-08: one project cannot starve another's transforms.
-- [ ] SR-12: a revoked agent's approval never runs.
-- [ ] SR-13: console sign in resists guessing from any angle.
-- [ ] SR-14: one caller never sees another's stored answer.
-- [ ] SR-17: a channel answers like its REST twin.
-- [ ] SR-19: one list of denied ranges.
-- [ ] SR-20: two independent checks on every container create.
-- [ ] SR-21: the shipped stack runs least privilege on pinned images.
-- [ ] SR-22: only Caddy may set a forwarded address.
-- [ ] SR-23: every value a delivery acts on is signed.
-- [ ] SR-24: no known advisory in any dependency.
-- [ ] SR-26: an agent never lets in a person the project's own sign up rules would refuse.
+- [x] SR-08: one project cannot starve another's transforms.
+- [x] SR-12: a revoked agent's approval never runs.
+- [x] SR-13: console sign in resists guessing from any angle.
+- [x] SR-14: one caller never sees another's stored answer.
+- [x] SR-17: a channel answers like its REST twin.
+- [x] SR-19: one list of denied ranges.
+- [x] SR-20: two independent checks on every container create.
+- [x] SR-21: the shipped stack runs least privilege on pinned images.
+- [x] SR-22: only Caddy may set a forwarded address.
+- [x] SR-23: every value a delivery acts on is signed.
+- [x] SR-24: no known advisory in any dependency.
+- [x] SR-26: an agent never lets in a person the project's own sign up rules would refuse.
 
 ## Rationale
 
