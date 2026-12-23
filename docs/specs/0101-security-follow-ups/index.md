@@ -1,7 +1,7 @@
 # 0101. Security follow-ups
 
 **Date**: 2026-12-23
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

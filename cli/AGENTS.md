@@ -87,6 +87,7 @@ dotnet test --project cli/Orvano.Cli.Tests   # unit tests; the integration class
 - [0089 Install script and server init](../docs/specs/0089-install-script-server-init/index.md): `orvano server init`, its `CliHost` seams and the twelve new `cli.` codes
 - [0092 Backups and restore](../docs/specs/0092-backups-restore/index.md): `orvano server backup|backups|restore`, `orvano db backup|backups|restore` and the `cli.backup_*` codes
 - [0095 Upgrades and update notice](../docs/specs/0095-upgrades-update-notice/index.md): `orvano server upgrade|rollback|status`, `upgrade.json` and the `cli.upgrade_*`, `cli.rollback_*` and `cli.server_unhealthy` codes
+- [0101 Security follow-ups](../docs/specs/0101-security-follow-ups/index.md): `ServerIpv6` (asks Docker for an IPv6 network and writes `ORVANO_IPV6=false` where it refuses), and `ServerStack.Expected()`, which leaves out a service the server's own compose file does not have
 - [0063 OAuth sign in for agents](../docs/specs/0063-oauth-sign-in-for-agents/index.md): `agent-tokens list` shows `SOURCE` (`person` or `oauth:<client>`)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
