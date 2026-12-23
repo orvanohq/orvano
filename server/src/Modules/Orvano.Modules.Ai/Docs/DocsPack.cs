@@ -93,8 +93,11 @@ internal sealed class DocsPack
 
     private static (IReadOnlyList<DocsPage>, IReadOnlyDictionary<string, DocsPage>, DocsSearch) Build(DocsFiles files, string docsBaseUrl)
     {
+        // The site also has pages the pack leaves out: the generated .md lists (spec 0099). A link to one goes to the site.
+        var slugs = files.Pages.Keys.Select(MdxConverter.SlugOf).ToHashSet(StringComparer.Ordinal);
         var pages = files.Pages
-            .Select(p => MdxConverter.Convert(p.Key, p.Value, files.Samples.GetValueOrDefault, files.Starters.GetValueOrDefault))
+            .Select(p => MdxConverter.Convert(p.Key, p.Value, files.Samples.GetValueOrDefault, files.Starters.GetValueOrDefault,
+                slug => slugs.Contains(slug) ? null : UrlOf(docsBaseUrl, slug)))
             .Select(c => new DocsPage(c, MdxConverter.UriPrefix + c.Slug, UrlOf(docsBaseUrl, c.Slug)))
             .OrderBy(p => p.Content.Slug, StringComparer.Ordinal)
             .ToList();
