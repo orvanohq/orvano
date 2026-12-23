@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { Loader2, Play, Square } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
@@ -24,8 +25,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
 import { useDatabaseName } from "../database-name";
-
-import { ReadOnlyNote } from "../table-page";
 
 import { ResultsGrid } from "./results-grid";
 import {

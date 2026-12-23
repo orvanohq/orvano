@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import {
@@ -57,7 +57,7 @@ const asRole = (role: "viewer" | "developer" | "admin") => ({
 });
 
 const databasesTable = (page: Page) =>
-  page.getByRole("region", { name: "Databases" }).getByRole("table");
+  page.getByRole("group", { name: "Databases" }).getByRole("table");
 
 test("the rail's Database opens the Databases page, which lists default and the others", async ({
   page,

@@ -136,9 +136,6 @@ test.describe("every catalog action runs its owner's function (spec 0088, AC-8, 
   for (const id of paletteActionIds) {
     test(id, async ({ page, api }) => {
       answerResources(api);
-      await page
-        .context()
-        .grantPermissions(["clipboard-read", "clipboard-write"]);
       const seen = { chooser: false };
       page.on("filechooser", () => {
         seen.chooser = true;

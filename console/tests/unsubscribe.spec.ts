@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
-import { expect, problem, signedIn, test, type ApiMock } from "./fixtures";
-import { hydrated, path } from "./helpers";
+import { expect, problem, signedIn, test } from "./fixtures";
+import { hydrated, path, tabKey } from "./helpers";
 
 const token = "A".repeat(107);
 const linkPath = `${path("/unsubscribe/")}#token=${token}`;
@@ -68,7 +68,7 @@ test.describe("unsubscribe page (spec 0054, AC-20)", () => {
       i < 10 && !(await button.evaluate((b) => b === document.activeElement));
       i++
     ) {
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey());
     }
     await expect(button).toBeFocused();
     await page.keyboard.press("Enter");
@@ -108,34 +108,44 @@ test.describe("unsubscribe page (spec 0054, AC-20)", () => {
     );
   });
 
-  for (const [name, setup] of [
-    [
-      "a link that does not verify",
-      (api: ApiMock) => api.set("GET /v1/email/unsubscribe", invalid),
-    ],
-    [
-      "any other failure",
-      (api: ApiMock) =>
-        api.set(
-          "GET /v1/email/unsubscribe",
-          problem(500, "server.error", "Something broke."),
-        ),
-    ],
-  ] as const) {
-    test(`${name} says the link no longer works`, async ({ page, api }) => {
-      setup(api);
-      await page.goto(linkPath);
-      await expect(
-        page.getByRole("heading", {
-          level: 1,
-          name: "This unsubscribe link no longer works.",
-        }),
-      ).toBeVisible();
-      await expect(
-        page.getByText("You won't get more email from it."),
-      ).toBeVisible();
-    });
-  }
+  test("a link that does not verify says it no longer works", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/email/unsubscribe", invalid);
+    await page.goto(linkPath);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "This unsubscribe link no longer works.",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("You won't get more email from it."),
+    ).toBeVisible();
+  });
+
+  test("a server that cannot answer never says the link is dead, and Try again reads it", async ({
+    page,
+    api,
+  }) => {
+    api.set(
+      "GET /v1/email/unsubscribe",
+      problem(500, "server.error", "Something broke."),
+      { status: 200, body: subscribed },
+    );
+    await page.goto(linkPath);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Something broke." }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("You won't get more email from it."),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(
+      page.getByRole("button", { name: "Unsubscribe" }),
+    ).toBeVisible();
+  });
 
   test("a link with no token says it no longer works and asks nothing", async ({
     page,

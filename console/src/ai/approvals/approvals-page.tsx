@@ -1,3 +1,5 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 import { OrvanoApiError } from "orvano";
@@ -5,7 +7,6 @@ import { useRef, useState } from "react";
 
 import { hasRole, useRole } from "@/auth/roles";
 import { EmptyState } from "@/components/states/empty-state";
-import { Button } from "@/components/ui/button";
 import { dbProjectKey } from "@/database/schema";
 import { allSitesKey, domainsKey, sitesKey } from "@/sites/sites";
 import { bucketsKey } from "@/storage/buckets";
@@ -132,9 +133,7 @@ export function ApprovalsTab({ project }: { project: string }) {
         {announcement}
       </p>
       {!canDecide && (
-        <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
-          Developers and admins can approve or reject these changes.
-        </p>
+        <ReadOnlyNote text="Developers and admins can approve or reject these changes." />
       )}
       {orphaned.map(([id, { title, problem }]) => (
         <ActionAlert
@@ -144,7 +143,7 @@ export function ApprovalsTab({ project }: { project: string }) {
       ))}
       {pending.isPending ? (
         <TableSkeleton label="Loading pending approvals" />
-      ) : pending.isError ? (
+      ) : pending.isLoadingError ? (
         <LoadError error={pending.error} retry={() => void pending.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState icon={ShieldCheck} title="Nothing waits for approval">
@@ -178,16 +177,7 @@ export function ApprovalsTab({ project }: { project: string }) {
               onGone={() => heading.current?.focus()}
             />
           ))}
-          {pending.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={pending.isFetchingNextPage}
-              onClick={() => void pending.fetchNextPage()}
-            >
-              Load more
-            </Button>
-          )}
+          <LoadMore query={pending} />
         </div>
       )}
       <RecentDecisions project={project} />

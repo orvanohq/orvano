@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { FolderPlus, Plus } from "lucide-react";
 
 import type { Project } from "@orvano/management";
@@ -58,7 +59,7 @@ export function ProjectsPage() {
       <UpdateNotice />
       {projects.isPending ? (
         <ProjectCardsLoading />
-      ) : projects.isError ? (
+      ) : projects.isLoadingError ? (
         <LoadError
           error={projects.error}
           retry={() => void projects.refetch()}
@@ -86,17 +87,7 @@ export function ProjectsPage() {
               />
             ))}
           </ul>
-          {projects.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={projects.isFetchingNextPage}
-                onClick={() => void projects.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={projects} />
         </>
       )}
       {canCreate && (

@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import type { Backup, BackupStatus } from "@orvano/management";
@@ -113,9 +113,6 @@ test.describe("Instance settings, Backups (spec 0092, AC-20)", () => {
       dialog.getByRole("region", { name: "Restore command" }),
     ).toHaveText(done.restore_command!);
     await expect(dialog).toContainText("takes a safety backup");
-    await page
-      .context()
-      .grantPermissions(["clipboard-read", "clipboard-write"]);
     await dialog.getByRole("button", { name: "Copy restore command" }).click();
     await expect(
       page.getByRole("status").filter({ hasText: "Copied" }),

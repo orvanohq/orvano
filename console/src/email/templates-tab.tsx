@@ -1,3 +1,7 @@
+import { FileText } from "lucide-react";
+import { EmptyState } from "@/components/states/empty-state";
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { LoadMore } from "@/components/load-more";
 import { Plus } from "lucide-react";
 import { Link } from "@/router/navigation";
 import { useId, useRef, useState } from "react";
@@ -57,19 +61,21 @@ export function TemplatesTab({ project }: { project: string }) {
       }
     >
       {!canChange && (
-        <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
-          Developers and admins can create, change and delete templates.
-        </p>
+        <ReadOnlyNote text="Developers and admins can create, change and delete templates." />
       )}
       {templates.isPending ? (
         <TableSkeleton label="Loading templates" />
-      ) : templates.isError ? (
+      ) : templates.isLoadingError ? (
         <LoadError
           error={templates.error}
           retry={() => void templates.refetch()}
         />
       ) : rows.length === 0 ? (
-        <p className="text-body text-ink-muted">No templates yet.</p>
+        <EmptyState icon={FileText} title="No templates yet">
+          {canChange
+            ? "A template keeps an email's subject and text, with variables you fill in when you send it."
+            : "This project has no email templates."}
+        </EmptyState>
       ) : (
         <div className="flex flex-col gap-3">
           <TableScroll label="Templates">
@@ -141,17 +147,7 @@ export function TemplatesTab({ project }: { project: string }) {
               </TableBody>
             </Table>
           </TableScroll>
-          {templates.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={templates.isFetchingNextPage}
-                onClick={() => void templates.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={templates} />
         </div>
       )}
       {canChange && (

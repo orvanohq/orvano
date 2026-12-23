@@ -2,7 +2,7 @@ import { Link } from "@/router/navigation";
 import { Fragment, type RefObject } from "react";
 import type { AuditEvent, Project } from "@orvano/management";
 
-import { Button } from "@/components/ui/button";
+import { LoadMore, type MoreQuery } from "@/components/load-more";
 import {
   Table,
   TableBody,
@@ -71,9 +71,7 @@ export function AuditTable({
   open,
   openId,
   linkRefs,
-  hasMore,
-  loadingMore,
-  onLoadMore,
+  query,
 }: {
   events: AuditEvent[];
   projects: Map<string, Project> | undefined;
@@ -81,9 +79,7 @@ export function AuditTable({
   open: (id: string) => void;
   openId: string | null;
   linkRefs: RefObject<Map<string, HTMLAnchorElement>>;
-  hasMore: boolean;
-  loadingMore: boolean;
-  onLoadMore: () => void;
+  query: MoreQuery;
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -168,23 +164,15 @@ export function AuditTable({
           </TableBody>
         </Table>
       </TableScroll>
-      <div className="flex items-center justify-between gap-4">
+      <div>
         <p aria-live="polite" className="text-caption text-ink-muted">
           {events.length === 1
             ? "Showing 1 event"
             : `Showing ${events.length} events`}
-          {hasMore ? ", newest first. More are older." : "."}
+          {query.hasNextPage ? ", newest first. More are older." : "."}
         </p>
-        {hasMore && (
-          <Button
-            variant="secondary"
-            onClick={onLoadMore}
-            disabled={loadingMore}
-          >
-            {loadingMore ? "Loading more…" : "Load more"}
-          </Button>
-        )}
       </div>
+      <LoadMore query={query} />
     </div>
   );
 }

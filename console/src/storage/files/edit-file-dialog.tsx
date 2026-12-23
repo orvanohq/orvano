@@ -1,3 +1,4 @@
+import { announce } from "@/palette/store";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -173,6 +174,7 @@ export function EditFileDialog({
         queryKey: browseBucketKey(project, bucket),
       });
       onOpenChange(false);
+      announce("File saved.");
     } catch (error) {
       setMessage(applyProblem(form, error, fieldsOf<Values>(error, fieldOf)));
     }

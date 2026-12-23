@@ -1,3 +1,16 @@
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { announce } from "@/palette/store";
+import { TypeToConfirm } from "@/components/type-to-confirm";
+import { Megaphone } from "lucide-react";
+import { EmptyState } from "@/components/states/empty-state";
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -20,7 +33,6 @@ import {
   problemOf,
   type ActionProblem,
 } from "@/members/action-alert";
-import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadError } from "@/components/states/load-error";
 import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
@@ -48,6 +60,7 @@ export function TopicsTab({ project }: { project: string }) {
     editing: EmailTopic | null;
   }>({ open: false, editing: null });
   const [removing, setRemoving] = useState<EmailTopic | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [viewing, setViewing] = useState<EmailTopic | null>(null);
   const [problem, setProblem] = useState<ActionProblem | null>(null);
 
@@ -71,11 +84,16 @@ export function TopicsTab({ project }: { project: string }) {
 
   const remove = async (topic: EmailTopic) => {
     setProblem(null);
+    setDeleting(true);
     try {
       await deleteTopic(project, topic.key);
       await client.invalidateQueries({ queryKey: topicsKey(project) });
+      setRemoving(null);
+      announce(`The ${topic.key} topic is deleted.`);
     } catch (error) {
       setProblem(problemOf(error));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -95,17 +113,18 @@ export function TopicsTab({ project }: { project: string }) {
       }
     >
       {!canChange && (
-        <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
-          Developers and admins can create, change and delete topics.
-        </p>
+        <ReadOnlyNote text="Developers and admins can create, change and delete topics." />
       )}
-      <ActionAlert problem={problem} />
       {topics.isPending ? (
         <TableSkeleton label="Loading topics" />
-      ) : topics.isError ? (
+      ) : topics.isLoadingError ? (
         <LoadError error={topics.error} retry={() => void topics.refetch()} />
       ) : rows.length === 0 ? (
-        <p className="text-body text-ink-muted">No topics yet.</p>
+        <EmptyState icon={Megaphone} title="No topics yet">
+          {canChange
+            ? "Create a topic, then your app subscribes users to it."
+            : "This project has no topics."}
+        </EmptyState>
       ) : (
         <div className="flex flex-col gap-3">
           <TableScroll label="Topics">
@@ -118,7 +137,9 @@ export function TopicsTab({ project }: { project: string }) {
                   <TableHead scope="col">Key</TableHead>
                   <TableHead scope="col">Name</TableHead>
                   <TableHead scope="col">Self service</TableHead>
-                  <TableHead scope="col">Subscribers</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Subscribers
+                  </TableHead>
                   <TableHead scope="col">
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -139,7 +160,7 @@ export function TopicsTab({ project }: { project: string }) {
                       )}
                     </TableCell>
                     <TableCell>{topic.self_service ? "Yes" : "No"}</TableCell>
-                    <TableCell className="tabular-nums">
+                    <TableCell className="text-right tabular-nums">
                       {topic.subscriber_count.toLocaleString("en-US")}
                     </TableCell>
                     <TableCell>
@@ -189,17 +210,7 @@ export function TopicsTab({ project }: { project: string }) {
               </TableBody>
             </Table>
           </TableScroll>
-          {topics.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={topics.isFetchingNextPage}
-                onClick={() => void topics.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={topics} />
         </div>
       )}
       <SubscribersSheet
@@ -219,20 +230,36 @@ export function TopicsTab({ project }: { project: string }) {
             onOpenChange={(open) => setDialog((d) => ({ ...d, open }))}
             onCloseAutoFocus={returnFocus}
           />
-          <ConfirmDialog
+          <Dialog
             open={removing !== null}
-            onOpenChange={(open) => !open && setRemoving(null)}
-            onCloseAutoFocus={returnFocus}
-            title={`Delete the ${removing?.key ?? ""} topic?`}
-            description={`The topic and every subscription to it are deleted, opt outs included, so a new ${removing?.key ?? ""} topic starts with no one on it. Its emails still queued are skipped.`}
-            action="Delete topic"
-            destructive
-            onConfirm={async () => {
-              if (removing) {
-                await remove(removing);
+            onOpenChange={(open) => {
+              if (!open && !deleting) {
+                setRemoving(null);
+                setProblem(null);
               }
             }}
-          />
+          >
+            <DialogContent onCloseAutoFocus={returnFocus}>
+              <DialogHeader>
+                <DialogTitle>
+                  Delete the {removing?.key ?? ""} topic?
+                </DialogTitle>
+                <DialogDescription>
+                  The topic and every subscription to it are deleted, opt outs
+                  included, so a new {removing?.key ?? ""} topic starts with no
+                  one on it. Its emails still queued are skipped.
+                </DialogDescription>
+              </DialogHeader>
+              <TypeToConfirm
+                resourceName={removing?.key ?? ""}
+                actionLabel={deleting ? "Deleting…" : "Delete topic"}
+                disabled={deleting}
+                onConfirm={() => removing && void remove(removing)}
+              >
+                <ActionAlert problem={problem} />
+              </TypeToConfirm>
+            </DialogContent>
+          </Dialog>
         </>
       )}
     </SettingsSection>

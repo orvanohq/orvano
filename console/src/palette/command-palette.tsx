@@ -830,7 +830,11 @@ function PaletteBody({
           },
         })),
         loading:
-          projects.status === "pending" ? "Loading projects…" : undefined,
+          projects.status === "pending"
+            ? "Loading projects…"
+            : projects.status === "error"
+              ? "The projects did not load. Open Projects to try again."
+              : undefined,
       });
     }
 

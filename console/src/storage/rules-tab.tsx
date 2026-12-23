@@ -154,7 +154,7 @@ function RulesForm({ project, bucket, canChange }: BucketTabProps) {
   return (
     <form
       noValidate
-      className="flex flex-col gap-4"
+      className="flex max-w-5xl flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         submit();

@@ -180,6 +180,11 @@ function Progress({
   const text = report ? progressText(report) : "Checking…";
   return (
     <div className="flex flex-wrap items-center gap-3">
+      {!report && (
+        <span role="status" className="sr-only">
+          Loading the setup checks
+        </span>
+      )}
       <div
         role="progressbar"
         aria-label="Required checks passed"

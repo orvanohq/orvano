@@ -1,3 +1,6 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { announce } from "@/palette/store";
+import { LoadMore } from "@/components/load-more";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -88,6 +91,7 @@ export function ApiKeysSection({ project }: { project: string }) {
     try {
       await revokeApiKey(project, key.id);
       await client.invalidateQueries({ queryKey: apiKeysKey(project) });
+      announce("API key revoked.");
     } catch (error) {
       setProblem(problemOf(error));
     }
@@ -127,6 +131,9 @@ export function ApiKeysSection({ project }: { project: string }) {
         )
       }
     >
+      {!canChange && (
+        <ReadOnlyNote text="You have read access. Developers and admins create, roll and revoke API keys." />
+      )}
       <div className="flex items-center gap-2">
         <Checkbox
           id={`${id}-all`}
@@ -141,12 +148,13 @@ export function ApiKeysSection({ project }: { project: string }) {
       <ActionAlert problem={problem} />
       {keys.isPending ? (
         <TableSkeleton label="Loading API keys" />
-      ) : keys.isError ? (
+      ) : keys.isLoadingError ? (
         <LoadError error={keys.error} retry={() => void keys.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">
-          No API keys yet. Create one for your backend. Never put a server key
-          in an app or a web page.
+          {canChange
+            ? "No API keys yet. Create one for your backend. Never put a server key in an app or a web page."
+            : "No API keys yet. The server keys of this project show here, never their secrets."}
         </p>
       ) : (
         <div className="flex flex-col gap-3">
@@ -185,17 +193,7 @@ export function ApiKeysSection({ project }: { project: string }) {
           <p className="text-small text-ink-muted">
             Last used is updated at most every 5 minutes.
           </p>
-          {keys.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={keys.isFetchingNextPage}
-                onClick={() => void keys.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={keys} />
         </div>
       )}
       {canChange && (
@@ -379,6 +377,7 @@ function RenameKeyDialog({
     try {
       await renameApiKey(project, apiKey.id, values.name);
       await client.invalidateQueries({ queryKey: apiKeysKey(project) });
+      announce("API key renamed.");
       onClose();
     } catch (error) {
       setMessage(applyProblem(form, error, { name: "name" }));

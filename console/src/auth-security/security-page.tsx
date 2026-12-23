@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -232,9 +233,7 @@ function SecurityForm({
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-6">
       {!canEdit && (
-        <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
-          You can read these settings. Developers and admins can change them.
-        </p>
+        <ReadOnlyNote text="You can read these settings. Developers and admins can change them." />
       )}
       <fieldset disabled={!canEdit} className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">

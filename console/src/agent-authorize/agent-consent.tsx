@@ -1,3 +1,5 @@
+import { OrvanoApiError } from "orvano";
+import { LoadError } from "@/components/states/load-error";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type {
   AgentAuthorizationRequest,
@@ -187,6 +189,7 @@ function Consent() {
     return (
       <EntryCard title="Connect an agent" description="">
         <p
+          role="status"
           aria-busy="true"
           className="flex items-center gap-2 text-body text-ink-muted"
         >
@@ -202,6 +205,19 @@ function Consent() {
       <EntryCard title="Connect an agent" description="">
         {who}
         <FormAlert message={explain(request.error)} />
+        {/* A 4xx is the server's word on this request; anything else may pass. */}
+        {!(
+          request.error instanceof OrvanoApiError && request.error.status < 500
+        ) && (
+          <Button
+            variant="secondary"
+            onClick={() => void request.refetch()}
+            disabled={request.isFetching}
+            className="self-start"
+          >
+            Try again
+          </Button>
+        )}
       </EntryCard>
     );
   }
@@ -225,8 +241,16 @@ function Consent() {
         <ApproveForm
           id={id}
           request={request.data}
+          key={projects.status}
           projects={projects.data ?? []}
-          projectsFailed={projects.isError}
+          projectsFailed={
+            projects.isError
+              ? {
+                  error: projects.error,
+                  retry: () => void projects.refetch(),
+                }
+              : null
+          }
           onDone={finish}
         />
       ) : (
@@ -307,7 +331,7 @@ function ApproveForm({
   id: string;
   request: AgentAuthorizationRequest;
   projects: Project[];
-  projectsFailed: boolean;
+  projectsFailed: { error: unknown; retry: () => void } | null;
   onDone: (redirect: string | null, approved: boolean) => void;
 }) {
   const [message, setMessage] = useState<FormMessage | null>(null);
@@ -354,16 +378,20 @@ function ApproveForm({
     }
   }
 
-  if (projects.length === 0 && !projectsFailed) {
+  if (projects.length === 0) {
     return (
       <div className="flex flex-col gap-4">
-        <p className="text-body text-ink">
-          An agent works in one project.{" "}
-          <Link href={projectsRoute} className={linkClass}>
-            Create a project first
-          </Link>
-          , then start the sign in again from your app.
-        </p>
+        {projectsFailed ? (
+          <LoadError {...projectsFailed} />
+        ) : (
+          <p className="text-body text-ink">
+            An agent works in one project.{" "}
+            <Link href={projectsRoute} className={linkClass}>
+              Create a project first
+            </Link>
+            , then start the sign in again from your app.
+          </p>
+        )}
         <FormAlert message={message} />
         <Button
           type="button"

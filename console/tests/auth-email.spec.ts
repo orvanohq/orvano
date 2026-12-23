@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import type { AuthTemplate } from "@orvano/management";
@@ -233,8 +233,8 @@ test.describe("auth, email templates", () => {
     await hydrated(page);
     const s = section(page);
     await expect(
-      s.getByRole("link", { name: "Set up SMTP in Instance settings" }),
-    ).toHaveAttribute("href", "/console/settings/");
+      s.getByRole("link", { name: "Open the project's SMTP settings" }),
+    ).toHaveAttribute("href", /\/console\/project\/email\/smtp\/\?project=/);
     await expect(
       s.getByRole("button", { name: "Send test email" }),
     ).toBeDisabled();
@@ -261,7 +261,9 @@ test.describe("auth, email templates", () => {
     await expect(
       s.getByRole("button", { name: "Send test email" }),
     ).toHaveCount(0);
-    await expect(s.getByText("Ask an admin to set it up")).toBeVisible();
+    await expect(
+      s.getByText("Auth emails cannot be sent until SMTP is set up"),
+    ).toBeVisible();
   });
 
   test("the tabs work by keyboard", async ({ page }) => {

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Locator, Page } from "@playwright/test";
 import type { ApiKey, NewApiKey } from "@orvano/management";
 
@@ -19,7 +19,7 @@ import {
   signedIn,
   test,
 } from "./fixtures";
-import { hydrated, projectPath } from "./helpers";
+import { hydrated, projectPath, tabKey } from "./helpers";
 
 const settings = projectPath("/project/settings/api-keys/");
 const secret = "ork_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef";
@@ -530,7 +530,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 async function tabTo(page: Page, target: Locator, max = 60) {
   for (let i = 0; i < max; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) return;
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
   }
   await expect(target).toBeFocused();
 }

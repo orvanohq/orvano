@@ -1,3 +1,5 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { LoadMore } from "@/components/load-more";
 import { DatabaseBackup, Loader2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
@@ -28,7 +30,6 @@ import { formatBytes } from "@/storage/sizes";
 import { Link } from "@/router/navigation";
 
 import { databasesHref } from "../routes";
-import { ReadOnlyNote } from "../table-page";
 
 import {
   backupFailureText,
@@ -67,7 +68,8 @@ export function BackupsPage() {
   const [started, setStarted] = useState<string | null>(null);
   const followed = useDbBackup(project, started);
   const backingUp =
-    backUp.isPending || (started !== null && isOpen(followed.data ?? null));
+    backUp.isPending ||
+    (started !== null && !followed.isError && isOpen(followed.data ?? null));
   const backUpNow = () => {
     backUp.mutate(undefined, {
       onSuccess: (queued) => setStarted(queued.id),
@@ -86,7 +88,7 @@ export function BackupsPage() {
   );
 
   const backupOutcome =
-    started === null
+    started === null || followed.isError
       ? ""
       : backUp.isPending || followed.data === undefined
         ? "Backing up this project's rows…"
@@ -96,7 +98,7 @@ export function BackupsPage() {
             ? `The backup finished: ${formatBytes(followed.data.total_bytes ?? followed.data.database_bytes ?? 0)}.`
             : `The backup failed. ${backupFailureText[followed.data.failure_reason ?? "internal"] ?? backupFailureText.internal}`;
   const restoreOutcome =
-    restoreId === null || restoring !== null
+    restoreId === null || restoring !== null || restore.isError
       ? ""
       : restore.data === undefined || isOpen(restore.data)
         ? "Restoring the rows…"
@@ -141,6 +143,15 @@ export function BackupsPage() {
         <ReadOnlyNote text="You have read access. Developers and admins back up this project's rows, and only admins restore them." />
       )}
       {backUp.isError && <LoadError error={backUp.error} retry={backUpNow} />}
+      {started !== null && followed.isError && (
+        <LoadError
+          error={followed.error}
+          retry={() => void followed.refetch()}
+        />
+      )}
+      {restoreId !== null && restoring === null && restore.isError && (
+        <LoadError error={restore.error} retry={() => void restore.refetch()} />
+      )}
       <p role="status" className="text-small text-ink empty:hidden">
         {backupOutcome}
         {backupOutcome && restoreOutcome ? " " : ""}
@@ -149,7 +160,7 @@ export function BackupsPage() {
 
       {list.isPending ? (
         <TableSkeleton label="Loading the backups" />
-      ) : list.isError ? (
+      ) : list.isLoadingError ? (
         <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : backups.length === 0 ? (
         <EmptyState icon={DatabaseBackup} title="No backups yet">
@@ -192,19 +203,7 @@ export function BackupsPage() {
               </TableBody>
             </Table>
           </TableScroll>
-          {list.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={list.isFetchingNextPage}
-              onClick={() => void list.fetchNextPage()}
-            >
-              {list.isFetchingNextPage && (
-                <Loader2 aria-hidden="true" className="animate-spin" />
-              )}
-              {list.isFetchingNextPage ? "Loading more…" : "Load more"}
-            </Button>
-          )}
+          <LoadMore query={list} />
         </>
       )}
 

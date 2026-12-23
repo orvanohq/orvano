@@ -75,7 +75,7 @@ export function ExplainPanel({
         Request {requestId}
       </h2>
       {loading && !explanation && (
-        <p aria-busy="true" className="text-body text-ink-muted">
+        <p role="status" aria-busy="true" className="text-body text-ink-muted">
           Explaining the request…
         </p>
       )}

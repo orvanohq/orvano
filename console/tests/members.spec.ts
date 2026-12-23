@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 
 import type { Invitation, InvitationCreated } from "@orvano/management";
 
@@ -88,9 +88,7 @@ test.describe("members page as an admin", () => {
   test("invites with an email and a role and shows the link once", async ({
     page,
     api,
-    context,
   }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     api.set("POST /v1/invitations", {
       status: 201,
       body: created({ replaced: true }),

@@ -1,3 +1,4 @@
+import { announce } from "@/palette/store";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -114,6 +115,7 @@ export function AgentTokenDialog({
       const issued = await create.mutateAsync(values);
       await client.invalidateQueries({ queryKey: agentTokensKey(project) });
       setToken(issued.token ?? "");
+      announce("Agent token issued.");
     } catch (error) {
       if (
         error instanceof OrvanoApiError &&

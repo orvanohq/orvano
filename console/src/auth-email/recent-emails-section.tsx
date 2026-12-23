@@ -1,9 +1,9 @@
+import { LoadMore } from "@/components/load-more";
 import { CircleCheck, CircleX, Clock } from "lucide-react";
 import { useId } from "react";
 
 import type { EmailMessage } from "@orvano/management";
 
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -38,7 +38,7 @@ export function RecentEmailsSection({ project }: { project: string }) {
     >
       {query.isPending ? (
         <TableSkeleton label="Loading recent emails" />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">
@@ -67,17 +67,7 @@ export function RecentEmailsSection({ project }: { project: string }) {
               </TableBody>
             </Table>
           </TableScroll>
-          {query.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={query} />
         </div>
       )}
     </SettingsSection>

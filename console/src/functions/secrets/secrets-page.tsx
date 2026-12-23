@@ -1,3 +1,5 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { LoadMore } from "@/components/load-more";
 import { KeyRound, Plus } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -20,7 +22,6 @@ import { LoadError } from "@/components/states/load-error";
 import { TableSkeleton } from "@/components/states/loading";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
-import { ReadOnlyNote } from "../function-page";
 import { loaded } from "../functions";
 import { ProblemAlert } from "../problem-alert";
 import { SecretDialog } from "./secret-dialog";
@@ -119,7 +120,7 @@ export function SecretsPage() {
       <ProblemAlert error={error} />
       {secrets.isPending ? (
         <TableSkeleton label="Loading the secrets" />
-      ) : secrets.isError ? (
+      ) : secrets.isLoadingError ? (
         <LoadError error={secrets.error} retry={() => void secrets.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState icon={KeyRound} title="No secrets yet">
@@ -160,7 +161,7 @@ export function SecretsPage() {
                           <Button
                             variant="secondary"
                             size="sm"
-                            aria-label={`Change the value of ${secret.name}`}
+                            aria-label={`Change value of ${secret.name}`}
                             onClick={(event) =>
                               open(secret.name, event.currentTarget)
                             }
@@ -186,16 +187,7 @@ export function SecretsPage() {
               </TableBody>
             </Table>
           </TableScroll>
-          {secrets.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={secrets.isFetchingNextPage}
-              onClick={() => void secrets.fetchNextPage()}
-            >
-              {secrets.isFetchingNextPage ? "Loading more…" : "Load more"}
-            </Button>
-          )}
+          <LoadMore query={secrets} />
         </>
       )}
       {canChange && editing && (

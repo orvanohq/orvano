@@ -1,3 +1,6 @@
+import { Send as SendIcon } from "lucide-react";
+import { EmptyState } from "@/components/states/empty-state";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { Ban, CalendarClock, CircleCheck, Clock, Send } from "lucide-react";
 import { Link } from "@/router/navigation";
@@ -73,10 +76,12 @@ export function RecentSends({ project }: { project: string }) {
     >
       {query.isPending ? (
         <TableSkeleton label="Loading recent sends" />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
-        <p className="text-body text-ink-muted">No email has been sent yet.</p>
+        <EmptyState icon={SendIcon} title="No sends yet">
+          Emails sent from here, by a server key or by a function show here.
+        </EmptyState>
       ) : (
         <div
           ref={heading}
@@ -121,17 +126,7 @@ export function RecentSends({ project }: { project: string }) {
               </TableBody>
             </Table>
           </TableScroll>
-          {query.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={query} />
         </div>
       )}
       {canCancel && (

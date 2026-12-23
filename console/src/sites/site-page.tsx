@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { useQueryClient } from "@tanstack/react-query";
 import { History, SearchX } from "lucide-react";
 import { OrvanoApiError } from "orvano";
@@ -25,7 +26,7 @@ import {
 import { normalisePath, serviceNav, siteTabs } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
-import { ReadOnlyNote, ShortId, StatusLine, TenantLink } from "./parts";
+import { ShortId, StatusLine, TenantLink } from "./parts";
 import { siteHref, sitesHref } from "./routes";
 import {
   frameworkText,
@@ -80,7 +81,12 @@ export function SitePage({
     return null;
   }
   if (site.isPending) {
-    return <TableSkeleton label="Loading the site" />;
+    return (
+      <div className="flex flex-col gap-4">
+        <Heading name={name} />
+        <TableSkeleton label="Loading the site" />
+      </div>
+    );
   }
   if (site.isError) {
     if (
@@ -89,7 +95,12 @@ export function SitePage({
     ) {
       return <SiteNotFound project={project} name={name} />;
     }
-    return <LoadError error={site.error} retry={() => void site.refetch()} />;
+    return (
+      <div className="flex flex-col gap-4">
+        <Heading name={name} />
+        <LoadError error={site.error} retry={() => void site.refetch()} />
+      </div>
+    );
   }
 
   const info = site.data;

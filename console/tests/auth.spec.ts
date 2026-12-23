@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 
 import { expect, problem, signedIn, test, unauthorized } from "./fixtures";
-import { hydrated, path } from "./helpers";
+import { hydrated, path, tabKey } from "./helpers";
 
 const created = (body = signedIn) => ({
   status: 201,
@@ -385,7 +385,7 @@ test.describe("the entry screens", () => {
 
     await page.getByLabel("Email").focus();
     await page.keyboard.type("ada@example.com");
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
     await page.keyboard.type("correct horse battery");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL("http://localhost:3100/console/");
@@ -407,7 +407,7 @@ test.describe("the entry screens", () => {
       "Acme",
     ]) {
       await page.keyboard.type(value);
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey());
     }
     await expect(
       page.getByRole("button", { name: "Set up Orvano" }),

@@ -1,3 +1,4 @@
+import { problemLine } from "@/functions/problems";
 import { useQueryClient } from "@tanstack/react-query";
 import { FileUp, Loader2, Pencil, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -13,12 +14,10 @@ import { EditFileDialog } from "./edit-file-dialog";
 import { fileKey, replaceFile } from "./files";
 
 function replaceProblem(error: unknown) {
-  if (error instanceof OrvanoApiError) {
-    return error.code === "storage.file_too_large"
-      ? `${error.detail} To store a larger file, upload it as a new file.`
-      : error.detail;
-  }
-  return "Could not reach Orvano. Try again.";
+  return error instanceof OrvanoApiError &&
+    error.code === "storage.file_too_large"
+    ? `${error.detail} To store a larger file, upload it as a new file.`
+    : problemLine(error);
 }
 
 /**

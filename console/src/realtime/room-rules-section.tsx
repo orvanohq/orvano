@@ -1,6 +1,10 @@
+import { announce } from "@/palette/store";
+import { DoorOpen } from "lucide-react";
+import { EmptyState } from "@/components/states/empty-state";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { RoomRule } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
@@ -52,7 +56,6 @@ export function RoomRulesSection({ project }: { project: string }) {
   const canChange = hasRole(useRole(), "developer");
   const rules = useRoomRulesQuery(project);
   const client = useQueryClient();
-  const addButton = useRef<HTMLButtonElement>(null);
   const [dialog, setDialog] = useState<{
     open: boolean;
     editing: RoomRule | null;
@@ -71,6 +74,7 @@ export function RoomRulesSection({ project }: { project: string }) {
     try {
       await deleteRoomRule(project, rule.prefix);
       await client.invalidateQueries({ queryKey: roomRulesKey(project) });
+      announce(`The ${rule.prefix} rule is deleted.`);
     } catch (error) {
       setProblem(problemOf(error));
     }
@@ -85,7 +89,6 @@ export function RoomRulesSection({ project }: { project: string }) {
       actions={
         canChange && (
           <Button
-            ref={addButton}
             variant="secondary"
             onClick={() => setDialog({ open: true, editing: null })}
           >
@@ -103,10 +106,12 @@ export function RoomRulesSection({ project }: { project: string }) {
       <ActionAlert problem={problem} />
       {rules.isPending ? (
         <TableSkeleton label="Loading room rules" />
-      ) : rules.isError ? (
+      ) : rules.isLoadingError ? (
         <LoadError error={rules.error} retry={() => void rules.refetch()} />
       ) : rows.length === 0 ? (
-        <p className="text-body text-ink-muted">No room rules yet.</p>
+        <EmptyState icon={DoorOpen} title="No room rules yet">
+          Signed in users may join and send in every room.
+        </EmptyState>
       ) : (
         <div className="flex flex-col gap-3">
           <TableScroll label="Room rules">
@@ -165,17 +170,7 @@ export function RoomRulesSection({ project }: { project: string }) {
               </TableBody>
             </Table>
           </TableScroll>
-          {rules.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={rules.isFetchingNextPage}
-                onClick={() => void rules.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={rules} />
         </div>
       )}
       {canChange && (
@@ -190,10 +185,6 @@ export function RoomRulesSection({ project }: { project: string }) {
           <ConfirmDialog
             open={removing !== null}
             onOpenChange={(open) => !open && setRemoving(null)}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              addButton.current?.focus();
-            }}
             title={`Delete the ${removing?.prefix ?? ""} rule?`}
             description="Its rooms fall back to the next shorter prefix, or to signed in users. Live subscriptions that lose a room end at once."
             action="Delete rule"

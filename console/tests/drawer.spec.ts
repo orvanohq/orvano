@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-import { hydrated, projectId, projectPath } from "./helpers";
+import { hydrated, projectId, projectPath, tabKey } from "./helpers";
 
 test.use({ viewport: { width: 375, height: 812 } });
 
@@ -32,7 +32,7 @@ test("below 768px the sidebar is a drawer that keeps and returns focus", async (
 
   // Focus stays inside while tabbing past every item.
   for (let i = 0; i < 20; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
     expect(
       await drawer.evaluate((node) => node.contains(document.activeElement)),
     ).toBe(true);

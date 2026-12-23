@@ -1,3 +1,6 @@
+import { CopyButton } from "@/components/copy-button";
+import { Hammer } from "lucide-react";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { Rocket, Upload } from "lucide-react";
 import { useRouter, useSearchParams } from "@/router/navigation";
@@ -289,7 +292,7 @@ function DeploymentsSection({
       </h2>
       {query.isPending ? (
         <TableSkeleton label="Loading the deployments" />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : sorted.length === 0 ? (
         <EmptyState icon={Rocket} title="Not deployed yet">
@@ -319,7 +322,10 @@ function DeploymentsSection({
                 {sorted.map((d) => (
                   <TableRow key={d.id}>
                     <TableCell className="font-mono text-mono-small text-ink">
-                      {d.id}
+                      <span className="inline-flex items-center gap-1">
+                        {d.id}
+                        <CopyButton value={d.id} label="Copy deployment ID" />
+                      </span>
                     </TableCell>
                     <TableCell className="text-ink">
                       {d.active ? (
@@ -331,7 +337,10 @@ function DeploymentsSection({
                       )}
                     </TableCell>
                     <TableCell className="font-mono text-mono-small text-ink">
-                      {d.build_id}
+                      <span className="inline-flex items-center gap-1">
+                        {d.build_id}
+                        <CopyButton value={d.build_id} label="Copy build ID" />
+                      </span>
                     </TableCell>
                     <TableCell className="text-ink">
                       <span className="block">{d.runtime}</span>
@@ -378,18 +387,7 @@ function DeploymentsSection({
               </TableBody>
             </Table>
           </TableScroll>
-          {query.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              {query.isFetchingNextPage
-                ? "Loading more…"
-                : "Load more deployments"}
-            </Button>
-          )}
+          <LoadMore query={query} label="Load more deployments" />
         </>
       )}
     </section>
@@ -424,12 +422,12 @@ function BuildsSection({
       </h2>
       {query.isPending ? (
         <TableSkeleton label="Loading the builds" />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : list.length === 0 ? (
-        <p className="rounded-md border border-border bg-surface px-4 py-6 text-center text-body text-ink-muted">
-          No builds yet. Each upload, CLI deploy or GitHub push makes one.
-        </p>
+        <EmptyState icon={Hammer} title="No builds yet">
+          Each upload, CLI deploy or GitHub push makes one.
+        </EmptyState>
       ) : (
         <>
           <TableScroll label="Builds">
@@ -523,16 +521,7 @@ function BuildsSection({
               </TableBody>
             </Table>
           </TableScroll>
-          {query.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              {query.isFetchingNextPage ? "Loading more…" : "Load more builds"}
-            </Button>
-          )}
+          <LoadMore query={query} label="Load more builds" />
         </>
       )}
     </section>

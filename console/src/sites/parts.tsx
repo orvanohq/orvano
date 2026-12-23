@@ -130,15 +130,6 @@ export function WordBadge({
   );
 }
 
-/** The viewer's note above a tab (AC-18). */
-export function ReadOnlyNote({ text }: { text: string }) {
-  return (
-    <p className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-small text-ink">
-      {text}
-    </p>
-  );
-}
-
 /** A polite status line that reports a change (AC-18). Empty, it takes no room. */
 export function StatusLine({ text }: { text: string }) {
   return (

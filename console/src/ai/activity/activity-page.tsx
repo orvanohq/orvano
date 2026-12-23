@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { Activity, RefreshCw, SearchX } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AgentActivity, AgentToken } from "@orvano/management";
@@ -181,7 +182,7 @@ function Timeline({ project }: { project: string }) {
 
       {list.isPending ? (
         <TableSkeleton label="Loading agent activity" columns={5} rows={6} />
-      ) : list.isError ? (
+      ) : list.isLoadingError ? (
         <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : entries.length === 0 ? (
         filtered ? (
@@ -254,17 +255,7 @@ function Timeline({ project }: { project: string }) {
               </TableBody>
             </Table>
           </TableScroll>
-          {list.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                onClick={() => void list.fetchNextPage()}
-                disabled={list.isFetchingNextPage}
-              >
-                {list.isFetchingNextPage ? "Loading more…" : "Load more"}
-              </Button>
-            </div>
-          )}
+          <LoadMore query={list} />
         </>
       )}
 
@@ -354,6 +345,15 @@ function FilterBar({
   }
   return (
     <div className="flex flex-wrap items-end gap-3">
+      {choices.isError && (
+        <div className="w-full">
+          <LoadError
+            compact
+            error={choices.error}
+            retry={() => void choices.refetch()}
+          />
+        </div>
+      )}
       <FilterSelect
         label="Agent"
         value={filters.agent ?? allValue}

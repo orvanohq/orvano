@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { FolderOpen, LayoutGrid, List, Search, Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from "@/router/navigation";
 import {
@@ -292,7 +293,6 @@ function Entries({
   );
   const [doomed, setDoomed] = useState<Doomed[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const deleteOpener = useRef<HTMLElement | null>(null);
   const { copy, view: copyView } = useCopyLink(project, bucket);
   const entries = browse.data?.pages.flatMap((page) => page.data) ?? [];
   const queryKey = JSON.stringify(browseKey(project, bucket, prefix, filter));
@@ -361,7 +361,6 @@ function Entries({
       onCopy={(e) => void copy(e.file!, 3600)}
       onProblem={setProblem}
       onDelete={(e) => {
-        deleteOpener.current = document.activeElement as HTMLElement | null;
         setDoomed([{ id: e.file!.id, name: e.path }]);
       }}
     />
@@ -378,8 +377,7 @@ function Entries({
           <Button
             size="sm"
             variant="destructive"
-            onClick={(event) => {
-              deleteOpener.current = event.currentTarget;
+            onClick={() => {
               setDoomed([...selected].map(([id, name]) => ({ id, name })));
             }}
           >
@@ -418,34 +416,8 @@ function Entries({
           }
           setSelected(next);
         }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          const back = deleteOpener.current;
-          if (back?.isConnected) {
-            back.focus();
-          } else {
-            focusBucketHeading();
-          }
-        }}
       />
-      {browse.isError && (
-        <LoadError
-          error={browse.error}
-          retry={() =>
-            void (browse.hasNextPage ? browse.fetchNextPage() : refetch())
-          }
-        />
-      )}
-      {browse.hasNextPage && !browse.isError && (
-        <Button
-          variant="secondary"
-          className="self-start"
-          disabled={browse.isFetchingNextPage}
-          onClick={() => void browse.fetchNextPage()}
-        >
-          {browse.isFetchingNextPage ? "Loading more…" : "Load more"}
-        </Button>
-      )}
+      <LoadMore query={browse} />
     </div>
   );
 }

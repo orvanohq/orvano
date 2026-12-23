@@ -1,3 +1,5 @@
+import { formatDate } from "@/lib/time";
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Info, X } from "lucide-react";
@@ -106,10 +108,7 @@ export function SendTab({ project }: { project: string }) {
       {canSend ? (
         <Composer project={project} />
       ) : (
-        <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
-          Viewers can read the sends below. Developers and admins can send
-          email.
-        </p>
+        <ReadOnlyNote text="Viewers can read the sends below. Developers and admins can send email." />
       )}
     </SettingsSection>
   );
@@ -239,18 +238,9 @@ function firstPickable(): number {
 /** The browser's time zone, named beside the picker (spec 0056, "Console schedule"). */
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const whenFormat = new Intl.DateTimeFormat("en-US", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-/** "Sat, Dec 12, 2026, 9:00 AM (Europe/Berlin)". */
+/** "Dec 12, 09:00 (Europe/Berlin)": the console's own date form, with the zone the picker works in. */
 function whenText(at: number): string {
-  return `${whenFormat.format(new Date(at))} (${timeZone})`;
+  return `${formatDate(at)} (${timeZone})`;
 }
 
 const defaults: Values = {

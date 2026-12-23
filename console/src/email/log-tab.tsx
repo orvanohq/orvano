@@ -1,3 +1,6 @@
+import { Mail } from "lucide-react";
+import { EmptyState } from "@/components/states/empty-state";
+import { LoadMore } from "@/components/load-more";
 import { CircleCheck, CircleSlash, CircleX, Clock, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "@/router/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -123,14 +126,21 @@ export function LogTab({ project }: { project: string }) {
 
         {query.isPending ? (
           <TableSkeleton label="Loading the log" />
-        ) : query.isError ? (
+        ) : query.isLoadingError ? (
           <LoadError error={query.error} retry={() => void query.refetch()} />
         ) : rows.length === 0 ? (
-          <p className="text-body text-ink-muted">
+          <EmptyState
+            icon={Mail}
+            title={
+              Object.values(filters).some((v) => v !== null)
+                ? "No email matches these filters"
+                : "No email yet"
+            }
+          >
             {Object.values(filters).some((v) => v !== null)
-              ? "No email matches these filters."
-              : "No email yet."}
-          </p>
+              ? "Change or clear a filter to see more."
+              : "Every email this project sends shows here."}
+          </EmptyState>
         ) : (
           <div className="flex flex-col gap-3">
             <TableScroll label="Email log">
@@ -144,7 +154,9 @@ export function LogTab({ project }: { project: string }) {
                     <TableHead scope="col">Recipient</TableHead>
                     <TableHead scope="col">What</TableHead>
                     <TableHead scope="col">Status</TableHead>
-                    <TableHead scope="col">Attempts</TableHead>
+                    <TableHead scope="col" className="text-right">
+                      Attempts
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -154,17 +166,7 @@ export function LogTab({ project }: { project: string }) {
                 </TableBody>
               </Table>
             </TableScroll>
-            {query.hasNextPage && (
-              <div>
-                <Button
-                  variant="secondary"
-                  disabled={query.isFetchingNextPage}
-                  onClick={() => void query.fetchNextPage()}
-                >
-                  Load more
-                </Button>
-              </div>
-            )}
+            <LoadMore query={query} />
           </div>
         )}
       </div>
@@ -358,7 +360,9 @@ function LogRows({ project, email }: { project: string; email: EmailMessage }) {
         <TableCell>
           <LogStatus status={email.status} attempts={email.attempts} />
         </TableCell>
-        <TableCell className="tabular-nums">{email.attempts}</TableCell>
+        <TableCell className="text-right tabular-nums">
+          {email.attempts}
+        </TableCell>
       </TableRow>
       {showError && (
         <TableRow className="hover:bg-transparent">

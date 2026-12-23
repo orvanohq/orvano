@@ -1,7 +1,7 @@
+import { LoadMore } from "@/components/load-more";
 import { Link } from "@/router/navigation";
 import { useId } from "react";
 
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -44,7 +44,7 @@ export function MembersSection() {
     >
       {members.isPending ? (
         <TableSkeleton label="Loading members" />
-      ) : members.isError ? (
+      ) : members.isLoadingError ? (
         <LoadError error={members.error} retry={() => void members.refetch()} />
       ) : (
         <div className="flex flex-col gap-3">
@@ -77,17 +77,7 @@ export function MembersSection() {
               </TableBody>
             </Table>
           </TableScroll>
-          {members.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={members.isFetchingNextPage}
-                onClick={() => void members.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={members} />
         </div>
       )}
     </SettingsSection>

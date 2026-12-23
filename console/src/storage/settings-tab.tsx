@@ -49,7 +49,7 @@ import { formatBytesLong } from "./sizes";
 /** The Settings tab (spec 0052, AC-18, AC-19). */
 export function SettingsTab() {
   return (
-    <BucketPage>
+    <BucketPage readOnlyNote="You have read access. Developers and admins change and delete buckets.">
       {(props) => (
         <div className="flex flex-col gap-6">
           {props.canChange ? (

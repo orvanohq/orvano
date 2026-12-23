@@ -30,7 +30,7 @@ function Tile({
           large ? "text-h1 font-semibold text-ink" : "text-h2 text-ink"
         }
       >
-        {value.toLocaleString()}
+        {value.toLocaleString("en-US")}
       </dd>
     </div>
   );

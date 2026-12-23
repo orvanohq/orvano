@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/states/load-error";
 import { Link, useRouter } from "@/router/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -179,8 +180,8 @@ export function InviteForm() {
         description="Reading your invite link…"
       >
         <div
+          role="status"
           aria-busy="true"
-          aria-live="polite"
           className="h-40 w-full animate-pulse rounded-md bg-surface-subtle"
         >
           <span className="sr-only">Loading the invitation</span>
@@ -190,28 +191,13 @@ export function InviteForm() {
   }
 
   if (preview.isError) {
-    const problem = preview.error;
     return (
       <EntryCard
         title="Join Orvano"
         headingId="invite-heading"
         description="The invitation could not be read."
       >
-        <div
-          role="alert"
-          className="flex flex-col gap-2 rounded-md border border-danger bg-danger-subtle p-4 text-body text-ink"
-        >
-          <p className="font-semibold">
-            {problem instanceof OrvanoApiError
-              ? problem.detail
-              : "Could not reach Orvano"}
-          </p>
-          <p>
-            {problem instanceof OrvanoApiError
-              ? problem.hint
-              : "Check that the server is running, then reload this page."}
-          </p>
-        </div>
+        <LoadError error={preview.error} retry={() => void preview.refetch()} />
       </EntryCard>
     );
   }

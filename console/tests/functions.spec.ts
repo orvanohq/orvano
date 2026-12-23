@@ -8,6 +8,7 @@ import {
 } from "./fixtures";
 import {
   answerFunction,
+  answerGitHubApp,
   build,
   buildId,
   deployment,
@@ -202,6 +203,38 @@ test.describe("one function (AC-3 to AC-7)", () => {
     expect(deploymentId).not.toBe(older);
   });
 
+  test("Delete deployment asks first, then says it was deleted", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    const older = "dpl_01jf8k2m4q0000000000000002";
+    const row = deployment({ id: older, active: false });
+    api.set(
+      `GET ${base}/deployments`,
+      { status: 200, body: listPage([deployment(), row]) },
+      { status: 200, body: listPage([deployment()]) },
+    );
+    api.set(`DELETE ${base}/deployments/${older}`, { status: 204, body: null });
+    await page.goto(functionPath());
+    await page
+      .getByRole("button", { name: `Delete deployment ${older}` })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: "Delete this deployment?",
+    });
+    await expect(dialog).toContainText("cannot be undone");
+    expect(api.sent(`DELETE ${base}/deployments/${older}`)).toHaveLength(0);
+    await dialog.getByRole("button", { name: "Delete deployment" }).click();
+    await expect(
+      page.getByRole("status").getByText(`Deployment ${older} was deleted.`),
+    ).toBeVisible();
+    expect(api.sent(`DELETE ${base}/deployments/${older}`)).toHaveLength(1);
+    await expect(
+      page.getByRole("button", { name: `Delete deployment ${older}` }),
+    ).toHaveCount(0);
+  });
+
   test("AC-5: a running build has Cancel, a finished one without a deployment has Deploy and Delete", async ({
     page,
     api,
@@ -337,6 +370,55 @@ test.describe("settings and secrets (AC-11, AC-15)", () => {
     await expect(timeout).toHaveValue("20");
   });
 
+  test("Save runtime sends the picked runtime and says when it is used", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    api.set(`PATCH ${base}`, {
+      status: 200,
+      body: fnInfo({ runtime: "python313" }),
+    });
+    await page.goto(functionPath("settings/"));
+    await hydrated(page);
+    const save = page.getByRole("button", { name: "Save runtime" });
+    await expect(save).toBeDisabled();
+    await page.getByRole("combobox", { name: "Runtime" }).click();
+    await page
+      .getByRole("option")
+      .filter({ hasNotText: "Node.js 22" })
+      .first()
+      .click();
+    await save.click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Runtime saved" }),
+    ).toHaveText("Runtime saved. The next build uses it.");
+    const body = api.sent(`PATCH ${base}`)[0].body as Record<string, string>;
+    expect(Object.keys(body)).toEqual(["runtime"]);
+    expect(body.runtime).not.toBe("node22");
+  });
+
+  test("Save who may call sends the whole list and says it in words", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    api.set(`PATCH ${base}`, {
+      status: 200,
+      body: fnInfo({ invoke: ["users"] }),
+    });
+    await page.goto(functionPath("settings/"));
+    await hydrated(page);
+    const save = page.getByRole("button", { name: "Save who may call" });
+    await expect(save).toBeDisabled();
+    await page.getByRole("checkbox", { name: "Signed in users" }).check();
+    await save.click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Who may call:" }),
+    ).toHaveText("Saved. Who may call: Signed in users.");
+    expect(api.sent(`PATCH ${base}`)[0].body).toEqual({ invoke: ["users"] });
+  });
+
   test("Delete function asks for the typed name, then lands on the list with focus on its heading", async ({
     page,
     api,
@@ -408,6 +490,54 @@ test.describe("settings and secrets (AC-11, AC-15)", () => {
       value: "sk_test_123",
     });
     await expect(page.getByText("sk_test_123")).toHaveCount(0);
+  });
+
+  test("Change value replaces a secret and Delete removes it, each after its own dialog", async ({
+    page,
+    api,
+  }) => {
+    const secret = {
+      name: "STRIPE_KEY",
+      created_at: "2026-12-03T10:00:00Z",
+      updated_at: "2026-12-03T10:00:00Z",
+    };
+    api.set("GET /v1/secrets", { status: 200, body: listPage([secret]) });
+    api.set("POST /v1/secrets", { status: 200, body: secret });
+    api.set("DELETE /v1/secrets/STRIPE_KEY", { status: 204, body: null });
+    await page.goto(projectPath("/project/functions/secrets/"));
+    await hydrated(page);
+    await page
+      .getByRole("button", { name: "Change value of STRIPE_KEY" })
+      .click();
+    const change = page.getByRole("dialog", {
+      name: "Change the value of STRIPE_KEY",
+    });
+    await expect(change.getByLabel("Name")).toHaveAttribute("readonly", "");
+    await expect(change.getByLabel("Value")).toHaveValue("");
+    await change.getByLabel("Value").fill("sk_test_456");
+    await change.getByRole("button", { name: "Replace value" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "was replaced" }),
+    ).toContainText("The value of STRIPE_KEY was replaced.");
+    expect(api.sent("POST /v1/secrets")[0].body).toEqual({
+      name: "STRIPE_KEY",
+      value: "sk_test_456",
+    });
+    await expect(page.getByText("sk_test_456")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Delete STRIPE_KEY" }).click();
+    api.set("GET /v1/secrets", { status: 200, body: listPage([]) });
+    await page
+      .getByRole("dialog", { name: "Delete STRIPE_KEY?" })
+      .getByRole("button", { name: "Delete secret" })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "was deleted" }),
+    ).toHaveText("The secret STRIPE_KEY was deleted.");
+    expect(api.sent("DELETE /v1/secrets/STRIPE_KEY")).toHaveLength(1);
+    await expect(
+      page.getByRole("heading", { name: "No secrets yet" }),
+    ).toBeVisible();
   });
 
   test("a reserved secret name is refused before sending", async ({
@@ -761,6 +891,48 @@ test.describe("triggers (AC-13)", () => {
     });
   });
 
+  test("Edit sends only what changed, and Delete removes the trigger after a confirm", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    const key = `${base}/triggers/${triggerId}`;
+    api.set(`GET ${base}/triggers`, {
+      status: 200,
+      body: { data: [trigger()] },
+    });
+    api.set(`PATCH ${key}`, { status: 200, body: trigger() });
+    api.set(`DELETE ${key}`, { status: 204, body: null });
+    await page.goto(functionPath("triggers/"));
+    await hydrated(page);
+    await page
+      .getByRole("button", { name: "Edit trigger: Welcome new users" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Edit trigger" });
+    await dialog.getByLabel("Description (optional)").fill("Greets people");
+    await dialog.getByRole("button", { name: /^Save/ }).click();
+    await expect(dialog).toBeHidden();
+    expect(api.sent(`PATCH ${key}`)[0].body).toEqual({
+      description: "Greets people",
+    });
+
+    await page
+      .getByRole("button", { name: "Delete trigger: Welcome new users" })
+      .click();
+    api.set(`GET ${base}/triggers`, { status: 200, body: { data: [] } });
+    await page
+      .getByRole("dialog", { name: "Delete this trigger?" })
+      .getByRole("button", { name: "Delete trigger" })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "deleted" }),
+    ).toHaveText("The trigger was deleted.");
+    expect(api.sent(`DELETE ${key}`)).toHaveLength(1);
+    await expect(
+      page.getByRole("heading", { name: "No triggers yet" }),
+    ).toBeVisible();
+  });
+
   test("a bad cron line from the server shows on its field", async ({
     page,
     api,
@@ -847,5 +1019,68 @@ test.describe("the GitHub link (AC-14)", () => {
     ).toHaveAttribute("href", "https://github.com/acme/functions");
     await page.getByRole("button", { name: "Deploy now" }).click();
     await expect(page).toHaveURL(new RegExp(`build=${buildId}`));
+  });
+
+  test("Link, Change and Remove set, move and drop the link", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    answerGitHubApp(api);
+    const none = problem(404, "function_github_link.not_found", "No link.");
+    api.set(`GET ${base}/github`, none);
+    api.set("GET /v1/github/installations/7/repositories", {
+      status: 200,
+      body: listPage([
+        {
+          id: 42,
+          full_name: "acme/functions",
+          default_branch: "trunk",
+          private: true,
+          html_url: "https://github.com/acme/functions",
+        },
+      ]),
+    });
+    api.set(`POST ${base}/github`, { status: 200, body: githubLink() });
+    api.set(`DELETE ${base}/github`, { status: 204, body: null });
+    await page.goto(functionPath("github/"));
+    await hydrated(page);
+    await page.getByRole("radio", { name: /acme\/functions/ }).check();
+    await expect(page.getByLabel("Branch")).toHaveValue("trunk");
+    api.set(`GET ${base}/github`, { status: 200, body: githubLink() });
+    await page.getByRole("button", { name: "Link", exact: true }).click();
+    const said = page.getByRole("status").filter({ hasText: /link/ });
+    await expect(said).toHaveText(
+      "hello is linked to acme/functions on trunk. A push there deploys it.",
+    );
+    expect(api.sent(`POST ${base}/github`)[0].body).toEqual({
+      repository: "acme/functions",
+      branch: "trunk",
+      folder: null,
+    });
+
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    const form = page.getByRole("form", { name: "Change the link" });
+    await expect(form.getByLabel("Folder (optional)")).toHaveValue("hello");
+    await form.getByLabel("Branch").fill("release");
+    await form.getByRole("button", { name: "Save link" }).click();
+    await expect(said).toContainText("acme/functions on release.");
+    expect(api.sent(`POST ${base}/github`)[1].body).toEqual({
+      repository: "acme/functions",
+      branch: "release",
+      folder: "hello",
+    });
+
+    await page.getByRole("button", { name: "Remove link" }).click();
+    api.set(`GET ${base}/github`, none);
+    await page
+      .getByRole("dialog", { name: "Remove the GitHub link?" })
+      .getByRole("button", { name: "Remove link" })
+      .click();
+    await expect(said).toHaveText("The GitHub link was removed.");
+    expect(api.sent(`DELETE ${base}/github`)).toHaveLength(1);
+    await expect(
+      page.getByRole("form", { name: "Link a repository" }),
+    ).toBeVisible();
   });
 });

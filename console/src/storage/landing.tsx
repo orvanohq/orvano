@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { FolderOpen, Globe, Lock, Plus } from "lucide-react";
 import { Link } from "@/router/navigation";
 import { useRef, useState } from "react";
@@ -44,7 +45,7 @@ export function StorageLanding() {
       </header>
       {buckets.isPending ? (
         <TableSkeleton label="Loading the buckets" />
-      ) : buckets.isError ? (
+      ) : buckets.isLoadingError ? (
         <LoadError error={buckets.error} retry={() => void buckets.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState
@@ -112,16 +113,7 @@ export function StorageLanding() {
               </TableBody>
             </Table>
           </TableScroll>
-          {buckets.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={buckets.isFetchingNextPage}
-              onClick={() => void buckets.fetchNextPage()}
-            >
-              {buckets.isFetchingNextPage ? "Loading more…" : "Load more"}
-            </Button>
-          )}
+          <LoadMore query={buckets} />
         </>
       )}
     </div>

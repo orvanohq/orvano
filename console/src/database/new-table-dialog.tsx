@@ -279,6 +279,14 @@ function Body({
               errors={rowErrors(k)}
               targets={targets}
               buckets={buckets.data}
+              bucketsFailed={
+                buckets.isError
+                  ? {
+                      error: buckets.error,
+                      retry: () => void buckets.refetch(),
+                    }
+                  : undefined
+              }
               mode="add"
               disabled={busy}
             />

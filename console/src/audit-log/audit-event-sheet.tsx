@@ -1,5 +1,5 @@
+import { LoadError } from "@/components/states/load-error";
 import type { ReactNode } from "react";
-import { OrvanoApiError } from "orvano";
 import type { AuditEvent, Project } from "@orvano/management";
 
 import { CopyButton } from "@/components/copy-button";
@@ -72,19 +72,7 @@ export function AuditEventSheet({
             </p>
           )}
           {state.kind === "failed" && (
-            <div
-              role="alert"
-              className="flex flex-col items-start gap-3 rounded-md border border-danger bg-danger-subtle p-4 text-body text-ink"
-            >
-              <p>
-                {state.error instanceof OrvanoApiError
-                  ? state.error.detail
-                  : "The event could not be loaded."}
-              </p>
-              <Button variant="secondary" onClick={state.retry}>
-                Try again
-              </Button>
-            </div>
+            <LoadError error={state.error} retry={state.retry} />
           )}
           {state.kind === "event" && (
             <EventDetails

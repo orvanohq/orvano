@@ -1,3 +1,4 @@
+import { announce } from "@/palette/store";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -69,6 +70,11 @@ export function DeleteFilesDialog({
     });
     onDeleted(outcome.deleted.map((f) => f.id));
     if (outcome.failed === null) {
+      announce(
+        outcome.deleted.length === 1
+          ? `${outcome.deleted[0].name} is deleted.`
+          : `${outcome.deleted.length} files are deleted.`,
+      );
       setProgress(null);
       onOpenChange(false);
       return;

@@ -1,3 +1,4 @@
+import { useFocusReturn } from "@/components/focus-keeper";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Dialog as DialogPrimitive } from "radix-ui";
@@ -39,11 +40,14 @@ function DialogContent({
   children,
   showCloseButton = true,
   size = "md",
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   size?: keyof typeof dialogSizes;
 }) {
+  const focus = useFocusReturn({ onOpenAutoFocus, onCloseAutoFocus });
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
@@ -57,6 +61,7 @@ function DialogContent({
           dialogSizes[size],
           className,
         )}
+        {...focus}
         {...props}
       >
         {children}

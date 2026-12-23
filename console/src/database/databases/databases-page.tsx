@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { DatabaseBackup, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -25,7 +26,6 @@ import { useGuardedProjectId } from "@/shell/project-guard";
 
 import { defaultDatabase } from "../database-name";
 import { backupsHref, databaseHref } from "../routes";
-import { ReadOnlyNote } from "../table-page";
 
 import { typeLabel, useDatabases } from "./databases";
 import { DeleteDatabaseDialog } from "./delete-database-dialog";

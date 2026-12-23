@@ -82,7 +82,7 @@ test.describe("the Migrations page (spec 0034, AC-14)", () => {
         .getByRole("link", { name: "Migrations" }),
     ).toHaveAttribute("aria-current", "page");
     const rows = page
-      .getByRole("region", { name: "Migrations" })
+      .getByRole("group", { name: "Migrations" })
       .getByRole("row");
     await expect(rows).toHaveCount(5);
     await expect(rows.nth(1)).toContainText("Not applied");

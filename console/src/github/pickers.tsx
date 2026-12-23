@@ -1,10 +1,10 @@
+import { LoadMore } from "@/components/load-more";
 import { useState } from "react";
 
 import type { GitHubInstallation, GitHubRepository } from "@orvano/management";
 
 import { LoadError } from "@/components/states/load-error";
 import { Loading } from "@/components/states/loading";
-import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -112,7 +112,7 @@ export function RepositoryPicker({
         </p>
       ) : repos.isPending ? (
         <Loading thing="the repositories" />
-      ) : repos.isError ? (
+      ) : repos.isLoadingError ? (
         <LoadError error={repos.error} retry={() => void repos.refetch()} />
       ) : (
         <>
@@ -164,18 +164,7 @@ export function RepositoryPicker({
               ))
             )}
           </div>
-          {repos.hasNextPage && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="self-start"
-              disabled={repos.isFetchingNextPage}
-              onClick={() => void repos.fetchNextPage()}
-            >
-              {repos.isFetchingNextPage ? "Loading more…" : "Load more"}
-            </Button>
-          )}
+          <LoadMore query={repos} compact />
         </>
       )}
       <FieldError id={`${id}-repository-error`}>{error}</FieldError>

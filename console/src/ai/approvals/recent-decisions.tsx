@@ -1,7 +1,9 @@
+import { viaText } from "./approvals";
+import { Badge } from "@/components/ui/badge";
+import { LoadMore } from "@/components/load-more";
 import { useId } from "react";
 
 import { StatusDot } from "@/components/status-dot";
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -33,7 +35,7 @@ export function RecentDecisions({ project }: { project: string }) {
       </h2>
       {decided.isPending ? (
         <TableSkeleton label="Loading recent decisions" />
-      ) : decided.isError ? (
+      ) : decided.isLoadingError ? (
         <LoadError error={decided.error} retry={() => void decided.refetch()} />
       ) : rows.length === 0 ? (
         <p className="rounded-md border border-border bg-surface p-4 text-body text-ink-muted">
@@ -71,7 +73,12 @@ export function RecentDecisions({ project }: { project: string }) {
                         )}
                       </TableCell>
                       <TableCell className="text-ink-muted">
-                        {approval.agent.name}
+                        <span className="flex flex-wrap items-center gap-2">
+                          {approval.agent.name}
+                          <Badge variant="neutral">
+                            {viaText(approval.via)}
+                          </Badge>
+                        </span>
                       </TableCell>
                       <TableCell>
                         <StatusDot status={decision.status}>
@@ -92,16 +99,7 @@ export function RecentDecisions({ project }: { project: string }) {
               </TableBody>
             </Table>
           </TableScroll>
-          {decided.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={decided.isFetchingNextPage}
-              onClick={() => void decided.fetchNextPage()}
-            >
-              Load more
-            </Button>
-          )}
+          <LoadMore query={decided} />
         </>
       )}
     </section>

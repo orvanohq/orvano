@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { ArrowLeft, UserX } from "lucide-react";
 import { Link, useSearchParams } from "@/router/navigation";
 import { useId, useRef, type ReactNode } from "react";
@@ -28,7 +29,6 @@ import { EmailSection, LabelsSection, PasswordSection } from "./user-sections";
 import { useUserQuery, userIdPattern } from "./users";
 import { Page } from "@/components/page";
 import { When } from "@/components/when";
-import { formatDate } from "@/lib/time";
 
 /**
  * `/console/project/auth/user/?project=…&user=…` (spec 0027, AC-18): one user, with every change a developer can make.
@@ -55,12 +55,19 @@ function UserLoader({ project, user }: { project: string; user: string }) {
   }
   return (
     <Frame project={project}>
-      {query.isPending ? (
-        <TableSkeleton label="Loading the user" />
-      ) : query.isError ? (
-        <LoadError error={query.error} retry={() => void query.refetch()} />
-      ) : (
+      {query.data ? (
         <UserDetail project={project} user={query.data} />
+      ) : (
+        <>
+          <h1 tabIndex={-1} className="text-h1 text-ink outline-none">
+            User
+          </h1>
+          {query.isPending ? (
+            <TableSkeleton label="Loading the user" />
+          ) : (
+            <LoadError error={query.error} retry={() => void query.refetch()} />
+          )}
+        </>
       )}
     </Frame>
   );
@@ -142,9 +149,7 @@ function UserDetail({ project, user }: { project: string; user: User }) {
         <StatusBadge blocked={user.blocked} />
       </header>
       {!canEdit && (
-        <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
-          You can read this user. Developers and admins can change them.
-        </p>
+        <ReadOnlyNote text="You can read this user. Developers and admins can change them." />
       )}
       <DetailsSection user={user} />
       <LabelsSection project={project} user={user} canEdit={canEdit} />
@@ -205,11 +210,17 @@ function DetailsSection({ user }: { user: User }) {
           )}
         </Row>
         <Row term="Password">
-          {user.has_password
-            ? user.password_changed_at
-              ? `Set on ${formatDate(user.password_changed_at)}`
-              : "Set"
-            : "Not set"}
+          {user.has_password ? (
+            user.password_changed_at ? (
+              <>
+                Set <When value={user.password_changed_at} />
+              </>
+            ) : (
+              "Set"
+            )
+          ) : (
+            "Not set"
+          )}
         </Row>
         <Row term="Sign in methods">
           <MethodList user={user} />

@@ -7,6 +7,7 @@ import {
   test,
   type ApiMock,
 } from "./fixtures";
+import { answerGitHubApp } from "./functions";
 import { hydrated, projectPath } from "./helpers";
 import {
   alias,
@@ -22,42 +23,6 @@ import {
 } from "./sites";
 
 const base = "/v1/sites/web";
-
-/** The GitHub App and one installation, as the functions GitHub tests answer them. */
-function answerGitHubApp(api: ApiMock) {
-  api.set("GET /v1/github/app", {
-    status: 200,
-    body: {
-      app: {
-        app_id: 1,
-        slug: "orvano-test",
-        name: "Orvano test",
-        owner: "acme",
-        owner_type: "Organization",
-        html_url: "https://github.com/apps/orvano-test",
-        install_url: "https://github.com/apps/orvano-test/installations/new",
-        settings_url:
-          "https://github.com/organizations/acme/settings/apps/orvano-test",
-        created_at: "2026-12-01T10:00:00Z",
-      },
-      webhook_url: "https://orvano.example.com/v1/github/webhook",
-      last_delivery_at: null,
-      public_url_check: { result: "likely", reason: "public" },
-    },
-  });
-  api.set("GET /v1/github/installations", {
-    status: 200,
-    body: listPage([
-      {
-        id: 7,
-        account: "acme",
-        account_type: "Organization",
-        repository_selection: "all",
-        html_url: "https://github.com/acme",
-      },
-    ]),
-  });
-}
 
 function asViewer(api: ApiMock) {
   api.set("GET /v1/account/session", {
@@ -587,7 +552,7 @@ test.describe("previews, environment, GitHub and settings (AC-8 to AC-11)", () =
     const branch = table.getByRole("row").filter({ hasText: "feature-login" });
     await expect(branch).toContainText("Branch");
     await expect(
-      branch.getByRole("link", { name: `Deployment ${previewId}` }),
+      branch.getByRole("link", { name: /^sdp_01jfab12, deployment of / }),
     ).toHaveAttribute(
       "href",
       `/console/project/sites/?project=${sampleProject.id}&site=web&deployment=${previewId}`,
@@ -775,6 +740,49 @@ test.describe("previews, environment, GitHub and settings (AC-8 to AC-11)", () =
       page.getByRole("status").filter({ hasText: "of commit" }),
     ).toContainText("of commit abcdef1 started", { timeout: 10_000 });
     await expect(page).not.toHaveURL(/started=/);
+  });
+
+  test("GitHub Change moves the link and Remove drops it after a confirm", async ({
+    page,
+    api,
+  }) => {
+    answerSite(api);
+    answerGitHubApp(api);
+    api.set(`GET ${base}/github`, { status: 200, body: siteLink() });
+    api.set("GET /v1/github/installations/7/repositories", {
+      status: 200,
+      body: listPage([]),
+    });
+    api.set(`POST ${base}/github`, { status: 200, body: siteLink() });
+    api.set(`DELETE ${base}/github`, { status: 204, body: null });
+    await page.goto(sitePath("github/"));
+    await hydrated(page);
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    const form = page.getByRole("form", { name: "Change the link" });
+    await form.getByLabel("Production branch").fill("release");
+    await form.getByRole("button", { name: "Save link" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "linked" }),
+    ).toContainText("web is linked to acme/web");
+    expect(api.sent(`POST ${base}/github`)[0].body).toMatchObject({
+      repository: "acme/web",
+      production_branch: "release",
+    });
+
+    await page.getByRole("button", { name: "Remove link" }).click();
+    const dialog = page.getByRole("dialog", {
+      name: "Remove the GitHub link?",
+    });
+    await expect(dialog).toContainText("Its deployments stay.");
+    api.set(
+      `GET ${base}/github`,
+      problem(404, "site_github_link.not_found", "No link."),
+    );
+    await dialog.getByRole("button", { name: "Remove link" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "removed" }),
+    ).toHaveText("The GitHub link was removed.");
+    expect(api.sent(`DELETE ${base}/github`)).toHaveLength(1);
   });
 
   test("Deployments shows a started commit only when it is a commit", async ({

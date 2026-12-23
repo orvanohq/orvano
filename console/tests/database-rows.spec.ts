@@ -42,7 +42,7 @@ test.describe("navigation and estimates (spec 0037, AC-1, AC-2)", () => {
 
     // The landing's Rows column.
     const landingRows = page
-      .getByRole("region", { name: "Tables" })
+      .getByRole("group", { name: "Tables" })
       .getByRole("row");
     await expect(landingRows.nth(2).getByRole("cell").nth(1)).toContainText(
       "12K",

@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-import { hydrated, path } from "./helpers";
+import { hydrated, path, tabKey } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await page.goto(path("/kit/"));
@@ -36,8 +36,8 @@ test("keyboard focus shows a visible brand ring", async ({ page }) => {
     .getByRole("button", { name: "Create bucket" })
     .first();
   await button.focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(true));
+  await page.keyboard.press(tabKey());
   await expect(button).toBeFocused();
   const shadow = await button.evaluate(
     (node) => getComputedStyle(node).boxShadow,
@@ -48,7 +48,7 @@ test("keyboard focus shows a visible brand ring", async ({ page }) => {
 test("a row's ID button opens a 480px side sheet that keeps and returns focus", async ({
   page,
 }) => {
-  const table = page.getByRole("region", { name: "Recent deliveries" });
+  const table = page.getByRole("group", { name: "Recent deliveries" });
   await expect(table.getByRole("row")).toHaveCount(26);
   const id = table.getByRole("button", { name: "dlv_01JF8K2M4Q03" });
   await id.focus();
@@ -60,7 +60,7 @@ test("a row's ID button opens a 480px side sheet that keeps and returns focus", 
   await expect(sheet).toHaveCSS("width", "480px");
   await expect(sheet.getByText("Retrying", { exact: true })).toBeVisible();
   for (let i = 0; i < 6; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
     expect(
       await sheet.evaluate((node) => node.contains(document.activeElement)),
     ).toBe(true);
@@ -127,11 +127,7 @@ test("the destructive button enables only when the name is typed", async ({
   );
 });
 
-test("the code block copies its code and announces it", async ({
-  page,
-  context,
-}) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("the code block copies its code and announces it", async ({ page }) => {
   const block = page
     .getByRole("region", { name: "Code block" })
     .locator("figure")
@@ -159,7 +155,7 @@ test("a code block wider than its box is a labelled tab stop that scrolls by key
   await expect(sheet).toHaveCSS("width", "480px");
   const json = sheet.getByRole("group", { name: "json code" });
   await sheet.getByRole("button", { name: "Copy code" }).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey());
   await expect(json).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowRight");

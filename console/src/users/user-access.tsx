@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@/router/navigation";
 import { useId, useRef, useState } from "react";
@@ -249,7 +250,7 @@ export function SessionsSection({
       <ActionAlert problem={problem} />
       {query.isPending ? (
         <TableSkeleton label="Loading sessions" />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : sessions.length === 0 ? (
         <p className="text-body text-ink-muted">
@@ -315,17 +316,7 @@ export function SessionsSection({
               </TableBody>
             </Table>
           </TableScroll>
-          {query.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={query} />
         </div>
       )}
       <span role="status" className="text-small text-ink-muted empty:hidden">

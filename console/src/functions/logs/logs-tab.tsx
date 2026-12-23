@@ -64,7 +64,6 @@ function Logs({ project, fn }: FunctionTabProps) {
           onChange={(next) => go({ level: next })}
         />
         <SearchForm
-          key={q ?? ""}
           value={q ?? ""}
           onSearch={(text) => go({ q: text || null })}
         />
@@ -114,6 +113,12 @@ function SearchForm({
 }) {
   const id = useId();
   const [text, setText] = useState(value);
+  const [shown, setShown] = useState(value);
+  // Another search (Back, a link) shows in the field; the field stays, so it keeps focus.
+  if (shown !== value) {
+    setShown(value);
+    setText(value);
+  }
   return (
     <form
       role="search"

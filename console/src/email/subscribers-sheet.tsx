@@ -1,3 +1,6 @@
+import { Users } from "lucide-react";
+import { EmptyState } from "@/components/states/empty-state";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
@@ -132,10 +135,13 @@ function Subscribers({
       </p>
       {query.isPending ? (
         <TableSkeleton label="Loading subscribers" />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
-        <p className="text-body text-ink-muted">No one is on this topic yet.</p>
+        <EmptyState icon={Users} title="No subscribers yet">
+          Your app subscribes users to this topic, or a server key does it for
+          them.
+        </EmptyState>
       ) : (
         <div
           ref={list}
@@ -198,17 +204,7 @@ function Subscribers({
               </TableBody>
             </Table>
           </TableScroll>
-          {query.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={query} />
         </div>
       )}
     </div>

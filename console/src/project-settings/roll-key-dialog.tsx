@@ -1,3 +1,4 @@
+import { announce } from "@/palette/store";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useId, useState } from "react";
@@ -64,6 +65,7 @@ export function RollKeyDialog({
       const rolled = await roll.mutateAsync(apiKey);
       await client.invalidateQueries({ queryKey: apiKeysKey(project) });
       setSecret(rolled.secret ?? "");
+      announce("API key rolled.");
     } catch (error) {
       setProblem(problemOf(error));
     }

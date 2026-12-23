@@ -1,3 +1,7 @@
+import { emailNav } from "@/shell/nav";
+import { projectHref } from "@/shell/project-id";
+import { announce } from "@/palette/store";
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Info, Loader2 } from "lucide-react";
@@ -46,13 +50,17 @@ import {
 export function EmailTemplatesSection({ project }: { project: string }) {
   const id = useId();
   const query = useAuthTemplatesQuery(project);
+  const canChange = hasRole(useRole(), "developer");
 
   return (
     <SettingsSection
       id={`${id}-title`}
       title="Email templates"
-      description="The four emails Orvano sends when your users sign up, sign in or reset a password. Edit the wording; the preview shows sample values."
+      description="The four emails Orvano sends when your users sign up, sign in or reset a password. Sent through the project's SMTP settings, or the instance's when the project has none."
     >
+      {!canChange && (
+        <ReadOnlyNote text="You have read access. Developers and admins change the emails and send tests." />
+      )}
       {query.isPending ? (
         <TableSkeleton label="Loading email templates" />
       ) : query.isError ? (
@@ -64,21 +72,19 @@ export function EmailTemplatesSection({ project }: { project: string }) {
   );
 }
 
-function SmtpNotice() {
-  const isAdmin = hasRole(useRole(), "admin");
+function SmtpNotice({ project }: { project: string }) {
   return (
     <div className="flex items-start gap-2 rounded-md border border-warning bg-warning-subtle p-3 text-small text-ink">
       <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <p>
-        Auth emails cannot be sent until an admin sets up SMTP for this
+        Auth emails cannot be sent until SMTP is set up for this project or the
         instance.{" "}
-        {isAdmin ? (
-          <Link href="/settings/" className="font-medium underline">
-            Set up SMTP in Instance settings
-          </Link>
-        ) : (
-          "Ask an admin to set it up in Instance settings."
-        )}
+        <Link
+          href={projectHref(emailNav.smtp.route, project)}
+          className="font-medium underline"
+        >
+          Open the project&apos;s SMTP settings
+        </Link>
       </p>
     </div>
   );
@@ -94,6 +100,7 @@ function TemplateTabs({
   const [kind, setKind] = useState(list.templates[0]?.kind ?? "verification");
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const tabs = useRef<HTMLDivElement>(null);
 
   const choose = (next: string) => {
     if (next === kind) {
@@ -108,9 +115,9 @@ function TemplateTabs({
 
   return (
     <div className="flex flex-col gap-4">
-      {!list.smtp_configured && <SmtpNotice />}
+      {!list.smtp_configured && <SmtpNotice project={project} />}
       <Tabs value={kind} onValueChange={choose}>
-        <TabsList aria-label="Auth emails">
+        <TabsList ref={tabs} aria-label="Auth emails">
           {list.templates.map((t) => (
             <TabsTrigger key={t.kind} value={t.kind}>
               {kindLabels[t.kind] ?? t.kind}
@@ -142,6 +149,13 @@ function TemplateTabs({
         description={`Your changes to the ${kindLabels[kind] ?? kind} email are not saved. Switching loses them.`}
         action="Discard changes"
         destructive
+        // A tab opens when it gets focus, so focus goes to the open one, never back to the one that asked.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          tabs.current
+            ?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')
+            ?.focus();
+        }}
         onConfirm={async () => {
           if (pending) {
             setDirty(false);
@@ -282,6 +296,7 @@ function TemplateEditor({
       await resetAuthTemplate(project, template.kind);
       await client.invalidateQueries({ queryKey: authTemplatesKey(project) });
       setSaved(false);
+      announce("The built in default is back.");
     } catch (error) {
       setMessage(problemMessage(error));
     }

@@ -1,3 +1,4 @@
+import { announce } from "@/palette/store";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -94,6 +95,11 @@ export function RoomRuleDialog({
       await client.invalidateQueries({ queryKey: roomRulesKey(project) });
       form.reset(defaults);
       onOpenChange(false);
+      announce(
+        editing
+          ? `The ${editing.prefix} rule is saved.`
+          : `The ${values.prefix} rule is added.`,
+      );
     } catch (error) {
       if (
         error instanceof OrvanoApiError &&

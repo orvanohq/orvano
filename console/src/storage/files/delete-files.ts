@@ -1,3 +1,4 @@
+import { problemLine } from "@/functions/problems";
 import { OrvanoApiError } from "orvano";
 
 import { deleteFile } from "./files";
@@ -38,10 +39,7 @@ export async function deleteInOrder(
           deleted: done,
           failed: {
             file,
-            problem:
-              error instanceof OrvanoApiError
-                ? error.detail
-                : "Could not reach Orvano.",
+            problem: problemLine(error),
           },
           notTried: files.slice(index + 1),
         };

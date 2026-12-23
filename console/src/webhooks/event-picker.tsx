@@ -1,7 +1,36 @@
 import type { WebhookEventType } from "@orvano/management";
+import type { UseQueryResult } from "@tanstack/react-query";
 
+import { LoadError } from "@/components/states/load-error";
+import { Loading } from "@/components/states/loading";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+
+/** What the event picker needs of the event types read. */
+export type EventTypesQuery = Pick<
+  UseQueryResult<{ data: readonly WebhookEventType[] }>,
+  "data" | "error" | "isError" | "refetch"
+>;
+
+/**
+ * The event picker once its types are read; until then the read's own state (spec 0098, AC-10), while the rest of the
+ * dialog, with its free patterns, works.
+ */
+export function EventTypesField({
+  query,
+  ...picker
+}: Omit<Parameters<typeof EventPicker>[0], "types"> & {
+  query: EventTypesQuery;
+}) {
+  if (query.data) {
+    return <EventPicker types={query.data.data} {...picker} />;
+  }
+  return query.isError ? (
+    <LoadError compact error={query.error} retry={() => void query.refetch()} />
+  ) : (
+    <Loading thing="the event types" />
+  );
+}
 
 /**
  * The event picker (spec 0057, AC-23): one checkbox per deliverable type from `webhook_event_type.list`, in the

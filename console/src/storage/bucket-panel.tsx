@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { Globe, Plus } from "lucide-react";
 import { Link, useSearchParams } from "@/router/navigation";
 import { useRef, useState } from "react";
@@ -47,7 +48,7 @@ export function BucketPanel({ project }: { project: string }) {
       </div>
       {buckets.isPending ? (
         <Loading thing="buckets" className="px-2" />
-      ) : buckets.isError ? (
+      ) : buckets.isLoadingError ? (
         <LoadError
           compact
           error={buckets.error}
@@ -89,17 +90,7 @@ export function BucketPanel({ project }: { project: string }) {
           })}
         </ul>
       )}
-      {buckets.hasNextPage && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-start"
-          disabled={buckets.isFetchingNextPage}
-          onClick={() => void buckets.fetchNextPage()}
-        >
-          {buckets.isFetchingNextPage ? "Loading more…" : "Load more"}
-        </Button>
-      )}
+      <LoadMore query={buckets} compact />
       {canChange && (
         <NewBucketDialog
           project={project}

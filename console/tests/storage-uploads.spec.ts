@@ -221,7 +221,7 @@ test.describe("uploads (spec 0052, AC-14, AC-15)", () => {
     await tus.install(page);
     await page.goto(filesPath());
     await hydrated(page);
-    await dropTree(page.getByRole("region", { name: "Files" }), {
+    await dropTree(page.getByRole("group", { name: "Files" }), {
       "top.txt": 1,
       album: {
         "1.png": 1,
@@ -258,7 +258,7 @@ test.describe("uploads (spec 0052, AC-14, AC-15)", () => {
       many[`f${i}`] = 1;
     }
     await dropTree(
-      page.getByRole("region", { name: "Files" }),
+      page.getByRole("group", { name: "Files" }),
       { lots: many },
       100,
     );
@@ -282,7 +282,7 @@ test.describe("uploads (spec 0052, AC-14, AC-15)", () => {
     await page.goto(filesPath());
     await hydrated(page);
     await expect(page.getByRole("button", { name: "Upload" })).toHaveCount(0);
-    await dropTree(page.getByRole("region", { name: "Files" }), { "a.txt": 1 });
+    await dropTree(page.getByRole("group", { name: "Files" }), { "a.txt": 1 });
     await expect(
       page.getByText("Uploading needs the developer role."),
     ).toBeVisible();

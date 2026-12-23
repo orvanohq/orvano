@@ -622,7 +622,11 @@ function RowsGrid({
         icon={Rows3}
         title="No rows yet"
         action={
-          canChange ? <Button onClick={onInsert}>Insert row</Button> : undefined
+          canChange ? (
+            <Button variant="secondary" onClick={onInsert}>
+              Insert row
+            </Button>
+          ) : undefined
         }
       >
         {table.name} has no rows. Rows come from your app, the API or the

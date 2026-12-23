@@ -1,3 +1,4 @@
+import { hasRole, useRole } from "@/auth/roles";
 import { useId } from "react";
 
 import type { ProjectHealth } from "@orvano/management";
@@ -62,6 +63,8 @@ function Overview() {
   const onCopied = (outcome: CopyOutcome) =>
     announce?.(copyOutcomeText[outcome]);
   const name = details.data?.name ?? item.title;
+  // Its steps make a token or a sign in, which a viewer may not (spec 0098, AC-8).
+  const canConnect = hasRole(useRole(), "developer");
 
   return (
     <Page width="full">
@@ -128,7 +131,7 @@ function Overview() {
         </>
       )}
       <QuickStartSection project={project} onCopied={onCopied} />
-      <ConnectYourAiCard project={project} />
+      {canConnect && <ConnectYourAiCard project={project} />}
     </Page>
   );
 }

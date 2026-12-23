@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import type {
@@ -361,7 +361,7 @@ test.describe("realtime, live events (spec 0050, AC-13, AC-14)", () => {
     await expect(
       page.getByRole("region", { name: "Live events", exact: true }),
     ).toHaveCount(1);
-    const list = live(page).getByRole("region", {
+    const list = live(page).getByRole("group", {
       name: "Events, newest first",
     });
     expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(

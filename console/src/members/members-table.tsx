@@ -1,3 +1,5 @@
+import { announce } from "@/palette/store";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Member } from "@orvano/management";
@@ -66,6 +68,9 @@ export function MembersTable({
       if (member.account_id === session?.account.id) {
         await client.invalidateQueries({ queryKey: sessionKey });
       }
+      announce(
+        `${member.name ?? "The member"} is now ${role === "admin" ? "an" : "a"} ${roleLabels[role].toLowerCase()}.`,
+      );
     } catch (error) {
       onProblem(problemOf(error));
     } finally {
@@ -83,6 +88,7 @@ export function MembersTable({
         return;
       }
       await client.invalidateQueries({ queryKey: membersKey });
+      announce("Member removed.");
     } catch (error) {
       onProblem(problemOf(error));
     }
@@ -92,7 +98,7 @@ export function MembersTable({
     return <TableSkeleton label="Loading members" columns={5} />;
   }
 
-  if (members.isError) {
+  if (members.isLoadingError) {
     return (
       <LoadError error={members.error} retry={() => void members.refetch()} />
     );
@@ -201,17 +207,7 @@ export function MembersTable({
           </TableBody>
         </Table>
       </TableScroll>
-      {members.hasNextPage && (
-        <div>
-          <Button
-            variant="secondary"
-            onClick={() => void members.fetchNextPage()}
-            disabled={members.isFetchingNextPage}
-          >
-            {members.isFetchingNextPage ? "Loading more…" : "Load more"}
-          </Button>
-        </div>
-      )}
+      <LoadMore query={members} />
       <ConfirmDialog
         open={pending?.kind === "role"}
         onOpenChange={(open) => !open && setPending(null)}

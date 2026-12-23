@@ -1,5 +1,7 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
-import { History, Loader2 } from "lucide-react";
+import { History } from "lucide-react";
 import { OrvanoApiError } from "orvano";
 import { Link, useRouter, useSearchParams } from "@/router/navigation";
 import { useEffect, useMemo, useRef } from "react";
@@ -31,7 +33,7 @@ import { focusHeading, headingId } from "../review/use-migration-flow";
 import { useDatabaseName } from "../database-name";
 import { migrationsHref } from "../routes";
 import { databaseKey, migrationKey } from "../schema";
-import { ReadOnlyNote } from "../table-page";
+import { schemaReadOnlyNote } from "../table-page";
 
 import { MigrationSheet, type MigrationSheetState } from "./migration-sheet";
 import {
@@ -139,7 +141,7 @@ export function MigrationsPage() {
           agent wait here until someone applies them.
         </p>
       </header>
-      {!canChange && <ReadOnlyNote />}
+      {!canChange && <ReadOnlyNote text={schemaReadOnlyNote} />}
 
       <nav aria-label="Filter by status">
         <ul className="flex flex-wrap gap-1">
@@ -168,7 +170,7 @@ export function MigrationsPage() {
 
       {list.isPending ? (
         <TableSkeleton label="Loading the migrations" />
-      ) : list.isError ? (
+      ) : list.isLoadingError ? (
         <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : migrations.length === 0 ? (
         status === "all" ? (
@@ -224,19 +226,7 @@ export function MigrationsPage() {
               </TableBody>
             </Table>
           </TableScroll>
-          {list.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={list.isFetchingNextPage}
-              onClick={() => void list.fetchNextPage()}
-            >
-              {list.isFetchingNextPage && (
-                <Loader2 aria-hidden="true" className="animate-spin" />
-              )}
-              Load more
-            </Button>
-          )}
+          <LoadMore query={list} />
         </>
       )}
 

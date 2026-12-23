@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Loader2, Trash2 } from "lucide-react";
@@ -301,10 +302,7 @@ function Editor({
       }
     >
       {!canEdit && (
-        <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
-          Viewers can read templates. Developers and admins can change, test and
-          delete them.
-        </p>
+        <ReadOnlyNote text="Viewers can read templates. Developers and admins can change, test and delete them." />
       )}
       <ActionAlert problem={problem} />
       <div className="grid gap-6 lg:grid-cols-2">

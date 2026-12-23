@@ -1,3 +1,4 @@
+import { problemLine } from "@/functions/problems";
 import { ChevronDown, Download, Link2, Loader2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { OrvanoApiError } from "orvano";
@@ -33,9 +34,8 @@ export function signProblem(error: unknown): string {
     ) {
       return "This instance's longest link is shorter. Pick a shorter time.";
     }
-    return error.detail;
   }
-  return "Could not reach Orvano. Try again.";
+  return problemLine(error);
 }
 
 /** Download: signs a 60 second link and follows it; the server answers an attachment, so the page stays (AC-13). */

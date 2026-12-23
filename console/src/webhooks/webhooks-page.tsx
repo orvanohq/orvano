@@ -1,5 +1,15 @@
+import { EmptyState } from "@/components/states/empty-state";
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
-import { KeyRound, ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  KeyRound,
+  ListChecks,
+  Pencil,
+  Plus,
+  Trash2,
+  Webhook as WebhookIcon,
+} from "lucide-react";
 import { Link, useSearchParams } from "@/router/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { OrvanoApiError } from "orvano";
@@ -107,6 +117,7 @@ function WebhooksSection({ project }: { project: string }) {
     try {
       await deleteWebhook(project, webhook.id);
       await client.invalidateQueries({ queryKey: webhooksKey(project) });
+      announce("Webhook deleted.");
     } catch (error) {
       setProblem(problemOf(error));
     }
@@ -145,20 +156,19 @@ function WebhooksSection({ project }: { project: string }) {
       return null;
     }
   };
-  // The command palette's webhook actions run the buttons' own functions once the event types are read (spec 0088).
-  const ready = types.data !== undefined;
-  usePaletteAction("webhooks.add", add, { enabled: canChange, ready });
+  // The command palette's webhook actions run the buttons' own functions (spec 0088).
+  usePaletteAction("webhooks.add", add, { enabled: canChange });
   usePaletteAction(
     "webhooks.rotate_secret",
     (target) =>
       void find(target).then((webhook) => webhook && setRotating(webhook)),
-    { enabled: canChange, ready, target: anyTarget },
+    { enabled: canChange, target: anyTarget },
   );
   usePaletteAction(
     "webhooks.delete",
     (target) =>
       void find(target).then((webhook) => webhook && setRemoving(webhook)),
-    { enabled: canChange, ready, target: anyTarget },
+    { enabled: canChange, target: anyTarget },
   );
 
   return (
@@ -168,12 +178,7 @@ function WebhooksSection({ project }: { project: string }) {
       description="Orvano posts each matching event of this project to these URLs, signed with the endpoint's secret. A failed message is tried again for up to 24 hours."
       actions={
         canChange && (
-          <Button
-            ref={addButton}
-            variant="secondary"
-            disabled={!types.data}
-            onClick={add}
-          >
+          <Button ref={addButton} variant="secondary" onClick={add}>
             <Plus aria-hidden="true" />
             Add webhook
           </Button>
@@ -181,9 +186,7 @@ function WebhooksSection({ project }: { project: string }) {
       }
     >
       {!canChange && (
-        <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
-          Developers and admins can add, change and delete webhooks.
-        </p>
+        <ReadOnlyNote text="Developers and admins can add, change and delete webhooks." />
       )}
       <ActionAlert problem={problem} />
       {rows.map((webhook) => (
@@ -196,13 +199,17 @@ function WebhooksSection({ project }: { project: string }) {
       ))}
       {webhooks.isPending ? (
         <TableSkeleton label="Loading webhooks" />
-      ) : webhooks.isError ? (
+      ) : webhooks.isLoadingError ? (
         <LoadError
           error={webhooks.error}
           retry={() => void webhooks.refetch()}
         />
       ) : rows.length === 0 ? (
-        <p className="text-body text-ink-muted">No webhooks yet.</p>
+        <EmptyState icon={WebhookIcon} title="No webhooks yet">
+          {canChange
+            ? "Add your server's address to have this project's events posted to it."
+            : "The addresses this project's events are posted to show here."}
+        </EmptyState>
       ) : (
         <div className="flex flex-col gap-3">
           <TableScroll label="Webhooks">
@@ -261,7 +268,6 @@ function WebhooksSection({ project }: { project: string }) {
                               variant="ghost"
                               size="icon-sm"
                               aria-label={`Edit ${webhook.url}`}
-                              disabled={!types.data}
                               onClick={(event) => {
                                 opener.current = event.currentTarget;
                                 setDialog({ open: true, editing: webhook });
@@ -300,27 +306,17 @@ function WebhooksSection({ project }: { project: string }) {
               </TableBody>
             </Table>
           </TableScroll>
-          {webhooks.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={webhooks.isFetchingNextPage}
-                onClick={() => void webhooks.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={webhooks} />
         </div>
       )}
-      {canChange && types.data && (
+      {canChange && (
         <>
           <WebhookDialog
             key={dialog.editing?.id ?? "new"}
             project={project}
             open={dialog.open}
             editing={dialog.editing}
-            types={types.data.data}
+            types={types}
             onOpenChange={(open) => setDialog((d) => ({ ...d, open }))}
             onCloseAutoFocus={returnFocus}
           />

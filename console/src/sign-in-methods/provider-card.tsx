@@ -349,7 +349,11 @@ export function ProviderCard({
         <FormAlert message={message} />
         <ActionAlert problem={problem} />
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={!canEdit || isSubmitting || !isDirty}>
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={!canEdit || isSubmitting || !isDirty}
+          >
             {isSubmitting && (
               <Loader2 aria-hidden="true" className="animate-spin" />
             )}

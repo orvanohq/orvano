@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { History, RefreshCw } from "lucide-react";
 import { Link, useRouter, useSearchParams } from "@/router/navigation";
 import { useRef } from "react";
@@ -95,7 +96,7 @@ function Runs({ project, fn }: FunctionTabProps) {
       )}
       {runs.isPending ? (
         <TableSkeleton label="Loading the runs" />
-      ) : runs.isError ? (
+      ) : runs.isLoadingError ? (
         <LoadError error={runs.error} retry={() => void runs.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState
@@ -166,16 +167,7 @@ function Runs({ project, fn }: FunctionTabProps) {
               </TableBody>
             </Table>
           </TableScroll>
-          {runs.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={runs.isFetchingNextPage}
-              onClick={() => void runs.fetchNextPage()}
-            >
-              {runs.isFetchingNextPage ? "Loading more…" : "Load more"}
-            </Button>
-          )}
+          <LoadMore query={runs} />
         </>
       )}
       <RunSheet

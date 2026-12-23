@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { Plus, SquareFunction } from "lucide-react";
 import { Link, useSearchParams } from "@/router/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -72,7 +73,7 @@ export function FunctionsLanding() {
       </p>
       {functions.isPending ? (
         <TableSkeleton label="Loading the functions" />
-      ) : functions.isError ? (
+      ) : functions.isLoadingError ? (
         <LoadError
           error={functions.error}
           retry={() => void functions.refetch()}
@@ -135,16 +136,7 @@ export function FunctionsLanding() {
               </TableBody>
             </Table>
           </TableScroll>
-          {functions.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={functions.isFetchingNextPage}
-              onClick={() => void functions.fetchNextPage()}
-            >
-              {functions.isFetchingNextPage ? "Loading more…" : "Load more"}
-            </Button>
-          )}
+          <LoadMore query={functions} />
         </>
       )}
     </div>

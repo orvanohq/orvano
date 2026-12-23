@@ -1,5 +1,5 @@
 import { expect, sampleSchema, signedIn, test } from "./fixtures";
-import { hydrated, projectId, projectPath } from "./helpers";
+import { hydrated, projectId, projectPath, tabKey } from "./helpers";
 import { settingsNavItems } from "../src/shell/nav";
 
 test.describe("at 1440px", () => {
@@ -24,7 +24,7 @@ test.describe("at 1440px", () => {
     // No picker at this width (spec 0074, AC-21 and AC-22).
     await expect(page.getByRole("button", { name: "Tables" })).toHaveCount(0);
 
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
     await page
       .getByRole("link", { name: "Skip to main content" })
       .press("Enter");

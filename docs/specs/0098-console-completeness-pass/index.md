@@ -105,13 +105,14 @@ A template or function deleted between its list and its own read answers `404`; 
 - **`LoadMore`** (`components/load-more.tsx`): takes the infinite query. While loading it is `aria-disabled` with "Loading more…"; a failure shows its text and hint in an alert beside the button, and the button tries again; when the last page came from its own click, it gives way to the focused note "Nothing more to load." The button takes focus itself when clicked, because Safari does not focus a clicked button. Lists use `isLoadingError`, never `isError`, for the whole page error, so loaded rows stay.
 - **Page frames** (`table-page`, `bucket-page`, `function-page`, the site page, `user-page`): the header with the `h1` renders in every state. The name comes from the address; a page addressed by ID shows its kind ("User") until it loads.
 - **`Table`** no longer names its scroll region after the section around it; `TableScroll` becomes `role="group"`: still named and focusable, so a keyboard can scroll it, but no landmark.
-- **`useOpener`** (`components/use-opener.ts`): the click handler hands it the button (`event.currentTarget`, never `document.activeElement`, which is the body after a click in Safari); on close it focuses that button, or the fallback when it is gone.
+- **`FocusKeeper`** and **`useFocusReturn`** (`components/focus-keeper.tsx`): one place that keeps focus on the page, instead of a hook in every opener. The first remembers the control that had focus or was clicked (Safari does not focus a clicked button; a menu item counts as its menu's trigger) and what surrounds it. `Dialog` and `Sheet` use the second on their own, so every dialog follows the focus rules with no code of its own. A caller that calls `preventDefault` in `onCloseAutoFocus` places focus itself.
+- **`announce(text)`** (`palette/store.ts`): the palette's status region is mounted on every console page, so every completed change speaks through it, also when its own section is gone.
 
 ### Focus rules
 
-1. A dialog gives focus back to its opener. If the opener is gone (the row was deleted), focus goes to the section's create button, else the section's heading.
-2. A button that replaces itself (Pause and Resume, Change and Cancel, Clear filters) hands focus to its replacement, else to the control it cleared, else the section's heading.
-3. A control waiting for an answer is `aria-disabled`, never `disabled`, so it keeps focus.
+1. A dialog gives focus back to its opener. If the opener is gone (the row was deleted) or off, focus goes to the heading of the nearest section still on the page, else to the page's `h1`. A page may name a better place itself, such as the section's create button.
+2. A button that leaves with focus on it (Make active, Change and Cancel, Clear filters) hands focus to what replaces it when the page names that, else to the nearest heading, the same way.
+3. A control that is off only while an answer is on its way gets its focus back when it is on again. Focus that something else took on purpose in the meantime stays where it is.
 
 ### Read only notes
 
@@ -149,10 +150,10 @@ The full inventory with evidence is in `rationale.md`. "All" means every place t
 | G-10 | The `hint` is dropped (audit sheet, migration sheet, inspector, file changes, link actions, row and file deletes, agent consent) | Show `detail` and `hint` through the shared problem text | AC-10 |
 | G-11 | A failed later page replaces the rows | `isLoadingError` and `LoadMore` | AC-10, AC-11 |
 | G-12 | Load more loses focus and never says it is loading, in all 40 lists | `LoadMore` | AC-11 |
-| G-13 | Focus lost when a dialog closes (delete project, platforms, new project, members, invitations, room rules, signed links, email templates) | `useOpener` | AC-12 |
-| G-14 | Buttons that unmount with focus (Make active, Cancel build, GitHub Change and Cancel, Invoke, inspector controls, webhook off banner, Replay, every Clear) | Focus rules 2 and 3 | AC-12 |
+| G-13 | Focus lost when a dialog closes (delete project, platforms, new project, members, invitations, room rules, signed links, email templates) | `useFocusReturn`; room rules and files also lost their own wrong way back | AC-12 |
+| G-14 | Buttons that unmount with focus (Make active, Cancel build, GitHub Change and Cancel, Invoke, inspector controls, webhook off banner, Replay, every Clear) | `FocusKeeper` (focus rules 2 and 3) | AC-12 |
 | G-15 | The function logs tab mounts again on every query change | No `key` from the query | AC-12 |
-| G-16 | Changes not announced (members, invitations, platforms, API and signing keys, room rules, file edit and delete) | `useAnnounce` | AC-13 |
+| G-16 | Changes not announced (members, invitations, platforms, API and signing keys, room rules, file edit and delete) | `announce` | AC-13 |
 | G-17 | `border-strong` is 1.52:1 in light and 1.75:1 in dark | `#808A9A` light, `#667085` dark | AC-14 |
 | G-18 | Landmark and label names (tables inside named sections; "Change" on a secret; a preview link) | `Table`, and labels that start with their visible text | AC-14 |
 | G-19 | Several primary buttons in one view (function settings, site environment, sign in methods, rows, backups) | One primary stays: Save of the first form (function settings), Save (site environment, over Add), Save of the methods (sign in methods, over each provider's Save), Insert row in the toolbar (rows, over the empty state's), Back up now (backups, over Save settings). The others are secondary | AC-15 |
@@ -197,7 +198,7 @@ Steps 1, 3 and 5 run on every browser; the others run on Chromium only, because 
 
 `playwright.config.ts` has the projects `chromium`, `firefox` and `webkit`. `pnpm test:e2e` runs Chromium; `pnpm test:e2e:all` runs the three. In CI, `console-e2e-build` builds the console once and hands `console/out` over as an artifact; the matrix `console-e2e-browsers` runs each browser in two shards (reports named `playwright-report-<browser>-<shard>`); `console-e2e`, named "Console Playwright and axe tests", gathers them with the condition the .NET gate has (`always()` and the change needs the job) and passes only when both results are `success`, so a cancelled or skipped part fails it. `ci-changes.sh` turns `console_e2e` on for `tools/fixtures/config/*` and `contract/*` too.
 
-axe runs on Chromium only: injecting it crashes Playwright's Firefox build, and its rules read the DOM and computed styles, which do not differ enough to find more. Every spec imports its `AxeBuilder` from `tests/axe.ts`, which scans on Chromium and finds nothing elsewhere, so the rest of each test still runs. Clipboard tests use one helper in `tests/fixtures.ts` that records `navigator.clipboard.writeText`, because only Chromium can grant clipboard reading. Focus tests open dialogs with the keyboard and, once for each shared part, with a click. A test that cannot run in one browser carries `test.skip` with the reason. The triage of the first WebKit run is part of build step 7.
+axe runs on Chromium only: injecting it crashes Playwright's Firefox build, and its rules read the DOM and computed styles, which do not differ enough to find more. Every spec imports its `AxeBuilder` from `tests/axe.ts`, which scans on Chromium and finds nothing elsewhere, so the rest of each test still runs. Every test page gets a clipboard of its own from `tests/fixtures.ts`, because only Chromium can grant the real one and tests that run side by side would share it. `tabKey()` in `tests/helpers.ts` is the key that moves to the next control: Safari on a Mac skips links and buttons on a plain Tab. Focus tests open dialogs with the keyboard and, once for each shared part, with a click. A test that cannot run in one browser carries `test.skip` with the reason. The triage of the first WebKit run is part of build step 7.
 
 ### Security model
 
@@ -217,6 +218,7 @@ The export reads as the signed in member and adds no endpoint, credential or out
 - The page walk (AC-1, AC-8, AC-9, AC-10, AC-14, AC-16).
 - Load more: focus while loading, after a failure, after the last page (AC-11).
 - One focus test for each row of G-13 and G-14 (AC-12).
+- The unsubscribe page when the server cannot answer: it never says the link is dead, and Try again reads it (AC-10).
 - Webhooks with event types failing: Rotate and Delete work, Add shows the failure (AC-10).
 
 ### Tests to add
@@ -229,7 +231,7 @@ Tracer Bullet: the export end to end first, then the shared parts, then each are
 
 1. The thread: the port, the serializer, the reads, the page, the panel entry and the palette action, with both sides of the fixture and the page's tests (AC-2 to AC-7).
 2. The docs for the export (AC-19).
-3. Shared parts: `ReadOnlyNote`, `LoadMore`, `useOpener`, page frames, `Table` names, the `border-strong` token (with its usage text) and the README rules (AC-8, AC-9, AC-11, AC-12, AC-14).
+3. Shared parts: `ReadOnlyNote`, `LoadMore`, `FocusKeeper`, page frames, `Table` names, the `border-strong` token (with its usage text) and the README rules (AC-8, AC-9, AC-11, AC-12, AC-14).
 4. Project areas: Auth, Database, Storage, Realtime, Functions, Sites (AC-8, AC-10 to AC-13, AC-15).
 5. The rest: Email, Webhooks, AI, Logs, Settings, Members, instance pages, palette (AC-8, AC-10 to AC-13, AC-15).
 6. The page walk and the missing flow tests (AC-1, AC-16, AC-18).

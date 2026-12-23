@@ -1,3 +1,5 @@
+import { hasRole, useRole } from "@/auth/roles";
+import { ReadOnlyNote } from "@/components/read-only-note";
 import type { McpSetup } from "@orvano/management";
 import { useId, type ReactNode } from "react";
 
@@ -64,6 +66,7 @@ export function SetupPage() {
 
 function Setup({ project }: { project: string }) {
   const headingId = useId();
+  const canConnect = hasRole(useRole(), "developer");
   const setup = useMcpSetupQuery();
   const announce = useAnnounce();
   const onCopied = (outcome: CopyOutcome) =>
@@ -78,11 +81,14 @@ function Setup({ project }: { project: string }) {
           Connect an editor
         </h2>
         <p className="text-body text-ink-muted">
-          Pick your editor and add Orvano&apos;s MCP server to it. Nothing here
-          holds a token.
+          {canConnect
+            ? "Pick your editor and add Orvano's MCP server to it. Nothing here holds a token."
+            : "A connected editor's agent can read this project and, within the scopes it was given, change it. What would delete data or open access waits for a person's approval."}
         </p>
       </div>
-      {setup.isPending ? (
+      {!canConnect ? (
+        <ReadOnlyNote text="Setting up an agent needs the developer role. Ask an admin if you need it." />
+      ) : setup.isPending ? (
         <Loading thing="the MCP setup" />
       ) : setup.isError ? (
         <LoadError error={setup.error} retry={() => void setup.refetch()} />

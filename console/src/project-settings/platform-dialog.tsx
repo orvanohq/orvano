@@ -1,3 +1,4 @@
+import { announce } from "@/palette/store";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -114,6 +115,7 @@ export function PlatformDialog({
         await createPlatform(project, values);
       }
       await client.invalidateQueries({ queryKey: platformsKey(project) });
+      announce(editing ? "Platform saved." : "Platform added.");
       form.reset(defaults);
       onOpenChange(false);
     } catch (error) {
