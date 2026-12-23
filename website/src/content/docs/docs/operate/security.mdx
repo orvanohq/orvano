@@ -19,7 +19,7 @@ Each line is one trust boundary of the threat model.
 - **Projects.** A key, a user, an agent or a function key works only in its own project, whatever header it sends.
 - **Your app's users.** Sign in codes and links work once, refresh tokens rotate and a reused one ends the session, and sign in answers never say whether an account exists.
 - **API keys.** Each key holds only the scopes you gave it and never reaches the console's endpoints.
-- **AI agents.** An agent token is limited by its scopes and by its issuer's current role, never sees a secret shown once, never holds a user's credentials, and never deletes anything until a person approves it. You approve an agent's sign in only for the request the page showed you.
+- **AI agents.** An agent token is limited by its scopes and by its issuer's current role, never sees a secret shown once, never holds a user's credentials, and never drops a table or a column or deletes a database, a bucket, a function or a site until a person [approves it](/docs/start/approvals/). With a write scope it does change and delete rows, files and users at once, so give it only the scopes it needs. You approve an agent's sign in only for the request the page showed you.
 - **Function calls.** The invoke rule is checked before any secret opens, and a function key works only for its own call.
 - **Realtime.** An event reaches a subscriber only if the REST API would show them that row or file.
 - **Database rules.** Your tables are protected by row level security under each project's own role; no SQL is built from request text, and the SQL console only reads.

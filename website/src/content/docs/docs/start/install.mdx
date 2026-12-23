@@ -11,10 +11,10 @@ curl -fsSL https://get.orvano.dev | sudo sh
 
 The script is small. It checks the machine, offers to install Docker, downloads the `orvano` command line tool from the release and checks it against the release's `SHA256SUMS`, then hands over to `orvano server init`, which asks a few questions and does the rest. Before you start, read [Known gaps](/docs/start/known-gaps/).
 
-Until `get.orvano.dev` is live, download the script from the release you want instead. Each release carries its own copy, set to that version:
+Until `get.orvano.dev` is live, download the script from the release you want instead. The releases so far, up to `0.3.0-alpha.3`, do not carry it, so [install one of those by hand](/docs/start/install-a-release/). From the next release on, each carries its own copy, set to that version:
 
 ```bash
-VERSION=0.3.0-alpha.1
+VERSION="<version>"
 curl -fsSLO "https://github.com/orvanohq/orvano/releases/download/v$VERSION/install.sh"
 sudo sh install.sh
 ```

@@ -13,18 +13,18 @@ Each Orvano release comes with a small bundle: the Compose file, the Caddyfile a
 - Ports 80 and 443 open to the internet, and a domain whose DNS points at the server (or `localhost` to try it on your own machine).
 - About 2 GB of free memory for Orvano, Postgres and Caddy.
 
-Every release is on the [releases page](https://github.com/orvanohq/orvano/releases). Before you start, read [Known gaps](/docs/start/known-gaps/) for what Orvano does not have yet. The commands below use `0.3.0-alpha.1`; put the version you want in its place.
+Every release is on the [releases page](https://github.com/orvanohq/orvano/releases). Before you start, read [Known gaps](/docs/start/known-gaps/) for what Orvano does not have yet. The commands below use `0.3.0-alpha.3`; put the version you want in its place.
 
 ## Download and check the bundle
 
 ```bash
-VERSION=0.3.0-alpha.1
+VERSION=0.3.0-alpha.3
 curl -fsSLO "https://github.com/orvanohq/orvano/releases/download/v$VERSION/orvano-deploy-$VERSION.tar.gz"
 curl -fsSLO "https://github.com/orvanohq/orvano/releases/download/v$VERSION/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-`sha256sum` prints `orvano-deploy-0.3.0-alpha.1.tar.gz: OK` when the file is the one the release published. On macOS, use `shasum -a 256 --check --ignore-missing SHA256SUMS` instead.
+`sha256sum` prints `orvano-deploy-0.3.0-alpha.3.tar.gz: OK` when the file is the one the release published. On macOS, use `shasum -a 256 --check --ignore-missing SHA256SUMS` instead.
 
 Unpack it. You get a folder named `orvano` with three files:
 
@@ -106,7 +106,7 @@ It answers `{"status":"ok"}`. Then claim your instance: [First run](/docs/start/
 The `ORVANO_VERSION` line in `.env` is your pin: Compose runs exactly that version until you change it.
 
 ```dotenv
-ORVANO_VERSION=0.3.0-alpha.1
+ORVANO_VERSION=0.3.0-alpha.3
 ```
 
 The simplest way to upgrade a server you set up by hand is the CLI: install the `orvano` version you want to move to and run it on this folder. It makes a backup first, moves the database, and goes back on its own when that fails:
@@ -121,7 +121,7 @@ Never run an older version against a database a newer one has already updated: O
 
 ## Prereleases
 
-While Orvano is in its alpha, every release is a prerelease such as `0.3.0-alpha.1`, and no image has the `latest` tag yet. Pin an exact version. Once stable versions exist, `latest`, `0` and `0.3` follow the newest stable release, but pinning an exact version stays the safe choice for a server.
+While Orvano is in its alpha, every release is a prerelease such as `0.3.0-alpha.3`, and no image has the `latest` tag yet. Pin an exact version. Once stable versions exist, `latest`, `0` and `0.3` follow the newest stable release, but pinning an exact version stays the safe choice for a server.
 
 ## The command line tool
 
