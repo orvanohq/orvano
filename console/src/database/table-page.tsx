@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { MoreHorizontal, TableProperties } from "lucide-react";
 import {
   Link,
@@ -50,7 +51,7 @@ export type TabProps = {
  */
 export function TablePage({
   actions,
-  readOnlyNote,
+  readOnlyNote = schemaReadOnlyNote,
   children,
 }: {
   actions?: (props: TabProps) => ReactNode;
@@ -74,12 +75,16 @@ export function TablePage({
   if (!name) {
     return null;
   }
-  if (schema.isPending) {
-    return <TableSkeleton label="Loading the table" />;
-  }
-  if (schema.isError) {
+  if (schema.isPending || schema.isError) {
     return (
-      <LoadError error={schema.error} retry={() => void schema.refetch()} />
+      <div className="flex flex-col gap-4">
+        <Heading name={name} />
+        {schema.isPending ? (
+          <TableSkeleton label="Loading the table" />
+        ) : (
+          <LoadError error={schema.error} retry={() => void schema.refetch()} />
+        )}
+      </div>
     );
   }
   const table = findTable(schema.data, name);
@@ -144,18 +149,9 @@ function Heading({ name }: { name: string }) {
   );
 }
 
-/** The viewer's note (AC-16; spec 0037 AC-18 gives the Rows tab its own words). */
-export function ReadOnlyNote({
-  text = "You have read access. Developers and admins change the schema.",
-}: {
-  text?: string;
-}) {
-  return (
-    <p className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-small text-ink">
-      {text}
-    </p>
-  );
-}
+/** The viewer's note on the pages about the schema (AC-16; spec 0037 AC-18 gives the Rows tab its own words). */
+export const schemaReadOnlyNote =
+  "You have read access. Developers and admins change the schema.";
 
 /** The table's tab strip (AC-1; spec 0074, AC-25): `SectionNav` over `databaseTabs`. */
 function TableTabs({

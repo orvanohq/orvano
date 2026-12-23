@@ -52,8 +52,9 @@ export function IndexesTab({ table, canChange }: TabProps) {
   if (table.indexes.length === 0) {
     return (
       <EmptyState icon={ListTree} title="No indexes yet">
-        Add an index to make lookups by a column fast, or to keep its values
-        unique.
+        {canChange
+          ? "Add an index to make lookups by a column fast, or to keep its values unique."
+          : "An index makes lookups by a column fast, or keeps its values unique. This table's indexes show here."}
       </EmptyState>
     );
   }

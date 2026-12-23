@@ -105,7 +105,7 @@ export function PermissionsTab({ table, canChange }: TabProps) {
   return (
     <form
       noValidate
-      className="flex flex-col gap-4"
+      className="flex max-w-5xl flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();

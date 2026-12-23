@@ -154,8 +154,8 @@ export function ResetPasswordForm() {
         description="Reading your reset link…"
       >
         <div
+          role="status"
           aria-busy="true"
-          aria-live="polite"
           className="h-40 w-full animate-pulse rounded-md bg-surface-subtle"
         >
           <span className="sr-only">Loading the reset link</span>

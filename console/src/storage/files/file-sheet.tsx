@@ -133,10 +133,14 @@ export function FileSheet({
                 </Row>
                 <Row term="SHA-256">
                   <span className={mono}>{file.sha256}</span>
+                  <CopyButton value={file.sha256} label="Copy SHA-256" />
                 </Row>
                 <Row term="Owner">
                   {file.owner_id ? (
-                    <span className={mono}>{file.owner_id}</span>
+                    <>
+                      <span className={mono}>{file.owner_id}</span>
+                      <CopyButton value={file.owner_id} label="Copy owner ID" />
+                    </>
                   ) : (
                     "No owner"
                   )}

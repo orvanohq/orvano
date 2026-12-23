@@ -233,7 +233,7 @@ function AdminAuditLog() {
         </p>
       ) : list.isPending ? (
         <TableSkeleton label="Loading audit events" />
-      ) : list.isError ? (
+      ) : list.isLoadingError ? (
         <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : events.length === 0 ? (
         hasFilters(filters) ? (
@@ -265,9 +265,7 @@ function AdminAuditLog() {
           open={(id) => navigate(filters, id, "push")}
           openId={eventId}
           linkRefs={linkRefs}
-          hasMore={list.hasNextPage}
-          loadingMore={list.isFetchingNextPage}
-          onLoadMore={() => void list.fetchNextPage()}
+          query={list}
         />
       )}
       <AuditEventSheet

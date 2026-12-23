@@ -48,8 +48,8 @@ export function AgentScopeFieldset({
       aria-describedby={`${id}-scopes-help ${id}-scopes-error`}
       aria-invalid={error ? true : undefined}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <legend className="text-small font-medium text-ink">Scopes</legend>
+      <legend className="text-small font-medium text-ink">Scopes</legend>
+      <div className="flex justify-end">
         <span className="flex gap-1">
           <Button
             type="button"

@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { KeyRound, Plus } from "lucide-react";
 import { Link, usePathname, useSearchParams } from "@/router/navigation";
 import { useRef, useState } from "react";
@@ -48,7 +49,7 @@ export function FunctionPanel({ project }: { project: string }) {
       </div>
       {functions.isPending ? (
         <Loading thing="functions" className="px-2" />
-      ) : functions.isError ? (
+      ) : functions.isLoadingError ? (
         <LoadError
           compact
           error={functions.error}
@@ -83,17 +84,7 @@ export function FunctionPanel({ project }: { project: string }) {
           })}
         </ul>
       )}
-      {functions.hasNextPage && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-start"
-          disabled={functions.isFetchingNextPage}
-          onClick={() => void functions.fetchNextPage()}
-        >
-          {functions.isFetchingNextPage ? "Loading more…" : "Load more"}
-        </Button>
-      )}
+      <LoadMore query={functions} compact />
       <div className="mt-2 border-t border-border pt-2">
         <Link
           href={secretsHref(project)}

@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import type {
@@ -107,7 +107,7 @@ test.describe("webhooks page (spec 0057, AC-23)", () => {
   test("an empty project says so", async ({ page }) => {
     await page.goto(webhooksPath);
     await hydrated(page);
-    await expect(section(page).getByText("No webhooks yet.")).toBeVisible();
+    await expect(section(page).getByText("No webhooks yet")).toBeVisible();
   });
 
   test("creates with picked types and free patterns, then shows the secret once until Done", async ({
@@ -274,7 +274,7 @@ test.describe("webhooks page (spec 0057, AC-23)", () => {
     const dialog = page.getByRole("dialog", { name: "Delete this webhook?" });
     await expect(dialog).toContainText(orders.url);
     await dialog.getByRole("button", { name: "Delete webhook" }).click();
-    await expect(section(page).getByText("No webhooks yet.")).toBeVisible();
+    await expect(section(page).getByText("No webhooks yet")).toBeVisible();
     expect(api.sent(`DELETE /v1/webhooks/${orders.id}`)).toHaveLength(1);
   });
 
@@ -621,9 +621,12 @@ test.describe("webhook deliveries (spec 0058, AC-18)", () => {
         ],
       }),
     );
-    await expect(sheet.getByRole("status")).toContainText("Succeeded (200)", {
-      timeout: 10_000,
-    });
+    await expect(sheet.getByRole("status").first()).toContainText(
+      "Succeeded (200)",
+      {
+        timeout: 10_000,
+      },
+    );
     await expect(sheet).not.toContainText("This panel follows the message");
   });
 

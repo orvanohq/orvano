@@ -288,7 +288,9 @@ test.describe("the relation picker (AC-14)", () => {
     await expect(page.getByText("No rows match")).toBeVisible();
     api.set(authorsList, problem(500, "internal.error", "Boom."));
     await page.getByRole("combobox", { name: "Search authors" }).fill("yyy");
-    await expect(page.getByText("The search failed.")).toBeVisible();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Boom." }),
+    ).toBeVisible();
     await page.getByRole("option", { name: "None" }).click();
     await expect(field(page, "author_id")).toHaveText(/None/);
   });

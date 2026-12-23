@@ -25,6 +25,12 @@ export function problemText(error: unknown): { title: string; body: string } {
   };
 }
 
+/** A failed call on one line, for a place with no room for a title and a body: its `detail`, then its `hint`. */
+export function problemLine(error: unknown): string {
+  const { title, body } = problemText(error);
+  return body ? `${/[.!?]$/.test(title) ? title : `${title}.`} ${body}` : title;
+}
+
 /** Whether a failure should refetch what it touched (AC-19): a conflict or a refused change. */
 export function isStale(error: unknown): boolean {
   return (

@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -125,7 +126,9 @@ export function GeneralSection({ project }: { project: Project }) {
             </span>
           </div>
         </form>
-      ) : null}
+      ) : (
+        <ReadOnlyNote text="You have read access. Developers and admins rename the project, and only admins delete it." />
+      )}
       <dl className="grid max-w-xl grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-6 gap-y-2 text-body">
         {!canRename && (
           <>

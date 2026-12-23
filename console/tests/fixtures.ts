@@ -709,6 +709,18 @@ export class ApiMock {
     headers: Record<string, string>;
     body: unknown;
   }[] = [];
+  /** Requests no answer was set for: the mock said `404` `route.not_found`. */
+  readonly unanswered: string[] = [];
+  /**
+   * Looks at every request first: an answer to give in place of the one set, `"hold"` to never answer, or `undefined` to
+   * answer as set. The walk of `completeness.spec.ts` fails and holds a page's reads with it.
+   */
+  override:
+    | ((request: {
+        method: string;
+        path: string;
+      }) => Answer | "hold" | undefined)
+    | undefined;
   private readonly answers = new Map<string, Answer[]>([
     ["GET /v1/account/session", [{ status: 200, body: signedIn }]],
     [
@@ -851,13 +863,25 @@ export class ApiMock {
       body,
     });
 
+    const instead = this.override?.({
+      method: request.method(),
+      path: url.pathname,
+    });
+    if (instead === "hold") {
+      return;
+    }
     const queue =
       this.answers.get(`${key}${url.search}`) ?? this.answers.get(key);
-    const answer = queue
-      ? queue.length > 1
-        ? queue.shift()!
-        : queue[0]
-      : problem(404, "route.not_found", `No mock for ${key}.`);
+    if (!queue && !instead) {
+      this.unanswered.push(key);
+    }
+    const answer =
+      instead ??
+      (queue
+        ? queue.length > 1
+          ? queue.shift()!
+          : queue[0]
+        : problem(404, "route.not_found", `No mock for ${key}.`));
     if (answer === "network") {
       await route.abort("connectionrefused");
       return;
@@ -871,9 +895,28 @@ export class ApiMock {
   }
 }
 
+/**
+ * A clipboard of the page's own. Only Chromium can grant the real one, and tests that run side by side would share it.
+ * A test that takes `navigator.clipboard` away with its own init script still wins: it runs after this one.
+ */
+function ownClipboard() {
+  let held = "";
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: (text: string) => {
+        held = text;
+        return Promise.resolve();
+      },
+      readText: () => Promise.resolve(held),
+    },
+  });
+}
+
 export const test = base.extend<{ api: ApiMock }>({
   api: [
     async ({ page }, use) => {
+      await page.addInitScript(ownClipboard);
       const api = new ApiMock();
       await api.install(page);
       await use(api);

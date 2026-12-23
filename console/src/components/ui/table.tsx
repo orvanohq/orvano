@@ -29,9 +29,10 @@ function TableScroll({
   return (
     <div
       data-slot="table-scroll"
-      // A scrollable region must be reachable by keyboard (WCAG 2.1.1); its name says which table it holds.
+      // A box that scrolls must be reachable by keyboard (WCAG 2.1.1); its name says which table it holds. A group and
+      // not a region: the section around it is often the landmark of the same name (spec 0098, AC-14).
       tabIndex={0}
-      role="region"
+      role="group"
       aria-label={label}
       className={cn(
         "relative w-full overflow-auto rounded-md border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",

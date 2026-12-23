@@ -270,9 +270,7 @@ test.describe("file actions (spec 0052, AC-13)", () => {
   test("Copy link copies a 1 day link, and Copy public link drops the query", async ({
     page,
     api,
-    context,
   }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     api.set(signKey(cat.id), signed("cat.webp"), {
       status: 200,
       body: {
@@ -301,9 +299,7 @@ test.describe("file actions (spec 0052, AC-13)", () => {
   test("a lifetime past the instance's longest says so", async ({
     page,
     api,
-    context,
   }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     api.set(
       signKey(cat.id),
       signed("cat.webp"),

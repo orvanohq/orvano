@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { SearchX, Users as UsersIcon, X } from "lucide-react";
 import { Link, useRouter, useSearchParams } from "@/router/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -78,7 +79,7 @@ export function UsersPage() {
         </p>
       ) : list.isPending ? (
         <TableSkeleton label="Loading users" />
-      ) : list.isError ? (
+      ) : list.isLoadingError ? (
         <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : users.length === 0 ? (
         hasUserFilters(filters) ? (
@@ -102,17 +103,7 @@ export function UsersPage() {
       ) : (
         <div className="flex flex-col gap-3">
           <UsersTable project={project} users={users} />
-          {list.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={list.isFetchingNextPage}
-                onClick={() => void list.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={list} />
         </div>
       )}
     </Page>

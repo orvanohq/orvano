@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import type {
@@ -502,7 +502,7 @@ test.describe("email page, Send with templates and a schedule (spec 0056, AC-20)
     await page.getByRole("button", { name: "Schedule", exact: true }).click();
     const confirm = page.getByRole("dialog", { name: "Schedule this email?" });
     await expect(confirm).toContainText(
-      "It goes to 1 user on Sat, Dec 12, 2026, 9:00 AM (Europe/Berlin)",
+      "It goes to 1 user on Dec 12, 09:00 (Europe/Berlin)",
     );
     await confirm.getByRole("button", { name: "Schedule email" }).click();
     await expect(confirm).toBeHidden();
@@ -740,7 +740,7 @@ test.describe("email page, Log (spec 0056, AC-20)", () => {
         .sent("GET /v1/email/messages")
         .every((r) => !r.search.includes("status=")),
     ).toBe(true);
-    await expect(page.getByText("No email yet.")).toBeVisible();
+    await expect(page.getByText("No email yet")).toBeVisible();
   });
 
   test("drops a user or send ID that is not one, and keeps the filters it can use", async ({

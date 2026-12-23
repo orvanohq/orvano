@@ -28,10 +28,10 @@ Two themes, light first; dark follows the OS with a toggle. Every pair below has
 | Role | Tokens | Rules |
 | --- | --- | --- |
 | Ground | `bg` → `surface` → `surface-subtle` | Page on `bg`; cards/tables on `surface`; header rows, code, hover on `surface-subtle`. |
-| Lines | `border`, `border-strong` | `border` for hairlines; `border-strong` for inputs and controls (needs 3:1). |
+| Lines | `border`, `border-strong` | `border` for hairlines; `border-strong` for inputs and controls: 3:1 or more on `bg`, `surface`, `surface-subtle` and `brand-subtle`. |
 | Text | `ink`, `ink-muted`, `ink-subtle` | Body in `ink`; metadata in `ink-muted`; `ink-subtle` only for placeholders and disabled. |
 | Brand | `brand`, `brand-hover`, `on-brand`, `brand-subtle`, `brand-ink` | Primary button = `brand` fill + `on-brand` text. Selected row / active tab = `brand-subtle` + `brand-ink`. |
-| Status | `success`, `warning`, `danger` + their `-subtle` | Badges = `-subtle` background + the strong colour for text and dot. Destructive buttons use `danger` fill with white text. |
+| Status | `success`, `warning`, `danger` + their `-subtle` | Badges = `-subtle` background with `ink` or `brand-ink` text; the strong colour is for the dot and the icon. Destructive buttons use the `danger` fill with `on-brand` text. |
 
 Do not invent new hues. If a chart needs a series palette, use `brand` first, then `ink-muted`, then the status colours, and label every series directly.
 
@@ -48,19 +48,21 @@ Do not invent new hues. If a chart needs a series palette, use `brand` first, th
 - **Page:** `space-6` gutters, max content width 1280px for forms and settings; tables and editors go full width.
 - **Page header:** `h1` title, one-line description in `ink-muted`, primary action at the right.
 - **Tables:** 36px rows, `caption` headers on `surface-subtle`, `border` row dividers, sticky header, right-aligned numbers, mono IDs. Row click opens a side sheet (480px), not a new page.
-- **Forms:** labels above fields, 36px controls, `space-4` between fields, help text in `small` `ink-muted`. Destructive confirmations ask the user to type the resource name.
-- **Empty states:** `display`-free; an `h2`, one sentence, one primary action, and a code snippet or "Ask your AI agent" MCP prompt when relevant.
+- **Forms:** labels above fields, 36px controls, `space-4` between fields, help text in `small` `ink-muted`. Every delete asks first. Type the name when the delete takes data or people with it that cannot be made again (a project, a table, a database, a bucket, a function, a site, a topic); a plain confirm is enough for what can be made again (a key, a rule, a template, a trigger).
+- **Empty states:** `display`-free; an `h2`, one sentence, one primary action, and a code snippet or "Ask your AI agent" MCP prompt when relevant. A person who may not act reads what the list will hold, with no action.
 - **Tabs between pages (spec 0074):** one strip of links, the current one with `aria-current` and a 2px `brand` underline; it scrolls sideways and keeps the current tab in view, and below 640px a More menu lists the tabs out of view. A few modes of one view (Logs' Search and Live) are a toggle group whose chosen button sits on `surface`, never the `brand` fill.
 - **Times (spec 0074):** under a day, relative words ("3 minutes ago", "just now"); otherwise a short date with a 24 hour time ("Dec 1, 14:02"), with the year only when it is not this one. The exact ISO time is in a tooltip, and digits are tabular. Log lines keep an absolute clock to the millisecond.
-- **Loading and errors (spec 0074):** "Loading {thing}…" for a part, 36px skeleton rows (after 300ms, no shimmer with reduced motion) for a table; a failure shows the problem, its hint and Try again.
+- **Loading and errors (spec 0074):** "Loading {thing}…" for a part, 36px skeleton rows (after 300ms, no shimmer with reduced motion) for a table; a failure shows the problem, its hint and Try again, and never looks like an empty list. The page's `h1` shows in every state. Lists that load by page end in the one `LoadMore`.
 - **Dialogs (spec 0074):** 400, 448 (the default), 640 or 768px wide.
+- **Read only (spec 0098):** a page that a role may read but not change says so once, in `ReadOnlyNote` under its header, and hides the controls that role may not use.
+- **Focus (spec 0098):** a closed dialog gives focus back to what opened it, or to the nearest heading when that is gone. A control that waits for an answer is `aria-disabled`.
 
 ## Components
 
 The dashboard is built on shadcn/ui (Radix + Tailwind). Map shadcn's CSS variables to these tokens (`--background` → `bg`, `--card` → `surface`, `--primary` → `brand`, `--primary-foreground` → `on-brand`, `--muted` → `surface-subtle`, `--muted-foreground` → `ink-muted`, `--border` → `border`, `--input` → `border-strong`, `--ring` → `brand`, `--destructive` → `danger`, `--radius` → `radius-md`).
 
 - **Button:** primary (`brand`), secondary (`surface` + `border-strong`), ghost, destructive (`danger`). Heights 32 and 36. `radius-md`.
-- **Badge:** `-subtle` background, strong colour text, optional 6px dot, `radius-sm`, `caption` type.
+- **Badge:** `-subtle` background, `ink` or `brand-ink` text, optional 6px dot, `radius-sm`, `caption` type.
 - **Status dot:** 8px `radius-full` in a status colour, always followed by a word.
 - **Approval card:** `warning-subtle` banner with the agent's name, the planned change as a diff (SQL or JSON in `mono`), and two buttons: "Approve" (primary) and "Reject" (secondary).
 - **Code block:** `surface-subtle`, `mono`, `radius-md`, copy button top-right, language label in `caption`.

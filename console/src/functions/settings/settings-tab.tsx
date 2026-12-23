@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/states/load-error";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -158,9 +159,13 @@ function RuntimeForm({ project, fn, canChange }: FunctionTabProps) {
         >
           <Field className="w-72">
             <FieldLabel htmlFor={`${id}-runtime`}>Runtime</FieldLabel>
-            <Select value={runtime} onValueChange={setRuntime} disabled={busy}>
+            <Select
+              value={runtime}
+              onValueChange={setRuntime}
+              disabled={busy || !runtimes.data}
+            >
               <SelectTrigger id={`${id}-runtime`}>
-                <SelectValue placeholder="Loading runtimes…" />
+                <SelectValue placeholder={fn.runtime} />
               </SelectTrigger>
               <SelectContent>
                 {(runtimes.data?.items ?? []).map((r) => (
@@ -184,6 +189,13 @@ function RuntimeForm({ project, fn, canChange }: FunctionTabProps) {
         <p className="text-body text-ink">
           {runtimeName(runtimes.data?.items, fn.runtime)}
         </p>
+      )}
+      {canChange && runtimes.isError && (
+        <LoadError
+          compact
+          error={runtimes.error}
+          retry={() => void runtimes.refetch()}
+        />
       )}
       <p role="status" className="text-small text-ink empty:hidden">
         {status}
@@ -274,6 +286,7 @@ function LimitsForm({ project, fn, canChange }: FunctionTabProps) {
         {canChange && (
           <Button
             type="submit"
+            variant="secondary"
             className="self-start"
             disabled={isSubmitting || !dirty}
           >
@@ -375,7 +388,11 @@ function InvokeForm({ project, fn, canChange }: FunctionTabProps) {
       />
       {canChange && (
         <div className="flex gap-2">
-          <Button disabled={busy || !dirty} onClick={() => void save()}>
+          <Button
+            variant="secondary"
+            disabled={busy || !dirty}
+            onClick={() => void save()}
+          >
             {busy && <Loader2 aria-hidden="true" className="animate-spin" />}
             Save who may call
           </Button>

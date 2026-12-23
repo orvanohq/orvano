@@ -334,6 +334,11 @@ function ColumnDialogBody({
           errors={errors}
           targets={tables}
           buckets={buckets.data}
+          bucketsFailed={
+            buckets.isError
+              ? { error: buckets.error, retry: () => void buckets.refetch() }
+              : undefined
+          }
           mode={mode}
           disabled={busy}
         />

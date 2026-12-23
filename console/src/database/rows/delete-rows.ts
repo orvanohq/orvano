@@ -1,9 +1,8 @@
+import { problemLine } from "@/functions/problems";
 import type { ProjectId } from "@orvano/management";
 import { OrvanoApiError } from "orvano";
 
 import { management } from "@/lib/api/transport";
-
-import { problemWords } from "../field-errors";
 
 /** A row that could not be deleted, with why (AC-16). */
 export type DeleteFailure = { id: string; reason: string };
@@ -19,9 +18,8 @@ export function deleteReason(error: unknown): string {
         ? `Too many requests; try again in ${error.retryAfter} seconds.`
         : "Too many requests; try again later.";
     }
-    return error.detail;
   }
-  return problemWords(error).title;
+  return problemLine(error);
 }
 
 /**

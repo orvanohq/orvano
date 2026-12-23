@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { Globe, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -61,7 +62,7 @@ export function SitesLanding() {
       <StatusLine text={deleted ? `The site ${deleted} was deleted.` : ""} />
       {sites.isPending ? (
         <TableSkeleton label="Loading the sites" />
-      ) : sites.isError ? (
+      ) : sites.isLoadingError ? (
         <LoadError error={sites.error} retry={() => void sites.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState
@@ -121,16 +122,7 @@ export function SitesLanding() {
               </TableBody>
             </Table>
           </TableScroll>
-          {sites.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={sites.isFetchingNextPage}
-              onClick={() => void sites.fetchNextPage()}
-            >
-              {sites.isFetchingNextPage ? "Loading more…" : "Load more"}
-            </Button>
-          )}
+          <LoadMore query={sites} />
         </>
       )}
     </div>

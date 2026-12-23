@@ -56,7 +56,7 @@ test.describe("the bucket list (spec 0052, AC-7)", () => {
     });
     await page.goto(storagePath());
     const table = page
-      .getByRole("region", { name: "Buckets" })
+      .getByRole("group", { name: "Buckets" })
       .getByRole("table");
     const avatars = table.getByRole("row", { name: /avatars/ });
     await expect(avatars).toContainText("Public");
@@ -92,7 +92,7 @@ test.describe("the bucket list (spec 0052, AC-7)", () => {
       .getByRole("main")
       .getByRole("button", { name: "Try again" })
       .click();
-    await expect(page.getByRole("region", { name: "Buckets" })).toContainText(
+    await expect(page.getByRole("group", { name: "Buckets" })).toContainText(
       "photos",
     );
   });
@@ -115,7 +115,7 @@ test.describe("the bucket list (spec 0052, AC-7)", () => {
       .getByRole("navigation", { name: "Buckets" })
       .getByRole("button", { name: "Load more" })
       .click();
-    await expect(page.getByRole("region", { name: "Buckets" })).toContainText(
+    await expect(page.getByRole("group", { name: "Buckets" })).toContainText(
       "b2",
     );
   });
@@ -150,7 +150,7 @@ test.describe("browsing a bucket (spec 0052, AC-9, AC-10)", () => {
         .getByRole("link", { name: "photos" }),
     ).toHaveAttribute("aria-current", "page");
 
-    const rows = page.getByRole("region", { name: "Files" }).getByRole("row");
+    const rows = page.getByRole("group", { name: "Files" }).getByRole("row");
     await expect(rows).toHaveCount(4);
     await expect(rows.nth(1)).toContainText("a/");
     await expect(rows.nth(1)).toContainText("Folder");
@@ -180,7 +180,7 @@ test.describe("browsing a bucket (spec 0052, AC-9, AC-10)", () => {
     await hydrated(page);
     await page.getByRole("link", { name: "a/" }).click();
     await expect(page).toHaveURL(/prefix=a%2F/);
-    await expect(page.getByRole("region", { name: "Files" })).toContainText(
+    await expect(page.getByRole("group", { name: "Files" })).toContainText(
       "x.png",
     );
     expect(browses(api).some((p) => p.get("prefix") === "a/")).toBe(true);
@@ -208,7 +208,7 @@ test.describe("browsing a bucket (spec 0052, AC-9, AC-10)", () => {
     });
     await page.goto(filesPath());
     await page.getByRole("button", { name: "Load more" }).click();
-    await expect(page.getByRole("region", { name: "Files" })).toContainText(
+    await expect(page.getByRole("group", { name: "Files" })).toContainText(
       "two.png",
     );
     await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
@@ -246,7 +246,7 @@ test.describe("browsing a bucket (spec 0052, AC-9, AC-10)", () => {
     await page.goto(filesPath());
     await hydrated(page);
     const rows = page
-      .getByRole("region", { name: "Files" })
+      .getByRole("group", { name: "Files" })
       .getByRole("row")
       .filter({ has: page.getByRole("link") });
     await expect(rows).toHaveCount(100);
@@ -334,7 +334,7 @@ test.describe("browsing a bucket (spec 0052, AC-9, AC-10)", () => {
       page.getByRole("alert").filter({ hasText: "Orvano is busy." }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("region", { name: "Files" })).toContainText(
+    await expect(page.getByRole("group", { name: "Files" })).toContainText(
       "cat.png",
     );
   });

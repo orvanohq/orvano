@@ -1,3 +1,4 @@
+import { announce } from "@/palette/store";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Power } from "lucide-react";
 import { useState } from "react";
@@ -40,6 +41,7 @@ export function OffBanner({
     try {
       await updateWebhook(project, webhook.id, { enabled: true });
       await client.invalidateQueries({ queryKey: webhooksKey(project) });
+      announce("The webhook is on.");
     } catch (error) {
       setProblem(problemOf(error));
     } finally {

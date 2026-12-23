@@ -1,3 +1,5 @@
+import { announce } from "@/palette/store";
+import { LoadMore } from "@/components/load-more";
 import { Link } from "@/router/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
@@ -77,6 +79,7 @@ export function AgentTokensTable({ project }: { project: string }) {
     try {
       await revokeAgentToken(project, token.id);
       await client.invalidateQueries({ queryKey: agentTokensKey(project) });
+      announce("Agent token revoked.");
     } catch (error) {
       setProblem(problemOf(error));
     }
@@ -124,12 +127,13 @@ export function AgentTokensTable({ project }: { project: string }) {
       <ActionAlert problem={problem} />
       {tokens.isPending ? (
         <TableSkeleton label="Loading agent tokens" />
-      ) : tokens.isError ? (
+      ) : tokens.isLoadingError ? (
         <LoadError error={tokens.error} retry={() => void tokens.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">
-          No agents yet. Connect your editor with the command above, or issue a
-          token by hand.
+          {canChange
+            ? "No agents yet. Connect your editor with the command above, or issue a token by hand."
+            : "No agents yet. The coding agents connected to this project show here."}
         </p>
       ) : (
         <div className="flex flex-col gap-3">
@@ -172,17 +176,7 @@ export function AgentTokensTable({ project }: { project: string }) {
           <p className="text-small text-ink-muted">
             Last used is updated at most every 5 minutes.
           </p>
-          {tokens.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={tokens.isFetchingNextPage}
-                onClick={() => void tokens.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={tokens} />
         </div>
       )}
       {canChange && (

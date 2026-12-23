@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/states/load-error";
 import { X } from "lucide-react";
 import { useState } from "react";
 
@@ -59,6 +60,7 @@ export function ColumnFields({
   errors,
   targets,
   buckets,
+  bucketsFailed,
   mode,
   disabled,
 }: {
@@ -69,6 +71,8 @@ export function ColumnFields({
   targets: readonly string[];
   /** The project's bucket names, `undefined` while they load. */
   buckets?: readonly string[];
+  /** The bucket names did not load: why, and how to read them again (spec 0098, AC-10). */
+  bucketsFailed?: { error: unknown; retry: () => void };
   mode: "add" | "edit";
   disabled?: boolean;
 }) {
@@ -285,9 +289,11 @@ export function ColumnFields({
               >
                 <SelectValue
                   placeholder={
-                    buckets === undefined
-                      ? "Loading buckets…"
-                      : "Choose a bucket"
+                    buckets !== undefined
+                      ? "Choose a bucket"
+                      : bucketsFailed
+                        ? "The buckets did not load"
+                        : "Loading buckets…"
                   }
                 />
               </SelectTrigger>
@@ -299,6 +305,9 @@ export function ColumnFields({
                 ))}
               </SelectContent>
             </Select>
+            {buckets === undefined && bucketsFailed && (
+              <LoadError compact {...bucketsFailed} />
+            )}
             <FieldDescription id={`${id("bucket")}-help`}>
               {buckets !== undefined && buckets.length === 0
                 ? "This project has no buckets yet. Create one in Storage first."

@@ -1,9 +1,9 @@
+import { LoadMore } from "@/components/load-more";
 import { useId } from "react";
 
 import type { AccountEmailMessage } from "@orvano/management";
 
 import { SendStatus } from "@/auth-email/recent-emails-section";
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -37,7 +37,7 @@ export function RecentAccountEmailsSection() {
     >
       {query.isPending ? (
         <TableSkeleton label="Loading recent account emails" />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">No account emails yet.</p>
@@ -64,17 +64,7 @@ export function RecentAccountEmailsSection() {
               </TableBody>
             </Table>
           </TableScroll>
-          {query.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={query} />
         </div>
       )}
     </SettingsSection>

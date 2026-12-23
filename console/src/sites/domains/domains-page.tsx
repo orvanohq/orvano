@@ -1,3 +1,5 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { LoadMore } from "@/components/load-more";
 import { Globe2, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -22,7 +24,7 @@ import { usePaletteAction } from "@/palette/intent";
 import { Link, useRouter, useSearchParams } from "@/router/navigation";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
-import { ReadOnlyNote, StatusLine } from "../parts";
+import { StatusLine } from "../parts";
 import { domainsHref } from "../routes";
 import {
   checkResultText,
@@ -126,7 +128,7 @@ export function DomainsPage() {
       <StatusLine text={status} />
       {domains.isPending ? (
         <TableSkeleton label="Loading the domains" columns={5} />
-      ) : domains.isError ? (
+      ) : domains.isLoadingError ? (
         <LoadError error={domains.error} retry={() => void domains.refetch()} />
       ) : shown.length === 0 && !domains.hasNextPage ? (
         <EmptyState
@@ -161,16 +163,7 @@ export function DomainsPage() {
               </TableBody>
             </Table>
           </TableScroll>
-          {domains.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={domains.isFetchingNextPage}
-              onClick={() => void domains.fetchNextPage()}
-            >
-              {domains.isFetchingNextPage ? "Loading more…" : "Load more"}
-            </Button>
-          )}
+          <LoadMore query={domains} />
         </>
       )}
       {canChange && (

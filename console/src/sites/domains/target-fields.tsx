@@ -1,9 +1,11 @@
+import { LoadMore } from "@/components/load-more";
 import { useQuery } from "@tanstack/react-query";
 
 import type {
   DomainTarget,
   DomainTargetRequest,
   FunctionInfo,
+  Site,
   SiteDeploymentId,
 } from "@orvano/management";
 
@@ -24,7 +26,7 @@ import {
   loaded,
   shortId,
   useDeploymentsQuery,
-  useSitesQuery,
+  sitesKey,
 } from "../sites";
 
 /** A domain's target as the form holds it (spec 0090, AC-12). */
@@ -102,6 +104,25 @@ function useAllFunctions(project: string, enabled: boolean) {
   });
 }
 
+/** Every site of the project, all pages, for the target select (spec 0098, AC-10). */
+function useAllSites(project: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...sitesKey(project), "all"],
+    queryFn: async ({ signal }) => {
+      const all: Site[] = [];
+      for await (const site of management.site.listAll(
+        { limit: 100 },
+        inProject(project, signal),
+      )) {
+        all.push(site);
+      }
+      return all;
+    },
+    enabled,
+    retry: false,
+  });
+}
+
 /**
  * The target fields of the Add and Change target dialogs (spec 0090, AC-12): none, a site with an optional pinned
  * ready deployment, or a function. `error` shows on the pick the kind needs.
@@ -121,9 +142,9 @@ export function TargetFields({
   error?: string;
   disabled?: boolean;
 }) {
-  const sites = useSitesQuery(project);
+  const sites = useAllSites(project, value.kind === "site");
   const functions = useAllFunctions(project, value.kind === "function");
-  const siteList = loaded(sites.data?.pages);
+  const siteList = sites.data ?? [];
 
   return (
     <fieldset className="flex flex-col gap-3" disabled={disabled}>
@@ -277,6 +298,15 @@ function PinnedDeployment({
   );
   const production = "production";
 
+  if (deployments.isLoadingError) {
+    return (
+      <LoadError
+        compact
+        error={deployments.error}
+        retry={() => void deployments.refetch()}
+      />
+    );
+  }
   return (
     <Field>
       <FieldLabel htmlFor={`${id}-deployment`}>Deployment</FieldLabel>
@@ -309,6 +339,7 @@ function PinnedDeployment({
         Pinned to one deployment, the domain keeps serving it when production
         moves.
       </p>
+      <LoadMore query={deployments} label="Load more deployments" compact />
     </Field>
   );
 }

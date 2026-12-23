@@ -1,3 +1,6 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { announce } from "@/palette/store";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
@@ -63,6 +66,7 @@ export function PlatformsSection({ project }: { project: string }) {
     try {
       await deletePlatform(project, platform.id);
       await client.invalidateQueries({ queryKey: platformsKey(project) });
+      announce("Platform removed.");
     } catch (error) {
       setProblem(problemOf(error));
     }
@@ -86,18 +90,22 @@ export function PlatformsSection({ project }: { project: string }) {
         )
       }
     >
+      {!canChange && (
+        <ReadOnlyNote text="You have read access. Developers and admins add, change and remove platforms." />
+      )}
       <ActionAlert problem={problem} />
       {platforms.isPending ? (
         <TableSkeleton label="Loading platforms" />
-      ) : platforms.isError ? (
+      ) : platforms.isLoadingError ? (
         <LoadError
           error={platforms.error}
           retry={() => void platforms.refetch()}
         />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">
-          No platforms yet. Register your app&apos;s address so its pages can
-          call this project.
+          {canChange
+            ? "No platforms yet. Register your app's address so its pages can call this project."
+            : "No platforms yet. The apps allowed to call this project show here."}
         </p>
       ) : (
         <div className="flex flex-col gap-3">
@@ -168,17 +176,7 @@ export function PlatformsSection({ project }: { project: string }) {
               </TableBody>
             </Table>
           </TableScroll>
-          {platforms.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={platforms.isFetchingNextPage}
-                onClick={() => void platforms.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={platforms} />
         </div>
       )}
       {canChange && (

@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/states/load-error";
 import { OrvanoApiError } from "orvano";
 import { useRef, useState, type ReactNode } from "react";
 
@@ -81,14 +82,8 @@ export function MigrationSheet({
             </p>
           )}
           {state.kind === "failed" && (
-            <div
-              role="alert"
-              className="mt-4 flex flex-col items-start gap-3 rounded-md border border-danger bg-danger-subtle p-4 text-body text-ink"
-            >
-              <p>{problemWords(state.error).title}</p>
-              <Button variant="secondary" onClick={state.retry}>
-                Try again
-              </Button>
+            <div className="pt-4">
+              <LoadError error={state.error} retry={state.retry} />
             </div>
           )}
           {state.kind === "migration" && (

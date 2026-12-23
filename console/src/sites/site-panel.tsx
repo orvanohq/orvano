@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { Globe2, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -48,7 +49,7 @@ export function SitePanel({ project }: { project: string }) {
       </div>
       {sites.isPending ? (
         <Loading thing="sites" className="px-2" />
-      ) : sites.isError ? (
+      ) : sites.isLoadingError ? (
         <LoadError
           compact
           error={sites.error}
@@ -83,17 +84,7 @@ export function SitePanel({ project }: { project: string }) {
           })}
         </ul>
       )}
-      {sites.hasNextPage && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-start"
-          disabled={sites.isFetchingNextPage}
-          onClick={() => void sites.fetchNextPage()}
-        >
-          {sites.isFetchingNextPage ? "Loading more…" : "Load more"}
-        </Button>
-      )}
+      <LoadMore query={sites} compact />
       <div className="mt-2 border-t border-border pt-2">
         <Link
           href={domainsHref(project)}

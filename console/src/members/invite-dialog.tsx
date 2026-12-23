@@ -1,3 +1,4 @@
+import { announce } from "@/palette/store";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -108,13 +109,13 @@ export function InviteDialog({
   const submit = form.handleSubmit(async (values) => {
     setMessage(null);
     try {
-      setCreated(
-        await invite(
-          values.email.trim(),
-          values.role,
-          canEmail && values.sendEmail,
-        ),
+      const next = await invite(
+        values.email.trim(),
+        values.role,
+        canEmail && values.sendEmail,
       );
+      setCreated(next);
+      announce(`Invite link made for ${next.email}.`);
       void client.invalidateQueries({ queryKey: invitationsKey });
     } catch (error) {
       setMessage(

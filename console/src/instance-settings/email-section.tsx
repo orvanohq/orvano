@@ -356,7 +356,11 @@ function SmtpForm({ settings }: { settings: SmtpSettings }) {
         </TextField>
         <FormAlert message={message} />
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={isSubmitting || !isDirty}>
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={isSubmitting || !isDirty}
+          >
             {isSubmitting && (
               <Loader2 aria-hidden="true" className="animate-spin" />
             )}

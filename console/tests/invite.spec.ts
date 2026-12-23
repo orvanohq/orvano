@@ -1,9 +1,9 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 
 import type { InvitationPreview } from "@orvano/management";
 
 import { expect, problem, signedIn, test } from "./fixtures";
-import { hydrated, path } from "./helpers";
+import { hydrated, path, tabKey } from "./helpers";
 
 const token = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
 
@@ -254,9 +254,9 @@ test.describe("invite page", () => {
 
     await page.getByLabel("Your name").focus();
     await page.keyboard.type("Grace Hopper");
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
     await page.keyboard.type("another horse battery staple");
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
     await page.keyboard.type("another horse battery staple");
     await page.keyboard.press("Enter");
     await expect

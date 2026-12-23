@@ -1,3 +1,4 @@
+import { announce } from "@/palette/store";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -166,6 +167,7 @@ export function ApiKeyDialog({
       const key = await create.mutateAsync(values);
       await client.invalidateQueries({ queryKey: apiKeysKey(project) });
       setSecret(key.secret ?? "");
+      announce("API key created.");
     } catch (error) {
       if (
         error instanceof OrvanoApiError &&

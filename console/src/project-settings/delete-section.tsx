@@ -1,3 +1,4 @@
+import { announce } from "@/palette/store";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@/router/navigation";
 import { useId, useState } from "react";
@@ -52,6 +53,7 @@ export function DeleteSection({ project }: { project: Project }) {
       client.removeQueries({ queryKey: projectKey(project.id) });
       client.removeQueries({ queryKey: platformsKey(project.id) });
       await client.invalidateQueries({ queryKey: projectsKey });
+      announce("Project deleted.");
       router.push("/");
     } catch (error) {
       setDeleting(false);

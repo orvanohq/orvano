@@ -64,18 +64,20 @@ export function LogsPage() {
 
   // The function select and the names in entries come from every page of `function.list` (AC-2).
   const functionsQuery = useFunctionsQuery(project);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = functionsQuery;
+  // A failed page stops the walk: the filter then says its list is not whole, with Try again (spec 0098, AC-10).
+  const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } =
+    functionsQuery;
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) {
+    if (hasNextPage && !isFetchingNextPage && !isError) {
       void fetchNextPage();
     }
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [hasNextPage, isFetchingNextPage, isError, fetchNextPage]);
   const functionList = loaded(functionsQuery.data?.pages);
   const names = useMemo(
     () => new Map(functionList.map((fn) => [fn.id as string, fn.name])),
     [functionList],
   );
-  const choices = functionsQuery.isSuccess
+  const choices = functionsQuery.data
     ? functionList.map((fn) => ({ id: fn.id as string, name: fn.name }))
     : undefined;
 
@@ -166,6 +168,12 @@ export function LogsPage() {
           searching && barProblem.rangeTooWide ? rangeErrorId : undefined
         }
         functions={choices}
+        functionsFailed={isError}
+        onRetryFunctions={() =>
+          void (functionsQuery.isFetchNextPageError
+            ? fetchNextPage()
+            : functionsQuery.refetch())
+        }
         onChange={change}
       />
       {filters.live ? (

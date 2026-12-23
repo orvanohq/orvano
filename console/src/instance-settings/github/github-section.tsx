@@ -39,7 +39,7 @@ export function GitHubSection() {
     <SettingsSection
       id={`${id}-title`}
       title="GitHub"
-      description="Push to a linked branch and Orvano builds and deploys the function. This instance talks to GitHub through its own GitHub App, which reads only the repositories you install it on."
+      description="Push to a linked branch and Orvano builds and deploys the function or site. This instance talks to GitHub through its own GitHub App, which reads only the repositories you install it on."
     >
       <Suspense fallback={<TableSkeleton label="Loading GitHub settings" />}>
         <GitHubContent />

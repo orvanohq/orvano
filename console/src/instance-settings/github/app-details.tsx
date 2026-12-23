@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -123,8 +124,8 @@ function Installations({ installUrl }: { installUrl: string }) {
             Installations
           </h3>
           <p className="text-small text-ink-muted">
-            The accounts the App is installed on. Functions can link only the
-            repositories an installation gives it.
+            The accounts the App is installed on. Functions and sites can link
+            only the repositories an installation gives it.
           </p>
         </div>
         <Button asChild variant="secondary">
@@ -133,7 +134,7 @@ function Installations({ installUrl }: { installUrl: string }) {
       </div>
       {query.isPending ? (
         <TableSkeleton label="Loading installations" />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">
@@ -171,17 +172,7 @@ function Installations({ installUrl }: { installUrl: string }) {
               </TableBody>
             </Table>
           </TableScroll>
-          {query.hasNextPage && (
-            <div>
-              <Button
-                variant="secondary"
-                disabled={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
+          <LoadMore query={query} />
         </div>
       )}
     </div>
@@ -410,7 +401,8 @@ function RemoveApp({
           </h3>
           <p className="text-small text-ink-muted">
             Orvano forgets the App and its keys, and pushes stop deploying.
-            Function links stay, for a new App on the same repositories.
+            Function and site links stay, for a new App on the same
+            repositories.
           </p>
         </div>
         <Button

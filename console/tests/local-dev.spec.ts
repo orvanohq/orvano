@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { hydrated, path } from "./helpers";
+import { hydrated, path, tabKey } from "./helpers";
 
 // Spec 0059, AC-10: a local dev instance (`orvano dev`) says `local_dev` on GET /v1/setup, and the console shows a
 // "Local dev" badge with a link to the inbox in the top bar and on the sign in and setup screens.
@@ -102,7 +102,7 @@ test.describe("the local dev badge", () => {
     await hydrated(page);
     await expect(badge(page)).toBeVisible();
     for (let i = 0; i < 10; i++) {
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey());
       if (await inbox(page).evaluate((el) => el === document.activeElement)) {
         break;
       }

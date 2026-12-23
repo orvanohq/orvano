@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 
 import { expect, problem, signedIn, test } from "./fixtures";
-import { hydrated, path } from "./helpers";
+import { hydrated, path, tabKey } from "./helpers";
 
 const token = `orc_${"7".repeat(48)}`;
 const resetPath = `${path("/reset-password/")}#${token}`;
@@ -363,7 +363,7 @@ test.describe("reset password page", () => {
 
       await page.getByLabel("New password", { exact: true }).focus();
       await page.keyboard.type(newPassword);
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey());
       await page.keyboard.type(newPassword);
       await page.keyboard.press("Enter");
       await expect

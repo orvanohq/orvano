@@ -11,6 +11,7 @@ import { SkipLink } from "@/shell/skip-link";
 import { UploadTray } from "@/storage/uploads/upload-tray";
 
 import { ErrorPage } from "./error-page";
+import { FocusKeeper } from "@/components/focus-keeper";
 import { PageEffects } from "./page-effects";
 import {
   notFoundPage,
@@ -211,6 +212,7 @@ function RootLayout() {
       <SkipLink />
       <Providers>
         <PageEffects />
+        <FocusKeeper />
         <SessionGate>
           <Outlet />
         </SessionGate>

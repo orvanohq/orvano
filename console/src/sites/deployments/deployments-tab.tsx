@@ -1,3 +1,4 @@
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { Rocket, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -298,7 +299,7 @@ function DeploymentsList({
       </h2>
       {query.isPending ? (
         <TableSkeleton label="Loading the deployments" columns={6} />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState icon={Rocket} title="Not deployed yet">
@@ -408,16 +409,7 @@ function DeploymentsList({
               </TableBody>
             </Table>
           </TableScroll>
-          {query.hasNextPage && (
-            <Button
-              variant="secondary"
-              className="self-start"
-              disabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              {query.isFetchingNextPage ? "Loading more…" : "Load more"}
-            </Button>
-          )}
+          <LoadMore query={query} />
         </>
       )}
     </section>

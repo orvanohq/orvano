@@ -1,3 +1,5 @@
+import { hasRole, useRole } from "@/auth/roles";
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { AiHeader } from "@/ai/ai-header";
 import { Page } from "@/components/page";
 import { StatusRegion } from "@/components/status-region";
@@ -12,11 +14,16 @@ import { ConnectYourAiCard } from "./connect-card";
  */
 export function AgentsPage() {
   const project = useGuardedProjectId();
+  const canChange = hasRole(useRole(), "developer");
   return (
     <Page width="full">
       <AiHeader project={project} />
       <StatusRegion>
-        <ConnectYourAiCard project={project} />
+        {canChange ? (
+          <ConnectYourAiCard project={project} />
+        ) : (
+          <ReadOnlyNote text="You have read access. Developers and admins connect agents, issue tokens and revoke them." />
+        )}
         <AgentTokensTable project={project} />
       </StatusRegion>
     </Page>

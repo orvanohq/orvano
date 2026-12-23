@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import {
@@ -9,7 +9,7 @@ import {
   test,
 } from "./fixtures";
 import { answerPlan, migrationsPath, review, tablePath } from "./database";
-import { hydrated, path, projectPath } from "./helpers";
+import { hydrated, path, projectPath, tabKey } from "./helpers";
 import {
   answerRecipes,
   authorId,
@@ -178,7 +178,7 @@ test("the skip link is the first tab stop and moves focus to main", async ({
 }) => {
   await page.goto(path("/members/"));
   await hydrated(page);
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey());
   const skip = page.getByRole("link", { name: "Skip to main content" });
   await expect(skip).toBeFocused();
   await expect(skip).toBeVisible();

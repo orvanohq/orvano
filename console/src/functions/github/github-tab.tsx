@@ -82,7 +82,7 @@ function GitHub({ project, fn, canChange }: FunctionTabProps) {
     return <LoadError error={link.error} retry={() => void link.refetch()} />;
   }
 
-  const form = () =>
+  const picker = () =>
     installations.isPending ? (
       <TableSkeleton label="Loading the GitHub accounts" />
     ) : installations.isError ? (
@@ -109,6 +109,21 @@ function GitHub({ project, fn, canChange }: FunctionTabProps) {
         onCancel={changing ? () => setChanging(false) : undefined}
       />
     );
+  // The form has its own Cancel; while its accounts load, fail or are missing, this one leads back to the link.
+  const form = () => (
+    <>
+      {picker()}
+      {changing && !installations.data?.length && (
+        <Button
+          variant="secondary"
+          className="self-start"
+          onClick={() => setChanging(false)}
+        >
+          Cancel
+        </Button>
+      )}
+    </>
+  );
 
   return (
     <div className="flex flex-col gap-4">

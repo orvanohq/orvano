@@ -108,16 +108,24 @@ function WhichSettings({
   project: string;
   settings: SmtpSettings;
 }) {
-  const either = useAuthTemplatesQuery(project).data?.smtp_configured;
+  const isAdmin = hasRole(useRole(), "admin");
+  const templates = useAuthTemplatesQuery(project);
+  const either = templates.data?.smtp_configured;
   const text = settings.configured
     ? "This project's own settings below send its email. The instance's settings are not used for it."
     : either === undefined
       ? null
       : either
-        ? "This project has no settings of its own, so the instance's settings send its email. Save settings here to use another server."
+        ? `This project has no settings of its own, so the instance's settings send its email.${isAdmin ? " Save settings here to use another server." : ""}`
         : "Neither this project nor the instance has SMTP settings, so this project cannot send email yet.";
   if (text === null) {
-    return null;
+    return templates.isError ? (
+      <LoadError
+        compact
+        error={templates.error}
+        retry={() => void templates.refetch()}
+      />
+    ) : null;
   }
   return (
     <div

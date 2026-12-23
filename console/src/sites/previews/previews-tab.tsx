@@ -125,7 +125,7 @@ function Previews({ project, site }: SiteTabProps) {
                           site.name,
                           alias.deployment_id,
                         )}
-                        aria-label={`Deployment ${alias.deployment_id}`}
+                        aria-label={`${shortId(alias.deployment_id)}, deployment of ${alias.label}`}
                         className="rounded-sm font-mono text-mono-small text-brand-ink underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {shortId(alias.deployment_id)}

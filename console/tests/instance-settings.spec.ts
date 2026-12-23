@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import type { SmtpSettings } from "@orvano/management";
@@ -44,9 +44,7 @@ test.describe("instance settings, email", () => {
       "Instance settings",
     );
     await expect(
-      page.getByText(
-        "Email, GitHub and backups for this instance. Updates come later.",
-      ),
+      page.getByText("Email, GitHub, updates and backups for this instance."),
     ).toBeVisible();
     await expect(section(page)).toBeVisible();
   });

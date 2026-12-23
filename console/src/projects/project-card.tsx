@@ -131,8 +131,10 @@ function CardFigures({ usage }: { usage: CardUsage }) {
 /** Skeleton cards while the first page loads. */
 export function ProjectCardsLoading() {
   return (
-    <div aria-busy="true" aria-live="polite" className="contents">
-      <span className="sr-only">Loading projects</span>
+    <div aria-busy="true" className="contents">
+      <span role="status" className="sr-only">
+        Loading projects
+      </span>
       <ul
         aria-hidden="true"
         className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"

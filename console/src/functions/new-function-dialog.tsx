@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/states/load-error";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -216,6 +217,13 @@ export function NewFunctionDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  {runtimes.isError && (
+                    <LoadError
+                      compact
+                      error={runtimes.error}
+                      retry={() => void runtimes.refetch()}
+                    />
+                  )}
                   <FieldError id={`${id}-runtime-error`}>
                     {errors.runtime?.message}
                   </FieldError>

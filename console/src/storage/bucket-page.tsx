@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { FolderX } from "lucide-react";
 import {
   Link,
@@ -59,7 +60,12 @@ export function BucketPage({
     return null;
   }
   if (bucket.isPending) {
-    return <TableSkeleton label="Loading the bucket" />;
+    return (
+      <div className="flex flex-col gap-4">
+        <Heading name={name} />
+        <TableSkeleton label="Loading the bucket" />
+      </div>
+    );
   }
   if (bucket.isError) {
     if (
@@ -69,7 +75,10 @@ export function BucketPage({
       return <BucketNotFound project={project} name={name} />;
     }
     return (
-      <LoadError error={bucket.error} retry={() => void bucket.refetch()} />
+      <div className="flex flex-col gap-4">
+        <Heading name={name} />
+        <LoadError error={bucket.error} retry={() => void bucket.refetch()} />
+      </div>
     );
   }
 
@@ -129,15 +138,6 @@ function Heading({ name }: { name: string }) {
 /** Moves focus to the bucket heading, when the control that opened a dialog is gone. */
 export function focusBucketHeading() {
   document.getElementById(bucketHeadingId)?.focus();
-}
-
-/** The viewer's note (AC-21). */
-export function ReadOnlyNote({ text }: { text: string }) {
-  return (
-    <p className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-small text-ink">
-      {text}
-    </p>
-  );
 }
 
 /** The bucket's tab strip (spec 0074, AC-25): `SectionNav` over `storageTabs`. */

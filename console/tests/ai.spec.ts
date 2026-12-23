@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 import type { AgentActivity, AgentToken, AuditEvent } from "@orvano/management";
 
@@ -145,9 +145,7 @@ test.describe("Connect your AI (AC-11)", () => {
 
   test("leads with orvano init for this server and project, then the Claude Code command by hand, and Copy says Copied", async ({
     page,
-    context,
   }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto(agentsPath);
     await hydrated(page);
     await expect(
@@ -468,7 +466,7 @@ test.describe("the activity timeline (AC-12 to AC-14)", () => {
     await expect(
       page
         .getByRole("dialog")
-        .getByText("Changes are shown to developers and admins."),
+        .getByText("This change has no recorded diff.", { exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("dialog").getByRole("link", { name: "Open Approvals" }),
@@ -908,9 +906,7 @@ test.describe("the Beta tier edges (spec 0080)", () => {
   test("using every tab writes nothing to browser storage", async ({
     page,
     api,
-    context,
   }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     api.set("GET /v1/agent_tokens", { status: 200, body: listPage([token]) });
     api.set("GET /v1/agent_activity", {
       status: 200,

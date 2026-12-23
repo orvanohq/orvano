@@ -1,11 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { OrvanoApiError } from "orvano";
 
-import type { FunctionTrigger, WebhookEventType } from "@orvano/management";
+import type { FunctionTrigger } from "@orvano/management";
 
 import {
   applyProblem,
@@ -39,7 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { EventPicker } from "@/webhooks/event-picker";
+import { EventTypesField, type EventTypesQuery } from "@/webhooks/event-picker";
 
 import { isStale } from "../problems";
 import {
@@ -91,7 +91,7 @@ export function TriggerDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editing: FunctionTrigger | null;
-  types: readonly WebhookEventType[];
+  types: EventTypesQuery;
   onSaved: (text: string) => void;
   onCloseAutoFocus: (event: Event) => void;
 }) {
@@ -101,13 +101,24 @@ export function TriggerDialog({
   const [message, setMessage] = useState<FormMessage | null>(null);
   const defaults = triggerValuesOf(
     editing,
-    types.map((t) => t.type),
+    (types.data?.data ?? []).map((t) => t.type),
   );
   const form = useForm<TriggerValues>({
     resolver: zodResolver(triggerSchema),
     defaultValues: defaults,
   });
   const { errors, isSubmitting } = form.formState;
+  // The types can arrive after the dialog opened: they move from the patterns to the picker, over nothing typed since.
+  const typesRead = types.data !== undefined;
+  const latest = useRef(defaults);
+  useEffect(() => {
+    latest.current = defaults;
+  });
+  useEffect(() => {
+    if (typesRead) {
+      form.reset(latest.current, { keepDirtyValues: true });
+    }
+  }, [typesRead, form]);
   const kind = useWatch({ control: form.control, name: "kind" });
 
   const close = () => {
@@ -208,9 +219,9 @@ export function TriggerDialog({
                     control={form.control}
                     name="events"
                     render={({ field }) => (
-                      <EventPicker
+                      <EventTypesField
                         id={`${id}-type`}
-                        types={types}
+                        query={types}
                         value={field.value}
                         onChange={field.onChange}
                         describedBy={`${id}-events-error`}

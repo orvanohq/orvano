@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/states/load-error";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -80,7 +81,22 @@ export function UnsubscribeCard() {
     }
   };
 
-  if (token === null || dead || link.isError) {
+  // Only the server's own `404` says the link is dead; any other failure says nothing about it.
+  const gone =
+    link.error instanceof OrvanoApiError && link.error.status === 404;
+  if (link.isError && !gone) {
+    return (
+      <EntryCard
+        title="Unsubscribe"
+        headingId={headingId}
+        description="The unsubscribe link could not be read."
+      >
+        <LoadError error={link.error} retry={() => void link.refetch()} />
+      </EntryCard>
+    );
+  }
+
+  if (token === null || dead || gone) {
     return (
       <EntryCard
         title="This unsubscribe link no longer works."
@@ -110,7 +126,7 @@ export function UnsubscribeCard() {
     );
   }
 
-  if (token === undefined || link.isPending) {
+  if (token === undefined || !link.data) {
     return (
       <EntryCard
         title="Unsubscribe"
@@ -118,8 +134,8 @@ export function UnsubscribeCard() {
         description="Reading your unsubscribe link…"
       >
         <div
+          role="status"
           aria-busy="true"
-          aria-live="polite"
           className="h-16 w-full animate-pulse rounded-md bg-surface-subtle"
         >
           <span className="sr-only">Loading the unsubscribe link</span>

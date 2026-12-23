@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import type {
@@ -226,7 +226,7 @@ test.describe("email page, tabs (spec 0054, AC-27)", () => {
         page.getByRole("dialog", { name: "Delete the news topic?" }),
       ).toBeVisible();
       await axe(page);
-      await page.getByRole("button", { name: "Cancel" }).click();
+      await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Subscribers of news" }).click();
       await expect(
         page
@@ -557,7 +557,7 @@ test.describe("email page, Topics (spec 0054, AC-27)", () => {
     await page.goto(topicsPath);
     await hydrated(page);
     await expect(
-      region(page, "Topics").getByText("No topics yet."),
+      region(page, "Topics").getByText("No topics yet"),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "New topic" }).click();
@@ -643,13 +643,19 @@ test.describe("email page, Topics (spec 0054, AC-27)", () => {
       name: "Delete the news topic?",
     });
     await expect(confirm).toContainText("opt outs included");
-    await confirm.getByRole("button", { name: "Delete topic" }).click();
+    const remove = confirm.getByRole("button", { name: "Delete topic" });
+    await expect(remove).toBeDisabled();
+    await confirm.getByLabel("Type news to confirm").fill("news");
+    await remove.click();
     await expect(confirm).toBeHidden();
     expect(api.sent("DELETE /v1/email/topics/news")).toHaveLength(1);
     await expect(
-      region(page, "Topics").getByText("No topics yet."),
+      region(page, "Topics").getByText("No topics yet"),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "New topic" })).toBeFocused();
+    await expect(page.locator("#palette-announcer")).toHaveText(
+      "The news topic is deleted.",
+    );
   });
 
   test("shows a topic's subscribers and removes a subscribed one, keeping opt outs", async ({

@@ -1,3 +1,5 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { announce } from "@/palette/store";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, RefreshCw, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -60,6 +62,7 @@ export function SigningKeysSection({ project }: { project: string }) {
     try {
       await revokeSigningKey(project, key.id);
       await client.invalidateQueries({ queryKey: signingKeysKey(project) });
+      announce("Signing key revoked.");
     } catch (error) {
       setProblem(problemOf(error));
     }
@@ -92,6 +95,9 @@ export function SigningKeysSection({ project }: { project: string }) {
         )
       }
     >
+      {!canChange && (
+        <ReadOnlyNote text="You have read access. Developers and admins rotate and revoke signing keys." />
+      )}
       <ActionAlert problem={problem} />
       {keys.isPending ? (
         <TableSkeleton label="Loading signing keys" />

@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import type { DbSqlResult, Project } from "@orvano/management";
@@ -57,7 +57,7 @@ const ok = (result: DbSqlResult = sqlResult()): Answer => ({
 const editor = (page: Page) => page.getByRole("textbox", { name: "Query" });
 const runButton = (page: Page) =>
   page.getByRole("button", { name: "Run query" });
-const results = (page: Page) => page.getByRole("region", { name: "Results" });
+const results = (page: Page) => page.getByRole("group", { name: "Results" });
 /** The page's polite live region (the frame has its own status region before it). */
 const summary = (page: Page) =>
   page
@@ -391,9 +391,7 @@ test.describe("running and results (spec 0039, AC-21)", () => {
   test("Show full value opens the whole value, Copy says Copied, Escape returns focus", async ({
     page,
     api,
-    context,
   }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     api.set(sqlKey, ok());
     await open(page);
     await typeAndRun(page);

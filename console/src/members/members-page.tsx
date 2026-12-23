@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 
@@ -40,6 +41,9 @@ export function MembersPage() {
           )
         }
       />
+      {!isAdmin && (
+        <ReadOnlyNote text="You can see who has access. Admins invite people, change roles and remove members." />
+      )}
       <ActionAlert problem={problem} />
       <MembersTable onProblem={setProblem} />
       {isAdmin && <PendingInvitations onProblem={setProblem} />}

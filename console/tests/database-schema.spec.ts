@@ -38,7 +38,7 @@ test.describe("the Database area (spec 0034, AC-1, AC-2)", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Database",
     );
-    const rows = page.getByRole("region", { name: "Tables" }).getByRole("row");
+    const rows = page.getByRole("group", { name: "Tables" }).getByRole("row");
     await expect(rows.nth(1)).toContainText("authors");
     await expect(rows.nth(1)).toContainText("No rules");
     await expect(rows.nth(2)).toContainText("posts");
@@ -67,7 +67,7 @@ test.describe("the Database area (spec 0034, AC-1, AC-2)", () => {
     await page.goto(landing);
     await hydrated(page);
     await page
-      .getByRole("region", { name: "Tables" })
+      .getByRole("group", { name: "Tables" })
       .getByRole("link", { name: "posts" })
       .click();
     await expect(page).toHaveURL(/\/database\/\?project=.*&table=posts$/);
@@ -169,7 +169,7 @@ test.describe("the Schema tab (AC-3 to AC-5)", () => {
     await hydrated(page);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("posts");
     const rows = page
-      .getByRole("region", { name: "Columns of posts" })
+      .getByRole("group", { name: "Columns of posts" })
       .getByRole("row");
     await expect(rows).toHaveCount(10);
     await expect(rows.nth(1)).toContainText("id");

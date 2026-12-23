@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { Page } from "@playwright/test";
 
 import type { RoomRule } from "@orvano/management";
@@ -109,7 +109,7 @@ test.describe("realtime, room rules (spec 0044, AC-16)", () => {
     );
     await page.goto(realtime);
     await hydrated(page);
-    await expect(section(page).getByText("No room rules yet.")).toBeVisible();
+    await expect(section(page).getByText("No room rules yet")).toBeVisible();
 
     await section(page).getByRole("button", { name: "Add rule" }).click();
     const dialog = page.getByRole("dialog", { name: "Add room rule" });

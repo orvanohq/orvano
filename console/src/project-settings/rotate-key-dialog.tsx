@@ -1,3 +1,4 @@
+import { announce } from "@/palette/store";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, TriangleAlert } from "lucide-react";
 import { useId, useState } from "react";
@@ -55,6 +56,7 @@ export function RotateKeyDialog({
     try {
       await rotateSigningKey(project, revokePrevious);
       await client.invalidateQueries({ queryKey: signingKeysKey(project) });
+      announce("Signing key rotated.");
       close();
     } catch (error) {
       setProblem(problemOf(error));

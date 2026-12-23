@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
@@ -52,9 +53,7 @@ export function SignInMethodsPage() {
       <PageHeader title={item.title} description={item.description} />
       <AuthTabs project={project} />
       {!canEdit && (
-        <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
-          You can read these settings. Developers and admins can change them.
-        </p>
+        <ReadOnlyNote text="You can read these settings. Developers and admins can change them." />
       )}
       <MethodsSection project={project} canEdit={canEdit} />
       {providers.isPending ? (

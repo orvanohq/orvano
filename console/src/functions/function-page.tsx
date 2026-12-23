@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { SearchX } from "lucide-react";
 import {
   Link,
@@ -74,7 +75,12 @@ export function FunctionPage({
     return null;
   }
   if (fn.isPending) {
-    return <TableSkeleton label="Loading the function" />;
+    return (
+      <div className="flex flex-col gap-4">
+        <Heading name={name} />
+        <TableSkeleton label="Loading the function" />
+      </div>
+    );
   }
   if (fn.isError) {
     if (
@@ -83,7 +89,12 @@ export function FunctionPage({
     ) {
       return <FunctionNotFound project={project} name={name} />;
     }
-    return <LoadError error={fn.error} retry={() => void fn.refetch()} />;
+    return (
+      <div className="flex flex-col gap-4">
+        <Heading name={name} />
+        <LoadError error={fn.error} retry={() => void fn.refetch()} />
+      </div>
+    );
   }
 
   const info = fn.data;
@@ -166,15 +177,6 @@ function Heading({ name }: { name: string }) {
         {name}
       </h1>
     </div>
-  );
-}
-
-/** The viewer's note (AC-19). */
-export function ReadOnlyNote({ text }: { text: string }) {
-  return (
-    <p className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-small text-ink">
-      {text}
-    </p>
   );
 }
 

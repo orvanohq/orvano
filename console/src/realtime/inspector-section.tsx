@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import {
   Activity,
   CircleAlert,
@@ -90,9 +91,7 @@ export function InspectorSection({ project }: { project: string }) {
       {canInspect ? (
         <Inspector project={project} />
       ) : (
-        <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
-          Live events need the developer role. Ask an admin if you need them.
-        </p>
+        <ReadOnlyNote text="Live events need the developer role. Ask an admin if you need them." />
       )}
     </SettingsSection>
   );
@@ -218,6 +217,7 @@ function Inspector({ project }: { project: string }) {
           {channelError ? (
             <p
               id={`${fieldId}-channel-error`}
+              role="alert"
               className="max-w-64 text-caption text-danger"
             >
               {channelError}

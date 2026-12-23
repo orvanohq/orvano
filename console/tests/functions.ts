@@ -207,3 +207,39 @@ export function answerFunction(api: ApiMock, fn: FunctionInfo = fnInfo()) {
   api.set(`GET ${base}/triggers`, { status: 200, body: { data: [] } });
   api.set("GET /v1/logs", { status: 200, body: page([]) });
 }
+
+/** The GitHub App and one installation. */
+export function answerGitHubApp(api: ApiMock) {
+  api.set("GET /v1/github/app", {
+    status: 200,
+    body: {
+      app: {
+        app_id: 1,
+        slug: "orvano-test",
+        name: "Orvano test",
+        owner: "acme",
+        owner_type: "Organization",
+        html_url: "https://github.com/apps/orvano-test",
+        install_url: "https://github.com/apps/orvano-test/installations/new",
+        settings_url:
+          "https://github.com/organizations/acme/settings/apps/orvano-test",
+        created_at: "2026-12-01T10:00:00Z",
+      },
+      webhook_url: "https://orvano.example.com/v1/github/webhook",
+      last_delivery_at: null,
+      public_url_check: { result: "likely", reason: "public" },
+    },
+  });
+  api.set("GET /v1/github/installations", {
+    status: 200,
+    body: page([
+      {
+        id: 7,
+        account: "acme",
+        account_type: "Organization",
+        repository_selection: "all",
+        html_url: "https://github.com/acme",
+      },
+    ]),
+  });
+}

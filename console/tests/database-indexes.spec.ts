@@ -20,7 +20,7 @@ test.describe("the Indexes tab (spec 0034, AC-7)", () => {
     await hydrated(page);
     await expect(page).toHaveTitle("Table indexes · Orvano");
     const rows = page
-      .getByRole("region", { name: "Indexes of posts" })
+      .getByRole("group", { name: "Indexes of posts" })
       .getByRole("row");
     await expect(rows).toHaveCount(3);
     await expect(rows.nth(1)).toContainText("posts_pkey");

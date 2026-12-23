@@ -112,7 +112,7 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
     setError(null);
   };
 
-  // The command palette's Add trigger runs the button's own function, once the event types are read (spec 0088).
+  // The command palette's Add trigger runs the button's own function (spec 0088).
   usePaletteAction(
     "functions.add_trigger",
     () => {
@@ -125,7 +125,6 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
     {
       enabled: canChange,
       target: fn.name,
-      ready: types.data !== undefined || types.isError,
     },
   );
 
@@ -137,7 +136,6 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
         </h2>
         {canChange && (
           <Button
-            disabled={!types.data && !types.isError}
             data-palette-opener="functions.add_trigger"
             onClick={(event) => {
               opened(event.currentTarget);
@@ -231,7 +229,6 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
                         <Button
                           variant="secondary"
                           size="sm"
-                          disabled={!types.data && !types.isError}
                           aria-label={`Edit trigger: ${triggerName(trigger)}`}
                           onClick={(event) => {
                             opened(event.currentTarget);
@@ -268,7 +265,7 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
           open
           onOpenChange={(next) => !next && setEditing(null)}
           editing={editing === "new" ? null : editing}
-          types={types.data?.data ?? []}
+          types={types}
           onSaved={setStatus}
           onCloseAutoFocus={(event) => {
             event.preventDefault();

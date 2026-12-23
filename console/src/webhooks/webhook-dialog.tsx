@@ -1,10 +1,11 @@
+import { announce } from "@/palette/store";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { OrvanoApiError } from "orvano";
-import type { Webhook, WebhookEventType } from "@orvano/management";
+import type { Webhook } from "@orvano/management";
 
 import {
   applyProblem,
@@ -28,7 +29,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiKeySecret } from "@/project-settings/api-key-secret";
 
-import { EventPicker } from "./event-picker";
+import { EventTypesField, type EventTypesQuery } from "./event-picker";
 import {
   createWebhook,
   eventsOf,
@@ -71,7 +72,7 @@ export function WebhookDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editing: Webhook | null;
-  types: readonly WebhookEventType[];
+  types: EventTypesQuery;
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const id = useId();
@@ -80,13 +81,24 @@ export function WebhookDialog({
   const [secret, setSecret] = useState<string | null>(null);
   const defaults = webhookValuesOf(
     editing,
-    types.map((t) => t.type),
+    (types.data?.data ?? []).map((t) => t.type),
   );
   const form = useForm<WebhookValues>({
     resolver: zodResolver(webhookSchema),
     defaultValues: defaults,
   });
   const { errors, isSubmitting } = form.formState;
+  // The types can arrive after the dialog opened: they move from the patterns to the picker, over nothing typed since.
+  const typesRead = types.data !== undefined;
+  const latest = useRef(defaults);
+  useEffect(() => {
+    latest.current = defaults;
+  });
+  useEffect(() => {
+    if (typesRead) {
+      form.reset(latest.current, { keepDirtyValues: true });
+    }
+  }, [typesRead, form]);
   const create = useMutation({
     mutationFn: (values: WebhookValues) => {
       const description = values.description.trim();
@@ -124,12 +136,14 @@ export function WebhookDialog({
           await updateWebhook(project, editing.id, body);
         }
         await client.invalidateQueries({ queryKey: webhooksKey(project) });
+        announce("Webhook saved.");
         close();
         return;
       }
       const made = await create.mutateAsync(values);
       await client.invalidateQueries({ queryKey: webhooksKey(project) });
       setSecret(made.secret ?? "");
+      announce("Webhook added.");
     } catch (error) {
       if (error instanceof OrvanoApiError) {
         const field = fieldCodes[error.code];
@@ -213,9 +227,9 @@ export function WebhookDialog({
                   control={form.control}
                   name="events"
                   render={({ field }) => (
-                    <EventPicker
+                    <EventTypesField
                       id={`${id}-type`}
-                      types={types}
+                      query={types}
                       value={field.value}
                       onChange={field.onChange}
                       describedBy={`${id}-events-error`}

@@ -46,18 +46,23 @@ export function formatWhen(value: TimeValue, now: number): string {
   return formatDate(date, now);
 }
 
+const clock = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 /** The absolute form: a short date and a 24 hour time, with the year when it is not the year of `now`. */
 export function formatDate(value: TimeValue, now: number = Date.now()): string {
   const date = toDate(value);
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
-  return new Intl.DateTimeFormat(undefined, {
+  const day = new Intl.DateTimeFormat(undefined, {
     year: sameYear ? undefined : "numeric",
     month: "short",
     day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(date);
+  });
+  // Joined here: browsers disagree on the word between a date and a time ("Dec 1, 10:00", "Dec 1 at 10:00").
+  return `${day.format(date)}, ${clock.format(date)}`;
 }
 
 /** The exact time for a tooltip: the full ISO 8601 time in UTC. */

@@ -3,6 +3,7 @@ import { OrvanoApiError } from "orvano";
 
 import type { ProjectId, RealtimeInspectorEvent } from "@orvano/management";
 
+import { problemLine } from "@/functions/problems";
 import { management } from "@/lib/api/transport";
 
 /** The most rows the list keeps; the oldest go first (spec 0050, AC-13). */
@@ -164,7 +165,7 @@ export function useInspector(project: string) {
           session.current = null;
           setProblem(
             error instanceof OrvanoApiError
-              ? error.detail
+              ? problemLine(error)
               : "The inspector could not reach Orvano.",
           );
           setStatus("failed");
@@ -204,7 +205,7 @@ export function useInspector(project: string) {
       session.current = null;
       setProblem(
         error instanceof OrvanoApiError
-          ? error.detail
+          ? problemLine(error)
           : "The inspector could not start.",
       );
       setStatus("failed");

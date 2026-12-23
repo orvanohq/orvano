@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { type Page, test } from "@playwright/test";
 
 import { instanceNav, serviceNavItems } from "../src/shell/nav";
 
@@ -23,4 +23,14 @@ export async function hydrated(page: Page) {
       document.querySelector("#root > p[role=status]") === null,
   );
   await page.waitForLoadState("networkidle");
+}
+
+/**
+ * The key that moves to the next control. Safari on a Mac skips links and buttons on a plain Tab unless the person
+ * turned full keyboard access on; Option and Tab always reaches them.
+ */
+export function tabKey(back = false) {
+  const option =
+    test.info().project.name === "webkit" && process.platform === "darwin";
+  return `${option ? "Alt+" : ""}${back ? "Shift+" : ""}Tab`;
 }

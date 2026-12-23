@@ -1,3 +1,5 @@
+import { announce } from "@/palette/store";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CircleAlert,
@@ -98,6 +100,7 @@ export function PendingInvitations({
     try {
       setShown(await invite(invitation.email, invitation.role, sendEmail));
       await client.invalidateQueries({ queryKey: invitationsKey });
+      announce("New invite link made.");
     } catch (error) {
       onProblem(problemOf(error));
     } finally {
@@ -115,7 +118,7 @@ export function PendingInvitations({
       </h2>
       {invitations.isPending ? (
         <TableSkeleton label="Loading invitations" />
-      ) : invitations.isError ? (
+      ) : invitations.isLoadingError ? (
         <LoadError
           error={invitations.error}
           retry={() => void invitations.refetch()}
@@ -202,17 +205,7 @@ export function PendingInvitations({
           </Table>
         </TableScroll>
       )}
-      {invitations.hasNextPage && (
-        <div>
-          <Button
-            variant="secondary"
-            onClick={() => void invitations.fetchNextPage()}
-            disabled={invitations.isFetchingNextPage}
-          >
-            {invitations.isFetchingNextPage ? "Loading more…" : "Load more"}
-          </Button>
-        </div>
-      )}
+      <LoadMore query={invitations} />
       <InviteDialog
         open={shown !== null}
         onOpenChange={(open) => !open && setShown(null)}
@@ -250,6 +243,7 @@ export function PendingInvitations({
           onProblem(null);
           try {
             await revokeInvitation(revoking.id);
+            announce("Invitation revoked.");
           } catch (error) {
             onProblem(problemOf(error));
           }

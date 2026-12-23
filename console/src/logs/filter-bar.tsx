@@ -47,6 +47,7 @@ function BarSelect({
   note,
   error,
   errorId,
+  onRetry,
   onChange,
 }: {
   label: string;
@@ -57,6 +58,8 @@ function BarSelect({
   error?: string;
   /** The ID of a hint elsewhere on the page that also describes this filter. */
   errorId?: string;
+  /** The choices did not load: shows Try again under the note, which is then an alert. */
+  onRetry?: () => void;
   onChange: (value: string) => void;
 }) {
   const id = useId();
@@ -88,12 +91,24 @@ function BarSelect({
       {(error || note) && (
         <p
           id={noteId}
+          role={onRetry ? "alert" : undefined}
           className={
             error ? "text-small text-danger-ink" : "text-small text-ink-muted"
           }
         >
           {error ?? note}
         </p>
+      )}
+      {onRetry && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          onClick={onRetry}
+        >
+          Try again
+        </Button>
       )}
     </Field>
   );
@@ -300,6 +315,8 @@ export function FilterBar({
   errors,
   rangeErrorId,
   functions,
+  functionsFailed,
+  onRetryFunctions,
   onChange,
 }: {
   filters: LogFilters;
@@ -308,6 +325,9 @@ export function FilterBar({
   /** The ID of the `logs.range_too_wide` hint, which also describes the Time filter. */
   rangeErrorId?: string;
   functions: readonly FunctionChoice[] | undefined;
+  /** A page of the functions did not load, so the Function filter's list is not whole (spec 0098, AC-10). */
+  functionsFailed: boolean;
+  onRetryFunctions: () => void;
   /** Applies `changes` on top of the current filters, or resets every filter but the mode when it is `null`. */
   onChange: (changes: Partial<LogFilters> | null) => void;
 }) {
@@ -402,10 +422,15 @@ export function FilterBar({
           value={filters.function ?? all}
           error={errors.function}
           note={
-            functions === undefined && filters.function === null
-              ? "Loading the functions…"
-              : undefined
+            functionsFailed
+              ? functions === undefined
+                ? "The functions did not load."
+                : "Some functions did not load."
+              : functions === undefined && filters.function === null
+                ? "Loading the functions…"
+                : undefined
           }
+          onRetry={functionsFailed ? onRetryFunctions : undefined}
           choices={functionChoices}
           onChange={(value) =>
             onChange({

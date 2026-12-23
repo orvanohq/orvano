@@ -1,3 +1,4 @@
+import { ReadOnlyNote } from "@/components/read-only-note";
 import { Database, Plus } from "lucide-react";
 import { Link } from "@/router/navigation";
 import { useRef, useState } from "react";
@@ -27,7 +28,7 @@ import { tableHref } from "./routes";
 import { rulesSummary } from "./rules";
 import { useSchema, userColumns } from "./schema";
 import { estimatesOf, useTableStats } from "./stats";
-import { ReadOnlyNote } from "./table-page";
+import { schemaReadOnlyNote } from "./table-page";
 
 /** One database's landing page (spec 0034, AC-2; spec 0094, AC-26): every table with its counts and who may read it. */
 export function DatabaseLanding() {
@@ -55,7 +56,7 @@ export function DatabaseLanding() {
           </p>
         </div>
       </header>
-      {!canChange && <ReadOnlyNote />}
+      {!canChange && <ReadOnlyNote text={schemaReadOnlyNote} />}
       {schema.isPending ? (
         <TableSkeleton label="Loading the tables" />
       ) : schema.isError ? (
@@ -70,8 +71,9 @@ export function DatabaseLanding() {
             ) : undefined
           }
         >
-          A table holds your app&apos;s rows. Each change you make is shown as a
-          migration you review before it runs.
+          {canChange
+            ? "A table holds your app's rows. Each change you make is shown as a migration you review before it runs."
+            : "A table holds the app's rows. The tables of this database show here."}
         </EmptyState>
       ) : (
         <TableScroll label="Tables">

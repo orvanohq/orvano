@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/states/load-error";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronsUpDown } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -168,11 +169,12 @@ export function RelationPicker({
             {searching && rows.length === 0 ? (
               <CommandLoading>Searching…</CommandLoading>
             ) : results.isError ? (
-              <div
-                role="alert"
-                className="py-4 text-center text-small text-ink"
-              >
-                The search failed.
+              <div className="p-2">
+                <LoadError
+                  compact
+                  error={results.error}
+                  retry={() => void results.refetch()}
+                />
               </div>
             ) : rows.length === 0 ? (
               // Not CommandEmpty: "None" is an item, so cmdk would never show it.

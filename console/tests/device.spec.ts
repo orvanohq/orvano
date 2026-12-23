@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./axe";
 import type { CliLoginRequest } from "@orvano/management";
 
 import { expect, problem, signedIn, test } from "./fixtures";

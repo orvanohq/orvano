@@ -1,3 +1,7 @@
+import { CopyButton } from "@/components/copy-button";
+import { EmptyState } from "@/components/states/empty-state";
+import { ReadOnlyNote } from "@/components/read-only-note";
+import { LoadMore } from "@/components/load-more";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, History, Loader2, Send } from "lucide-react";
 import {
@@ -192,6 +196,15 @@ export function DeliveriesView({
               canChange={canChange}
             />
           )}
+          {endpoint.data &&
+            !endpoint.data.enabled &&
+            endpoint.data.disabled_reason !== "failing" && (
+              <p className="text-small text-ink">
+                This endpoint is off, so nothing is sent to it.
+                {canChange &&
+                  " Turn it on with Edit on the Webhooks page. Recover failed works again then."}
+              </p>
+            )}
           <div className="flex flex-wrap items-end justify-between gap-4">
             <StatusFilter value={status} onChange={setStatus} />
             {canChange && endpoint.data && (
@@ -224,10 +237,7 @@ export function DeliveriesView({
             )}
           </div>
           {!canChange && (
-            <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
-              Developers and admins can replay messages, recover failures and
-              send test events.
-            </p>
+            <ReadOnlyNote text="Developers and admins can replay messages, recover failures and send test events." />
           )}
           <ActionAlert problem={problem} />
           <p role="status" className="empty:sr-only text-small text-ink">
@@ -235,15 +245,22 @@ export function DeliveriesView({
           </p>
           {messages.isPending ? (
             <TableSkeleton label="Loading deliveries" />
-          ) : messages.isError ? (
+          ) : messages.isLoadingError ? (
             <LoadError
               error={messages.error}
               retry={() => void messages.refetch()}
             />
           ) : rows.length === 0 ? (
-            <p className="text-body text-ink-muted">
-              {status ? "No message has this status." : "No messages yet."}
-            </p>
+            <EmptyState
+              icon={Send}
+              title={status ? "No message has this status" : "No messages yet"}
+            >
+              {status
+                ? "Choose another status to see more."
+                : endpoint.data && !endpoint.data.enabled
+                  ? "This endpoint is off, so no event reaches it."
+                  : "A message shows here when an event this endpoint listens to happens."}
+            </EmptyState>
           ) : (
             <div className="flex flex-col gap-3">
               <TableScroll label="Deliveries">
@@ -256,7 +273,9 @@ export function DeliveriesView({
                       <TableHead scope="col">Time</TableHead>
                       <TableHead scope="col">Event</TableHead>
                       <TableHead scope="col">Status</TableHead>
-                      <TableHead scope="col">Tries</TableHead>
+                      <TableHead scope="col" className="text-right">
+                        Tries
+                      </TableHead>
                       <TableHead scope="col">
                         <span className="sr-only">Details</span>
                       </TableHead>
@@ -276,17 +295,7 @@ export function DeliveriesView({
                   </TableBody>
                 </Table>
               </TableScroll>
-              {messages.hasNextPage && (
-                <div>
-                  <Button
-                    variant="secondary"
-                    disabled={messages.isFetchingNextPage}
-                    onClick={() => void messages.fetchNextPage()}
-                  >
-                    Load more
-                  </Button>
-                </div>
-              )}
+              <LoadMore query={messages} />
             </div>
           )}
         </div>
@@ -376,7 +385,9 @@ function MessageRow({
           </span>
         )}
       </TableCell>
-      <TableCell>{message.attempt_count}</TableCell>
+      <TableCell className="text-right tabular-nums">
+        {message.attempt_count}
+      </TableCell>
       <TableCell className="text-right">
         <Button
           variant="ghost"
@@ -489,10 +500,12 @@ function MessageSheet({
                 <dt className="text-ink-muted">Message ID</dt>
                 <dd className="font-mono text-mono-small break-all text-ink">
                   {data.id}
+                  <CopyButton value={data.id} label="Copy message ID" />
                 </dd>
                 <dt className="text-ink-muted">Event ID</dt>
                 <dd className="font-mono text-mono-small break-all text-ink">
                   {data.event_id}
+                  <CopyButton value={data.event_id} label="Copy event ID" />
                 </dd>
               </dl>
               <section className="flex flex-col gap-2">
