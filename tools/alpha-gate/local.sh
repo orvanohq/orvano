@@ -6,7 +6,7 @@
 #   tools/alpha-gate/local.sh down   # remove the stack, its volumes, the three local image tags and the scratch folder
 #
 # Needs Docker, .NET 10, Node 26 with pnpm, git and openssl. The scratch folder is $ALPHA_GATE_SCRATCH, by default
-# orvano-alpha-gate under $TMPDIR, and must be outside the checkout. Ports 80, 443 and 3100 must be free.
+# orvano-alpha-gate under $TMPDIR, and must be outside the checkout. Ports 80 and 3100 must be free.
 set -euo pipefail
 
 fail() { printf 'local.sh: %s\n' "$*" >&2; exit 1; }
@@ -35,8 +35,16 @@ fi
 for tool in docker dotnet pnpm git openssl lsof; do
   command -v "$tool" >/dev/null || fail "$tool is required"
 done
-for port in 80 443 3100; do
-  if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then fail "port $port is in use; stop what runs there first"; fi
+# ss also sees the ports of other users, which lsof without root does not.
+port_taken() { # port
+  if command -v ss >/dev/null; then
+    [[ -n "$(ss -ltnH "sport = :$1")" ]]
+  else
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  fi
+}
+for port in 80 3100; do
+  if port_taken "$port"; then fail "port $port is in use; stop what runs there first"; fi
 done
 mkdir -p "$scratch"
 scratch="$(cd "$scratch" && pwd -P)"

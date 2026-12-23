@@ -33,7 +33,7 @@ dotnet run --project tools/Orvano.SdkGen -- generate                     # from 
 dotnet run --project tools/Orvano.SdkGen -- generate --check             # CI: writes nothing, exits 1 on drift
 dotnet run --project tools/Orvano.SdkGen -- generate --fixture           # regenerate the fixture output after a template change (add --check in CI)
 dotnet run --project tools/Orvano.SdkTestServer                          # a real Orvano for the SDK integration tests (needs Docker); runs until Ctrl+C
-tools/alpha-gate/local.sh up                                             # the private alpha gate against this checkout; prints the gate.ts run line (ports 80, 443, 3100 free)
+tools/alpha-gate/local.sh up                                             # the private alpha gate against this checkout; prints the gate.ts run line (ports 80 and 3100 free)
 pnpm --filter @orvano/alpha-gate lint && pnpm --filter @orvano/alpha-gate typecheck && pnpm --filter @orvano/alpha-gate test
 node tools/skills-eval/src/eval.ts run --cli <orvano> --agent none     # then --agent golden; both are free, the default --agent claude is paid
 pnpm --filter @orvano/skills-eval lint && pnpm --filter @orvano/skills-eval typecheck && pnpm --filter @orvano/skills-eval test

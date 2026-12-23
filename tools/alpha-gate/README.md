@@ -10,7 +10,7 @@ This folder runs the gate that closes Phase 1 ([spec 0040](../../docs/specs/0040
 
 ## Run it locally first
 
-You need Docker, Node 26, pnpm, the .NET 10 SDK and ports 80, 443 and 3100 free.
+You need Docker, Node 26, pnpm, the .NET 10 SDK and ports 80 and 3100 free.
 
 ```bash
 tools/alpha-gate/local.sh up

@@ -886,6 +886,8 @@ jobs:
           # Every variable compose.yaml requires, and the backup folder of the docs page "Install a release" (uid 1654).
           printf 'POSTGRES_PASSWORD=%s\nORVANO_MASTER_KEY=%s\nORVANO_EXECUTOR_TOKEN=%s\nORVANO_BACKUP_PATH=%s\n' \
             "$(openssl rand -hex 32)" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$PWD/orvano/backups" >>orvano/.env
+          # Loopback ports Docker picks, as in the smoke test: a runner may have a service of its own on 80 or 443.
+          printf 'services:\n  caddy:\n    ports: !override\n      - "127.0.0.1::80"\n      - "127.0.0.1::443"\n' >orvano/compose.override.yaml
           sudo install -d -m 700 -o 1654 -g 1654 orvano/backups
       # The checks of the docs page "Verify a release" (spec 0096, AC-7, AC-13), as a self hoster runs them.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -937,9 +939,11 @@ jobs:
         working-directory: orvano
         run: |
           docker compose up -d --wait --wait-timeout 300
+          address="$(docker compose port caddy 443)"
+          [[ "$address" =~ ^127\.0\.0\.1:[0-9]+$ ]] || { echo "caddy has no published port for 443 (got '$address')" >&2; exit 1; }
           body=""
           for _ in $(seq 1 30); do
-            body="$(curl -sk --max-time 5 https://localhost/healthz | jq -c . 2>/dev/null || true)"
+            body="$(curl -sk --max-time 5 --connect-to "localhost:443:$address" https://localhost/healthz | jq -c . 2>/dev/null || true)"
             [[ "$body" == '{"status":"ok"}' ]] && break
             sleep 2
           done
@@ -1048,7 +1052,9 @@ jobs:
           if-no-files-found: warn
       - name: Print the logs
         if: ${{ failure() }}
-        run: docker compose -p orvano-gate logs --no-color --tail 300 || true
+        run: |
+          sudo ss -ltnp || true
+          docker compose -p orvano-gate logs --no-color --tail 300 || true
 
   # The same gate before a release, on images, a CLI and packages built from this checkout.
   alpha-gate-dry-run:
@@ -1109,4 +1115,6 @@ jobs:
           if-no-files-found: warn
       - name: Print the logs
         if: ${{ failure() }}
-        run: docker compose -p orvano-gate logs --no-color --tail 300 || true
+        run: |
+          sudo ss -ltnp || true
+          docker compose -p orvano-gate logs --no-color --tail 300 || true
