@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.AgentTestSupport;
 using static Orvano.IntegrationTests.AuthTestSupport;
@@ -45,6 +46,11 @@ public sealed class AgentTokenRefusalTests(PostgresFixture postgres) : IClassFix
                 HttpStatusCode.Unauthorized, "agent_token.invalid");
         }
 
+        // A token this process accepted passes (spec 0101, AC-1). One it does not know, as after a restart, is locked out
+        // with the rest, although it is good.
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/agent_token", good, peer: Peer), Cancel)).StatusCode);
+        var limiter = host.Services.GetRequiredKeyedService<RejectionLimiter>(RejectionLimiter.AgentTokens);
+        limiter.Forget(UserTestSupport.Sha256(good));
         using var limited = await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/agent_token", good, peer: "2001:db8:5:6::99"), Cancel);
         await ApiTestHost.ProblemAsync(limited, HttpStatusCode.TooManyRequests, "agent_token.lookups_limited");
         Assert.Equal("50", limited.Headers.GetValues("Retry-After").Single());
@@ -52,6 +58,7 @@ public sealed class AgentTokenRefusalTests(PostgresFixture postgres) : IClassFix
         // A wrong form is answered as invalid and costs no lookup; another /64 is untouched; the next minute is free again.
         await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/agent_token", "ora_bad", peer: Peer), Cancel), HttpStatusCode.Unauthorized, "agent_token.invalid");
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/agent_token", good, peer: "2001:db8:5:7::1"), Cancel)).StatusCode);
+        limiter.Forget(UserTestSupport.Sha256(good));
         clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/agent_token", good, peer: Peer), Cancel)).StatusCode);
     }

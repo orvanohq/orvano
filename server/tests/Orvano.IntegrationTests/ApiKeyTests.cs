@@ -467,6 +467,11 @@ public sealed class ApiKeyIdentifyTests(PostgresFixture postgres) : IClassFixtur
             await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", "ork_" + new string('1', 48), peer: Peer), Cancel), HttpStatusCode.Unauthorized, "api_key.invalid");
         }
 
+        // A key this process accepted passes (spec 0101, AC-1). One it does not know, as after a restart, is locked out
+        // with the rest, although it is good.
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", good, peer: Peer), Cancel)).StatusCode);
+        var limiter = host.Services.GetRequiredKeyedService<RejectionLimiter>(RejectionLimiter.ApiKeys);
+        limiter.Forget(UserTestSupport.Sha256(good));
         using var limited = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", good, peer: "2001:db8:1:2::99"), Cancel);
         await ApiTestHost.ProblemAsync(limited, HttpStatusCode.TooManyRequests, "api_key.lookups_limited");
         Assert.Equal("50", limited.Headers.GetValues("Retry-After").Single());
@@ -475,6 +480,8 @@ public sealed class ApiKeyIdentifyTests(PostgresFixture postgres) : IClassFixtur
         await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", "ork_bad", peer: Peer), Cancel), HttpStatusCode.Unauthorized, "api_key.invalid");
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", good, peer: "2001:db8:1:3::1"), Cancel)).StatusCode);
 
+        // That answer made the process know it again; forgotten once more, only the end of the minute lets it in.
+        limiter.Forget(UserTestSupport.Sha256(good));
         clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", good, peer: Peer), Cancel)).StatusCode);
     }

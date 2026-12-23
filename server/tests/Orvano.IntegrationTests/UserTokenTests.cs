@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Database;
 using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.AuthTestSupport;
@@ -57,11 +58,17 @@ public sealed class UserTokenIdentifyTests(PostgresFixture postgres) : IClassFix
         using var limited = await client.SendAsync(WithUser(HttpMethod.Get, "/v1/auth/session", unknownKid, project, peer: "2001:db8:7:8::99"), Cancel);
         await ApiTestHost.ProblemAsync(limited, HttpStatusCode.TooManyRequests, "auth.token_lookups_limited");
         Assert.Equal("50", limited.Headers.GetValues("Retry-After").Single());
+
+        // A good refresh token this process does not know, as after a restart, is locked out with the rest.
+        host.Services.GetRequiredKeyedService<RejectionLimiter>(RejectionLimiter.UserTokens).Forget(Sha256(user.RefreshToken));
         await ApiTestHost.ProblemAsync(await client.SendAsync(Refresh(project, user.RefreshToken, peer: Peer), Cancel), HttpStatusCode.TooManyRequests, "auth.token_lookups_limited");
 
         // The good token's key is cached, so it skips the limiter; another /64 is untouched.
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithUser(HttpMethod.Get, "/v1/auth/session", user.AccessToken, project, peer: Peer), Cancel)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Refresh(project, user.RefreshToken, peer: "2001:db8:7:9::1"), Cancel)).StatusCode);
+        var rotated = await JsonAsync(await client.SendAsync(Refresh(project, user.RefreshToken, peer: "2001:db8:7:9::1"), Cancel), HttpStatusCode.OK, Cancel);
+
+        // The token it turned into was issued here, so it passes the full limiter (spec 0101, AC-1).
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Refresh(project, rotated.GetProperty("refresh_token").GetString(), peer: Peer), Cancel)).StatusCode);
 
         clock.Advance(TimeSpan.FromMinutes(1));
         await ApiTestHost.ProblemAsync(await client.SendAsync(WithUser(HttpMethod.Get, "/v1/auth/session", unknownKid, project, peer: Peer), Cancel), HttpStatusCode.Unauthorized, "auth.token_invalid");

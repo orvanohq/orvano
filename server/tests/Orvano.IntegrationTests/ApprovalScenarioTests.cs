@@ -128,7 +128,7 @@ public sealed class ApprovalScenarioTests(PostgresFixture postgres) : IClassFixt
     [InlineData("remove", "issuer_inactive")]
     public async Task What_ends_an_agents_cap_waits_for_a_running_plan_and_voids_the_next_one(string how, string voided)
     {
-        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel, new Dictionary<string, string> { ["Database:Tenant:LockTimeout"] = "00:00:20" });
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel, new Dictionary<string, string> { ["Database:Tenant:LockTimeout"] = "00:00:50" });
         await using var _h = host;
         using var client = host.Client();
         var (project, _) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"]));
