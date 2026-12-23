@@ -366,6 +366,7 @@ test.describe("AC-6: the docs home", () => {
       "First run",
       "Setup check",
       "Known gaps",
+      "Feedback and problems",
     ],
     Projects: [
       "Projects and platforms",
@@ -464,6 +465,7 @@ test.describe("AC-6: the docs home", () => {
       "Settings",
       "Backups and restore",
       "Upgrades",
+      "Versions and compatibility",
       "Function sandbox",
       "Verify a release",
       "Security",

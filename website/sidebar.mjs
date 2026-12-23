@@ -203,6 +203,7 @@ export const sidebar = [
       { slug: "docs/operate/settings" },
       { slug: "docs/operate/backups" },
       { slug: "docs/operate/upgrades" },
+      { slug: "docs/operate/compatibility" },
       { slug: "docs/start/function-sandbox" },
       { slug: "docs/operate/verify-a-release" },
       { slug: "docs/operate/security" },
