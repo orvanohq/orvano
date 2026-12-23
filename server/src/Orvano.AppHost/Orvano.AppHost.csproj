@@ -13,6 +13,8 @@
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.JavaScript" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <!-- Pins YamlDotNet above the 18.1.0 Aspire brings (GHSA-r5w3-c3gf-w53h). Drop it once Aspire depends on 18.1.2 or newer. -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
   <ItemGroup>
