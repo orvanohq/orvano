@@ -102,7 +102,7 @@ All of them live in `deploy/.env`, which git ignores. The ones you are most like
 |---|---|---|
 | `POSTGRES_PASSWORD` | yes | The password of the bundled Postgres. Letters and digits only, because it goes inside a connection string |
 | `ORVANO_EXECUTOR_TOKEN` | yes | The secret `orvano` and the executor share, 32 characters or more: `openssl rand -base64 32` |
-| `ORVANO_VERSION` | yes | The image tag to run, such as `0.3.0-alpha.1`. `.env.example` in a clone carries `0.3.0-dev` (an image you build yourself); the release bundle carries its own version |
+| `ORVANO_VERSION` | yes | The image tag to run, such as `0.3.0-alpha.3`. `.env.example` in a clone carries `0.3.0-dev` (an image you build yourself); the release bundle carries its own version |
 | `ORVANO_DOMAIN` | no | The domain Caddy serves. Default `localhost` |
 | `ORVANO_MASTER_KEY` | yes, or the file | The master key: base64 of 32 random bytes, from `openssl rand -base64 32` |
 | `ORVANO_MASTER_KEY_FILE` | instead of the key | A path inside the container to a file holding the key, such as a Compose secret |
