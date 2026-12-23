@@ -67,6 +67,48 @@ public sealed class ConfigExportDiffTests
         }
     }
 
+    [Fact]
+    public void The_fixture_uses_every_property_an_export_can_write()
+    {
+        // Local only (spec 0075): an export never writes them.
+        string[] never = ["/functions/*/source"];
+        var missing = new List<string>();
+        Compare(ConfigSchema.Root, [JsonNode.Parse(File.ReadAllText(Path.Combine(Folder, "expected.json")))], "");
+        Assert.Equal([], missing.Except(never));
+
+        void Compare(JsonObject schema, IReadOnlyList<JsonNode?> values, string path)
+        {
+            if (schema["$ref"]?.GetValue<string>() is { } reference)
+            {
+                schema = reference.Split('/')[1..].Aggregate((JsonNode)ConfigSchema.Root, (node, part) => node[part]!).AsObject();
+            }
+
+            var objects = values.OfType<JsonObject>().ToList();
+            foreach (var (name, property) in schema["properties"] as JsonObject ?? [])
+            {
+                var held = objects.Where(o => o.ContainsKey(name)).Select(o => o[name]).ToList();
+                if (held.Count == 0)
+                {
+                    missing.Add($"{path}/{name}");
+                }
+                else
+                {
+                    Compare(property!.AsObject(), held, $"{path}/{name}");
+                }
+            }
+
+            if (schema["additionalProperties"] is JsonObject entry)
+            {
+                Compare(entry, [.. objects.SelectMany(o => o).Select(p => p.Value)], $"{path}/*");
+            }
+
+            if (schema["items"] is JsonObject item)
+            {
+                Compare(item, [.. values.OfType<JsonArray>().SelectMany(a => a)], $"{path}[]");
+            }
+        }
+    }
+
     // ---- ConfigDiff --------------------------------------------------------------------------------------------------
 
     private static DiffResult Diff(string file, ConfigAnswers answers, bool agent = false, Dictionary<string, string>? env = null) =>

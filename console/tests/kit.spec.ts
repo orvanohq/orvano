@@ -157,11 +157,11 @@ test("a code block wider than its box is a labelled tab stop that scrolls by key
   await sheet.getByRole("button", { name: "Copy code" }).focus();
   await page.keyboard.press(tabKey());
   await expect(json).toBeFocused();
-  await page.keyboard.press("End");
-  await page.keyboard.press("ArrowRight");
-  await expect
-    .poll(() => json.evaluate((node) => node.scrollLeft))
-    .toBeGreaterThan(0);
+  // A press while the last one still scrolls may be dropped (WebKit), so it repeats.
+  await expect(async () => {
+    await page.keyboard.press("ArrowRight");
+    expect(await json.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+  }).toPass();
 });
 
 test("the States section shows each shared state and the time format (spec 0074, AC-26, AC-27)", async ({

@@ -647,7 +647,8 @@ test.describe("project settings, api keys by keyboard", () => {
     );
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Roll Backend?" });
-    await tabTo(page, dialog.getByRole("radio", { name: "24 hours" }));
+    // The dialog opens on the first choice; the arrows move from there.
+    await expect(dialog.getByRole("radio", { name: "24 hours" })).toBeChecked();
     await arrowTo(page, dialog.getByRole("radio", { name: "1 hour" }));
     await tabTo(page, dialog.getByRole("button", { name: "Roll key" }));
     await page.keyboard.press("Enter");
