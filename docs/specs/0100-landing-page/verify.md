@@ -21,7 +21,7 @@ These steps prove the page on the built docs site. Build it first (`pnpm --filte
 
 - [x] `pnpm --filter @orvano/website lint` → no raw colour; one `.button.primary` on the page → AC-9
 - [x] Look at the page at 1280 and 375 wide in light and dark, and in forced colours → text, borders, the example's outcomes and the buttons stay readable → AC-9, AC-11 (by eye)
-- [x] Choose Light on `/`, open `/docs/`, choose Dark there and go back → each page follows the other; on Auto a change of the OS theme shows at once; with JavaScript off the page is dark → AC-10 (`L`)
+- [x] Choose Light on `/`, open `/docs/`, choose Dark there and go back → each page follows the other; the Back button shows the last choice in the page and the select; on Auto a change of the OS theme shows at once; with JavaScript off the page is dark → AC-10 (`L`)
 - [x] axe in both themes at both sizes, the skip link, focus rings and target sizes → no violation → AC-11 (`L`)
 - [x] Open the page at 320 wide with every editor open → it never scrolls sideways, and a long command wraps → AC-12 (`L`)
 - [x] Load the page and list its requests → none to another origin, one script file (Astro's prefetch, 2.4 KB), HTML and CSS 28 KB, no image but the favicon → AC-13 (`L`)
@@ -42,7 +42,7 @@ pnpm --filter @orvano/website build && pnpm --filter @orvano/website test:e2e
 
 ## Last run
 
-2026-12-22, on a production build of this branch: the full Playwright and axe suite passed (179 tests, 37 of them for this page), and lint, typecheck and the unit tests passed. The two drift checks failed as they should, and the files were put back. On a throttled phone (Playwright's Chromium) the largest paint came at 0.6 seconds with no visible layout shift, about 91 KB transferred with the fonts.
+2026-12-22, on a production build of this branch: the full Playwright and axe suite passed (@@), and lint, typecheck and the unit tests passed. The two drift checks failed as they should, and the files were put back. After the fresh model review, changing the ports or a next step in the built page, or taking the Back fix out, failed the tests as it should. On a throttled phone (Playwright's Chromium) the largest paint came at 0.6 seconds with no visible layout shift, about 91 KB transferred with the fonts.
 
 Not checked: the page on `orvano.dev`, since nothing deploys `website/` yet, and any browser but Chromium.
 

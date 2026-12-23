@@ -2,16 +2,19 @@
 
 ## Overview
 
-The Orvano documentation, npm package `@orvano/website` (private), built with Astro 7 and Starlight. Static output with machine readable `llms.txt`, `llms-full.txt`, `llms-small.txt`, one file per sidebar group and every page also served as Markdown at `/<page id>.md` (spec 0085). Every page lives under `/docs/` (`/` redirects there), themed from the design tokens, with code samples compiled in CI (feature 6, spec 0004). IBM Plex Sans and Mono come from Fontsource; Playwright and axe test the built site.
+The Orvano documentation, npm package `@orvano/website` (private), built with Astro 7 and Starlight. Static output with machine readable `llms.txt`, `llms-full.txt`, `llms-small.txt`, one file per sidebar group and every page also served as Markdown at `/<page id>.md` (spec 0085). Every docs page lives under `/docs/`; `/` is the landing page, a plain Astro page outside Starlight's shell (spec 0100). All of it is themed from the design tokens, with code samples compiled in CI (feature 6, spec 0004). IBM Plex Sans and Mono come from Fontsource; Playwright and axe test the built site.
 
 ## Key files
 
 | File | Owns |
 |---|---|
-| `astro.config.mjs` | Starlight setup: `site`, the root redirect, title, social links, site title component, fonts and CSS, the llms plugin and route middleware |
+| `astro.config.mjs` | Starlight setup: `site`, title, social links, site title component, fonts and CSS, the llms plugin and route middleware |
 | `sidebar.mjs` | The sidebar, the one list of groups and pages: Starlight, the llms sets and the `llms.txt` index all read it (spec 0085) |
 | `llms.config.mjs` | The `starlight-llms-txt` options: the `llms.txt` preamble and index from the sidebar and each page's front matter, one set per group, the pages `llms-small.txt` leaves out; a sidebar slug with no page or a page with no title fails the build |
 | `src/pages/[...slug].md.ts` | Serves every page at `/<id>.md` through the plugin's own `entryToSimpleMarkdown`, so each page is a verbatim slice of `llms-full.txt` |
+| `src/pages/index.astro` | The landing page at `/`: its head, sections and the two small inline scripts (theme, copy) (spec 0100) |
+| `src/landing/` | What the landing page is made of: `content.ts` (its words), `snippets.ts` and `docsFence.ts` (its commands, read from the docs pages at build time), `Command.astro`, `icons.ts`, `landing.css` |
+| `scripts/social-card.mjs` | Draws `public/social-card.png`, the landing page's link preview; run `social-card` after its title or colours change and commit the PNG |
 | `src/routeData.ts` | Route middleware that adds each docs page's `<link rel="alternate" type="text/markdown">` |
 | `ec.config.mjs` | Expressive Code options: code block themes, borders and backgrounds from the tokens |
 | `src/content/docs/docs/` | The pages, in Markdown or MDX, served under `/docs/` |
@@ -36,6 +39,7 @@ The Orvano documentation, npm package `@orvano/website` (private), built with As
 pnpm --filter @orvano/website dev
 pnpm --filter @orvano/website build   # writes the static site to website/dist
 pnpm --filter @orvano/website tokens  # regenerate src/styles/tokens.css after tokens.json changes
+pnpm --filter @orvano/website social-card  # redraw public/social-card.png
 pnpm --filter @orvano/website lint    # token check, colour check, sample rules, then ESLint
 pnpm --filter @orvano/website typecheck  # astro check, then compiles every sample
 pnpm --filter @orvano/website test    # node:test suites for the check scripts
@@ -50,6 +54,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - `Sample.astro` picks a sample's language by its file ending (`.ts`, `.tsx`, `.dart`, `.cs`, `.csproj`, `.json`); a new sample language adds its ending there. `check-samples.mjs` treats the setup files (`tsconfig.json`, `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`, `.gitignore`) and dot folders (`.dart_tool/`) as no samples, skips `.csproj` files, `csharp/Program.cs` and the `bin/` and `obj/` folders, and lets the generated types files `typescript/orvano-types.ts`, `dart/orvano_types.dart` and `csharp/OrvanoTypes.cs` (written by `orvano types`, imported by samples, excluded from Prettier, ESLint and `dart format`) go unshown (spec 0036).
 - The error code list on `docs/api/errors.mdx` is generated from `contract/errors.yaml` by `<ErrorList />`; never add a code by hand. A Playwright test fails when a code in the file has no anchor on the page (spec 0007).
 - Every page sits under `src/content/docs/docs/` and gets a sidebar entry in `sidebar.mjs`, which also places it in `llms.txt` and its group's set. Example addresses use `https://orvano.example.com`.
+- The landing page holds no command text: each one is a `docsFence` read of a docs page (`src/landing/snippets.ts`), so renaming a heading it reads in `start/install.mdx` or `start/mcp-oauth.mdx` fails the build until the snippet follows. Spec 0100 names the docs pages that back each sentence about a service in `content.ts`, and `tests/landing.spec.ts` finds the words there. When `get.orvano.dev` goes live, the note on the install page and the one marked `data-not-live` on `/` leave together (spec 0100, AC-5 to AC-7).
 - Colours only through the token names (`var(--brand)`, `var(--surface-subtle)`); `lint` rejects hex values and colour functions with literals.
 
 ## Gotchas
@@ -57,6 +62,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - Expressive Code options go in `ec.config.mjs`, never in `astro.config.mjs`: `<Code>` refuses a config that holds function options, which would break `<Sample>`.
 - Starlight writes `data-theme="dark"` into the built HTML, so with JavaScript off the site is always dark; `tokens.css` has no `prefers-color-scheme` block on purpose (spec 0004, AC-4).
 - The theme leans on Starlight's variable names and one sidebar selector; after a Starlight upgrade, check both themes by eye, since axe only catches contrast breaks.
+- In an `.astro` file a line break before an inline element drops the space: write `{" "}`.
 - Expressive Code adds `tabindex` to scrollable code blocks after a short delay; an axe scan that runs too early reports `scrollable-region-focusable`.
 - The build reads `../contract/errors.yaml`, so after a server change to an error code, run the contract export before building the docs.
 - Locally, Playwright reuses whatever already answers on port 3200; stop a stray `astro preview` first, or the tests run against an old build.
@@ -74,6 +80,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 
 - [0001 Stack and architecture](../docs/specs/0001-stack-architecture/index.md)
 - [0004 Docs site skeleton](../docs/specs/0004-docs-site-skeleton/index.md)
+- [0100 Landing page](../docs/specs/0100-landing-page/index.md): `/`, `src/landing/` and `tests/landing.spec.ts`
 - [0006 API conventions](../docs/specs/0006-api-conventions/index.md)
 - [0007 Contract pipeline](../docs/specs/0007-contract-pipeline/index.md)
 - [0023 Next.js helpers](../docs/specs/0023-nextjs-helpers/index.md): the `/docs/sdks/nextjs/` page and `samples/next/`
