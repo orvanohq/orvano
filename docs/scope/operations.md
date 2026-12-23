@@ -159,12 +159,19 @@ Spec [0101](../specs/0101-security-follow-ups/index.md) · code in `server/src/O
 
 ## M11 (Phase 3: Launch)
 
-### 100. Public beta · needs a decision
+### 100. Public beta · in-progress
 Early users run Orvano on their own servers and tell you what breaks.
 **Done when:** early users run tagged beta releases; there is one clear place for feedback and bugs; an SDK to API compatibility table is published; blocking issues are fixed.
-**From spec 0095:** from the first beta tag, freeze every schema baseline that shipped in a tag (schema changes add migrations, no more `Initial<Schema>` regeneration), and `/sync` writes that rule into root and `server/AGENTS.md`, so upgrades between betas migrate in place.
-**From spec 0100:** once a release carries `install.sh` and `get.orvano.dev` answers, change the landing page's status line and its note beside the install command together with `/docs/start/install/` (`tests/landing.spec.ts` fails when only one changes).
-- [ ] Design it (spec): `/architect public beta`
+Spec [0102](../specs/0102-public-beta/index.md) · code in `.github/scripts/release-freeze.sh`, `.github/scripts/release-ready.sh`, `.github/scripts/beta-texts.py`, `.github/ISSUE_TEMPLATE/`, `tools/alpha-gate/`, `cli/Orvano.Cli/Commands/Server/ServerStack.cs`, `RELEASING.md`. Decided: GitHub Issues with forms is the one place for feedback; one version number for the server, the CLI and every SDK, and any beta may break anything but your data; migrations that shipped in a beta are frozen by a check; the alpha gate, now with a Flutter step, runs on every release after `Publish`; the texts turn with one script once the release is really out; first version `0.3.0-beta.1`, after a rehearsal `0.3.0-alpha.4`.
+- [x] Design it (spec): `/architect public beta`
+- [ ] Build it: `/develop public beta`
+  - [ ] The path a stranger takes: the full `.env` in the fresh server check, `compose.override.yaml` in every `orvano server` command, the routing addresses, the guard's allowed images, the local gate (AC-8 to AC-12)
+  - [ ] The gate on every release with its Flutter step, and the readiness check (AC-14, AC-15, AC-19)
+  - [ ] Frozen migrations: the check, the rule and stable fingerprints (AC-5 to AC-7)
+  - [ ] Feedback and versions: the forms, the links, the compatibility page, the known gaps (AC-1 to AC-4, AC-13)
+  - [ ] The texts, the switch script and the beta runbook (AC-16 to AC-18)
+- [ ] Verify it: `/check verify public beta`
+- [ ] Release it (the maintainer, `RELEASING.md`, *The first beta*): the one time setup that is still open, the rehearsal `v0.3.0-alpha.4`, the gate on a fresh server, `v0.3.0-beta.1`, `get.orvano.dev`, the text switch
 
 ### 101. Gate: v1.0 release · needs a decision
 The gate that closes Phase 3: the public self hosted release.
