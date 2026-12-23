@@ -176,7 +176,7 @@ test.describe("AC-2 and AC-5: what it says is true", () => {
           ["start/approvals", "drops a table or a column"],
           [
             "start/approvals",
-            "never deletes a bucket, a function or a site itself",
+            "never deletes a database, a bucket, a function or a site itself",
           ],
           ["start/mcp", "request_database_delete"],
         ],
