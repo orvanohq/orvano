@@ -48,6 +48,7 @@ internal static partial class PasswordResetEndpoints
         IdempotencyClaim idempotency,
         ChangeCommitter committer,
         IDryRunContext dryRun,
+        [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
         IOptions<AuthOptions> options,
         AuthMetrics metrics,
         TimeProvider time,
@@ -118,6 +119,7 @@ internal static partial class PasswordResetEndpoints
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
+            limiter.Remember(token.Hash);
             metrics.EmailTokenIssued(EmailTokenKinds.PasswordReset);
         }
 
@@ -169,7 +171,7 @@ internal static partial class PasswordResetEndpoints
             return limited;
         }
 
-        if (!limiter.Allows(ip))
+        if (!limiter.Allows(ip, token.Hash))
         {
             return EmailLinkFlow.Limited(limiter);
         }
@@ -177,7 +179,7 @@ internal static partial class PasswordResetEndpoints
         var (found, owner) = await FindAsync(database, project.ProjectId, token, cancellationToken).ConfigureAwait(false);
         if (found is null || owner is null)
         {
-            limiter.Rejected(ip);
+            limiter.Rejected(ip, token.Hash);
             return EmailVerificationEndpoints.Invalid(metrics, dryRun, Kind);
         }
 
@@ -218,7 +220,7 @@ internal static partial class PasswordResetEndpoints
         var row = user is null ? null : await EmailTokenStore.FindAsync(connection, transaction, token, Kind, forUpdate: true, cancellationToken).ConfigureAwait(false);
         if (user is null || row is null || row.UserId != user.Id || !row.IsCurrentFor(user.EmailNormalized, now))
         {
-            limiter.Rejected(ip);
+            limiter.Rejected(ip, token.Hash);
             return EmailVerificationEndpoints.Invalid(metrics, dryRun, Kind);
         }
 

@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -10,6 +11,7 @@ using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Auth.SigningKeys;
 using Orvano.Modules.Auth.Users;
+using Orvano.Modules.Auth.UserSessions.Identify;
 using Orvano.Modules.Auth.UserSessions.Tokens;
 using Orvano.Wire.Ids;
 
@@ -42,6 +44,7 @@ internal sealed partial class SessionStarter(
     IAuditWriter audit,
     ChangeCommitter committer,
     IDryRunContext dryRun,
+    [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
     IOptions<AuthOptions> options,
     AuthMetrics metrics,
     TimeProvider time,
@@ -134,6 +137,8 @@ internal sealed partial class SessionStarter(
         if (!dryRun.Active && key is not null)
         {
             var privateKey = await signer.OpenAsync(protector, projectId, key, cancellationToken).ConfigureAwait(false);
+            limiter.Remember(refreshToken.Hash);
+            limiter.Remember(AccessTokenCheck.LimiterKeyOf(key.Id));
             access = AccessTokenIssuer.Sign(privateKey, key.Id, projectId, user.Id, session.Id, user.Labels, now, settings.AccessTokenLifetime);
         }
 

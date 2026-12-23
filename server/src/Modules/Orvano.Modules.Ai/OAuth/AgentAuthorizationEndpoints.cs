@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -110,6 +111,7 @@ internal static partial class AgentAuthorizationEndpoints
         IOutboxWriter outbox,
         IAuditWriter audit,
         IDryRunContext dryRun,
+        [FromKeyedServices(RejectionLimiter.OAuthCodes)] RejectionLimiter codes,
         PublicUrl publicUrl,
         IKeyedHash keyedHash,
         IOptionsMonitor<AiOptions> options,
@@ -195,6 +197,7 @@ internal static partial class AgentAuthorizationEndpoints
                     ("dry_run_only", grant.DryRunOnly), ("expires_in_seconds", lifetime)]),
                 organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            codes.Remember(codeHash);
             redirectTo = RedirectUris.Append(request.RedirectUri, [("code", code), ("state", request.State), ("iss", publicUrl.Origin)]);
         }
 

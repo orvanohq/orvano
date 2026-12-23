@@ -66,7 +66,7 @@ internal sealed class OAuthSignIn(
             return limited;
         }
 
-        if (!limiter.Allows(ip))
+        if (!limiter.Allows(ip, code.Hash))
         {
             return EmailLinkFlow.Limited(limiter);
         }

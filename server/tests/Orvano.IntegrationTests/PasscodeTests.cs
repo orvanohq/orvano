@@ -99,6 +99,28 @@ public sealed class PasscodeTests(PostgresFixture postgres, MailpitFixture mailp
     }
 
     [Fact]
+    public async Task The_right_code_is_refused_like_a_wrong_one_once_the_address_is_over_its_limit()
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var (host, _, admin) = await StartAsync(clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.LinkProjectAsync(admin, mailpit.Mailpit, Cancel);
+        var email = NewEmail();
+        await client.SendAsync(SendPasscode(project, email), Cancel);
+        var code = await host.CodeToAsync(mailpit.Mailpit, email, Cancel);
+
+        // Spec 0101, AC-1: a passcode is never remembered as a known credential, or a full limit would point out the right guess.
+        for (var i = 0; i < Orvano.Infrastructure.Api.Access.RejectionLimiter.MaxRejectedPerWindow; i++)
+        {
+            (await client.SendAsync(Refresh(project, "orr_" + new string('0', 46) + i.ToString("00", System.Globalization.CultureInfo.InvariantCulture)), Cancel)).Dispose();
+        }
+
+        using var right = await client.SendAsync(PasscodeSignIn(project, email, code), Cancel);
+        Assert.Equal(HttpStatusCode.TooManyRequests, right.StatusCode);
+    }
+
+    [Fact]
     public async Task The_fifth_wrong_try_ends_the_code_which_still_holds_back_a_new_send_for_the_minute()
     {
         var clock = new ManualClock(DateTimeOffset.UtcNow);

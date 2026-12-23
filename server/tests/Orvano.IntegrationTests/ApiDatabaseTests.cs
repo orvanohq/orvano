@@ -347,6 +347,19 @@ public sealed class ApiDatabaseTests(PostgresFixture postgres) : IClassFixture<P
     }
 
     [Fact]
+    public async Task Two_people_at_one_address_never_meet_through_an_anonymous_key()
+    {
+        using var client = _factory.CreateClient();
+        using var mine = await client.SendAsync(Probe("anon", "mine", key: "key-1", actor: null, peer: "203.0.113.3"), Cancel);
+        using var theirs = await client.SendAsync(Probe("anon", "theirs", key: "key-1", actor: null, peer: "203.0.113.3"), Cancel);
+
+        // Spec 0101, AC-9: the second request runs as its own instead of learning that the key was used.
+        Assert.Equal(HttpStatusCode.Created, mine.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, theirs.StatusCode);
+        Assert.Equal(2, Counters["anon"]);
+    }
+
+    [Fact]
     public async Task An_anonymous_callers_body_is_never_stored()
     {
         using var client = _factory.CreateClient();

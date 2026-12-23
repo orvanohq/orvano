@@ -10,6 +10,7 @@ using Orvano.Modules.Auth.Sessions;
 using Orvano.Modules.Auth.UserSessions.Tokens;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Auth.UserSessions.Identify;
 
@@ -72,7 +73,7 @@ internal sealed partial class AccessTokenCheck(
 
             verified = true;
         }
-        else if (!limiter.Allows(clientIp))
+        else if (!limiter.Allows(clientIp, LimiterKeyOf(claims.KeyId)))
         {
             return Reject(CredentialErrors.TokenLookupsLimited, "Too many unknown tokens from this address. Wait and try again.", "limited",
                 new Dictionary<string, string> { [ApiHeaders.RetryAfter] = limiter.SecondsToWindowEnd().ToString(CultureInfo.InvariantCulture) });
@@ -95,7 +96,7 @@ internal sealed partial class AccessTokenCheck(
         // The row decides which key may verify: a key that is gone or retired refuses the token whatever the cache holds.
         if (rows.PublicJwk is null || (rows.KeyRetiresAt is { } retires && retires <= now))
         {
-            limiter.Rejected(clientIp);
+            limiter.Rejected(clientIp, LimiterKeyOf(claims.KeyId));
             return Reject(CredentialErrors.TokenInvalid, "The signing key this access token names is unknown or retired.", "invalid");
         }
 
@@ -118,6 +119,12 @@ internal sealed partial class AccessTokenCheck(
         var expiresAt = Earliest(claims.ExpiresAt, rows.KeyRetiresAt, rows.ExpiresAt, rows.LastRefreshedAt + idle);
         return new AccessTokenOutcome(new CheckedAccessToken(claims, project, rows.Labels, expiresAt), null, null, null);
     }
+
+    /// <summary>
+    /// What the limiter remembers of a signing key this process signed with (spec 0101, AC-1): one read then caches the key,
+    /// and a cached key needs no read to refuse a forged token.
+    /// </summary>
+    internal static byte[] LimiterKeyOf(SigningKeyId kid) => System.Text.Encoding.UTF8.GetBytes(kid.ToString());
 
     private static DateTimeOffset Earliest(DateTimeOffset first, params DateTimeOffset?[] others)
     {

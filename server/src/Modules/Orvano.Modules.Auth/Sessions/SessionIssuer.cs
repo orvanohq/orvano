@@ -2,9 +2,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Tenancy;
@@ -27,7 +29,14 @@ internal sealed record StartedCliSession(AccountSession Session, CliLogins.CliTo
 /// starting a session under the per account cap, ending sessions, the cookie after a real commit, and the helpers to
 /// reach the transaction's raw connection for the outbox and audit writers.
 /// </summary>
-internal sealed class SessionIssuer(AuthDbContext db, IOptions<AuthOptions> options, IOutboxWriter outbox, IAuditWriter audit, TenantContextHolder tenant)
+internal sealed class SessionIssuer(
+    AuthDbContext db,
+    IOptions<AuthOptions> options,
+    IOutboxWriter outbox,
+    IAuditWriter audit,
+    TenantContextHolder tenant,
+    [FromKeyedServices(RejectionLimiter.Cookies)] RejectionLimiter cookies,
+    [FromKeyedServices(RejectionLimiter.CliTokens)] RejectionLimiter cliTokens)
 {
     public AuthDbContext Db => db;
 
@@ -56,6 +65,7 @@ internal sealed class SessionIssuer(AuthDbContext db, IOptions<AuthOptions> opti
         var token = SessionTokens.Create();
         var session = AccountSession.Start(accountId, token.Hash, now, settings.Lifetime, tenant.ClientIp, http.Request.Headers.UserAgent.ToString() is { Length: > 0 } agent ? agent : null);
         db.Sessions.Add(session);
+        cookies.Remember(System.Text.Encoding.UTF8.GetBytes(token.Text));
         return new StartedSession(session, token, evicted);
     }
 
@@ -86,6 +96,7 @@ internal sealed class SessionIssuer(AuthDbContext db, IOptions<AuthOptions> opti
         var session = AccountSession.StartCli(accountId, token.Hash, now, settings.Lifetime, CliLogins.CliLoginCodes.Stored(tenant.ClientIp),
             http.Request.Headers.UserAgent.ToString() is { Length: > 0 } agent ? agent : null, clientName);
         db.Sessions.Add(session);
+        cliTokens.Remember(token.Hash);
         return new StartedCliSession(session, token, ended);
     }
 

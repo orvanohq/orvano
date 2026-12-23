@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orvano.Contracts;
@@ -84,6 +85,7 @@ internal static partial class ApiKeyEndpoints
         IOutboxWriter outbox,
         IAuditWriter audit,
         IDryRunContext dryRun,
+        [FromKeyedServices(RejectionLimiter.ApiKeys)] RejectionLimiter limiter,
         IOptions<ProjectsOptions> options,
         ProjectsMetrics metrics,
         TimeProvider time,
@@ -121,6 +123,7 @@ internal static partial class ApiKeyEndpoints
 
         if (!dryRun.Active)
         {
+            limiter.Remember(secret.Hash);
             metrics.ApiKeyCreated(rolled: false);
             LogCreated(logger, key.Id, projectId);
         }
@@ -316,6 +319,7 @@ internal static partial class ApiKeyEndpoints
         IOutboxWriter outbox,
         IAuditWriter audit,
         IDryRunContext dryRun,
+        [FromKeyedServices(RejectionLimiter.ApiKeys)] RejectionLimiter limiter,
         IOptions<ProjectsOptions> options,
         ProjectsMetrics metrics,
         TimeProvider time,
@@ -381,6 +385,7 @@ internal static partial class ApiKeyEndpoints
 
         if (!dryRun.Active)
         {
+            limiter.Remember(secret.Hash);
             metrics.ApiKeyCreated(rolled: true);
             LogRolled(logger, apiKeyId, successor.Id, projectId);
         }

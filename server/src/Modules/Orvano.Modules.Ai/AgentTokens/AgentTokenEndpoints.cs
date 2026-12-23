@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -70,6 +71,7 @@ internal static partial class AgentTokenEndpoints
         IOutboxWriter outbox,
         IAuditWriter audit,
         IDryRunContext dryRun,
+        [FromKeyedServices(RejectionLimiter.AgentTokens)] RejectionLimiter limiter,
         IOptions<AiOptions> options,
         AiMetrics metrics,
         TimeProvider time,
@@ -115,6 +117,7 @@ internal static partial class AgentTokenEndpoints
 
         if (!dryRun.Active)
         {
+            limiter.Remember(secret.Hash);
             metrics.Created();
             LogCreated(logger, token.Id, projectId);
         }

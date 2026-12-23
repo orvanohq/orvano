@@ -92,6 +92,7 @@ internal static partial class AccountResetEndpoints
         NpgsqlDataSource database,
         IAccountEmails emails,
         Security.AuthLimiter limiter,
+        [FromKeyedServices(RejectionLimiter.AccountTokens)] RejectionLimiter resetTokens,
         IOrganizationDirectory organizations,
         IMembershipDirectory members,
         PublicUrl publicUrl,
@@ -166,6 +167,7 @@ internal static partial class AccountResetEndpoints
         Count(metrics, dryRun, "requested");
         if (!dryRun.Active)
         {
+            resetTokens.Remember(token.Hash);
             LogRequested(logger, accountId);
         }
 
@@ -201,7 +203,7 @@ internal static partial class AccountResetEndpoints
         }
 
         var ip = tenant.ClientIp;
-        if (!limiter.Allows(ip))
+        if (!limiter.Allows(ip, token.Hash))
         {
             return EmailLinkFlow.Limited(limiter);
         }
@@ -213,7 +215,7 @@ internal static partial class AccountResetEndpoints
             : null;
         if (account is null)
         {
-            limiter.Rejected(ip);
+            limiter.Rejected(ip, token.Hash);
             return Invalid(metrics, dryRun);
         }
 
@@ -250,7 +252,7 @@ internal static partial class AccountResetEndpoints
             if (row is null || row.AccountId != account.Id || !row.IsLive(now))
             {
                 await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                limiter.Rejected(ip);
+                limiter.Rejected(ip, token.Hash);
                 return Invalid(metrics, dryRun);
             }
 

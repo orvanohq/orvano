@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Security.Cryptography;
 using Orvano.Infrastructure.Api.RateLimiting;
 
 namespace Orvano.Infrastructure.Api.Access;
@@ -12,6 +13,11 @@ namespace Orvano.Infrastructure.Api.Access;
 /// credentials are not looked up until the window ends. Registered as seven keyed singletons, <see cref="Cookies"/>,
 /// <see cref="ApiKeys"/>, <see cref="UserTokens"/> (spec 0016), <see cref="AccountTokens"/> (spec 0024), <see cref="CliTokens"/> (spec 0031), <see cref="AgentTokens"/> (spec 0033)
 /// and <see cref="OAuthCodes"/> (spec 0063), each with its own counts.
+/// <para>
+/// Many callers can share one address (an app server, an office), so a credential this process accepted or issued in the
+/// last day is remembered and looked up whatever its address did (spec 0101, AC-1). The memory only decides whether to
+/// look: the lookup still decides who the caller is.
+/// </para>
 /// </summary>
 public sealed class RejectionLimiter(TimeProvider time)
 {
@@ -44,15 +50,57 @@ public sealed class RejectionLimiter(TimeProvider time)
 
     private const int PruneAbove = 10_000;
 
-    private readonly ConcurrentDictionary<string, Counter> _counters = new(StringComparer.Ordinal);
+    /// <summary>Remembered credentials per generation; two generations are kept, so at most twice this many.</summary>
+    internal const int MaxRememberedPerGeneration = 25_000;
 
-    /// <summary>Whether a credential from this address may be looked up now.</summary>
-    public bool Allows(IPAddress? address) =>
+    /// <summary>How long a generation takes new credentials, so an unused one is forgotten within a day.</summary>
+    internal static readonly TimeSpan GenerationLifetime = TimeSpan.FromHours(12);
+
+    private readonly ConcurrentDictionary<string, Counter> _counters = new(StringComparer.Ordinal);
+    private readonly byte[] _memoryKey = RandomNumberGenerator.GetBytes(32);
+    private readonly Lock _memoryLock = new();
+    private HashSet<UInt128> _current = [];
+    private HashSet<UInt128> _previous = [];
+    private DateTimeOffset _generationStart = time.GetUtcNow();
+
+    /// <summary>
+    /// Whether a credential from this address may be looked up now. <paramref name="credential"/> is its hash (or another
+    /// value that names it), when the caller has one: a remembered one is always looked up.
+    /// </summary>
+    public bool Allows(IPAddress? address, ReadOnlySpan<byte> credential = default) =>
+        HasRoom(address) || (!credential.IsEmpty && Remembers(credential));
+
+    /// <summary>Remembers a credential that was just accepted or issued, by a keyed hash that never leaves this process.</summary>
+    public void Remember(ReadOnlySpan<byte> credential)
+    {
+        var id = IdOf(credential);
+        lock (_memoryLock)
+        {
+            Age();
+            _previous.Remove(id);
+            if (_current.Add(id) && _current.Count >= MaxRememberedPerGeneration)
+            {
+                Turn();
+            }
+        }
+    }
+
+    private bool HasRoom(IPAddress? address) =>
         !_counters.TryGetValue(CallerKeys.ForAddress(address), out var counter) || counter.WindowStart != CurrentWindow() || counter.Count < MaxRejectedPerWindow;
 
-    /// <summary>Counts one refused lookup from this address.</summary>
-    public void Rejected(IPAddress? address)
+    /// <summary>Counts one refused lookup from this address, and forgets the refused credential.</summary>
+    public void Rejected(IPAddress? address, ReadOnlySpan<byte> credential = default)
     {
+        if (!credential.IsEmpty)
+        {
+            var id = IdOf(credential);
+            lock (_memoryLock)
+            {
+                _current.Remove(id);
+                _previous.Remove(id);
+            }
+        }
+
         var window = CurrentWindow();
         _counters.AddOrUpdate(CallerKeys.ForAddress(address), _ => new Counter(window, 1), (_, old) => old.WindowStart == window ? old with { Count = old.Count + 1 } : new Counter(window, 1));
         if (_counters.Count > PruneAbove)
@@ -76,6 +124,39 @@ public sealed class RejectionLimiter(TimeProvider time)
     }
 
     private long CurrentWindow() => time.GetUtcNow().UtcTicks / Window.Ticks;
+
+    private bool Remembers(ReadOnlySpan<byte> credential)
+    {
+        var id = IdOf(credential);
+        lock (_memoryLock)
+        {
+            Age();
+            return _current.Contains(id) || _previous.Contains(id);
+        }
+    }
+
+    private void Age()
+    {
+        if (time.GetUtcNow() - _generationStart >= GenerationLifetime)
+        {
+            Turn();
+        }
+    }
+
+    private void Turn()
+    {
+        // After two idle lifetimes both generations are old, so neither survives.
+        _previous = time.GetUtcNow() - _generationStart >= GenerationLifetime * 2 ? [] : _current;
+        _current = [];
+        _generationStart = time.GetUtcNow();
+    }
+
+    private UInt128 IdOf(ReadOnlySpan<byte> credential)
+    {
+        Span<byte> hash = stackalloc byte[HMACSHA256.HashSizeInBytes];
+        HMACSHA256.HashData(_memoryKey, credential, hash);
+        return System.Buffers.Binary.BinaryPrimitives.ReadUInt128LittleEndian(hash);
+    }
 
     private sealed record Counter(long WindowStart, int Count);
 }

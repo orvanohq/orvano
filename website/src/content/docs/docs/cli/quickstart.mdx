@@ -160,6 +160,6 @@ orvano logout
 
 This ends the CLI login on the server and removes the saved token. If the server cannot be reached, `orvano logout --local` removes the token from this machine only.
 
-If you run Orvano behind your own proxy, set `Api__TrustedProxies` so the sign in throttle (10 waiting codes per address) sees each client's real address rather than the proxy's.
+If you run Orvano behind your own proxy, set [`ORVANO_PROXY_HOSTS`](/docs/operate/settings/#addresses) to its host name so the sign in throttle (10 waiting codes per address) sees each client's real address rather than the proxy's.
 
 The [CLI reference](/docs/cli/reference/) lists every option, exit code and error code.

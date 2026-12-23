@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Text;
 using Microsoft.Extensions.Options;
 using Orvano.Executor.Sandbox;
+using Orvano.Wire.Sandbox;
 
 namespace Orvano.Executor.Egress;
 
@@ -24,6 +25,7 @@ internal sealed class EgressProxy(
     private static readonly TimeSpan ResolveTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
 
+    private readonly byte[] _sourceKey = SandboxSource.DeriveKey(options.Value.Token!);
     private readonly SemaphoreSlim _resolves = new(32, 32);
     private readonly ConcurrentDictionary<string, int> _perProject = new();
     private int _total;
@@ -297,13 +299,15 @@ internal sealed class EgressProxy(
             return;
         }
 
+        // Every sandbox reaches orvano through this process: the executor's own address on the project's network tells them apart.
+        var signed = SandboxSource.Write(_sourceKey, SubnetPool.Normalize(((IPEndPoint)client.LocalEndPoint!).Address), DateTimeOffset.UtcNow);
         metrics.EgressAllowed();
         logger.EgressApiRoute(source.ProjectId);
         await using var up = new NetworkStream(upstream, ownsSocket: false);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         lifetime.CancelAfter(Settings.MaxTunnelLifetime);
         var idle = new IdleWatch(Settings.IdleTimeout, lifetime);
-        await ForwardPlainAsync(from, to, client, up, ApiRoute.UpstreamHead(request, upstreamUri), request.ContentLength, extra, idle, lifetime.Token);
+        await ForwardPlainAsync(from, to, client, up, ApiRoute.UpstreamHead(request, upstreamUri, signed), request.ContentLength, extra, idle, lifetime.Token);
     }
 
     /// <summary>Sends a plain request's head and its body by its one <c>Content-Length</c>, then copies the answer back.</summary>

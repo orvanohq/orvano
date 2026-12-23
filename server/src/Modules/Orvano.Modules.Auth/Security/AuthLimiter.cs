@@ -85,6 +85,46 @@ internal sealed partial class AuthLimiter(
             ?? CountEmail("-", AuthLimitNames.AccountRecoveryPerEmail, limits.AccountRecoveryPerEmail.Max, limits.AccountRecoveryPerEmail.Window, email);
     }
 
+    /// <summary>
+    /// Counts one console password attempt from this address (spec 0101, AC-8), whatever email it names, and answers how
+    /// long to wait when the address is over <c>Auth:SignIn:MaxFailuresPerAddress</c>. An attempt that turns out good is
+    /// given back with <see cref="ReturnConsoleAttempt"/>, so only failures add up. Not one of the limits
+    /// <c>Auth:Limits:Enabled</c> turns off.
+    /// </summary>
+    public TimeSpan? TakeConsoleAttempt(IPAddress? address)
+    {
+        var settings = options.Value.SignIn;
+        if (Take(ConsoleSignIn, ConsoleKey(address), settings.MaxFailuresPerAddress, settings.FailureWindow) is not { } seconds)
+        {
+            return null;
+        }
+
+        metrics.LimitRefused(ConsoleSignIn);
+        if (ShouldWarn($"refused:{ConsoleSignIn}"))
+        {
+            LogRefused(logger, ConsoleSignIn, "-", CallerKeys.ForAddress(address));
+        }
+
+        return TimeSpan.FromSeconds(seconds);
+    }
+
+    /// <summary>Gives back an attempt <see cref="TakeConsoleAttempt"/> counted that was not a failure.</summary>
+    public void ReturnConsoleAttempt(IPAddress? address)
+    {
+        if (_tables.TryGetValue(ConsoleSignIn, out var table) && table.Find(ConsoleKey(address)) is { } counter)
+        {
+            lock (counter)
+            {
+                counter.Used = Math.Max(0, counter.Used - 1);
+            }
+        }
+    }
+
+    private const string ConsoleSignIn = "console_sign_in_per_ip";
+
+    private string ConsoleKey(IPAddress? address) =>
+        Key("-", CallerKeys.ForAddress(address), options.Value.SignIn.MaxFailuresPerAddress, options.Value.SignIn.FailureWindow);
+
     /// <summary>Removes every key whose window has ended. The sweep service calls it every minute.</summary>
     public int Sweep()
     {

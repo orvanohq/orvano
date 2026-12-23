@@ -77,6 +77,9 @@ services:
       # The address people open the console at (spec 0024). Every invite and reset link starts with it, never with the
       # request's host. Defaults to https://<ORVANO_DOMAIN>; set ORVANO_PUBLIC_URL when that is not right.
       Api__PublicUrl: ${ORVANO_PUBLIC_URL:-https://${ORVANO_DOMAIN:-localhost}}
+      # Whose X-Forwarded-For counts (spec 0101): the host names of the proxies in front of orvano, comma separated.
+      # Anything else on this network is known by its own address. Behind another proxy, name that one.
+      Api__ProxyHosts: ${ORVANO_PROXY_HOSTS-caddy}
       # The master key that protects stored secrets (spec 0009): ORVANO_MASTER_KEY, or ORVANO_MASTER_KEY_FILE pointing at
       # a mounted file. No ":?" here, because the key may come from a file; orvano itself refuses to start without one
       # and names the setting. Only orvano gets these, never the executor.

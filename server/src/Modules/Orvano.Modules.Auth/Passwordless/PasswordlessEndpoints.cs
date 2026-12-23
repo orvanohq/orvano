@@ -128,7 +128,7 @@ internal static partial class PasswordlessEndpoints
             return limited;
         }
 
-        if (!limiter.Allows(ip))
+        if (!limiter.Allows(ip, token.Hash))
         {
             return EmailLinkFlow.Limited(limiter);
         }
@@ -144,7 +144,7 @@ internal static partial class PasswordlessEndpoints
 
         if (row is null || !row.IsUsable(time.GetUtcNow()))
         {
-            limiter.Rejected(ip);
+            limiter.Rejected(ip, token.Hash);
             return PasswordlessFlow.Invalid(metrics, dryRun, Kind);
         }
 
@@ -214,6 +214,7 @@ internal static partial class PasswordlessEndpoints
             return limited;
         }
 
+        // By address alone: a remembered passcode would tell a guesser over the limit which of a million codes is right.
         if (!limiter.Allows(ip))
         {
             return EmailLinkFlow.Limited(limiter);

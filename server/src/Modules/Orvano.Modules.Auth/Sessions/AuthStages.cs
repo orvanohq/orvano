@@ -135,7 +135,8 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
         }
 
         // Too many rejected cookies from this address in the last minute: do not look this one up (could not check).
-        if (!rejectedCookies.Allows(tenant.ClientIp))
+        var credential = System.Text.Encoding.UTF8.GetBytes(cookie);
+        if (!rejectedCookies.Allows(tenant.ClientIp, credential))
         {
             await next(context).ConfigureAwait(false);
             return;
@@ -168,12 +169,13 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
 
         if (session is null)
         {
-            rejectedCookies.Rejected(tenant.ClientIp);
+            rejectedCookies.Rejected(tenant.ClientIp, credential);
             context.Features.Set(CookieRejectedFeature.Instance);
             await next(context).ConfigureAwait(false);
             return;
         }
 
+        rejectedCookies.Remember(credential);
         tenant.Set(new Actor(ActorType.Account, session.AccountId.Value, session.Name), membership?.OrganizationId);
         context.Features.Set(new SessionCaller(session));
         if (membership is not null)

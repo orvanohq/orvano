@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
@@ -84,6 +85,7 @@ internal static class OAuthStartEndpoint
         IdempotencyClaim idempotency,
         ChangeCommitter committer,
         IDryRunContext dryRun,
+        [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
         IOptions<AuthOptions> options,
         AuthMetrics metrics,
         TimeProvider time,
@@ -174,6 +176,7 @@ internal static class OAuthStartEndpoint
             return TypedResults.Ok(new OAuthStartBody(null, flow.ExpiresAt));
         }
 
+        limiter.Remember(state.Hash);
         metrics.OAuthFlowStarted(name);
         var parameters = new Dictionary<string, string?>
         {

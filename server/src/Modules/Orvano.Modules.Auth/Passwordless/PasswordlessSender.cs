@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -45,6 +46,7 @@ internal sealed partial class PasswordlessSender(
     IdempotencyClaim idempotency,
     ChangeCommitter committer,
     IDryRunContext dryRun,
+    [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
     IOptions<AuthOptions> options,
     AuthMetrics metrics,
     TimeProvider time,
@@ -121,6 +123,12 @@ internal sealed partial class PasswordlessSender(
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
+            if (send.Kind == SignInTokenKinds.MagicLink)
+            {
+                // Never a passcode: six digits can be guessed.
+                limiter.Remember(send.TokenHash);
+            }
+
             metrics.EmailTokenIssued(send.Kind);
             if (user is null)
             {

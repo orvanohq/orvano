@@ -98,6 +98,9 @@ public static class ApiServiceCollectionExtensions
             }
         });
 
+        services.TryAddSingleton<Outbound.IOutboundDns, Outbound.SystemOutboundDns>();
+        services.AddSingleton<Requests.ProxyHosts>();
+
         services.AddSingleton<ApiRateLimiter>();
         services.AddSingleton<RateLimitGate>();
         services.AddSingleton<IRateLimitGate>(provider => provider.GetRequiredService<RateLimitGate>());

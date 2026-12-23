@@ -45,7 +45,7 @@ Users behind one address, such as an office network, share the per address limit
 Open the project in the console and go to **Auth**, then **Security**. Every limit, the lock and the password rules show their current value, with a **Default** or **Changed** badge. Developers and admins can change them; viewers see them read only.
 
 - A limit takes 1 to 10,000 requests, in a window of 1 minute, 5 minutes, 15 minutes, 1 hour, 6 hours or 1 day. A limit can be loosened or tightened but never switched off for one project.
-- The lock takes 1 to 100 failed sign ins. Console accounts keep the instance's own lock.
+- The lock takes 1 to 100 failed sign ins. Console accounts keep the instance's own lock, and an address may fail console sign ins 50 times in 15 minutes over all emails (`Auth:SignIn:MaxFailuresPerAddress`).
 - The minimum password length is 8 to 64.
 - **Reset** on a row puts it back to the instance default.
 

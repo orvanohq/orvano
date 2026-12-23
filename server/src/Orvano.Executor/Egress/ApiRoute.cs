@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Orvano.Wire.Sandbox;
 
 namespace Orvano.Executor.Egress;
 
@@ -10,7 +11,7 @@ namespace Orvano.Executor.Egress;
 internal static class ApiRoute
 {
     /// <summary>The headers the route removes on top of the parser's hop by hop and <c>Proxy-*</c> removals.</summary>
-    private static readonly HashSet<string> Dropped = new(StringComparer.OrdinalIgnoreCase) { "Forwarded", "X-Real-Ip", "Orvano-Client-Ip" };
+    private static readonly HashSet<string> Dropped = new(StringComparer.OrdinalIgnoreCase) { "Forwarded", "X-Real-Ip", "Orvano-Client-Ip", SandboxSource.Header };
 
     /// <summary>
     /// Whether the path of <paramref name="pathAndQuery"/> may pass: it starts <c>/v1/</c> and, before any decoding, holds
@@ -68,7 +69,7 @@ internal static class ApiRoute
         return [.. head.AsSpan(0, space + 1), .. Encoding.ASCII.GetBytes("http://" + host), .. head.AsSpan(space + 1)];
     }
 
-    /// <summary>Whether the route removes a header the parser kept: <c>Forwarded</c>, <c>X-Forwarded-*</c>, <c>X-Real-Ip</c>, <c>Proxy-*</c> and <c>Orvano-Client-Ip</c>.</summary>
+    /// <summary>Whether the route removes a header the parser kept: <c>Forwarded</c>, <c>X-Forwarded-*</c>, <c>X-Real-Ip</c>, <c>Proxy-*</c>, <c>Orvano-Client-Ip</c> and <c>Orvano-Sandbox-Source</c>.</summary>
     public static bool IsDropped(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -79,9 +80,9 @@ internal static class ApiRoute
 
     /// <summary>
     /// The head sent to <paramref name="upstream"/>: origin form, the kept headers, <c>Host</c> the upstream's authority,
-    /// <c>Content-Length</c> and <c>Connection: close</c>.
+    /// <c>Content-Length</c>, <c>Connection: close</c> and the signed <paramref name="source"/> (spec 0101, AC-1).
     /// </summary>
-    public static byte[] UpstreamHead(EgressRequest request, Uri upstream)
+    public static byte[] UpstreamHead(EgressRequest request, Uri upstream, string source)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(upstream);
@@ -101,6 +102,7 @@ internal static class ApiRoute
             head.Append("Content-Length: ").Append(request.ContentLength.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
         }
 
+        head.Append(SandboxSource.Header).Append(": ").Append(source).Append("\r\n");
         head.Append("Connection: close\r\n\r\n");
         return Encoding.ASCII.GetBytes(head.ToString());
     }

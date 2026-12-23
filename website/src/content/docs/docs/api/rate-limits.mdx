@@ -46,4 +46,4 @@ services:
       # Api__RateLimits__Enabled: "false"
 ```
 
-Orvano counts anonymous callers by the address Caddy passes on in `X-Forwarded-For`, and trusts that header only from private addresses. If another proxy sits in front of Caddy, raise `Api__ForwardLimit`; if you publish Orvano's own port, narrow `Api__TrustedProxies`. The deploy README explains both.
+Orvano counts anonymous callers by the address Caddy passes on in `X-Forwarded-For`, and trusts that header only from the hosts `ORVANO_PROXY_HOSTS` names (`caddy`) on a private address. If another proxy sits in front of Caddy, raise `Api__ForwardLimit`; if you publish Orvano's own port, narrow `Api__TrustedProxies`. The deploy README explains both.
