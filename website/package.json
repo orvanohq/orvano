@@ -10,6 +10,7 @@
     "astro": "astro",
     "tokens": "node scripts/tokens.mjs",
     "tokens:check": "node scripts/tokens.mjs --check",
+    "social-card": "node scripts/social-card.mjs",
     "samples:check": "tsc --noEmit -p samples/typescript && tsc --noEmit -p samples/next",
     "lint": "node scripts/tokens.mjs --check && node scripts/check-colours.mjs && node scripts/check-samples.mjs && eslint --max-warnings 0 .",
     "typecheck": "astro check && pnpm run samples:check",
