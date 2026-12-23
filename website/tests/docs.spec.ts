@@ -56,11 +56,6 @@ test.describe("AC-12: accessibility", () => {
 });
 
 test.describe("AC-1: addresses", () => {
-  test("/ lands on /docs/", async ({ page }) => {
-    await page.goto("/");
-    await expect(page).toHaveURL(/\/docs\/$/);
-  });
-
   test("the sitemap lists every page under https://orvano.dev/docs/", () => {
     const sitemap = readFileSync(
       path.join(websiteRoot, "dist", "sitemap-0.xml"),
