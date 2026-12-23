@@ -170,7 +170,7 @@ Spec [0102](../specs/0102-public-beta/index.md) · code in `.github/scripts/rele
   - [x] Frozen migrations: the check, the rule and stable fingerprints (AC-5 to AC-7)
   - [x] Feedback and versions: the forms, the links, the compatibility page, the known gaps (AC-1 to AC-4, AC-13)
   - [x] The texts, the switch script and the beta runbook (AC-16 to AC-18)
-- [ ] Verify it: `/check verify public beta`
+- [x] Verify it: `/check verify public beta`, everything that can run before a merge; the open boxes in [verify.md](../specs/0102-public-beta/verify.md) need GitHub or a tag
 - [ ] Release it (the maintainer, `RELEASING.md`, *The first public beta*): the one time setup that is still open, the rehearsal `v0.3.0-alpha.4`, the gate on a fresh server, `v0.3.0-beta.1`, `get.orvano.dev`, the text switch
 
 ### 101. Gate: v1.0 release · needs a decision
