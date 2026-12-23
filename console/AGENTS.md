@@ -168,6 +168,7 @@ MCP servers: Playwright (recommended, `claude mcp add playwright npx @playwright
 - [0088 Command palette](../docs/specs/0088-command-palette/index.md): ⌘K, the action catalog and its intents, recents, the leave guard on the router blocker
 - [0084 Project overview page](../docs/specs/0084-project-overview-page/index.md): the Overview page, its tiles, chart, health lines and quick start, and the Projects page cards
 - [0091 Setup check](../docs/specs/0091-setup-check/index.md): the Setup check page, the Projects notice, the Instance settings section and the claim's landing
+- [0102 Public beta](../docs/specs/0102-public-beta/index.md): `src/feedback/` (`feedbackUrl` and the Feedback section every role sees in Instance settings), the palette's *Report a problem* and the link on the crash page
 - [0095 Upgrades and update notice](../docs/specs/0095-upgrades-update-notice/index.md): the Instance settings Updates section, the Projects update notice and the palette's Updates action
 - [0092 Backups and restore](../docs/specs/0092-backups-restore/index.md): the Instance settings Backups section, the project Backups page and its restore dialog
 - [0074 Console on Vite](../docs/specs/0074-console-on-vite/index.md): Vite, React Router, the page list, the page effects and the theme provider

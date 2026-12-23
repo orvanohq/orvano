@@ -88,6 +88,7 @@ dotnet test --project cli/Orvano.Cli.Tests   # unit tests; the integration class
 - [0092 Backups and restore](../docs/specs/0092-backups-restore/index.md): `orvano server backup|backups|restore`, `orvano db backup|backups|restore` and the `cli.backup_*` codes
 - [0095 Upgrades and update notice](../docs/specs/0095-upgrades-update-notice/index.md): `orvano server upgrade|rollback|status`, `upgrade.json` and the `cli.upgrade_*`, `cli.rollback_*` and `cli.server_unhealthy` codes
 - [0101 Security follow-ups](../docs/specs/0101-security-follow-ups/index.md): `ServerIpv6` (asks Docker for an IPv6 network and writes `ORVANO_IPV6=false` where it refuses), and `ServerStack.Expected()`, which leaves out a service the server's own compose file does not have
+- [0102 Public beta](../docs/specs/0102-public-beta/index.md): `ServerStack` adds the folder's Compose override file to every command (an upgrade and a rollback check it with `config --quiet` first, and a service only the override has never decides health), `CliText.FeedbackUrl`, `RootHelpAction`, `FeedbackLinkTests` and `DocsCompatibilityTests`
 - [0063 OAuth sign in for agents](../docs/specs/0063-oauth-sign-in-for-agents/index.md): `agent-tokens list` shows `SOURCE` (`person` or `oauth:<client>`)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

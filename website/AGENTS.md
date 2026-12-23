@@ -87,6 +87,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 
 - [0001 Stack and architecture](../docs/specs/0001-stack-architecture/index.md)
 - [0004 Docs site skeleton](../docs/specs/0004-docs-site-skeleton/index.md)
+- [0102 Public beta](../docs/specs/0102-public-beta/index.md): `/docs/start/feedback/`, `/docs/operate/compatibility/` (its table is checked by `DocsCompatibilityTests` in the CLI's tests), and the release number and beta wording that only `.github/scripts/beta-texts.py` changes
 - [0100 Landing page](../docs/specs/0100-landing-page/index.md): `/`, `src/landing/` and `tests/landing.spec.ts`
 - [0006 API conventions](../docs/specs/0006-api-conventions/index.md)
 - [0007 Contract pipeline](../docs/specs/0007-contract-pipeline/index.md)
