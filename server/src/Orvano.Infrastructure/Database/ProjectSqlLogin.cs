@@ -312,14 +312,14 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
         // No catalog load: every value is read as text, so the built in types are enough.
         builder.ConfigureTypeLoading(loading => loading.EnableTypeLoading(false));
         var source = builder.Build();
+        NpgsqlConnection? connection = null;
         try
         {
-            var connection = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            connection = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using (var check = new NpgsqlCommand(HasReservedFunction, connection))
             {
                 if (await check.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not false)
                 {
-                    await connection.DisposeAsync().ConfigureAwait(false);
                     throw new ProjectSqlLoginUnavailableException(
                         "The SQL console is off on this server: its login could still take locks that every project shares, and Orvano's database owner may not change that. "
                         + "A Postgres administrator turns the console on with the one statement on the SQL console docs page.");
@@ -330,6 +330,12 @@ public sealed partial class ProjectSqlLogin(OwnerDataSource owner, ILogger<Proje
         }
         catch
         {
+            // Disposing the source does not close a connection it gave out.
+            if (connection is not null)
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+            }
+
             await source.DisposeAsync().ConfigureAwait(false);
             throw;
         }
