@@ -39,6 +39,7 @@ Do not invent new hues. If a chart needs a series palette, use `brand` first, th
 
 - **IBM Plex Sans** for all UI and docs text; **IBM Plex Mono** for code, IDs, keys and logs. Both load from Google Fonts (weights 400, 500, 600).
 - Scale: `display` 32/40 (setup and empty-state titles only), `h1` 24/32 (page title), `h2` 18/26 (section), `h3` 15/22 (card title), `body` 14/20, `small` 13/18, `caption` 12/16 medium (labels, table headers in sentence case, never all caps).
+- **Landing page (spec 0100):** the one page read from further away than the console. Its hero title is `display` on a phone and 48/52, weight 600, from 1024px; its body text is 16px, like the docs. Nothing else goes past the scale.
 - Weights: 400 body, 500 for emphasis and labels, 600 for headings. Never bold body paragraphs for emphasis; use `body-strong`.
 
 ## Layout

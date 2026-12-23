@@ -149,6 +149,7 @@ Spec [0097](../specs/0097-security-review-threat-model/index.md) · code in `doc
 Early users run Orvano on their own servers and tell you what breaks.
 **Done when:** early users run tagged beta releases; there is one clear place for feedback and bugs; an SDK to API compatibility table is published; blocking issues are fixed.
 **From spec 0095:** from the first beta tag, freeze every schema baseline that shipped in a tag (schema changes add migrations, no more `Initial<Schema>` regeneration), and `/sync` writes that rule into root and `server/AGENTS.md`, so upgrades between betas migrate in place.
+**From spec 0100:** once a release carries `install.sh` and `get.orvano.dev` answers, change the landing page's status line and its note beside the install command together with `/docs/start/install/` (`tests/landing.spec.ts` fails when only one changes).
 - [ ] Design it (spec): `/architect public beta`
 
 ### 101. Gate: v1.0 release · needs a decision

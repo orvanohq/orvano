@@ -112,7 +112,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 89 | Console completeness pass | M9 | planned |
 | 90 | Docs site complete | M9 | planned |
 | 91 | Machine readable docs | M9 | done |
-| 92 | Landing page | M9 | planned |
+| 92 | Landing page | M9 | in-progress |
 | 93 | Install script & server init | M10 | done |
 | 94 | Setup check | M10 | done |
 | 95 | Upgrades & update notice | M10 | in-progress |

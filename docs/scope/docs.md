@@ -35,10 +35,17 @@ Spec [0085](../specs/0085-machine-readable-docs/index.md) · code in `website/`,
   - [x] CI paths and the "Docs for agents" page with its sample (AC-14, AC-15)
 - [x] Verify it: `/check verify machine readable docs`
 
-### 92. Landing page · needs a decision
+### 92. Landing page · in-progress
 The front door for the public beta, on the same static site as the docs.
 **Done when:** `orvano.dev` shows one landing page that says what Orvano is, how to install it and how to connect an agent, in the design system's look.
-- [ ] Design it (spec): `/architect landing page`
+Spec [0100](../specs/0100-landing-page/index.md) · code in `website/src/pages/index.astro`, `website/src/landing/`
+- [x] Design it (spec): `/architect landing page`
+- [x] Build it: `/develop landing page`
+  - [x] The thread: the page at `/` with the install command read from the docs page, and its drift test (AC-1, AC-3, AC-6, AC-7)
+  - [x] The services, the example session, the agent section, themes and copy buttons (AC-2, AC-4, AC-5, AC-9, AC-10, AC-13)
+  - [x] Metadata and the social preview (AC-14)
+  - [x] Access, phone, links and weight tests, with the machine readable docs unchanged (AC-8, AC-11, AC-12, AC-13, AC-15)
+- [ ] Verify it: `/check verify landing page`
 
 ## Deferred
 - **Full marketing site**: features, comparison and changelog pages
