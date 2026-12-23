@@ -1,0 +1,381 @@
+---
+/**
+ * The landing page (spec 0100): the one page outside /docs/. It uses the design tokens and nothing of Starlight's, so
+ * the docs shell can change without it. Commands come from the docs pages (src/landing/snippets.ts), never typed here.
+ */
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
+import "@fontsource/ibm-plex-sans/latin-600.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@/styles/tokens.css";
+import "@/landing/landing.css";
+import sans400 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url";
+import sans600 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2?url";
+
+import Command from "@/landing/Command.astro";
+import {
+  description,
+  github,
+  needs,
+  services,
+  session,
+  socialCard,
+  tagline,
+  title,
+} from "@/landing/content";
+import { icons } from "@/landing/icons";
+import { editorSetups, installCommand } from "@/landing/snippets";
+
+const canonical = new URL("/", Astro.site).href;
+const image = new URL(socialCard.path, Astro.site).href;
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Orvano" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content={String(socialCard.width)} />
+    <meta property="og:image:height" content={String(socialCard.height)} />
+    <meta property="og:image:alt" content={socialCard.alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="preload"
+      href={sans400}
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href={sans600}
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    {/* Before first paint: the docs site's own theme key and rule (Starlight's ThemeProvider), so both agree. */}
+    <script is:inline>
+      (() => {
+        const root = document.documentElement;
+        let stored = "";
+        try {
+          stored = localStorage.getItem("starlight-theme") ?? "";
+        } catch {
+          // Storage can be blocked; the OS theme then decides.
+        }
+        const light = matchMedia("(prefers-color-scheme: light)").matches;
+        root.dataset.theme =
+          (stored || (light ? "light" : "dark")) === "light" ? "light" : "dark";
+        root.dataset.js = "";
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">
+      Skip to content
+    </a>
+
+    <header class="top">
+      <div class="wrap">
+        <a class="brand" href="/" aria-current="page">
+          <span class="mark" aria-hidden="true"></span>
+          <span translate="no">Orvano</span>
+        </a>
+        <nav aria-label="Main">
+          <a href="/docs/">Docs</a>
+          <a href={github}>GitHub</a>
+        </nav>
+        <select
+          class="theme needs-js"
+          aria-label="Select theme"
+          data-theme-select
+        >
+          <option value="auto">Auto</option>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <div class="hero-text">
+          <p class="status">
+            <span class="badge waiting">
+              <span class="dot" aria-hidden="true"></span>Pre alpha
+            </span>{" "}
+            The public beta is not out yet.
+          </p>
+          <h1 id="hero-title">{tagline}</h1>
+          <p class="lede">
+            Orvano gives your app a database, auth, storage, realtime,
+            functions, sites, email and webhooks on one server you run. Coding
+            agents build on it through MCP, and you decide what each one may do.
+          </p>
+          <p class="actions">
+            <a class="button primary" href="/docs/">
+              Read the docs
+            </a>
+            <a class="button" href={github}>
+              View the source
+            </a>
+          </p>
+        </div>
+
+        <div class="session">
+          <div class="session-bar">
+            <strong>Claude Code</strong>
+            <span class="tag">via MCP</span>
+          </div>
+          <table>
+            <caption>
+              Example: a coding agent adds a table, then asks to drop a column
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Tool</th>
+                <th scope="col">What it did</th>
+                <th scope="col">Outcome</th>
+              </tr>
+            </thead>
+            <tbody>
+              {session.map((step) => (
+                <tr class={step.tone}>
+                  <td class="mono">{step.tool}</td>
+                  <td>
+                    {step.did}{" "}
+                    {step.object && <span class="mono">{step.object}</span>}
+                  </td>
+                  <td>
+                    <span class:list={["badge", step.tone]}>
+                      <span class="dot" aria-hidden="true" />
+                      {step.outcome}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p class="session-note">
+            Dropping a column loses data, so the change waits in the console
+            until a person approves it.
+          </p>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="services-title">
+        <div class="wrap split">
+          <div class="intro">
+            <h2 id="services-title">What your app gets</h2>
+            <p>
+              Eight services in one install, behind one API, with your data in
+              PostgreSQL.
+            </p>
+            <p>
+              Call them from <a href="/docs/sdks/typescript/">TypeScript</a>,
+              with helpers for <a href="/docs/sdks/nextjs/">Next.js</a>, from{" "}
+              <a href="/docs/sdks/dart/">Dart</a> and{" "}
+              <a href="/docs/sdks/flutter/">Flutter</a>, from{" "}
+              <a href="/docs/sdks/csharp/">C#</a>, or from the{" "}
+              <a href="/docs/cli/quickstart/">orvano command line</a>.
+            </p>
+          </div>
+          <ul class="services">
+            {services.map((service) => (
+              <li>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  aria-hidden="true"
+                  set:html={icons[service.icon]}
+                />
+                <h3>
+                  <a href={service.href}>{service.name}</a>
+                </h3>
+                <p>{service.text}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section class="band" id="install" aria-labelledby="install-title">
+        <div class="wrap split">
+          <div class="intro">
+            <h2 id="install-title">Install it on your server</h2>
+            <p>
+              One command takes a fresh Linux server to a running Orvano. It
+              sets up Docker, the orvano command line, your settings with new
+              secrets, and your admin account.
+            </p>
+            <p>
+              <a href="/docs/start/install/">Read the install guide</a>
+            </p>
+          </div>
+          <div class="stack">
+            <div class="notice" role="note" data-not-live>
+              <strong>This command does not work yet.</strong> The release it
+              installs has not shipped. Until then,{" "}
+              <a href={`${github}#try-it-from-source`}>
+                run Orvano from source
+              </a>
+              .
+            </div>
+            <Command
+              name="Install command"
+              target="Terminal"
+              code={installCommand}
+              source="docs/start/install"
+            />
+            <dl class="needs">
+              {needs.map((need) => (
+                <div>
+                  <dt>{need.name}</dt>
+                  <dd>{need.text}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="agents" aria-labelledby="agents-title">
+        <div class="wrap split">
+          <div class="intro">
+            <h2 id="agents-title">Connect your coding agent</h2>
+            <p>
+              Every Orvano server runs an MCP server at <code>/mcp</code>. Your
+              agent opens your browser, and you pick the project and what it may
+              do.
+            </p>
+            <ul class="rules">
+              <li>
+                It works in one project, with the scopes you pick, for at most
+                30 days.
+              </li>
+              <li>
+                A migration that drops a table or a column{" "}
+                <a href="/docs/start/approvals/">waits for your approval</a>. So
+                does deleting a database, a bucket, a function or a site.
+              </li>
+              <li>Every change is in the audit log under the agent's name.</li>
+            </ul>
+          </div>
+          <div class="stack">
+            <div class="editors">
+              {editorSetups.map((setup, index) => (
+                <details name="editor" open={index === 0}>
+                  <summary>
+                    <h3>{setup.editor}</h3>
+                  </summary>
+                  <Command
+                    name={`${setup.editor} setup`}
+                    target={setup.target}
+                    code={setup.code}
+                    source="docs/start/mcp-oauth"
+                  />
+                  <p>{setup.next}</p>
+                </details>
+              ))}
+            </div>
+            <p class="fine">
+              Put your own server's address in place of{" "}
+              <code>https://orvano.example.com</code>. You can also connect{" "}
+              <a href="/docs/start/mcp/">another client or use a token</a>, or
+              run{" "}
+              <a href="/docs/start/local-mcp/">
+                orvano mcp on your own machine
+              </a>
+              . Agents can read these docs as Markdown from{" "}
+              <a href="/llms.txt">llms.txt</a>.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="bottom">
+      <div class="wrap">
+        <nav aria-label="Footer">
+          <a href="/docs/">Docs</a>
+          <a href="/docs/operate/security/">Security</a>
+          <a href={github}>GitHub</a>
+        </nav>
+        <p>Server under Apache 2.0. Command line and SDKs under MIT.</p>
+      </div>
+    </footer>
+
+    <p class="sr-only" role="status" data-status></p>
+
+    {/* Inline and small on purpose: the page loads no script file (spec 0100, AC-13). */}
+    <script is:inline>
+      (() => {
+        const key = "starlight-theme";
+        const os = matchMedia("(prefers-color-scheme: light)");
+        const select = document.querySelector("[data-theme-select]");
+        const status = document.querySelector("[data-status]");
+        const stored = () => {
+          try {
+            return localStorage.getItem(key) || "auto";
+          } catch {
+            return "auto";
+          }
+        };
+        const show = (choice) => {
+          const theme =
+            choice === "auto" ? (os.matches ? "light" : "dark") : choice;
+          document.documentElement.dataset.theme = theme;
+        };
+        select.value = stored();
+        select.addEventListener("change", () => {
+          show(select.value);
+          try {
+            localStorage.setItem(
+              key,
+              select.value === "auto" ? "" : select.value,
+            );
+          } catch {
+            // The choice then lasts for this page only.
+          }
+        });
+        os.addEventListener("change", () => {
+          if (select.value === "auto") show("auto");
+        });
+
+        for (const button of document.querySelectorAll("[data-copy]")) {
+          let timer;
+          button.addEventListener("click", async () => {
+            const code = button.closest("[data-command]").querySelector("code");
+            let said = "Copied";
+            try {
+              await navigator.clipboard.writeText(code.textContent);
+            } catch {
+              // No clipboard (plain HTTP, or refused): select the text, so one key press copies it.
+              getSelection().selectAllChildren(code);
+              said = "Selected";
+            }
+            button.textContent = said;
+            status.textContent = said;
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+              button.textContent = "Copy";
+              status.textContent = "";
+            }, 2000);
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>

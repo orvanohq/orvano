@@ -5,12 +5,11 @@ import starlightLlmsTxt from "starlight-llms-txt";
 import { llmsOptions, site } from "./llms.config.mjs";
 import { sidebar } from "./sidebar.mjs";
 
-// The Orvano docs site (spec 0004). Every docs page lives under /docs/, and / redirects there
-// until the landing page (feature 92) takes it. Expressive Code options live in ec.config.mjs,
+// The Orvano docs site (spec 0004). Every docs page lives under /docs/; / is the landing page
+// (src/pages/index.astro, spec 0100). Expressive Code options live in ec.config.mjs,
 // never here: <Code> refuses a config that holds function options, which would break <Sample>.
 export default defineConfig({
   site,
-  redirects: { "/": "/docs/" },
   integrations: [
     starlight({
       title: "Orvano",

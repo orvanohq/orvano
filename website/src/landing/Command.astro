@@ -1,0 +1,27 @@
+---
+/**
+ * A command or settings block a reader copies (spec 0100): a label, a copy button and the text. The text always comes
+ * from a docs page through snippets.ts. The button needs JavaScript, so it is hidden without it.
+ */
+interface Props {
+  /** What the block is, for its accessible name: "Install command". */
+  name: string;
+  /** Where it goes: "Terminal" or a file. */
+  target: string;
+  code: string;
+  /** The docs page the text was read from, for the drift test. */
+  source: string;
+}
+
+const { name, target, code, source } = Astro.props;
+---
+
+<div class="command" data-command={source}>
+  <div class="command-bar">
+    <span class:list={[{ mono: target.startsWith(".") }]}>{target}</span>
+    <button type="button" class="copy" data-copy aria-label={`Copy: ${name}`}>
+      Copy
+    </button>
+  </div>
+  <pre><code>{code}</code></pre>
+</div>
