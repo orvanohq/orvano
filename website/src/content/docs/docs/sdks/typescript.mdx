@@ -115,3 +115,12 @@ If you bring your own sign in, your backend starts the session with the admin cl
 ## Your own transport
 
 `createTransport` builds the layer every client sits on, with your own `credential`: an object whose `headers(call)` answers the headers for each call, and optionally `recover(error, call)` to retry once after a `401` and `observe(call, body)` to see answers. Pass it to `createClientServices` or `createServerServices` to get the same methods. The server sign in sample on [Sessions and tokens](/docs/start/sessions/) uses one to call with tokens your backend issued.
+
+## Each service
+
+- [Typed queries](/docs/database/typed-queries/): rows, with types from your tables.
+- [Buckets and files](/docs/storage/buckets-files/) and [resumable uploads](/docs/storage/resumable-uploads/).
+- [Realtime](/docs/realtime/typescript/): live rows and files, presence and broadcast.
+- [Email topics](/docs/email/topics/): let a user subscribe and leave.
+- [Users and labels](/docs/start/users-and-labels/), and [calling functions](/docs/functions/calling-functions/).
+- [The API reference](/docs/api/reference/): every operation the methods come from.

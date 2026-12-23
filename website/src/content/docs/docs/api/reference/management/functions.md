@@ -10,42 +10,42 @@ See [runtimes and builds](/docs/functions/runtimes-and-builds/), [deployments an
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`function.list`](#functionlist) | `GET /v1/functions` |
-| [`function.create`](#functioncreate) | `POST /v1/functions` |
-| [`function.get`](#functionget) | `GET /v1/functions/{function}` |
-| [`function.update`](#functionupdate) | `PATCH /v1/functions/{function}` |
-| [`function.delete`](#functiondelete) | `DELETE /v1/functions/{function}` |
-| [`function.deploy`](#functiondeploy) | `POST /v1/functions/{function}/deploy` |
-| [`function.request_delete`](#functionrequest_delete) | `POST /v1/functions/{function}/request_delete` |
-| [`function.test_invoke`](#functiontest_invoke) | `POST /v1/functions/{function}/test_invoke` |
-| [`function_runtime.list`](#function_runtimelist) | `GET /v1/function_runtimes` |
-| [`function_build.list`](#function_buildlist) | `GET /v1/functions/{function}/builds` |
-| [`function_build.create`](#function_buildcreate) | `POST /v1/functions/{function}/builds` |
-| [`function_build.get`](#function_buildget) | `GET /v1/functions/{function}/builds/{build}` |
-| [`function_build.delete`](#function_builddelete) | `DELETE /v1/functions/{function}/builds/{build}` |
-| [`function_build.cancel`](#function_buildcancel) | `POST /v1/functions/{function}/builds/{build}/cancel` |
-| [`function_build.logs`](#function_buildlogs) | `GET /v1/functions/{function}/builds/{build}/logs` |
-| [`function_deployment.list`](#function_deploymentlist) | `GET /v1/functions/{function}/deployments` |
-| [`function_deployment.create`](#function_deploymentcreate) | `POST /v1/functions/{function}/deployments` |
-| [`function_deployment.get`](#function_deploymentget) | `GET /v1/functions/{function}/deployments/{deployment}` |
-| [`function_deployment.delete`](#function_deploymentdelete) | `DELETE /v1/functions/{function}/deployments/{deployment}` |
+| Operation                                                      | Request                                                           |
+| -------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [`function.list`](#functionlist)                               | `GET /v1/functions`                                               |
+| [`function.create`](#functioncreate)                           | `POST /v1/functions`                                              |
+| [`function.get`](#functionget)                                 | `GET /v1/functions/{function}`                                    |
+| [`function.update`](#functionupdate)                           | `PATCH /v1/functions/{function}`                                  |
+| [`function.delete`](#functiondelete)                           | `DELETE /v1/functions/{function}`                                 |
+| [`function.deploy`](#functiondeploy)                           | `POST /v1/functions/{function}/deploy`                            |
+| [`function.request_delete`](#functionrequest_delete)           | `POST /v1/functions/{function}/request_delete`                    |
+| [`function.test_invoke`](#functiontest_invoke)                 | `POST /v1/functions/{function}/test_invoke`                       |
+| [`function_runtime.list`](#function_runtimelist)               | `GET /v1/function_runtimes`                                       |
+| [`function_build.list`](#function_buildlist)                   | `GET /v1/functions/{function}/builds`                             |
+| [`function_build.create`](#function_buildcreate)               | `POST /v1/functions/{function}/builds`                            |
+| [`function_build.get`](#function_buildget)                     | `GET /v1/functions/{function}/builds/{build}`                     |
+| [`function_build.delete`](#function_builddelete)               | `DELETE /v1/functions/{function}/builds/{build}`                  |
+| [`function_build.cancel`](#function_buildcancel)               | `POST /v1/functions/{function}/builds/{build}/cancel`             |
+| [`function_build.logs`](#function_buildlogs)                   | `GET /v1/functions/{function}/builds/{build}/logs`                |
+| [`function_deployment.list`](#function_deploymentlist)         | `GET /v1/functions/{function}/deployments`                        |
+| [`function_deployment.create`](#function_deploymentcreate)     | `POST /v1/functions/{function}/deployments`                       |
+| [`function_deployment.get`](#function_deploymentget)           | `GET /v1/functions/{function}/deployments/{deployment}`           |
+| [`function_deployment.delete`](#function_deploymentdelete)     | `DELETE /v1/functions/{function}/deployments/{deployment}`        |
 | [`function_deployment.activate`](#function_deploymentactivate) | `POST /v1/functions/{function}/deployments/{deployment}/activate` |
-| [`function_run.list`](#function_runlist) | `GET /v1/functions/{function}/runs` |
-| [`function_run.get`](#function_runget) | `GET /v1/functions/{function}/runs/{run}` |
-| [`function_trigger.list`](#function_triggerlist) | `GET /v1/functions/{function}/triggers` |
-| [`function_trigger.create`](#function_triggercreate) | `POST /v1/functions/{function}/triggers` |
-| [`function_trigger.get`](#function_triggerget) | `GET /v1/functions/{function}/triggers/{trigger}` |
-| [`function_trigger.update`](#function_triggerupdate) | `PATCH /v1/functions/{function}/triggers/{trigger}` |
-| [`function_trigger.delete`](#function_triggerdelete) | `DELETE /v1/functions/{function}/triggers/{trigger}` |
-| [`function_github_link.get`](#function_github_linkget) | `GET /v1/functions/{function}/github` |
-| [`function_github_link.set`](#function_github_linkset) | `POST /v1/functions/{function}/github` |
-| [`function_github_link.delete`](#function_github_linkdelete) | `DELETE /v1/functions/{function}/github` |
-| [`function_github_link.deploy`](#function_github_linkdeploy) | `POST /v1/functions/{function}/github/deploy` |
-| [`secret.list`](#secretlist) | `GET /v1/secrets` |
-| [`secret.set`](#secretset) | `POST /v1/secrets` |
-| [`secret.delete`](#secretdelete) | `DELETE /v1/secrets/{name}` |
+| [`function_run.list`](#function_runlist)                       | `GET /v1/functions/{function}/runs`                               |
+| [`function_run.get`](#function_runget)                         | `GET /v1/functions/{function}/runs/{run}`                         |
+| [`function_trigger.list`](#function_triggerlist)               | `GET /v1/functions/{function}/triggers`                           |
+| [`function_trigger.create`](#function_triggercreate)           | `POST /v1/functions/{function}/triggers`                          |
+| [`function_trigger.get`](#function_triggerget)                 | `GET /v1/functions/{function}/triggers/{trigger}`                 |
+| [`function_trigger.update`](#function_triggerupdate)           | `PATCH /v1/functions/{function}/triggers/{trigger}`               |
+| [`function_trigger.delete`](#function_triggerdelete)           | `DELETE /v1/functions/{function}/triggers/{trigger}`              |
+| [`function_github_link.get`](#function_github_linkget)         | `GET /v1/functions/{function}/github`                             |
+| [`function_github_link.set`](#function_github_linkset)         | `POST /v1/functions/{function}/github`                            |
+| [`function_github_link.delete`](#function_github_linkdelete)   | `DELETE /v1/functions/{function}/github`                          |
+| [`function_github_link.deploy`](#function_github_linkdeploy)   | `POST /v1/functions/{function}/github/deploy`                     |
+| [`secret.list`](#secretlist)                                   | `GET /v1/secrets`                                                 |
+| [`secret.set`](#secretset)                                     | `POST /v1/secrets`                                                |
+| [`secret.delete`](#secretdelete)                               | `DELETE /v1/secrets/{name}`                                       |
 
 ## function.list
 
@@ -79,14 +79,14 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `name` | string or null | Required. |
-| `runtime` | string or null | Required. |
-| `timeout_ms` | integer or null | - |
-| `memory_mb` | integer or null | - |
-| `concurrency` | integer or null | - |
-| `invoke` | list of string or null | - |
+| Field         | Type                   | What      |
+| ------------- | ---------------------- | --------- |
+| `name`        | string or null         | Required. |
+| `runtime`     | string or null         | Required. |
+| `timeout_ms`  | integer or null        | -         |
+| `memory_mb`   | integer or null        | -         |
+| `concurrency` | integer or null        | -         |
+| `invoke`      | list of string or null | -         |
 
 Answers `201` with [FunctionInfo](#functioninfo-type).
 
@@ -104,8 +104,8 @@ GET /v1/functions/{function}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `functions.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 Answers `200` with [FunctionInfo](#functioninfo-type).
@@ -124,19 +124,19 @@ PATCH /v1/functions/{function}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `runtime` | string or null | - |
-| `timeout_ms` | integer or null | - |
-| `memory_mb` | integer or null | - |
-| `concurrency` | integer or null | - |
-| `invoke` | list of string or null | - |
+| Field         | Type                   | What |
+| ------------- | ---------------------- | ---- |
+| `runtime`     | string or null         | -    |
+| `timeout_ms`  | integer or null        | -    |
+| `memory_mb`   | integer or null        | -    |
+| `concurrency` | integer or null        | -    |
+| `invoke`      | list of string or null | -    |
 
 Answers `200` with [FunctionInfo](#functioninfo-type).
 
@@ -154,8 +154,8 @@ DELETE /v1/functions/{function}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 Answers `204` with no body.
@@ -174,14 +174,14 @@ POST /v1/functions/{function}/deploy
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field   | Type                                           | What      |
+| ------- | ---------------------------------------------- | --------- |
 | `files` | list of [DeployFile](#deployfile-type) or null | Required. |
 
 Answers `201` with [FunctionBuild](#functionbuild-type).
@@ -202,15 +202,15 @@ POST /v1/functions/{function}/request_delete
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `reason` | string or null | - |
+| Field    | Type           | What |
+| -------- | -------------- | ---- |
+| `reason` | string or null | -    |
 
 Answers `200` with [DeleteRequestAnswer](#deleterequestanswer-type).
 
@@ -230,20 +230,20 @@ POST /v1/functions/{function}/test_invoke
 
 Takes [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `method` | string or null | - |
-| `path` | string or null | - |
-| `query` | string or null | - |
-| `headers` | [FunctionHeaders](#functionheaders-type) or null | - |
-| `body` | string or null | - |
-| `body_encoding` | [FunctionBodyEncoding](#functionbodyencoding-type) or null | - |
+| Field           | Type                                                       | What |
+| --------------- | ---------------------------------------------------------- | ---- |
+| `method`        | string or null                                             | -    |
+| `path`          | string or null                                             | -    |
+| `query`         | string or null                                             | -    |
+| `headers`       | [FunctionHeaders](#functionheaders-type) or null           | -    |
+| `body`          | string or null                                             | -    |
+| `body_encoding` | [FunctionBodyEncoding](#functionbodyencoding-type) or null | -    |
 
 Answers `200` with [FunctionCallResult](#functioncallresult-type).
 
@@ -277,8 +277,8 @@ GET /v1/functions/{function}/builds
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 Answers `200` with [a page](/docs/api/pagination/) of [FunctionBuild](#functionbuild-type).
@@ -299,15 +299,15 @@ POST /v1/functions/{function}/builds
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `function` | path | string | Required. |
-| `deploy` | query | boolean | true to make a deployment of the build when it succeeds, active unless a newer build's deployment is; default false. |
+| Parameter  | In    | Type    | What                                                                                                                 |
+| ---------- | ----- | ------- | -------------------------------------------------------------------------------------------------------------------- |
+| `function` | path  | string  | Required.                                                                                                            |
+| `deploy`   | query | boolean | true to make a deployment of the build when it succeeds, active unless a newer build's deployment is; default false. |
 
 The body is a form (`multipart/form-data`):
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field    | Type | What      |
+| -------- | ---- | --------- |
 | `source` | file | Required. |
 
 Answers `201` with [FunctionBuild](#functionbuild-type).
@@ -324,10 +324,10 @@ GET /v1/functions/{function}/builds/{build}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `functions.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
-| `build` | path | string | Required. |
+| `build`    | path | string | Required. |
 
 Answers `200` with [FunctionBuild](#functionbuild-type).
 
@@ -345,10 +345,10 @@ DELETE /v1/functions/{function}/builds/{build}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
-| `build` | path | string | Required. |
+| `build`    | path | string | Required. |
 
 Answers `204` with no body.
 
@@ -366,10 +366,10 @@ POST /v1/functions/{function}/builds/{build}/cancel
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
-| `build` | path | string | Required. |
+| `build`    | path | string | Required. |
 
 Answers `200` with [FunctionBuild](#functionbuild-type).
 
@@ -385,13 +385,13 @@ GET /v1/functions/{function}/builds/{build}/logs
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `functions.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `function` | path | string | Required. |
-| `build` | path | string | Required. |
-| `after` | query | integer | Return lines after this sequence number (0 or more, default 0): pass the last answer's next\_after. |
-| `limit` | query | integer | The most lines to return: 1 to 1000, default 500. |
-| `wait` | query | integer | Seconds to wait for new lines while the build runs: 0 to 25, default 0. |
+| Parameter  | In    | Type    | What                                                                                                |
+| ---------- | ----- | ------- | --------------------------------------------------------------------------------------------------- |
+| `function` | path  | string  | Required.                                                                                           |
+| `build`    | path  | string  | Required.                                                                                           |
+| `after`    | query | integer | Return lines after this sequence number (0 or more, default 0): pass the last answer's next\_after. |
+| `limit`    | query | integer | The most lines to return: 1 to 1000, default 500.                                                   |
+| `wait`     | query | integer | Seconds to wait for new lines while the build runs: 0 to 25, default 0.                             |
 
 Answers `200` with [FunctionBuildLogPage](#functionbuildlogpage-type).
 
@@ -411,8 +411,8 @@ GET /v1/functions/{function}/deployments
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 Answers `200` with [a page](/docs/api/pagination/) of [FunctionDeployment](#functiondeployment-type).
@@ -433,16 +433,16 @@ POST /v1/functions/{function}/deployments
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `build` | string or null | Required. |
-| `activate` | boolean or null | - |
+| Field      | Type            | What      |
+| ---------- | --------------- | --------- |
+| `build`    | string or null  | Required. |
+| `activate` | boolean or null | -         |
 
 Answers `201` with [FunctionDeployment](#functiondeployment-type).
 
@@ -458,9 +458,9 @@ GET /v1/functions/{function}/deployments/{deployment}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `functions.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `function` | path | string | Required. |
+| Parameter    | In   | Type   | What      |
+| ------------ | ---- | ------ | --------- |
+| `function`   | path | string | Required. |
 | `deployment` | path | string | Required. |
 
 Answers `200` with [FunctionDeployment](#functiondeployment-type).
@@ -479,9 +479,9 @@ DELETE /v1/functions/{function}/deployments/{deployment}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `function` | path | string | Required. |
+| Parameter    | In   | Type   | What      |
+| ------------ | ---- | ------ | --------- |
+| `function`   | path | string | Required. |
 | `deployment` | path | string | Required. |
 
 Answers `204` with no body.
@@ -500,9 +500,9 @@ POST /v1/functions/{function}/deployments/{deployment}/activate
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `function` | path | string | Required. |
+| Parameter    | In   | Type   | What      |
+| ------------ | ---- | ------ | --------- |
+| `function`   | path | string | Required. |
 | `deployment` | path | string | Required. |
 
 Answers `200` with [FunctionDeployment](#functiondeployment-type).
@@ -523,10 +523,10 @@ GET /v1/functions/{function}/runs
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `function` | path | string | Required. |
-| `outcome` | query | string | - |
+| Parameter  | In    | Type   | What      |
+| ---------- | ----- | ------ | --------- |
+| `function` | path  | string | Required. |
+| `outcome`  | query | string | -         |
 
 Answers `200` with [a page](/docs/api/pagination/) of [FunctionRun](#functionrun-type).
 
@@ -544,10 +544,10 @@ GET /v1/functions/{function}/runs/{run}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `functions.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `function` | path | string | Required. |
-| `run` | path | ID (`run_…`) | Required. |
+| Parameter  | In   | Type         | What      |
+| ---------- | ---- | ------------ | --------- |
+| `function` | path | string       | Required. |
+| `run`      | path | ID (`run_…`) | Required. |
 
 Answers `200` with [FunctionRunDetail](#functionrundetail-type).
 
@@ -565,8 +565,8 @@ GET /v1/functions/{function}/triggers
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `functions.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 Answers `200` with [FunctionTriggerList](#functiontriggerlist-type).
@@ -587,20 +587,20 @@ POST /v1/functions/{function}/triggers
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `kind` | string or null | Required. |
-| `events` | list of string or null | - |
-| `cron` | string or null | - |
-| `time_zone` | string or null | - |
-| `description` | string or null | - |
-| `enabled` | boolean or null | - |
+| Field         | Type                   | What      |
+| ------------- | ---------------------- | --------- |
+| `kind`        | string or null         | Required. |
+| `events`      | list of string or null | -         |
+| `cron`        | string or null         | -         |
+| `time_zone`   | string or null         | -         |
+| `description` | string or null         | -         |
+| `enabled`     | boolean or null        | -         |
 
 Answers `201` with [FunctionTrigger](#functiontrigger-type).
 
@@ -618,10 +618,10 @@ GET /v1/functions/{function}/triggers/{trigger}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `functions.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `function` | path | string | Required. |
-| `trigger` | path | ID (`trg_…`) | Required. |
+| Parameter  | In   | Type         | What      |
+| ---------- | ---- | ------------ | --------- |
+| `function` | path | string       | Required. |
+| `trigger`  | path | ID (`trg_…`) | Required. |
 
 Answers `200` with [FunctionTrigger](#functiontrigger-type).
 
@@ -639,21 +639,21 @@ PATCH /v1/functions/{function}/triggers/{trigger}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `function` | path | string | Required. |
-| `trigger` | path | ID (`trg_…`) | Required. |
+| Parameter  | In   | Type         | What      |
+| ---------- | ---- | ------------ | --------- |
+| `function` | path | string       | Required. |
+| `trigger`  | path | ID (`trg_…`) | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `kind` | string or null | - |
-| `events` | list of string or null | - |
-| `cron` | string or null | - |
-| `time_zone` | string or null | - |
-| `description` | string or null | - |
-| `enabled` | boolean or null | - |
+| Field         | Type                   | What |
+| ------------- | ---------------------- | ---- |
+| `kind`        | string or null         | -    |
+| `events`      | list of string or null | -    |
+| `cron`        | string or null         | -    |
+| `time_zone`   | string or null         | -    |
+| `description` | string or null         | -    |
+| `enabled`     | boolean or null        | -    |
 
 Answers `200` with [FunctionTrigger](#functiontrigger-type).
 
@@ -673,10 +673,10 @@ DELETE /v1/functions/{function}/triggers/{trigger}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `function` | path | string | Required. |
-| `trigger` | path | ID (`trg_…`) | Required. |
+| Parameter  | In   | Type         | What      |
+| ---------- | ---- | ------------ | --------- |
+| `function` | path | string       | Required. |
+| `trigger`  | path | ID (`trg_…`) | Required. |
 
 Answers `204` with no body.
 
@@ -694,8 +694,8 @@ GET /v1/functions/{function}/github
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `functions.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 Answers `200` with [FunctionGitHubLink](#functiongithublink-type).
@@ -716,17 +716,17 @@ POST /v1/functions/{function}/github
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field        | Type           | What      |
+| ------------ | -------------- | --------- |
 | `repository` | string or null | Required. |
-| `branch` | string or null | Required. |
-| `folder` | string or null | - |
+| `branch`     | string or null | Required. |
+| `folder`     | string or null | -         |
 
 Answers `200` with [FunctionGitHubLink](#functiongithublink-type).
 
@@ -746,8 +746,8 @@ DELETE /v1/functions/{function}/github
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 Answers `204` with no body.
@@ -766,8 +766,8 @@ POST /v1/functions/{function}/github/deploy
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 Answers `201` with [FunctionBuild](#functionbuild-type).
@@ -808,9 +808,9 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `name` | string or null | Required. |
+| Field   | Type           | What      |
+| ------- | -------------- | --------- |
+| `name`  | string or null | Required. |
 | `value` | string or null | Required. |
 
 Answers `200` with [SecretInfo](#secretinfo-type).
@@ -831,9 +831,9 @@ DELETE /v1/secrets/{name}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `name` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `name`    | path | string | Required. |
 
 Answers `204` with no body.
 
@@ -845,25 +845,25 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### ActiveFunctionDeployment type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`dpl_…`) |
-| `build_id` | ID (`bld_…`) |
+| Field          | Type              |
+| -------------- | ----------------- |
+| `id`           | ID (`dpl_…`)      |
+| `build_id`     | ID (`bld_…`)      |
 | `activated_at` | timestamp or null |
 
 ### DeleteRequestAnswer type
 
-| Field | Type |
-| --- | --- |
+| Field              | Type                                             |
+| ------------------ | ------------------------------------------------ |
 | `pending_approval` | [PendingApprovalBody](#pendingapprovalbody-type) |
 
 ### DeployFile type
 
-| Field | Type | What |
-| --- | --- | --- |
-| `path` | string or null | - |
-| `content` | string or null | - |
-| `encoding` | string or null | May be left out. |
+| Field        | Type            | What             |
+| ------------ | --------------- | ---------------- |
+| `path`       | string or null  | -                |
+| `content`    | string or null  | -                |
+| `encoding`   | string or null  | May be left out. |
 | `executable` | boolean or null | May be left out. |
 
 ### FunctionBodyEncoding type
@@ -872,60 +872,60 @@ One of `utf8`, `base64`.
 
 ### FunctionBuild type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`bld_…`) |
-| `function` | string |
-| `runtime` | string |
-| `base_image` | string |
-| `base_image_id` | string or null |
-| `status` | [FunctionBuildStatus](#functionbuildstatus-type) |
-| `failure` | [FunctionBuildFailure](#functionbuildfailure-type) or null |
-| `source_bytes` | integer |
-| `source_sha256` | string |
-| `log_lines` | integer |
-| `log_truncated` | boolean |
-| `created_at` | timestamp |
-| `started_at` | timestamp or null |
-| `finished_at` | timestamp or null |
-| `duration_ms` | integer or null |
-| `deploy` | boolean |
-| `deployment_id` | ID (`dpl_…`) or null |
-| `git` | [FunctionBuildGit](#functionbuildgit-type) or null |
+| Field           | Type                                                       |
+| --------------- | ---------------------------------------------------------- |
+| `id`            | ID (`bld_…`)                                               |
+| `function`      | string                                                     |
+| `runtime`       | string                                                     |
+| `base_image`    | string                                                     |
+| `base_image_id` | string or null                                             |
+| `status`        | [FunctionBuildStatus](#functionbuildstatus-type)           |
+| `failure`       | [FunctionBuildFailure](#functionbuildfailure-type) or null |
+| `source_bytes`  | integer                                                    |
+| `source_sha256` | string                                                     |
+| `log_lines`     | integer                                                    |
+| `log_truncated` | boolean                                                    |
+| `created_at`    | timestamp                                                  |
+| `started_at`    | timestamp or null                                          |
+| `finished_at`   | timestamp or null                                          |
+| `duration_ms`   | integer or null                                            |
+| `deploy`        | boolean                                                    |
+| `deployment_id` | ID (`dpl_…`) or null                                       |
+| `git`           | [FunctionBuildGit](#functionbuildgit-type) or null         |
 
 ### FunctionBuildFailure type
 
-| Field | Type |
-| --- | --- |
-| `reason` | string |
+| Field       | Type            |
+| ----------- | --------------- |
+| `reason`    | string          |
 | `exit_code` | integer or null |
 
 ### FunctionBuildGit type
 
-| Field | Type |
-| --- | --- |
-| `repository` | string |
-| `branch` | string |
-| `commit` | string |
-| `pushed_at` | timestamp |
+| Field        | Type      |
+| ------------ | --------- |
+| `repository` | string    |
+| `branch`     | string    |
+| `commit`     | string    |
+| `pushed_at`  | timestamp |
 
 ### FunctionBuildLogLine type
 
-| Field | Type |
-| --- | --- |
-| `seq` | integer |
+| Field    | Type                                                   |
+| -------- | ------------------------------------------------------ |
+| `seq`    | integer                                                |
 | `stream` | [FunctionBuildLogSource](#functionbuildlogsource-type) |
-| `text` | string |
-| `at` | timestamp |
+| `text`   | string                                                 |
+| `at`     | timestamp                                              |
 
 ### FunctionBuildLogPage type
 
-| Field | Type |
-| --- | --- |
-| `lines` | list of [FunctionBuildLogLine](#functionbuildlogline-type) |
-| `next_after` | integer |
-| `done` | boolean |
-| `truncated` | boolean |
+| Field        | Type                                                       |
+| ------------ | ---------------------------------------------------------- |
+| `lines`      | list of [FunctionBuildLogLine](#functionbuildlogline-type) |
+| `next_after` | integer                                                    |
+| `done`       | boolean                                                    |
+| `truncated`  | boolean                                                    |
 
 ### FunctionBuildLogSource type
 
@@ -937,50 +937,50 @@ One of `queued`, `building`, `succeeded`, `failed`, `canceled`.
 
 ### FunctionCallResult type
 
-| Field | Type |
-| --- | --- |
-| `run_id` | ID (`run_…`) or null |
-| `status` | integer or null |
-| `headers` | [FunctionHeaders](#functionheaders-type) or null |
-| `body` | string or null |
+| Field           | Type                                               |
+| --------------- | -------------------------------------------------- |
+| `run_id`        | ID (`run_…`) or null                               |
+| `status`        | integer or null                                    |
+| `headers`       | [FunctionHeaders](#functionheaders-type) or null   |
+| `body`          | string or null                                     |
 | `body_encoding` | [FunctionBodyEncoding](#functionbodyencoding-type) |
-| `duration_ms` | integer |
-| `cold_start` | boolean |
+| `duration_ms`   | integer                                            |
+| `cold_start`    | boolean                                            |
 
 ### FunctionDeployment type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`dpl_…`) |
-| `function` | string |
-| `build_id` | ID (`bld_…`) |
-| `runtime` | string |
-| `base_image` | string |
-| `active` | boolean |
-| `created_at` | timestamp |
+| Field          | Type              |
+| -------------- | ----------------- |
+| `id`           | ID (`dpl_…`)      |
+| `function`     | string            |
+| `build_id`     | ID (`bld_…`)      |
+| `runtime`      | string            |
+| `base_image`   | string            |
+| `active`       | boolean           |
+| `created_at`   | timestamp         |
 | `activated_at` | timestamp or null |
 
 ### FunctionGitHubLastBuild type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`bld_…`) |
-| `status` | [FunctionBuildStatus](#functionbuildstatus-type) |
-| `git_commit` | string |
-| `created_at` | timestamp |
+| Field        | Type                                             |
+| ------------ | ------------------------------------------------ |
+| `id`         | ID (`bld_…`)                                     |
+| `status`     | [FunctionBuildStatus](#functionbuildstatus-type) |
+| `git_commit` | string                                           |
+| `created_at` | timestamp                                        |
 
 ### FunctionGitHubLink type
 
-| Field | Type |
-| --- | --- |
-| `function` | string |
-| `repository_id` | integer |
-| `repository` | string |
-| `branch` | string |
-| `folder` | string |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
-| `last_build` | [FunctionGitHubLastBuild](#functiongithublastbuild-type) or null |
+| Field           | Type                                                             |
+| --------------- | ---------------------------------------------------------------- |
+| `function`      | string                                                           |
+| `repository_id` | integer                                                          |
+| `repository`    | string                                                           |
+| `branch`        | string                                                           |
+| `folder`        | string                                                           |
+| `created_at`    | timestamp                                                        |
+| `updated_at`    | timestamp                                                        |
+| `last_build`    | [FunctionGitHubLastBuild](#functiongithublastbuild-type) or null |
 
 ### FunctionHeaders type
 
@@ -988,138 +988,138 @@ A JSON object whose fields depend on your project.
 
 ### FunctionInfo type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`fnc_…`) |
-| `name` | string |
-| `runtime` | string |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
-| `latest_build` | [LatestFunctionBuild](#latestfunctionbuild-type) or null |
-| `timeout_ms` | integer |
-| `memory_mb` | integer |
-| `concurrency` | integer |
+| Field               | Type                                                               |
+| ------------------- | ------------------------------------------------------------------ |
+| `id`                | ID (`fnc_…`)                                                       |
+| `name`              | string                                                             |
+| `runtime`           | string                                                             |
+| `created_at`        | timestamp                                                          |
+| `updated_at`        | timestamp                                                          |
+| `latest_build`      | [LatestFunctionBuild](#latestfunctionbuild-type) or null           |
+| `timeout_ms`        | integer                                                            |
+| `memory_mb`         | integer                                                            |
+| `concurrency`       | integer                                                            |
 | `active_deployment` | [ActiveFunctionDeployment](#activefunctiondeployment-type) or null |
-| `invoke` | list of string |
+| `invoke`            | list of string                                                     |
 
 ### FunctionRun type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`run_…`) |
-| `function_id` | ID (`fnc_…`) |
+| Field           | Type                 |
+| --------------- | -------------------- |
+| `id`            | ID (`run_…`)         |
+| `function_id`   | ID (`fnc_…`)         |
 | `deployment_id` | ID (`dpl_…`) or null |
 | `parent_run_id` | ID (`run_…`) or null |
-| `trigger` | string |
-| `trigger_id` | ID (`trg_…`) or null |
-| `caller_type` | string |
-| `caller_id` | string or null |
-| `method` | string |
-| `depth` | integer |
-| `request_id` | ID (`req_…`) |
-| `outcome` | string |
-| `status` | integer or null |
-| `duration_ms` | integer |
-| `cold_start` | boolean |
-| `started_at` | timestamp |
+| `trigger`       | string               |
+| `trigger_id`    | ID (`trg_…`) or null |
+| `caller_type`   | string               |
+| `caller_id`     | string or null       |
+| `method`        | string               |
+| `depth`         | integer              |
+| `request_id`    | ID (`req_…`)         |
+| `outcome`       | string               |
+| `status`        | integer or null      |
+| `duration_ms`   | integer              |
+| `cold_start`    | boolean              |
+| `started_at`    | timestamp            |
 
 ### FunctionRunDetail type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`run_…`) |
-| `function_id` | ID (`fnc_…`) |
-| `deployment_id` | ID (`dpl_…`) or null |
-| `parent_run_id` | ID (`run_…`) or null |
-| `trigger` | string |
-| `trigger_id` | ID (`trg_…`) or null |
-| `caller_type` | string |
-| `caller_id` | string or null |
-| `method` | string |
-| `depth` | integer |
-| `request_id` | ID (`req_…`) |
-| `outcome` | string |
-| `status` | integer or null |
-| `duration_ms` | integer |
-| `cold_start` | boolean |
-| `started_at` | timestamp |
-| `logs` | list of [FunctionRunLog](#functionrunlog-type) |
-| `logs_dropped` | integer |
-| `logs_complete` | boolean |
+| Field           | Type                                           |
+| --------------- | ---------------------------------------------- |
+| `id`            | ID (`run_…`)                                   |
+| `function_id`   | ID (`fnc_…`)                                   |
+| `deployment_id` | ID (`dpl_…`) or null                           |
+| `parent_run_id` | ID (`run_…`) or null                           |
+| `trigger`       | string                                         |
+| `trigger_id`    | ID (`trg_…`) or null                           |
+| `caller_type`   | string                                         |
+| `caller_id`     | string or null                                 |
+| `method`        | string                                         |
+| `depth`         | integer                                        |
+| `request_id`    | ID (`req_…`)                                   |
+| `outcome`       | string                                         |
+| `status`        | integer or null                                |
+| `duration_ms`   | integer                                        |
+| `cold_start`    | boolean                                        |
+| `started_at`    | timestamp                                      |
+| `logs`          | list of [FunctionRunLog](#functionrunlog-type) |
+| `logs_dropped`  | integer                                        |
+| `logs_complete` | boolean                                        |
 
 ### FunctionRunLog type
 
-| Field | Type |
-| --- | --- |
-| `at` | timestamp |
-| `stream` | string |
-| `level` | string |
-| `message` | string |
-| `fields` | [RunLogFields](#runlogfields-type) or null |
+| Field     | Type                                       |
+| --------- | ------------------------------------------ |
+| `at`      | timestamp                                  |
+| `stream`  | string                                     |
+| `level`   | string                                     |
+| `message` | string                                     |
+| `fields`  | [RunLogFields](#runlogfields-type) or null |
 
 ### FunctionRuntimeBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | string |
-| `name` | string |
+| Field      | Type   |
+| ---------- | ------ |
+| `id`       | string |
+| `name`     | string |
 | `language` | string |
-| `version` | string |
-| `image` | string |
+| `version`  | string |
+| `image`    | string |
 
 ### FunctionRuntimeList type
 
-| Field | Type |
-| --- | --- |
+| Field   | Type                                                     |
+| ------- | -------------------------------------------------------- |
 | `items` | list of [FunctionRuntimeBody](#functionruntimebody-type) |
 
 ### FunctionTrigger type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`trg_…`) |
-| `function` | string |
-| `kind` | string |
-| `events` | list of string or null |
-| `cron` | string or null |
-| `time_zone` | string or null |
-| `description` | string or null |
-| `enabled` | boolean |
-| `next_run_at` | timestamp or null |
-| `dropped_firings` | integer |
-| `last_run` | [FunctionTriggerLastRun](#functiontriggerlastrun-type) or null |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
+| Field             | Type                                                           |
+| ----------------- | -------------------------------------------------------------- |
+| `id`              | ID (`trg_…`)                                                   |
+| `function`        | string                                                         |
+| `kind`            | string                                                         |
+| `events`          | list of string or null                                         |
+| `cron`            | string or null                                                 |
+| `time_zone`       | string or null                                                 |
+| `description`     | string or null                                                 |
+| `enabled`         | boolean                                                        |
+| `next_run_at`     | timestamp or null                                              |
+| `dropped_firings` | integer                                                        |
+| `last_run`        | [FunctionTriggerLastRun](#functiontriggerlastrun-type) or null |
+| `created_at`      | timestamp                                                      |
+| `updated_at`      | timestamp                                                      |
 
 ### FunctionTriggerLastRun type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`run_…`) |
-| `outcome` | string |
-| `started_at` | timestamp |
+| Field        | Type         |
+| ------------ | ------------ |
+| `id`         | ID (`run_…`) |
+| `outcome`    | string       |
+| `started_at` | timestamp    |
 
 ### FunctionTriggerList type
 
-| Field | Type |
-| --- | --- |
+| Field  | Type                                             |
+| ------ | ------------------------------------------------ |
 | `data` | list of [FunctionTrigger](#functiontrigger-type) |
 
 ### LatestFunctionBuild type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`bld_…`) |
-| `status` | [FunctionBuildStatus](#functionbuildstatus-type) |
-| `created_at` | timestamp |
+| Field        | Type                                             |
+| ------------ | ------------------------------------------------ |
+| `id`         | ID (`bld_…`)                                     |
+| `status`     | [FunctionBuildStatus](#functionbuildstatus-type) |
+| `created_at` | timestamp                                        |
 
 ### PendingApprovalBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`apr_…`) |
-| `status` | string |
-| `expires_at` | timestamp |
+| Field        | Type         |
+| ------------ | ------------ |
+| `id`         | ID (`apr_…`) |
+| `status`     | string       |
+| `expires_at` | timestamp    |
 
 ### RunLogFields type
 
@@ -1127,8 +1127,8 @@ A JSON object whose fields depend on your project.
 
 ### SecretInfo type
 
-| Field | Type |
-| --- | --- |
-| `name` | string |
+| Field        | Type      |
+| ------------ | --------- |
+| `name`       | string    |
 | `created_at` | timestamp |
 | `updated_at` | timestamp |

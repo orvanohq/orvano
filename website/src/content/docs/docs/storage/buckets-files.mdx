@@ -129,7 +129,7 @@ Downloads support `Range` (`206 Partial Content`, or `416` when the range is pas
 
 ## Dry runs, retries and events
 
-Every change takes `Orvano-Dry-Run: true` (Orvano checks everything, writes nothing, and lists the file it would have written under `effects.files`) and `Idempotency-Key` (a retried upload stores the file once). See [Dry runs](/docs/api/dry-runs/) and [Safe retries](/docs/api/safe-retries/).
+Every change takes `Orvano-Dry-Run: true` (Orvano checks everything, writes nothing, and lists the file it would have written under `effects.files`) and `Idempotency-Key` (a retried upload stores the file once). See [Dry runs](/docs/api/dry-runs/) and [Safe retries](/docs/api/idempotency/).
 
 Each change writes an [event](/docs/concepts/events/) and an audit row: `bucket.created`, `bucket.updated` and `bucket.deleted`, and `storage.file.created`, `storage.file.updated` and `storage.file.deleted` with the bucket name as the resource. A file event carries the file as the API answers it; `storage.file.updated` adds `content_replaced` and the `old_owner_id`.
 

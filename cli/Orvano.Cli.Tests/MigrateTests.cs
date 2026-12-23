@@ -444,8 +444,10 @@ public sealed class MigrateTests : IDisposable
         Assert.Equal(expected, string.Join(",", Commands.Db.MigrationFiles.LocalConfirm(parsed)));
     }
 
-    [Fact]
-    public void The_docs_sample_migration_parses()
+    [Theory]
+    [InlineData("", "20261208120000_add_posts.json")]
+    [InlineData("first-app", "20261222120000_add_notes.json")]
+    public void The_docs_sample_migration_parses(string subfolder, string file)
     {
         var root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "Orvano.slnx")))
@@ -453,11 +455,11 @@ public sealed class MigrateTests : IDisposable
             root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("No repo root above the test folder.");
         }
 
-        var folder = Path.Combine(root, "website", "samples", "cli");
+        var folder = Path.Combine(root, "website", "samples", "cli", subfolder);
         var files = Commands.Db.MigrationFiles.Read(folder);
 
         var sample = Assert.Single(files);
-        Assert.Equal("20261208120000_add_posts.json", sample.File);
+        Assert.Equal(file, sample.File);
         Assert.NotEmpty(sample.Operations);
     }
 }

@@ -10,16 +10,16 @@ The console's twin of the [server users calls](/docs/api/reference/server/users/
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`auth_user.list`](#auth_userlist) | `GET /v1/auth/users` |
-| [`auth_user.get`](#auth_userget) | `GET /v1/auth/users/{user_id}` |
-| [`auth_user.update`](#auth_userupdate) | `PATCH /v1/auth/users/{user_id}` |
-| [`auth_user.delete`](#auth_userdelete) | `DELETE /v1/auth/users/{user_id}` |
+| Operation                                                | Request                                                    |
+| -------------------------------------------------------- | ---------------------------------------------------------- |
+| [`auth_user.list`](#auth_userlist)                       | `GET /v1/auth/users`                                       |
+| [`auth_user.get`](#auth_userget)                         | `GET /v1/auth/users/{user_id}`                             |
+| [`auth_user.update`](#auth_userupdate)                   | `PATCH /v1/auth/users/{user_id}`                           |
+| [`auth_user.delete`](#auth_userdelete)                   | `DELETE /v1/auth/users/{user_id}`                          |
 | [`auth_user.delete_identity`](#auth_userdelete_identity) | `DELETE /v1/auth/users/{user_id}/identities/{identity_id}` |
-| [`auth_user.list_sessions`](#auth_userlist_sessions) | `GET /v1/auth/users/{user_id}/sessions` |
-| [`auth_user.end_sessions`](#auth_userend_sessions) | `DELETE /v1/auth/users/{user_id}/sessions` |
-| [`auth_user.end_session`](#auth_userend_session) | `DELETE /v1/auth/users/{user_id}/sessions/{session_id}` |
+| [`auth_user.list_sessions`](#auth_userlist_sessions)     | `GET /v1/auth/users/{user_id}/sessions`                    |
+| [`auth_user.end_sessions`](#auth_userend_sessions)       | `DELETE /v1/auth/users/{user_id}/sessions`                 |
+| [`auth_user.end_session`](#auth_userend_session)         | `DELETE /v1/auth/users/{user_id}/sessions/{session_id}`    |
 
 ## auth_user.list
 
@@ -33,11 +33,11 @@ GET /v1/auth/users
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `search` | query | string | - |
-| `label` | query | string | - |
-| `blocked` | query | string | - |
+| Parameter | In    | Type   | What |
+| --------- | ----- | ------ | ---- |
+| `search`  | query | string | -    |
+| `label`   | query | string | -    |
+| `blocked` | query | string | -    |
 
 Answers `200` with [a page](/docs/api/pagination/) of [UserBody](#userbody-type).
 
@@ -53,8 +53,8 @@ GET /v1/auth/users/{user_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter | In   | Type         | What      |
+| --------- | ---- | ------------ | --------- |
 | `user_id` | path | ID (`usr_…`) | Required. |
 
 Answers `200` with [UserBody](#userbody-type).
@@ -73,19 +73,19 @@ PATCH /v1/auth/users/{user_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter | In   | Type         | What      |
+| --------- | ---- | ------------ | --------- |
 | `user_id` | path | ID (`usr_…`) | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `email` | string or null | - |
-| `email_verified` | boolean or null | - |
-| `password` | string or null | A secret. |
-| `labels` | list of string | - |
-| `blocked` | boolean or null | - |
+| Field            | Type            | What      |
+| ---------------- | --------------- | --------- |
+| `email`          | string or null  | -         |
+| `email_verified` | boolean or null | -         |
+| `password`       | string or null  | A secret. |
+| `labels`         | list of string  | -         |
+| `blocked`        | boolean or null | -         |
 
 Answers `200` with [UserBody](#userbody-type).
 
@@ -103,8 +103,8 @@ DELETE /v1/auth/users/{user_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter | In   | Type         | What      |
+| --------- | ---- | ------------ | --------- |
 | `user_id` | path | ID (`usr_…`) | Required. |
 
 Answers `204` with no body.
@@ -123,9 +123,9 @@ DELETE /v1/auth/users/{user_id}/identities/{identity_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `user_id` | path | ID (`usr_…`) | Required. |
+| Parameter     | In   | Type         | What      |
+| ------------- | ---- | ------------ | --------- |
+| `user_id`     | path | ID (`usr_…`) | Required. |
 | `identity_id` | path | ID (`idn_…`) | Required. |
 
 Answers `204` with no body.
@@ -144,8 +144,8 @@ GET /v1/auth/users/{user_id}/sessions
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter | In   | Type         | What      |
+| --------- | ---- | ------------ | --------- |
 | `user_id` | path | ID (`usr_…`) | Required. |
 
 Answers `200` with [a page](/docs/api/pagination/) of [UserSessionBody](#usersessionbody-type).
@@ -164,8 +164,8 @@ DELETE /v1/auth/users/{user_id}/sessions
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter | In   | Type         | What      |
+| --------- | ---- | ------------ | --------- |
 | `user_id` | path | ID (`usr_…`) | Required. |
 
 Answers `204` with no body.
@@ -184,9 +184,9 @@ DELETE /v1/auth/users/{user_id}/sessions/{session_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `user_id` | path | ID (`usr_…`) | Required. |
+| Parameter    | In   | Type         | What      |
+| ------------ | ---- | ------------ | --------- |
+| `user_id`    | path | ID (`usr_…`) | Required. |
 | `session_id` | path | ID (`uss_…`) | Required. |
 
 Answers `204` with no body.
@@ -199,44 +199,44 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### UserBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`usr_…`) |
-| `project_id` | ID (`prj_…`) |
-| `email` | string or null |
-| `email_verified` | boolean |
-| `email_verified_at` | timestamp or null |
-| `has_password` | boolean |
-| `labels` | list of string |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
-| `identities` | list of [UserIdentityBody](#useridentitybody-type) |
-| `blocked` | boolean |
-| `blocked_at` | timestamp or null |
-| `last_sign_in_at` | timestamp or null |
-| `password_changed_at` | timestamp or null |
+| Field                 | Type                                               |
+| --------------------- | -------------------------------------------------- |
+| `id`                  | ID (`usr_…`)                                       |
+| `project_id`          | ID (`prj_…`)                                       |
+| `email`               | string or null                                     |
+| `email_verified`      | boolean                                            |
+| `email_verified_at`   | timestamp or null                                  |
+| `has_password`        | boolean                                            |
+| `labels`              | list of string                                     |
+| `created_at`          | timestamp                                          |
+| `updated_at`          | timestamp                                          |
+| `identities`          | list of [UserIdentityBody](#useridentitybody-type) |
+| `blocked`             | boolean                                            |
+| `blocked_at`          | timestamp or null                                  |
+| `last_sign_in_at`     | timestamp or null                                  |
+| `password_changed_at` | timestamp or null                                  |
 
 ### UserIdentityBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`idn_…`) |
-| `provider` | string |
-| `email` | string or null |
-| `name` | string or null |
-| `created_at` | timestamp |
-| `last_sign_in_at` | timestamp |
+| Field             | Type           |
+| ----------------- | -------------- |
+| `id`              | ID (`idn_…`)   |
+| `provider`        | string         |
+| `email`           | string or null |
+| `name`            | string or null |
+| `created_at`      | timestamp      |
+| `last_sign_in_at` | timestamp      |
 
 ### UserSessionBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`uss_…`) |
-| `user_id` | ID (`usr_…`) |
-| `sign_in_method` | string |
-| `ip` | string or null |
-| `user_agent` | string or null |
-| `created_at` | timestamp |
-| `last_refreshed_at` | timestamp |
-| `idle_expires_at` | timestamp |
-| `expires_at` | timestamp |
+| Field               | Type           |
+| ------------------- | -------------- |
+| `id`                | ID (`uss_…`)   |
+| `user_id`           | ID (`usr_…`)   |
+| `sign_in_method`    | string         |
+| `ip`                | string or null |
+| `user_agent`        | string or null |
+| `created_at`        | timestamp      |
+| `last_refreshed_at` | timestamp      |
+| `idle_expires_at`   | timestamp      |
+| `expires_at`        | timestamp      |

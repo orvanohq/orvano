@@ -13,7 +13,9 @@ Every database has a name, an ID (`dbs_…`) and a type. Today the only type is 
 
 ## Names
 
-A name starts with a lowercase letter and holds up to 32 lowercase letters, digits and underscores, like `analytics` or `shop_eu`. Names are unique in a project. `default` is every project's first database: it is never created, renamed or deleted, and it does not count toward the limit.
+A name starts with a lowercase letter and holds up to 32 lowercase letters, digits and underscores, like `analytics` or `shop_eu`. Names are unique in a project. `default` is every project's first database: it is never created, renamed or deleted (`db.database_protected`). `tables`, `migrations`, `schema`, `transactions`, `types`, `sql` and names that start with `orvano_` or `pg_` are kept for Orvano, and a name already taken answers `409` `db.database_exists`.
+
+A project holds up to 20 databases, `default` included. An operator can set `Database:Databases:MaxPerProject` to another number, 1 to 1,000. One more answers `409` `db.limit_reached`.
 
 ## Create and delete
 
@@ -32,7 +34,9 @@ Deleting a database drops all its tables and rows, its rules, its migration hist
 orvano databases delete analytics --confirm analytics
 ```
 
-An agent never deletes a database itself. Its request waits for a person to approve it in the console, like a destructive migration.
+The delete waits up to 5 seconds for queries that are still running in the database, then answers `409` `db.database_busy` and changes nothing.
+
+An agent never deletes a database itself. Its request waits for a person to approve it in the console, like a destructive migration (see [Approvals](/docs/start/approvals/)).
 
 ## Paths name their database
 
@@ -56,6 +60,10 @@ A name the project does not have answers `404` `db.database_not_found`. A transa
 ## Events and realtime
 
 Row events name their database. The event's `resource` is `<database>.<table>` and its topic `db.<database>.<table>.<action>`, so a webhook or trigger pattern names the database too: `db.default.posts.*`, or `db.analytics.*.*` for every table of `analytics`. A pattern of three parts, such as `db.posts.*`, matches no row event and is refused. Realtime channels are `db.<database>.<table>` and `db.<database>.<table>.<row_id>`. Creating and deleting a database send `database.created` and `database.deleted`.
+
+## For agents and config as code
+
+Every MCP tool that works on tables takes `database`, and `list_databases` tells an agent which names there are. In [`orvano.json`](/docs/cli/config-as-code/), `database.default` and any other name under `database` hold each one's rules.
 
 ## Migrations as code
 

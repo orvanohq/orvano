@@ -19,7 +19,7 @@ A channel's `status` is `pending` until the server answers, then `subscribed`; `
 
 `channel.stream` is a broadcast `Stream<RealtimeMessage>`, a sealed type with two cases:
 
-- `RealtimeEvent`: `id` (its `evt_` ID), `type` (such as `db.row.updated`), `topic`, `occurredAt` (UTC), `data` (for a row, `{table, row}`, and `changed` on an update) and `truncated`.
+- `RealtimeEvent`: `id` (its `evt_` ID), `type` (such as `db.row.updated`), `topic`, `occurredAt` (UTC), `data` (for a row, `{table, row, database, database_id}`, and `changed` on an update) and `truncated`.
 - `RealtimeResync`: the channel may have missed events; fetch what the screen shows again. `reason` says why: `realtime.resume_expired` or `realtime.resume_invalid` (gone longer than about two minutes), `realtime.resume_changed` (the user's labels, the rules or the session changed meanwhile), `realtime.resume_unavailable`, or `sdk.not_resumed` (subscribed again without a resume, such as after another user signed in).
 
 `channel.events` is the events alone. Like every broadcast stream it drops what arrives before the first listener, so listen first, then fetch once the channel is `subscribed`. A channel remembers the last 1,000 event IDs it delivered, so a resume that repeats a few never delivers one twice.

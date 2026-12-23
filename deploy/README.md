@@ -96,11 +96,12 @@ Add `-v` only if you want to delete the Postgres data and Caddy's certificates t
 
 ## Settings
 
-All of them live in `deploy/.env`, which git ignores.
+All of them live in `deploy/.env`, which git ignores. The ones you are most likely to set are below; the [settings page](https://orvano.dev/docs/operate/settings/) lists every one with its default.
 
 | Setting | Required | What it does |
 |---|---|---|
 | `POSTGRES_PASSWORD` | yes | The password of the bundled Postgres. Letters and digits only, because it goes inside a connection string |
+| `ORVANO_EXECUTOR_TOKEN` | yes | The secret `orvano` and the executor share, 32 characters or more: `openssl rand -base64 32` |
 | `ORVANO_VERSION` | yes | The image tag to run, such as `0.3.0-alpha.1`. `.env.example` in a clone carries `0.3.0-dev` (an image you build yourself); the release bundle carries its own version |
 | `ORVANO_DOMAIN` | no | The domain Caddy serves. Default `localhost` |
 | `ORVANO_MASTER_KEY` | yes, or the file | The master key: base64 of 32 random bytes, from `openssl rand -base64 32` |
@@ -115,7 +116,7 @@ All of them live in `deploy/.env`, which git ignores.
 | `ORVANO_DOMAIN_DNS_SERVERS` | no | The resolvers custom domain checks ask for the TXT record. Default `1.1.1.1,9.9.9.9`; keep public ones |
 | `ORVANO_SETUP_TOKEN` | no | The setup token that claims a new instance, 24 to 128 characters of 0-9 and A-Z without I, L, O and U. Unset: a new one in the logs at each start. Ignored once claimed |
 
-If `POSTGRES_PASSWORD` or `ORVANO_VERSION` is missing, Compose refuses to start and names it. If no master key is set, Compose starts, but `orvano` stops at once with exit code 1 and an error that names `Secrets:MasterKey`, and never becomes healthy (the key may come from a file, so Compose cannot check it). Any other setting `orvano` refuses at startup does the same and names that setting. Compose restarts the container after a growing delay, so `docker compose ps` shows it restarting until you fix the setting.
+If `POSTGRES_PASSWORD`, `ORVANO_EXECUTOR_TOKEN` or `ORVANO_VERSION` is missing, Compose refuses to start and names it. If no master key is set, Compose starts, but `orvano` stops at once with exit code 1 and an error that names `Secrets:MasterKey`, and never becomes healthy (the key may come from a file, so Compose cannot check it). Any other setting `orvano` refuses at startup does the same and names that setting. Compose restarts the container after a growing delay, so `docker compose ps` shows it restarting until you fix the setting.
 
 ### The master key
 
@@ -148,19 +149,19 @@ On its first start, Orvano creates a second Postgres login named `orvano_app` (t
 
 If you restore a backup, restore it as the `orvano` login with `--no-owner`. Orvano then creates its roles again on the next start, by itself.
 
-### Backing up uploaded files
+### Backups
 
-Files uploaded to buckets keep their details (name, size, type, owner) in Postgres and their bytes in the `orvano-storage` volume, so a backup needs both, taken close together. Back up the database first, then the volume: a file uploaded in between only leaves bytes no row names, which Orvano's daily sweep removes. For example:
+Orvano backs itself up every night: the database, the uploaded files and the site files, encrypted under the master key, into `ORVANO_BACKUP_PATH` on the server (default `/opt/orvano/backups`) or an S3 bucket of its own. The folder must exist and belong to uid 1654:
 
 ```bash
-docker run --rm -v orvano_orvano-storage:/data -v "$PWD":/backup busybox tar czf /backup/orvano-storage.tgz -C /data .
+sudo mkdir -p /opt/orvano/backups && sudo chown 1654:1654 /opt/orvano/backups && sudo chmod 700 /opt/orvano/backups
 ```
 
-The volume name starts with your Compose project name (`orvano_` above). Restore the archive into an empty volume before Orvano starts.
+[Backups and restore](https://orvano.dev/docs/operate/backups/) covers the schedule, how to back up now, S3 and how to restore. Copy the backups off the server, and keep the master key apart from them.
 
 ### The SQL console logins
 
-Each project gets one more Postgres login for the [SQL console](https://orvano.dev/docs/database/sql-console/), named `prj_<id>_sql`. It can only read that project's tables, and Orvano sets its password itself, derived from `POSTGRES_PASSWORD`, the first time someone runs a query. The bundled Postgres needs nothing. If you point Orvano at your own Postgres, two things matter:
+Each database of a project gets one more Postgres login for the [SQL console](https://orvano.dev/docs/database/sql-console/), named after its schema with `_sql` added (`prj_<id>_sql` for the `default` database). It can only read that database's tables, and Orvano sets its password itself, derived from `POSTGRES_PASSWORD`, the first time someone runs a query. The bundled Postgres needs nothing. If you point Orvano at your own Postgres, two things matter:
 
 - These logins sign in with a password (SCRAM), so `pg_hba.conf` must accept `scram-sha-256` for them: a line for `all` users, or on Postgres 16 and later the user pattern `/^prj_.*_sql$/`.
 - With `log_statement` set to `ddl` or `all`, Postgres logs every console query and the password verifier Orvano sends when it sets a login's password. Keep the default, `none`, or treat those logs as secret.
@@ -206,11 +207,11 @@ To make your browser trust it, add `caddy-root.crt` to your system's trust store
 ## What runs where
 
 - Only `caddy` publishes ports: 80 and 443 on TCP, 443 on UDP (HTTP/3).
-- Four private networks. `caddy` reaches `orvano` only. `orvano` reaches Postgres and the executor. The executor cannot reach Postgres. On the `docker` network only the executor reaches `docker-socket-proxy`, the one service that mounts the Docker socket (read only), and the proxy forwards only the Docker calls the sandbox needs. The executor's own way out is the `egress` network, which carries only the function traffic its egress proxy allows.
+- Five networks: `edge`, `data`, `executor`, `docker` and `egress`; `data`, `executor` and `docker` have no way out to the internet. `caddy` reaches `orvano` only. `orvano` reaches Postgres and the executor. The executor cannot reach Postgres. On the `docker` network only the executor reaches `docker-socket-proxy`, the one service that mounts the Docker socket (read only), and the proxy forwards only the Docker calls the sandbox needs. The executor's own way out is the `egress` network, which carries only the function traffic its egress proxy allows.
 - Function code runs in containers the executor creates on a separate internal network per project, with no route to Postgres, `orvano`, the Docker socket, the host or the internet. Check the sandbox with `docker compose -f compose.yaml exec orvano dotnet Orvano.Host.dll executor status`, which exits 0 when Docker and the runtime are ready. The [function sandbox page](https://orvano.dev/docs/start/function-sandbox/) covers gVisor, the egress allowlist and the risks that remain.
 - The `orvano` and `orvano-executor` containers run as a non root user on a chiseled image (no shell, no package manager) with a read only root filesystem and no Linux capabilities. You debug them from their logs, or with a temporary debug container.
 - Every log line from `orvano`, `orvano-executor`, `docker-socket-proxy` and `caddy` is one JSON object. Logs rotate at 10 MB, five files per container.
-- Data lives in five named volumes: `postgres-data`, `orvano-storage` (uploaded files), `orvano-functions` (function sources waiting for their build; nothing there needs a backup), `caddy-data` (certificates) and `caddy-config`.
+- Data lives in six named volumes: `postgres-data`, `orvano-storage` (uploaded files), `orvano-sites` (deployed site files), `orvano-functions` (function sources waiting for their build; nothing there needs a backup), `caddy-data` (certificates) and `caddy-config`.
 - A function build starts from a runtime image (`orvano-runtime-node22`, `-dart3` or `-dotnet10`) of the same version as `orvano`, which the executor pulls the first time a project builds on it. To build them yourself instead, run `deploy/build-runtimes.sh ghcr.io/orvanohq` from a clone of the same version.
 
 ## Smoke test

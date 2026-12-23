@@ -20,18 +20,46 @@ That gives you three things:
 | `org`  | organization                                             |
 | `acc`  | account (a person who signs in to the console)           |
 | `mem`  | member (one account's role in one organization)          |
+| `inv`  | invitation to join the organization                      |
+| `ses`  | console session of an account                            |
 | `prj`  | project                                                  |
 | `plt`  | platform (a web origin or app allowed to call a project) |
 | `key`  | API key                                                  |
 | `agt`  | agent token                                              |
+| `oac`  | OAuth client (an MCP client that signs in)               |
+| `apr`  | approval (a change an agent asked for)                   |
+| `sgk`  | signing key of a project's tokens                        |
 | `usr`  | user (an end user of one project)                        |
+| `uss`  | user session                                             |
+| `idn`  | user identity (a Google or Apple account of a user)      |
+| `dbs`  | database                                                 |
+| `mig`  | migration                                                |
+| `bkt`  | bucket                                                   |
+| `fil`  | file                                                     |
+| `upl`  | resumable upload                                         |
+| `fnc`  | function                                                 |
+| `bld`  | function build                                           |
+| `dpl`  | function deployment                                      |
+| `trg`  | function trigger                                         |
+| `run`  | function run (one call)                                  |
+| `sit`  | site                                                     |
+| `sdp`  | site deployment                                          |
+| `dom`  | custom domain                                            |
+| `whk`  | webhook                                                  |
+| `msg`  | webhook message                                          |
+| `eml`  | email                                                    |
+| `snd`  | email send (one send to users or a topic)                |
+| `tpc`  | email topic                                              |
+| `tpl`  | email template                                           |
+| `bkp`  | backup                                                   |
+| `rst`  | restore of a project's rows                              |
 | `aud`  | audit event                                              |
 | `evt`  | event                                                    |
 | `req`  | request                                                  |
 | `job`  | job (a piece of background work)                         |
 | `sch`  | schedule (a cron line that adds jobs)                    |
 
-An API key and an agent token each have two values. The ID (`key_...`, `agt_...`) names the row: you can show it, log it and revoke by it. The secret (`ork_...`, `ora_...`) is shown once when you create it. No ID ever starts with `ork` or `ora`.
+An API key and an agent token each have two values. The ID (`key_...`, `agt_...`) names the row: you can show it, log it and revoke by it. The secret (`ork_...`, `ora_...`) is shown once when you create it. No ID ever starts with `ork` or `ora`. A row in one of your own tables is the one exception: its `id` is a plain UUID, with no prefix.
 
 ## The rules for reading one
 

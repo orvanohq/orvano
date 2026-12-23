@@ -18,7 +18,7 @@ The examples use `https://orvano.example.com`. Put your own server's address in 
 
 ## Start a session from your backend
 
-[Email and password](/docs/start/password-sign-in/) sign in ends in this same session, and so do [magic links and codes](/docs/start/passwordless-sign-in/); Google and Apple come in later releases. If you bring your own sign in, your backend starts the session itself with a [server key](/docs/start/api-keys/) that holds `auth.read` and `auth.write`:
+[Email and password](/docs/start/password-sign-in/), [magic links and codes](/docs/start/passwordless-sign-in/) and [Google and Apple](/docs/start/google-and-apple-sign-in/) sign in all end in this same session, from your app and with no key. If you bring your own sign in, your backend starts the session itself with a [server key](/docs/start/api-keys/) that holds `auth.read` and `auth.write`:
 
 1. `POST /v1/users` creates the user, with an optional `email`. An email is unique within the project; a second user with the same email answers `409` `user.email_taken`.
 2. `POST /v1/users/{user_id}/sessions` starts a session and answers both tokens. You may pass the user's `ip` and `user_agent` as your backend saw them.
@@ -51,6 +51,16 @@ An access token reaches only `client` endpoints, the ones your app calls. Server
 Two browser tabs that refresh at the same moment would trip that alarm, so Orvano gives a **10 second grace**: the old token sent again within 10 seconds of its swap answers the same new refresh token and a fresh access token, and changes nothing. Refresh ignores `Idempotency-Key`; the grace is its retry safety. After the grace, a retried refresh ends the session, so keep the newest token even when an answer arrives late.
 
 A session ends after 30 days without a refresh, and one year after it began however often it refreshes. Refreshing a session past either limit answers `401` `auth.session_ended`.
+
+An operator can change these times for the whole server, as [settings that are not in `.env`](/docs/operate/settings/#settings-that-are-not-in-env):
+
+| Setting                                 | Default    | What it is                                    |
+| --------------------------------------- | ---------- | --------------------------------------------- |
+| `Auth:UserSessions:AccessTokenLifetime` | 15 minutes | How long an access token works                |
+| `Auth:UserSessions:IdleTimeout`         | 30 days    | How long a session lives without a refresh    |
+| `Auth:UserSessions:Lifetime`            | 365 days   | How long a session lives at most              |
+| `Auth:UserSessions:MaxPerUser`          | 50         | How many sessions one user keeps in a project |
+| `Auth:UserSessions:RefreshReuseGrace`   | 10 seconds | How long a swapped refresh token may repeat   |
 
 ## Sign out
 

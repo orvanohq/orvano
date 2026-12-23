@@ -9,7 +9,7 @@ One command takes a fresh Linux server to a running Orvano that is already claim
 curl -fsSL https://get.orvano.dev | sudo sh
 ```
 
-The script is small. It checks the machine, offers to install Docker, downloads the `orvano` command line tool from the release and checks it against the release's `SHA256SUMS`, then hands over to `orvano server init`, which asks a few questions and does the rest. Before you start, read [Known gaps in the alpha](/docs/start/known-gaps/).
+The script is small. It checks the machine, offers to install Docker, downloads the `orvano` command line tool from the release and checks it against the release's `SHA256SUMS`, then hands over to `orvano server init`, which asks a few questions and does the rest. Before you start, read [Known gaps](/docs/start/known-gaps/).
 
 Until `get.orvano.dev` is live, download the script from the release you want instead. Each release carries its own copy, set to that version:
 
@@ -79,6 +79,7 @@ sudo orvano server init --domain orvano.example.com --dry-run
 | `.env`         | `0600` | Your settings, with a database password, master key, executor token and setup token made for this server alone. |
 | `compose.yaml` | `0644` | The release's Compose file, as it is.                                                                           |
 | `Caddyfile`    | `0644` | The release's Caddyfile, as it is.                                                                              |
+| `backups/`     | `0700` | The nightly backups, encrypted under the master key.                                                            |
 
 The stack runs as the Compose project `orvano`. To see it, or its logs:
 
@@ -91,16 +92,17 @@ No secret is printed, logged or passed to a command line. It stays in `.env`.
 
 ## Back it up
 
-Copy `/opt/orvano/.env` somewhere safe, apart from your database backups. `ORVANO_MASTER_KEY` protects the secrets Orvano stores: a database backup without it cannot open them (see [Secrets encryption](/docs/concepts/secrets-encryption/)). Back up the database, and the `orvano-storage` and `orvano-sites` volumes, as [Install a release](/docs/start/install-a-release/) shows.
+Copy `/opt/orvano/.env` somewhere safe, apart from your database backups. `ORVANO_MASTER_KEY` protects the secrets Orvano stores: a database backup without it cannot open them (see [Secrets encryption](/docs/concepts/secrets-encryption/)). Orvano makes an encrypted backup of the database and every file each night, into `backups/`. Copy that folder off the server too, or send backups to an S3 bucket: [Backups and restore](/docs/operate/backups/) shows both, and how to restore one.
 
 ## Run it again
 
 Running the command again is safe. It never writes `.env` again and never makes a new secret. It writes `compose.yaml` or the `Caddyfile` only when one is missing, starts the stack, and when the instance is claimed already it changes nothing else. So when a run stopped part way (a slow pull, a lost connection), run the same command again and it carries on.
 
-To change the domain, edit `ORVANO_DOMAIN` in `/opt/orvano/.env` and run `sudo orvano server init` again.
+To change the domain, edit `ORVANO_DOMAIN` in `/opt/orvano/.env` and run `sudo orvano server init` again. [Settings](/docs/operate/settings/) lists every other setting.
 
 ## After the install
 
+- [Build your first app](/docs/start/first-app/) against the server.
 - Sign in at `https://<your domain>/console/` with the admin's email and password.
 - Install the CLI on your own machine and sign in with `orvano login --url https://orvano.example.com`.
 - To host [static sites](/docs/sites/static-sites/), point a wildcard DNS record such as `*.sites.orvano.example.com` at the server.

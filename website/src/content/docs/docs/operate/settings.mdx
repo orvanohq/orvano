@@ -1,0 +1,173 @@
+---
+title: Settings
+description: Every setting in a server's .env file, its default and what it does, and how to set the ones that are not in it.
+---
+
+A server's settings live in one file, `.env`, beside its `compose.yaml`: `/opt/orvano/.env` when you used the [install command](/docs/start/install/), or the folder you unpacked when you [installed a release](/docs/start/install-a-release/) by hand. This page lists every one. A setting you leave out keeps its default.
+
+What a project does, such as its sign in methods, its rules and its mail server, is not set here. You set it in the console, with [`orvano.json`](/docs/cli/config-as-code/) or through the API.
+
+## Change a setting
+
+Edit `.env`, then start the changed services again from the same folder:
+
+```bash
+cd /opt/orvano
+sudo docker compose up -d
+```
+
+Compose restarts only the services whose settings changed. If Orvano refuses a value, it stops at once and its log names the setting:
+
+```bash
+sudo docker compose logs orvano
+```
+
+Keep `.env` readable by root alone: it holds the database password and the master key.
+
+## Required settings
+
+`orvano server init` writes these for you, each secret new. By hand, you make them once.
+
+| Variable                      | Default      | What it does                                                                                                                                                                                                                                                                    |
+| ----------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_PASSWORD`           | required     | The password of the bundled Postgres. Letters and digits only, because it goes inside a connection string. Make one with `openssl rand -hex 32`.                                                                                                                                |
+| `ORVANO_VERSION`              | your release | The release to run. It is your pin: the server stays on it until you [upgrade](/docs/operate/upgrades/).                                                                                                                                                                        |
+| `ORVANO_MASTER_KEY`           | empty        | Protects every secret Orvano stores and every backup. Set this or `ORVANO_MASTER_KEY_FILE`; without one, Orvano stops at startup. Make one with `openssl rand -base64 32`, and keep a copy apart from the server. See [Secrets encryption](/docs/concepts/secrets-encryption/). |
+| `ORVANO_MASTER_KEY_FILE`      | empty        | A path inside the container to a file that holds the master key, such as a Compose secret. Use it instead of `ORVANO_MASTER_KEY`, never with it.                                                                                                                                |
+| `ORVANO_PREVIOUS_MASTER_KEYS` | empty        | Old master keys, separated by commas, while you rotate the key or after you restore an old backup.                                                                                                                                                                              |
+| `ORVANO_EXECUTOR_TOKEN`       | required     | The shared secret Orvano sends the executor, which runs function code. 32 characters or more. Make one with `openssl rand -base64 32`.                                                                                                                                          |
+
+## Addresses
+
+| Variable                         | Default                   | What it does                                                                                                                                                                                                                                   |
+| -------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_DOMAIN`                  | `localhost`               | The domain Caddy serves and gets a certificate for.                                                                                                                                                                                            |
+| `ORVANO_PUBLIC_URL`              | `https://<ORVANO_DOMAIN>` | The address people open the console at. Invitation and password reset links start with it, and GitHub reaches your server at it. Set it when the domain is not a bare host name, or when people come through another proxy at another address. |
+| `ORVANO_OAUTH_CALLBACK_BASE_URL` | empty                     | The address Google and Apple sign ins come back to, with no path. Empty uses the address each request came in on. See [Google and Apple sign in](/docs/start/google-and-apple-sign-in/).                                                       |
+
+## Sign in and access
+
+| Variable                             | Default                                 | What it does                                                                                                                                                                                                                 |
+| ------------------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_SETUP_TOKEN`                 | empty                                   | The token that claims a new server, 24 to 128 characters of 0-9 and A-Z without I, L, O and U. Empty makes a new one in the logs at each start. Ignored once the server is claimed. See [First run](/docs/start/first-run/). |
+| `ORVANO_BREACHED_PASSWORD_CHECK`     | `true`                                  | Refuses a new password that appears in a known data breach. Set it to `false` on a server with no internet access. See [Email and password sign in](/docs/start/password-sign-in/#the-breached-password-check).              |
+| `ORVANO_BREACHED_PASSWORD_RANGE_URL` | `https://api.pwnedpasswords.com/range/` | Your own mirror of the breached password list, an address ending in `/`.                                                                                                                                                     |
+| `ORVANO_AUTH_LIMITS_ENABLED`         | `true`                                  | The limits on sign in, sign up and auth emails. Set it to `false` only for a load test. See [Abuse protection](/docs/start/abuse-protection/).                                                                               |
+| `ORVANO_MCP_ENABLED`                 | `true`                                  | The [MCP server](/docs/start/mcp/) at `/mcp`. `false` answers `404` there.                                                                                                                                                   |
+| `ORVANO_MCP_OAUTH_ENABLED`           | `true`                                  | Lets an MCP client [sign in through your browser](/docs/start/mcp-oauth/). `false` answers `404` on its addresses.                                                                                                           |
+
+## Files
+
+The first is for every upload. The `ORVANO_S3_*` ones count only with the backend `s3`: see [S3 compatible storage](/docs/storage/s3/).
+
+| Variable                                    | Default                   | What it does                                                                                                        |
+| ------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_STORAGE_BACKEND`                    | `local`                   | Where uploaded files live: `local` (the `orvano-storage` volume) or `s3`.                                           |
+| `ORVANO_STORAGE_PATH`                       | `/var/lib/orvano/storage` | The storage folder inside the container, where the volume is mounted. Change both together.                         |
+| `ORVANO_S3_ENDPOINT`                        | empty                     | The store's address. Empty for AWS, which needs the region instead.                                                 |
+| `ORVANO_S3_REGION`                          | empty                     | The bucket's region.                                                                                                |
+| `ORVANO_S3_BUCKET`                          | empty                     | The bucket's name.                                                                                                  |
+| `ORVANO_S3_ACCESS_KEY_ID`                   | empty                     | The access key. Leave both keys empty to use the AWS default credential chain.                                      |
+| `ORVANO_S3_SECRET_ACCESS_KEY`               | empty                     | The secret key.                                                                                                     |
+| `ORVANO_S3_FORCE_PATH_STYLE`                | empty                     | Path style addressing. Empty turns it on with an endpoint and off for AWS; `true` or `false` chooses.               |
+| `ORVANO_S3_ALLOW_HTTP`                      | `false`                   | Allows an `http` endpoint that is not on this machine. For a trusted private network only.                          |
+| `ORVANO_S3_SHA256_CHECKSUMS`                | `true`                    | `false` sends MD5 checksums, for a store that refuses SHA-256.                                                      |
+| `ORVANO_STORAGE_TRANSFORMS_CACHE_MAX_BYTES` | `1073741824`              | The size of the [image transform](/docs/storage/transforms/) cache in bytes: `0` for no cache, or 16 MiB to 10 TiB. |
+| `ORVANO_STORAGE_TRANSFORMS_MAX_CONCURRENT`  | `2`                       | How many transforms run at once, 1 to 64. Each can use about 300 MB of memory.                                      |
+
+## Backups
+
+See [Backups and restore](/docs/operate/backups/).
+
+| Variable                             | Default               | What it does                                                                                                                                               |
+| ------------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_BACKUPS_ENABLED`             | `true`                | The nightly [backup](/docs/operate/backups/).                                                                                                              |
+| `ORVANO_BACKUP_SCHEDULE`             | `0 2 * * *`           | When it runs, as a five field cron.                                                                                                                        |
+| `ORVANO_BACKUP_TIME_ZONE`            | `UTC`                 | The time zone of the schedule, an IANA name such as `Europe/Oslo`.                                                                                         |
+| `ORVANO_BACKUP_RETENTION_DAYS`       | `7`                   | How many days a backup is kept, 1 to 365. The newest one is always kept.                                                                                   |
+| `ORVANO_BACKUP_TARGET`               | `local`               | Where backups go: `local` (the folder below) or `s3` (the bucket below).                                                                                   |
+| `ORVANO_BACKUP_PATH`                 | `/opt/orvano/backups` | The folder on the server backups are written to, owned by uid 1654 with mode `0700`. A restore also works in it, so keep room for the database twice over. |
+| `ORVANO_BACKUP_S3_ENDPOINT`          | empty                 | The backup store's address. Empty for AWS.                                                                                                                 |
+| `ORVANO_BACKUP_S3_REGION`            | empty                 | The bucket's region.                                                                                                                                       |
+| `ORVANO_BACKUP_S3_BUCKET`            | empty                 | The bucket for backups alone. It is never the one `ORVANO_S3_BUCKET` names.                                                                                |
+| `ORVANO_BACKUP_S3_PREFIX`            | empty                 | A folder in the bucket. Empty, or ends in `/`.                                                                                                             |
+| `ORVANO_BACKUP_S3_ACCESS_KEY_ID`     | empty                 | The access key.                                                                                                                                            |
+| `ORVANO_BACKUP_S3_SECRET_ACCESS_KEY` | empty                 | The secret key.                                                                                                                                            |
+| `ORVANO_BACKUP_S3_FORCE_PATH_STYLE`  | empty                 | Path style addressing, as `ORVANO_S3_FORCE_PATH_STYLE`.                                                                                                    |
+| `ORVANO_BACKUP_S3_ALLOW_HTTP`        | `false`               | Allows an `http` endpoint, as `ORVANO_S3_ALLOW_HTTP`.                                                                                                      |
+
+## Functions
+
+These also hold for the builds and servers of Next.js sites. See [Function sandbox](/docs/start/function-sandbox/) and [Runtimes and builds](/docs/functions/runtimes-and-builds/).
+
+| Variable                             | Default                                                                                                                      | What it does                                                                                                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_SANDBOX_RUNTIME`             | `runc`                                                                                                                       | `runsc` runs function code under [gVisor](/docs/start/function-sandbox/#turn-on-gvisor). Install it on the server and register it with Docker first.                |
+| `ORVANO_SANDBOX_SUBNET_POOL`         | `10.213.0.0/16`                                                                                                              | Where each project's sandbox network comes from. It must not overlap a network of this server.                                                                      |
+| `ORVANO_SANDBOX_MAX_CONTAINERS`      | `50`                                                                                                                         | How many function containers run at once.                                                                                                                           |
+| `ORVANO_SANDBOX_MAX_TOTAL_MEMORY_MB` | `4096`                                                                                                                       | The memory of all function containers together, in MB.                                                                                                              |
+| `ORVANO_EGRESS_RUN_HOSTS`            | `*`                                                                                                                          | The hosts function code may reach: names, `*.example.com` patterns or `*`, separated by commas. Private addresses are always refused, unless you allow yours below. |
+| `ORVANO_EGRESS_BUILD_HOSTS`          | `registry.npmjs.org,pub.dev,storage.googleapis.com,api.nuget.org,globalcdn.nuget.org,fonts.googleapis.com,fonts.gstatic.com` | The hosts a build may reach.                                                                                                                                        |
+| `ORVANO_EGRESS_ALLOW_PRIVATE`        | empty                                                                                                                        | Your own private networks function code may reach, such as `192.168.10.0/24`, separated by commas.                                                                  |
+| `ORVANO_RUNTIME_REGISTRY`            | `ghcr.io/orvanohq`                                                                                                           | Where the runtime images come from. Set your own mirror here.                                                                                                       |
+| `ORVANO_BUILD_BASE_IMAGES`           | empty                                                                                                                        | The exact base images builds may use, separated by commas. Empty allows this release's own runtime images.                                                          |
+| `ORVANO_EXECUTOR_API_UPSTREAM`       | `http://orvano:8080`                                                                                                         | Where function code's requests to `http://orvano.internal/v1/` go. Set it empty to turn that route off.                                                             |
+| `ORVANO_DOCKER_PROXY_URL`            | `http://docker-socket-proxy:2375`                                                                                            | The socket proxy the executor reaches Docker through. Change it only if you run your own.                                                                           |
+| `ORVANO_FUNCTIONS_PATH`              | `/var/lib/orvano/functions`                                                                                                  | Where function sources are kept inside the container, on the `orvano-functions` volume. Change both together.                                                       |
+
+## Sites and custom domains
+
+See [Static sites](/docs/sites/static-sites/), [Custom domains](/docs/sites/custom-domains/) and, for the certificate settings, [Install a release](/docs/start/install-a-release/#one-certificate-for-every-site).
+
+| Variable                    | Default                 | What it does                                                                                                                                                                  |
+| --------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_SITES_DOMAIN`       | `sites.<ORVANO_DOMAIN>` | The domain [sites](/docs/sites/static-sites/) live under. It needs a wildcard DNS record that points at the server.                                                           |
+| `ORVANO_SITES_PATH`         | `/var/lib/orvano/sites` | Where site files live inside the container, on the `orvano-sites` volume. Change both together.                                                                               |
+| `ORVANO_DOMAIN_DNS_SERVERS` | `1.1.1.1,9.9.9.9`       | The resolvers asked for a custom domain's TXT record, as `address` or `address:port`, separated by commas. Keep public ones.                                                  |
+| `ORVANO_SITES_TLS`          | `on_demand`             | How site names get certificates: `on_demand` (one per name), or a DNS provider for one wildcard certificate: `cloudflare`, `route53`, `digitalocean`, `hetzner` or `porkbun`. |
+| `ORVANO_DNS_API_TOKEN`      | empty                   | The DNS token for Cloudflare, DigitalOcean or Hetzner. Scope it to the one zone.                                                                                              |
+| `ORVANO_DNS_API_KEY`        | empty                   | The DNS key for Porkbun.                                                                                                                                                      |
+| `ORVANO_DNS_API_SECRET`     | empty                   | The DNS secret for Porkbun.                                                                                                                                                   |
+| `AWS_ACCESS_KEY_ID`         | empty                   | The access key for Route 53. Only Caddy gets it.                                                                                                                              |
+| `AWS_SECRET_ACCESS_KEY`     | empty                   | The secret key for Route 53.                                                                                                                                                  |
+| `AWS_REGION`                | empty                   | The region for Route 53.                                                                                                                                                      |
+
+## Webhooks
+
+| Variable                               | Default | What it does                                                                                                                                                     |
+| -------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES` | empty   | Private ranges [webhooks](/docs/webhooks/) may reach, in CIDR form separated by commas, for a receiver on your own network. Empty refuses every private address. |
+
+## Monitoring and updates
+
+See [Monitoring](/docs/start/monitoring/) and [Upgrades](/docs/operate/upgrades/#the-update-check).
+
+| Variable                        | Default | What it does                                                                                                                                 |
+| ------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_METRICS_ENABLED`        | `false` | [Prometheus metrics](/docs/start/monitoring/#prometheus-metrics) on a port of their own inside the Compose network. Never publish that port. |
+| `ORVANO_METRICS_PORT`           | `9464`  | The metrics port.                                                                                                                            |
+| `ORVANO_METRICS_PROJECT_LABEL`  | `true`  | Whether the request metric names the project. Turn it off with many projects.                                                                |
+| `ORVANO_OTLP_ENDPOINT`          | empty   | Your OpenTelemetry collector, such as `http://otel-collector:4317`. Empty sends nothing.                                                     |
+| `ORVANO_OTLP_PROTOCOL`          | `grpc`  | `grpc` or `http/protobuf`.                                                                                                                   |
+| `ORVANO_OTLP_HEADERS`           | empty   | Headers for the collector, as `name=value` pairs separated by commas. Treat them as a secret.                                                |
+| `ORVANO_UPDATE_CHECK`           | `true`  | The daily check for a newer release. `false` sends nothing.                                                                                  |
+| `ORVANO_UPDATE_FEED_URL`        | empty   | A mirror of the release list. Empty asks GitHub.                                                                                             |
+| `ORVANO_UPDATE_FEED_ALLOW_HTTP` | `false` | Allows a plain `http` mirror, on a private network.                                                                                          |
+
+## Settings that are not in .env
+
+The server reads more settings than `.env` holds, such as how long a session lasts or how many databases a project may have. The page of each feature names them, as `Area:Setting`. In Compose you write the same name with two underscores for each colon, under the `orvano` service in a file of your own, `compose.override.yaml`, beside `compose.yaml`:
+
+```yaml
+services:
+  orvano:
+    environment:
+      # Audit:Retention, how long audit events are kept.
+      Audit__Retention: "180.00:00:00"
+```
+
+Then run `sudo docker compose up -d` in that folder. Compose reads both files by itself, and an upgrade leaves yours alone.
+
+:::caution
+The `orvano server` commands start the stack from `compose.yaml` alone. After `orvano server init`, `upgrade`, `rollback` or `restore`, run `sudo docker compose up -d` in the folder once more, so your `compose.override.yaml` counts again.
+:::

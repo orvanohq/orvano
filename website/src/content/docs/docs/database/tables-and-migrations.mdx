@@ -49,34 +49,34 @@ Row level security is on for every table, and a new table allows nothing to app 
 
 ## Column types
 
-| Type       | Stored as                                     | Default you can give                                        |
-| ---------- | --------------------------------------------- | ----------------------------------------------------------- |
-| `text`     | `text`                                        | A string up to 1,000 characters                             |
-| `integer`  | `bigint`                                      | A whole number, such as `42`                                |
-| `decimal`  | `numeric`, no rounding                        | A string of digits, such as `"12.50"`                       |
-| `boolean`  | `boolean`                                     | `true` or `false`                                           |
-| `datetime` | `timestamptz`                                 | `"now"`, or a time with an offset: `"2026-12-08T10:00:00Z"` |
-| `json`     | `jsonb`                                       | Any JSON value except `null`                                |
-| `enum`     | `text` that must be one of `values`           | One of its `values`                                         |
-| `file`     | `uuid` (linked to Storage in a later release) | None                                                        |
-| `relation` | `uuid` pointing at another table's `id`       | None                                                        |
+| Type       | Stored as                                                                        | Default you can give                                        |
+| ---------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `text`     | `text`                                                                           | A string up to 1,000 characters                             |
+| `integer`  | `bigint`                                                                         | A whole number, such as `42`                                |
+| `decimal`  | `numeric`, no rounding                                                           | A string of digits, such as `"12.50"`                       |
+| `boolean`  | `boolean`                                                                        | `true` or `false`                                           |
+| `datetime` | `timestamptz`                                                                    | `"now"`, or a time with an offset: `"2026-12-08T10:00:00Z"` |
+| `json`     | `jsonb`                                                                          | Any JSON value except `null`                                |
+| `enum`     | `text` that must be one of `values`                                              | One of its `values`                                         |
+| `file`     | `uuid` of a file in one bucket (see [File columns](/docs/storage/file-columns/)) | None                                                        |
+| `relation` | `uuid` pointing at another table's `id`                                          | None                                                        |
 
 A column is optional unless you set `required: true`. Adding a required column to a table that already holds rows needs a default.
 
 ## Operations
 
-| `type`          | Fields                                                                                                               |
-| --------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `create_table`  | `table`                                                                                                              |
-| `rename_table`  | `table`, `new_name`                                                                                                  |
-| `drop_table`    | `table`                                                                                                              |
-| `add_column`    | `table`, `column`, `column_type`, and as needed `required`, `default`, `values`, `references`, `on_delete`, `unique` |
-| `rename_column` | `table`, `column`, `new_name`                                                                                        |
-| `alter_column`  | `table`, `column`, and one or more of `required`, `default`, `drop_default: true`, `values`, `on_delete`             |
-| `drop_column`   | `table`, `column`                                                                                                    |
-| `create_index`  | `table`, `columns` (1 to 8), `unique`                                                                                |
-| `drop_index`    | `table`, `index`                                                                                                     |
-| `set_rules`     | `table`, `rules` (see [Permissions](/docs/database/permissions/))                                                    |
+| `type`          | Fields                                                                                                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create_table`  | `table`                                                                                                                                                                    |
+| `rename_table`  | `table`, `new_name`                                                                                                                                                        |
+| `drop_table`    | `table`                                                                                                                                                                    |
+| `add_column`    | `table`, `column`, `column_type`, and as needed `required`, `default`, `values`, `references`, `on_delete`, `unique`, and for a `file` column `bucket` and `on_row_delete` |
+| `rename_column` | `table`, `column`, `new_name`                                                                                                                                              |
+| `alter_column`  | `table`, `column`, and one or more of `required`, `default`, `drop_default: true`, `values`, `on_delete`                                                                   |
+| `drop_column`   | `table`, `column`                                                                                                                                                          |
+| `create_index`  | `table`, `columns` (1 to 8), `unique`                                                                                                                                      |
+| `drop_index`    | `table`, `index`                                                                                                                                                           |
+| `set_rules`     | `table`, `rules` (see [Permissions](/docs/database/permissions/))                                                                                                          |
 
 Names are lowercase letters, digits and underscores, start with a letter and are at most 63 characters. A few are kept for Orvano: tables named `tables`, `migrations`, `schema`, `transactions`, `types`, `sql`, `backups` or `restores`, the four system columns, and anything starting with `orvano_` or `pg_`.
 

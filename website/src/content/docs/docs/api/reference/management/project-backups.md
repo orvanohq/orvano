@@ -10,13 +10,13 @@ One project's data. A backup of the whole server is under [the server](/docs/api
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`db_backup.list`](#db_backuplist) | `GET /v1/db/backups` |
-| [`db_backup.create`](#db_backupcreate) | `POST /v1/db/backups` |
-| [`db_backup.get`](#db_backupget) | `GET /v1/db/backups/{backup_id}` |
+| Operation                                | Request                                   |
+| ---------------------------------------- | ----------------------------------------- |
+| [`db_backup.list`](#db_backuplist)       | `GET /v1/db/backups`                      |
+| [`db_backup.create`](#db_backupcreate)   | `POST /v1/db/backups`                     |
+| [`db_backup.get`](#db_backupget)         | `GET /v1/db/backups/{backup_id}`          |
 | [`db_backup.restore`](#db_backuprestore) | `POST /v1/db/backups/{backup_id}/restore` |
-| [`db_restore.get`](#db_restoreget) | `GET /v1/db/restores/{restore_id}` |
+| [`db_restore.get`](#db_restoreget)       | `GET /v1/db/restores/{restore_id}`        |
 
 ## db_backup.list
 
@@ -64,8 +64,8 @@ GET /v1/db/backups/{backup_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `database.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter   | In   | Type         | What      |
+| ----------- | ---- | ------------ | --------- |
 | `backup_id` | path | ID (`bkp_…`) | Required. |
 
 Answers `200` with [DbBackupBody](#dbbackupbody-type).
@@ -84,8 +84,8 @@ POST /v1/db/backups/{backup_id}/restore
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter   | In   | Type         | What      |
+| ----------- | ---- | ------------ | --------- |
 | `backup_id` | path | ID (`bkp_…`) | Required. |
 
 Answers `201` with [DbRestoreBody](#dbrestorebody-type).
@@ -102,8 +102,8 @@ GET /v1/db/restores/{restore_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter    | In   | Type         | What      |
+| ------------ | ---- | ------------ | --------- |
 | `restore_id` | path | ID (`rst_…`) | Required. |
 
 Answers `200` with [DbRestoreBody](#dbrestorebody-type).
@@ -116,45 +116,45 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### BackupRequesterBody type
 
-| Field | Type |
-| --- | --- |
-| `type` | string |
-| `id` | string or null |
+| Field  | Type           |
+| ------ | -------------- |
+| `type` | string         |
+| `id`   | string or null |
 
 ### DbBackupBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`bkp_…`) |
-| `kind` | string |
-| `status` | string |
-| `target` | string |
-| `created_at` | timestamp |
-| `started_at` | timestamp or null |
-| `finished_at` | timestamp or null |
-| `expires_at` | timestamp or null |
-| `total_bytes` | integer or null |
-| `database_bytes` | integer or null |
-| `files_bytes` | integer or null |
-| `orvano_version` | string |
-| `failure_reason` | string or null |
-| `requested_by` | [BackupRequesterBody](#backuprequesterbody-type) or null |
-| `schema_matches` | boolean |
-| `restorable` | boolean |
+| Field            | Type                                                     |
+| ---------------- | -------------------------------------------------------- |
+| `id`             | ID (`bkp_…`)                                             |
+| `kind`           | string                                                   |
+| `status`         | string                                                   |
+| `target`         | string                                                   |
+| `created_at`     | timestamp                                                |
+| `started_at`     | timestamp or null                                        |
+| `finished_at`    | timestamp or null                                        |
+| `expires_at`     | timestamp or null                                        |
+| `total_bytes`    | integer or null                                          |
+| `database_bytes` | integer or null                                          |
+| `files_bytes`    | integer or null                                          |
+| `orvano_version` | string                                                   |
+| `failure_reason` | string or null                                           |
+| `requested_by`   | [BackupRequesterBody](#backuprequesterbody-type) or null |
+| `schema_matches` | boolean                                                  |
+| `restorable`     | boolean                                                  |
 
 ### DbRestoreBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`rst_…`) |
-| `backup_id` | ID (`bkp_…`) or null |
-| `safety_backup_id` | ID (`bkp_…`) or null |
-| `status` | string |
-| `created_at` | timestamp |
-| `started_at` | timestamp or null |
-| `finished_at` | timestamp or null |
-| `tables` | integer or null |
-| `rows` | integer or null |
-| `failure_reason` | string or null |
-| `requested_by` | ID (`acc_…`) |
-| `replaced_tables` | list of string or null |
+| Field              | Type                   |
+| ------------------ | ---------------------- |
+| `id`               | ID (`rst_…`)           |
+| `backup_id`        | ID (`bkp_…`) or null   |
+| `safety_backup_id` | ID (`bkp_…`) or null   |
+| `status`           | string                 |
+| `created_at`       | timestamp              |
+| `started_at`       | timestamp or null      |
+| `finished_at`      | timestamp or null      |
+| `tables`           | integer or null        |
+| `rows`             | integer or null        |
+| `failure_reason`   | string or null         |
+| `requested_by`     | ID (`acc_…`)           |
+| `replaced_tables`  | list of string or null |

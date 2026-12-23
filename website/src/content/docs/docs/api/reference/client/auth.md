@@ -10,27 +10,27 @@ What your app calls to sign its users in. The guides explain each way in: [sessi
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`auth.send_email_verification`](#authsend_email_verification) | `POST /v1/auth/email/verification` |
-| [`auth.verify_email`](#authverify_email) | `POST /v1/auth/email/verify` |
-| [`auth.send_magic_link`](#authsend_magic_link) | `POST /v1/auth/magic_link` |
-| [`auth.sign_in_with_magic_link`](#authsign_in_with_magic_link) | `POST /v1/auth/magic_link/sign_in` |
-| [`auth.sign_in_with_oauth`](#authsign_in_with_oauth) | `POST /v1/auth/oauth/sign_in` |
-| [`auth.start_oauth`](#authstart_oauth) | `POST /v1/auth/oauth/{provider}` |
-| [`auth.sign_in_with_id_token`](#authsign_in_with_id_token) | `POST /v1/auth/oauth/{provider}/id_token` |
-| [`auth.send_passcode`](#authsend_passcode) | `POST /v1/auth/passcode` |
-| [`auth.sign_in_with_passcode`](#authsign_in_with_passcode) | `POST /v1/auth/passcode/sign_in` |
-| [`auth.change_password`](#authchange_password) | `POST /v1/auth/password/change` |
-| [`auth.send_password_reset`](#authsend_password_reset) | `POST /v1/auth/password/recovery` |
-| [`auth.reset_password`](#authreset_password) | `POST /v1/auth/password/reset` |
-| [`auth.sign_in_with_password`](#authsign_in_with_password) | `POST /v1/auth/password/sign_in` |
-| [`auth.sign_up_with_password`](#authsign_up_with_password) | `POST /v1/auth/password/sign_up` |
-| [`auth.get_jwks`](#authget_jwks) | `GET /v1/auth/projects/{project_id}/jwks` |
-| [`auth.get_session`](#authget_session) | `GET /v1/auth/session` |
-| [`auth.end_session`](#authend_session) | `DELETE /v1/auth/session` |
-| [`auth.end_sessions`](#authend_sessions) | `DELETE /v1/auth/sessions` |
-| [`auth.refresh_session`](#authrefresh_session) | `POST /v1/auth/sessions/refresh` |
+| Operation                                                      | Request                                   |
+| -------------------------------------------------------------- | ----------------------------------------- |
+| [`auth.send_email_verification`](#authsend_email_verification) | `POST /v1/auth/email/verification`        |
+| [`auth.verify_email`](#authverify_email)                       | `POST /v1/auth/email/verify`              |
+| [`auth.send_magic_link`](#authsend_magic_link)                 | `POST /v1/auth/magic_link`                |
+| [`auth.sign_in_with_magic_link`](#authsign_in_with_magic_link) | `POST /v1/auth/magic_link/sign_in`        |
+| [`auth.sign_in_with_oauth`](#authsign_in_with_oauth)           | `POST /v1/auth/oauth/sign_in`             |
+| [`auth.start_oauth`](#authstart_oauth)                         | `POST /v1/auth/oauth/{provider}`          |
+| [`auth.sign_in_with_id_token`](#authsign_in_with_id_token)     | `POST /v1/auth/oauth/{provider}/id_token` |
+| [`auth.send_passcode`](#authsend_passcode)                     | `POST /v1/auth/passcode`                  |
+| [`auth.sign_in_with_passcode`](#authsign_in_with_passcode)     | `POST /v1/auth/passcode/sign_in`          |
+| [`auth.change_password`](#authchange_password)                 | `POST /v1/auth/password/change`           |
+| [`auth.send_password_reset`](#authsend_password_reset)         | `POST /v1/auth/password/recovery`         |
+| [`auth.reset_password`](#authreset_password)                   | `POST /v1/auth/password/reset`            |
+| [`auth.sign_in_with_password`](#authsign_in_with_password)     | `POST /v1/auth/password/sign_in`          |
+| [`auth.sign_up_with_password`](#authsign_up_with_password)     | `POST /v1/auth/password/sign_up`          |
+| [`auth.get_jwks`](#authget_jwks)                               | `GET /v1/auth/projects/{project_id}/jwks` |
+| [`auth.get_session`](#authget_session)                         | `GET /v1/auth/session`                    |
+| [`auth.end_session`](#authend_session)                         | `DELETE /v1/auth/session`                 |
+| [`auth.end_sessions`](#authend_sessions)                       | `DELETE /v1/auth/sessions`                |
+| [`auth.refresh_session`](#authrefresh_session)                 | `POST /v1/auth/sessions/refresh`          |
 
 ## auth.send_email_verification
 
@@ -46,8 +46,8 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field          | Type   | What      |
+| -------------- | ------ | --------- |
 | `redirect_url` | string | Required. |
 
 Answers `202` with no body.
@@ -68,8 +68,8 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field   | Type   | What      |
+| ------- | ------ | --------- |
 | `token` | string | Required. |
 
 Answers `200` with [UserBody](#userbody-type).
@@ -90,11 +90,11 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `email` | string | Required. |
-| `redirect_url` | string | Required. |
-| `create_user` | boolean or null | - |
+| Field          | Type            | What      |
+| -------------- | --------------- | --------- |
+| `email`        | string          | Required. |
+| `redirect_url` | string          | Required. |
+| `create_user`  | boolean or null | -         |
 
 Answers `202` with no body.
 
@@ -114,8 +114,8 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field   | Type   | What      |
+| ------- | ------ | --------- |
 | `token` | string | Required. |
 
 Answers `201` with [UserTokensBody](#usertokensbody-type).
@@ -138,9 +138,9 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `code` | string | Required. |
+| Field           | Type   | What      |
+| --------------- | ------ | --------- |
+| `code`          | string | Required. |
 | `code_verifier` | string | Required. |
 
 Answers `201` with [UserTokensBody](#usertokensbody-type).
@@ -161,18 +161,18 @@ POST /v1/auth/oauth/{provider}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `provider` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `redirect_url` | string | Required. |
-| `code_challenge` | string | Required. |
-| `code_challenge_method` | string or null | - |
-| `create_user` | boolean or null | - |
+| Field                   | Type            | What      |
+| ----------------------- | --------------- | --------- |
+| `redirect_url`          | string          | Required. |
+| `code_challenge`        | string          | Required. |
+| `code_challenge_method` | string or null  | -         |
+| `create_user`           | boolean or null | -         |
 
 Answers `200` with [OAuthStartBody](#oauthstartbody-type).
 
@@ -192,18 +192,18 @@ POST /v1/auth/oauth/{provider}/id_token
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `provider` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `id_token` | string | Required. |
-| `nonce` | string | Required. |
-| `name` | string or null | - |
-| `create_user` | boolean or null | - |
+| Field         | Type            | What      |
+| ------------- | --------------- | --------- |
+| `id_token`    | string          | Required. |
+| `nonce`       | string          | Required. |
+| `name`        | string or null  | -         |
+| `create_user` | boolean or null | -         |
 
 Answers `201` with [UserTokensBody](#usertokensbody-type).
 
@@ -225,10 +225,10 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `email` | string | Required. |
-| `create_user` | boolean or null | - |
+| Field         | Type            | What      |
+| ------------- | --------------- | --------- |
+| `email`       | string          | Required. |
+| `create_user` | boolean or null | -         |
 
 Answers `202` with no body.
 
@@ -248,10 +248,10 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field   | Type   | What      |
+| ------- | ------ | --------- |
 | `email` | string | Required. |
-| `code` | string | Required. |
+| `code`  | string | Required. |
 
 Answers `201` with [UserTokensBody](#usertokensbody-type).
 
@@ -273,10 +273,10 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field              | Type   | What      |
+| ------------------ | ------ | --------- |
 | `current_password` | string | Required. |
-| `new_password` | string | Required. |
+| `new_password`     | string | Required. |
 
 Answers `204` with no body.
 
@@ -296,9 +296,9 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `email` | string | Required. |
+| Field          | Type   | What      |
+| -------------- | ------ | --------- |
+| `email`        | string | Required. |
 | `redirect_url` | string | Required. |
 
 Answers `202` with no body.
@@ -319,9 +319,9 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `token` | string | Required. |
+| Field      | Type   | What      |
+| ---------- | ------ | --------- |
+| `token`    | string | Required. |
 | `password` | string | Required. |
 
 Answers `201` with [UserTokensBody](#usertokensbody-type).
@@ -344,9 +344,9 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `email` | string | Required. |
+| Field      | Type   | What      |
+| ---------- | ------ | --------- |
+| `email`    | string | Required. |
 | `password` | string | Required. |
 
 Answers `201` with [UserTokensBody](#usertokensbody-type).
@@ -369,11 +369,11 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `email` | string | Required. |
-| `password` | string | Required. |
-| `redirect_url` | string or null | - |
+| Field          | Type           | What      |
+| -------------- | -------------- | --------- |
+| `email`        | string         | Required. |
+| `password`     | string         | Required. |
+| `redirect_url` | string or null | -         |
 
 Answers `201` with [UserTokensBody](#usertokensbody-type).
 
@@ -391,8 +391,8 @@ GET /v1/auth/projects/{project_id}/jwks
 
 **Who can call it:** Anyone, with no credential.
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter    | In   | Type         | What      |
+| ------------ | ---- | ------------ | --------- |
 | `project_id` | path | ID (`prj_…`) | Required. |
 
 Answers `200` with [JwksBody](#jwksbody-type).
@@ -459,9 +459,9 @@ Takes [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `refresh_token` | string or null | - |
+| Field           | Type           | What |
+| --------------- | -------------- | ---- |
+| `refresh_token` | string or null | -    |
 
 Answers `200` with [UserTokensBody](#usertokensbody-type).
 
@@ -475,88 +475,88 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### CurrentUserSessionBody type
 
-| Field | Type |
-| --- | --- |
+| Field     | Type                                     |
+| --------- | ---------------------------------------- |
 | `session` | [UserSessionBody](#usersessionbody-type) |
-| `user` | [UserBody](#userbody-type) |
+| `user`    | [UserBody](#userbody-type)               |
 
 ### JwksBody type
 
-| Field | Type |
-| --- | --- |
+| Field  | Type                                 |
+| ------ | ------------------------------------ |
 | `keys` | list of [PublicJwk](#publicjwk-type) |
 
 ### OAuthStartBody type
 
-| Field | Type |
-| --- | --- |
+| Field               | Type           |
+| ------------------- | -------------- |
 | `authorization_url` | string or null |
-| `expires_at` | timestamp |
+| `expires_at`        | timestamp      |
 
 ### PublicJwk type
 
-| Field | Type |
-| --- | --- |
+| Field | Type   |
+| ----- | ------ |
 | `kty` | string |
 | `crv` | string |
-| `x` | string |
-| `y` | string |
+| `x`   | string |
+| `y`   | string |
 | `kid` | string |
 | `alg` | string |
 | `use` | string |
 
 ### UserBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`usr_…`) |
-| `project_id` | ID (`prj_…`) |
-| `email` | string or null |
-| `email_verified` | boolean |
-| `email_verified_at` | timestamp or null |
-| `has_password` | boolean |
-| `labels` | list of string |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
-| `identities` | list of [UserIdentityBody](#useridentitybody-type) |
-| `blocked` | boolean |
-| `blocked_at` | timestamp or null |
-| `last_sign_in_at` | timestamp or null |
-| `password_changed_at` | timestamp or null |
+| Field                 | Type                                               |
+| --------------------- | -------------------------------------------------- |
+| `id`                  | ID (`usr_…`)                                       |
+| `project_id`          | ID (`prj_…`)                                       |
+| `email`               | string or null                                     |
+| `email_verified`      | boolean                                            |
+| `email_verified_at`   | timestamp or null                                  |
+| `has_password`        | boolean                                            |
+| `labels`              | list of string                                     |
+| `created_at`          | timestamp                                          |
+| `updated_at`          | timestamp                                          |
+| `identities`          | list of [UserIdentityBody](#useridentitybody-type) |
+| `blocked`             | boolean                                            |
+| `blocked_at`          | timestamp or null                                  |
+| `last_sign_in_at`     | timestamp or null                                  |
+| `password_changed_at` | timestamp or null                                  |
 
 ### UserIdentityBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`idn_…`) |
-| `provider` | string |
-| `email` | string or null |
-| `name` | string or null |
-| `created_at` | timestamp |
-| `last_sign_in_at` | timestamp |
+| Field             | Type           |
+| ----------------- | -------------- |
+| `id`              | ID (`idn_…`)   |
+| `provider`        | string         |
+| `email`           | string or null |
+| `name`            | string or null |
+| `created_at`      | timestamp      |
+| `last_sign_in_at` | timestamp      |
 
 ### UserSessionBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`uss_…`) |
-| `user_id` | ID (`usr_…`) |
-| `sign_in_method` | string |
-| `ip` | string or null |
-| `user_agent` | string or null |
-| `created_at` | timestamp |
-| `last_refreshed_at` | timestamp |
-| `idle_expires_at` | timestamp |
-| `expires_at` | timestamp |
+| Field               | Type           |
+| ------------------- | -------------- |
+| `id`                | ID (`uss_…`)   |
+| `user_id`           | ID (`usr_…`)   |
+| `sign_in_method`    | string         |
+| `ip`                | string or null |
+| `user_agent`        | string or null |
+| `created_at`        | timestamp      |
+| `last_refreshed_at` | timestamp      |
+| `idle_expires_at`   | timestamp      |
+| `expires_at`        | timestamp      |
 
 ### UserTokensBody type
 
-| Field | Type |
-| --- | --- |
-| `access_token` | string or null |
-| `token_type` | string |
-| `expires_in` | integer |
-| `access_token_expires_at` | timestamp |
-| `refresh_token` | string or null |
-| `session` | [UserSessionBody](#usersessionbody-type) |
-| `user` | [UserBody](#userbody-type) |
+| Field                     | Type                                     |
+| ------------------------- | ---------------------------------------- |
+| `access_token`            | string or null                           |
+| `token_type`              | string                                   |
+| `expires_in`              | integer                                  |
+| `access_token_expires_at` | timestamp                                |
+| `refresh_token`           | string or null                           |
+| `session`                 | [UserSessionBody](#usersessionbody-type) |
+| `user`                    | [UserBody](#userbody-type)               |

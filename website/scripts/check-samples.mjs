@@ -272,6 +272,7 @@ const buildFolders = new Set(["bin", "obj"]);
  */
 const generatedTypes = new Set([
   "typescript/orvano-types.ts",
+  "typescript/first-app/orvano-types.ts",
   "dart/orvano_types.dart",
   "csharp/OrvanoTypes.cs",
 ]);

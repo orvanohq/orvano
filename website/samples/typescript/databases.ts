@@ -50,6 +50,7 @@ async function call<T>(path: string, body: unknown): Promise<T> {
 const plan = await call<{ id: string }>("/v1/db/analytics/migrations", {
   description: "page views",
   operations: [
+    { type: "create_table", table: "page_views" },
     {
       type: "add_column",
       table: "page_views",

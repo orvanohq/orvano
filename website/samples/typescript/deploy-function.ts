@@ -1,6 +1,6 @@
 // Sets a secret, deploys a function from the files of a folder as inline JSON, waits for its build, and rolls back to
-// the previous deployment when you pass --rollback. It runs with an agent token holding functions.read and
-// functions.write (an agent can deploy and roll back, never delete):
+// the previous deployment when you pass --rollback. It runs with an agent token holding functions.read,
+// functions.write and admin (an agent can deploy and roll back, never delete):
 //   ORVANO_URL=https://orvano.example.com ORVANO_TOKEN=ora_... ORVANO_PROJECT=prj_... STRIPE_KEY=sk_... node deploy-function.ts hello ./hello
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";

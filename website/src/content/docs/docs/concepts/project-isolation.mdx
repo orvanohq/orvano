@@ -1,13 +1,13 @@
 ---
 title: Project isolation
-description: How Orvano keeps each project's data apart inside Postgres itself, with two database logins, two roles per project and row level security.
+description: How Orvano keeps each project's data apart inside Postgres itself, with separate database logins, two roles per project, a schema per database and row level security.
 ---
 
 Orvano keeps projects apart inside Postgres, not only in its own code. A bug in one query cannot read another project's data, because the database refuses it. This page explains the walls, so you know what protects you and what does not.
 
-## Two logins
+## Two logins for Orvano itself
 
-Orvano connects to Postgres with two logins:
+Orvano does its own work through two logins:
 
 - **The owner login** is the user in your connection string (`ConnectionStrings__orvano`). Orvano uses it only while it starts and when it creates a project.
 - **The app login** is a second, plain login named after the first with `_app` added, for example `orvano_app`. Every request uses it. It cannot create roles or databases, is not a superuser, and can never skip row level security.
@@ -16,15 +16,17 @@ Orvano creates the app login by itself on its first start. Its password is deriv
 
 The owner login needs to own the database and to hold `CREATEROLE`. The bundled Postgres in Docker Compose already does. On a managed Postgres, a login that owns the database and can create roles is enough; it does not need to be a superuser.
 
-## One schema and two roles per project
+## A schema per database, two roles per project
 
 Each project gets:
 
-- its own schema, named after the project ID (`prj_01jf3m9x8y7w6v5t4s3r2q1p0n`)
-- an `owner` role that can create tables in that schema, used for migrations and for callers that bypass permission rules, such as server keys
+- a schema for each of its [databases](/docs/database/databases/). The `default` database's schema is named after the project ID (`prj_01jf3m9x8y7w6v5t4s3r2q1p0n`), and another database's adds the 26 characters of its own ID
+- an `owner` role that can create tables in those schemas, used for migrations and for callers that bypass permission rules, such as server keys
 - an `api` role for callers that obey permission rules, such as end users and agent tokens
 
 Every query for a project runs inside a transaction that switches to one of those two roles and sets the project for that transaction only. Under a project's role, a query cannot see another project's schema, Orvano's own tables, or the `public` schema. When the transaction ends, the connection is clean again.
+
+Each database also gets one more login the first time someone opens its [SQL console](/docs/database/sql-console/), named after its schema with `_sql` added. SQL a person typed runs only on that login. It can read that one database's tables, change nothing and become no other role.
 
 ## Row level security as a second wall
 
@@ -36,7 +38,7 @@ A Postgres dump holds your tables but not your roles. When you restore onto a fr
 
 ## Deleting a project
 
-Deleting a project removes its schema with everything in it, drops both of its roles and anything they own, removes its platforms and its data key, all in one transaction: either everything goes or nothing does. A moment later each Orvano module removes its own rows for the project, such as its signing key. A delete cannot be undone; see [Projects and platforms](/docs/start/projects-and-platforms/#delete-a-project).
+Deleting a project removes the schema of each of its databases with everything in it, drops its roles and SQL console logins and anything they own, removes its platforms and its data key, all in one transaction: either everything goes or nothing does. A moment later each Orvano module removes its own rows for the project, such as its signing key, users, functions and sites. A delete cannot be undone; see [Projects and platforms](/docs/start/projects-and-platforms/#delete-a-project).
 
 ## What this does not protect against
 

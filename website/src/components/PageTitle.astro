@@ -1,0 +1,34 @@
+---
+/**
+ * The page title with a link to the page as Markdown (spec 0099, AC-4), the same file the head links to (spec 0085).
+ * The link stays out of the search index. The 404 page has no Markdown twin, so it gets no link.
+ */
+import Default from "@astrojs/starlight/components/PageTitle.astro";
+
+const { id } = Astro.locals.starlightRoute;
+const isDocsPage = id === "docs" || id.startsWith("docs/");
+---
+
+<Default>
+  <slot />
+</Default>
+{isDocsPage && (
+  <p class="as-markdown" data-pagefind-ignore>
+    <a href={`/${id}.md`}>View as Markdown</a>
+  </p>
+)}
+
+<style>
+  .as-markdown {
+    margin-top: var(--space-2);
+    font-size: var(--sl-text-sm);
+  }
+
+  .as-markdown a {
+    color: var(--ink-muted);
+  }
+
+  .as-markdown a:hover {
+    color: var(--ink);
+  }
+</style>

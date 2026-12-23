@@ -10,21 +10,21 @@ Operations on the whole server. The guides are [first run](/docs/start/first-run
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`setup.get_status`](#setupget_status) | `GET /v1/setup` |
-| [`setup.get_checks`](#setupget_checks) | `GET /v1/setup/checks` |
-| [`setup.claim`](#setupclaim) | `POST /v1/setup/claim` |
-| [`smtp_settings.get`](#smtp_settingsget) | `GET /v1/email/smtp` |
-| [`smtp_settings.update`](#smtp_settingsupdate) | `PATCH /v1/email/smtp` |
-| [`smtp_settings.delete`](#smtp_settingsdelete) | `DELETE /v1/email/smtp` |
-| [`smtp_settings.test`](#smtp_settingstest) | `POST /v1/email/smtp/test` |
-| [`account_email.list`](#account_emaillist) | `GET /v1/email/account_messages` |
-| [`backup.list`](#backuplist) | `GET /v1/backups` |
-| [`backup.create`](#backupcreate) | `POST /v1/backups` |
-| [`backup.get_status`](#backupget_status) | `GET /v1/backups/status` |
-| [`backup.get`](#backupget) | `GET /v1/backups/{backup_id}` |
-| [`update.get_status`](#updateget_status) | `GET /v1/updates/status` |
+| Operation                                      | Request                          |
+| ---------------------------------------------- | -------------------------------- |
+| [`setup.get_status`](#setupget_status)         | `GET /v1/setup`                  |
+| [`setup.get_checks`](#setupget_checks)         | `GET /v1/setup/checks`           |
+| [`setup.claim`](#setupclaim)                   | `POST /v1/setup/claim`           |
+| [`smtp_settings.get`](#smtp_settingsget)       | `GET /v1/email/smtp`             |
+| [`smtp_settings.update`](#smtp_settingsupdate) | `PATCH /v1/email/smtp`           |
+| [`smtp_settings.delete`](#smtp_settingsdelete) | `DELETE /v1/email/smtp`          |
+| [`smtp_settings.test`](#smtp_settingstest)     | `POST /v1/email/smtp/test`       |
+| [`account_email.list`](#account_emaillist)     | `GET /v1/email/account_messages` |
+| [`backup.list`](#backuplist)                   | `GET /v1/backups`                |
+| [`backup.create`](#backupcreate)               | `POST /v1/backups`               |
+| [`backup.get_status`](#backupget_status)       | `GET /v1/backups/status`         |
+| [`backup.get`](#backupget)                     | `GET /v1/backups/{backup_id}`    |
+| [`update.get_status`](#updateget_status)       | `GET /v1/updates/status`         |
 
 ## setup.get_status
 
@@ -48,8 +48,8 @@ GET /v1/setup/checks
 
 **Who can call it:** A console or CLI sign in with the role `admin` or higher.
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter | In    | Type    | What                                                                                                                                                         |
+| --------- | ----- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `max_age` | query | integer | Reuse the last run of this server when it is younger than this many seconds: 0 to 3600, default 15. 0 runs the checks again, at most once every few seconds. |
 
 Answers `200` with [SetupCheckReport](#setupcheckreport-type).
@@ -70,12 +70,12 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `setup_token` | string | Required. |
-| `email` | string | Required. |
-| `name` | string | Required. |
-| `password` | string | Required. |
+| Field               | Type   | What      |
+| ------------------- | ------ | --------- |
+| `setup_token`       | string | Required. |
+| `email`             | string | Required. |
+| `name`              | string | Required. |
+| `password`          | string | Required. |
 | `organization_name` | string | Required. |
 
 Answers `201` with [SessionBody](#sessionbody-type).
@@ -112,15 +112,15 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `host` | string or null | - |
-| `port` | integer or null | - |
-| `security` | string or null | - |
-| `username` | string or null | - |
-| `password` | string or null | A secret. |
-| `from_address` | string or null | - |
-| `from_name` | string or null | - |
+| Field          | Type            | What      |
+| -------------- | --------------- | --------- |
+| `host`         | string or null  | -         |
+| `port`         | integer or null | -         |
+| `security`     | string or null  | -         |
+| `username`     | string or null  | -         |
+| `password`     | string or null  | A secret. |
+| `from_address` | string or null  | -         |
+| `from_name`    | string or null  | -         |
 
 Answers `200` with [SmtpSettingsBody](#smtpsettingsbody-type).
 
@@ -156,9 +156,9 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `to` | string | Required. |
+| Field | Type   | What      |
+| ----- | ------ | --------- |
+| `to`  | string | Required. |
 
 Answers `200` with [TestEmailBody](#testemailbody-type).
 
@@ -176,10 +176,10 @@ GET /v1/email/account_messages
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `status` | query | string | - |
-| `kind` | query | string | - |
+| Parameter | In    | Type   | What |
+| --------- | ----- | ------ | ---- |
+| `status`  | query | string | -    |
+| `kind`    | query | string | -    |
 
 Answers `200` with [a page](/docs/api/pagination/) of [AccountEmailMessage](#accountemailmessage-type).
 
@@ -241,8 +241,8 @@ GET /v1/backups/{backup_id}
 
 **Who can call it:** A console or CLI sign in with the role `admin` or higher.
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter   | In   | Type         | What      |
+| ----------- | ---- | ------------ | --------- |
 | `backup_id` | path | ID (`bkp_…`) | Required. |
 
 Answers `200` with [BackupBody](#backupbody-type).
@@ -259,8 +259,8 @@ GET /v1/updates/status
 
 **Who can call it:** A console or CLI sign in with the role `admin` or higher.
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter | In    | Type    | What                                                                                                                             |
+| --------- | ----- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `max_age` | query | integer | Reuse the last check when it is younger than this many seconds: 0 to 86400, default 3600. 0 checks again, at most once a minute. |
 
 Answers `200` with [UpdateStatusReport](#updatestatusreport-type).
@@ -273,175 +273,175 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### AccountEmailMessage type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`eml_…`) |
-| `kind` | string |
-| `to` | string |
-| `account_id` | ID (`acc_…`) or null |
+| Field           | Type                 |
+| --------------- | -------------------- |
+| `id`            | ID (`eml_…`)         |
+| `kind`          | string               |
+| `to`            | string               |
+| `account_id`    | ID (`acc_…`) or null |
 | `invitation_id` | ID (`inv_…`) or null |
-| `status` | string |
-| `attempts` | integer |
-| `error` | string or null |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
-| `sent_at` | timestamp or null |
+| `status`        | string               |
+| `attempts`      | integer              |
+| `error`         | string or null       |
+| `created_at`    | timestamp            |
+| `updated_at`    | timestamp            |
+| `sent_at`       | timestamp or null    |
 
 ### BackupBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`bkp_…`) |
-| `kind` | string |
-| `status` | string |
-| `target` | string |
-| `created_at` | timestamp |
-| `started_at` | timestamp or null |
-| `finished_at` | timestamp or null |
-| `expires_at` | timestamp or null |
-| `total_bytes` | integer or null |
-| `database_bytes` | integer or null |
-| `files_bytes` | integer or null |
-| `orvano_version` | string |
-| `failure_reason` | string or null |
-| `requested_by` | [BackupRequesterBody](#backuprequesterbody-type) or null |
-| `restore_command` | string or null |
+| Field             | Type                                                     |
+| ----------------- | -------------------------------------------------------- |
+| `id`              | ID (`bkp_…`)                                             |
+| `kind`            | string                                                   |
+| `status`          | string                                                   |
+| `target`          | string                                                   |
+| `created_at`      | timestamp                                                |
+| `started_at`      | timestamp or null                                        |
+| `finished_at`     | timestamp or null                                        |
+| `expires_at`      | timestamp or null                                        |
+| `total_bytes`     | integer or null                                          |
+| `database_bytes`  | integer or null                                          |
+| `files_bytes`     | integer or null                                          |
+| `orvano_version`  | string                                                   |
+| `failure_reason`  | string or null                                           |
+| `requested_by`    | [BackupRequesterBody](#backuprequesterbody-type) or null |
+| `restore_command` | string or null                                           |
 
 ### BackupRequesterBody type
 
-| Field | Type |
-| --- | --- |
-| `type` | string |
-| `id` | string or null |
+| Field  | Type           |
+| ------ | -------------- |
+| `type` | string         |
+| `id`   | string or null |
 
 ### BackupStatusBody type
 
-| Field | Type |
-| --- | --- |
-| `enabled` | boolean |
-| `target` | string |
-| `location` | string |
-| `schedule` | string |
-| `time_zone` | string |
-| `retention_days` | integer |
-| `next_run_at` | timestamp or null |
-| `running` | [BackupBody](#backupbody-type) or null |
+| Field            | Type                                   |
+| ---------------- | -------------------------------------- |
+| `enabled`        | boolean                                |
+| `target`         | string                                 |
+| `location`       | string                                 |
+| `schedule`       | string                                 |
+| `time_zone`      | string                                 |
+| `retention_days` | integer                                |
+| `next_run_at`    | timestamp or null                      |
+| `running`        | [BackupBody](#backupbody-type) or null |
 | `last_succeeded` | [BackupBody](#backupbody-type) or null |
-| `last_failed` | [BackupBody](#backupbody-type) or null |
+| `last_failed`    | [BackupBody](#backupbody-type) or null |
 
 ### SessionAccount type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`acc_…`) |
-| `email` | string |
-| `name` | string |
-| `created_at` | timestamp |
+| Field        | Type         |
+| ------------ | ------------ |
+| `id`         | ID (`acc_…`) |
+| `email`      | string       |
+| `name`       | string       |
+| `created_at` | timestamp    |
 
 ### SessionBody type
 
-| Field | Type |
-| --- | --- |
-| `session` | [SessionTimes](#sessiontimes-type) |
-| `account` | [SessionAccount](#sessionaccount-type) |
+| Field          | Type                                                     |
+| -------------- | -------------------------------------------------------- |
+| `session`      | [SessionTimes](#sessiontimes-type)                       |
+| `account`      | [SessionAccount](#sessionaccount-type)                   |
 | `organization` | [SessionOrganization](#sessionorganization-type) or null |
-| `role` | string or null |
-| `access` | string |
-| `csrf_token` | string or null |
+| `role`         | string or null                                           |
+| `access`       | string                                                   |
+| `csrf_token`   | string or null                                           |
 
 ### SessionOrganization type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`org_…`) |
-| `name` | string |
-| `slug` | string |
+| Field  | Type         |
+| ------ | ------------ |
+| `id`   | ID (`org_…`) |
+| `name` | string       |
+| `slug` | string       |
 
 ### SessionTimes type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`ses_…`) |
-| `kind` | string |
-| `created_at` | timestamp |
-| `last_seen_at` | timestamp |
-| `idle_expires_at` | timestamp |
-| `expires_at` | timestamp |
+| Field             | Type         |
+| ----------------- | ------------ |
+| `id`              | ID (`ses_…`) |
+| `kind`            | string       |
+| `created_at`      | timestamp    |
+| `last_seen_at`    | timestamp    |
+| `idle_expires_at` | timestamp    |
+| `expires_at`      | timestamp    |
 
 ### SetupCheckItem type
 
-| Field | Type |
-| --- | --- |
-| `id` | string |
-| `required` | boolean |
-| `status` | string |
-| `reason` | string |
-| `detail` | string |
-| `records` | list of [SetupCheckRecord](#setupcheckrecord-type) |
+| Field      | Type                                               |
+| ---------- | -------------------------------------------------- |
+| `id`       | string                                             |
+| `required` | boolean                                            |
+| `status`   | string                                             |
+| `reason`   | string                                             |
+| `detail`   | string                                             |
+| `records`  | list of [SetupCheckRecord](#setupcheckrecord-type) |
 
 ### SetupCheckRecord type
 
-| Field | Type |
-| --- | --- |
-| `name` | string |
-| `type` | string |
+| Field   | Type   |
+| ------- | ------ |
+| `name`  | string |
+| `type`  | string |
 | `value` | string |
 
 ### SetupCheckReport type
 
-| Field | Type |
-| --- | --- |
-| `checked_at` | timestamp |
-| `required` | integer |
-| `passed` | integer |
-| `checks` | list of [SetupCheckItem](#setupcheckitem-type) |
+| Field        | Type                                           |
+| ------------ | ---------------------------------------------- |
+| `checked_at` | timestamp                                      |
+| `required`   | integer                                        |
+| `passed`     | integer                                        |
+| `checks`     | list of [SetupCheckItem](#setupcheckitem-type) |
 
 ### SetupStatus type
 
-| Field | Type |
-| --- | --- |
-| `claimed` | boolean |
+| Field       | Type    |
+| ----------- | ------- |
+| `claimed`   | boolean |
 | `local_dev` | boolean |
 
 ### SmtpSettingsBody type
 
-| Field | Type |
-| --- | --- |
-| `configured` | boolean |
-| `host` | string or null |
-| `port` | integer or null |
-| `security` | string or null |
-| `username` | string or null |
-| `has_password` | boolean |
-| `from_address` | string or null |
-| `from_name` | string or null |
-| `updated_at` | timestamp or null |
+| Field          | Type              |
+| -------------- | ----------------- |
+| `configured`   | boolean           |
+| `host`         | string or null    |
+| `port`         | integer or null   |
+| `security`     | string or null    |
+| `username`     | string or null    |
+| `has_password` | boolean           |
+| `from_address` | string or null    |
+| `from_name`    | string or null    |
+| `updated_at`   | timestamp or null |
 
 ### TestEmailBody type
 
-| Field | Type |
-| --- | --- |
-| `to` | string |
+| Field     | Type              |
+| --------- | ----------------- |
+| `to`      | string            |
 | `sent_at` | timestamp or null |
 
 ### UpdateRelease type
 
-| Field | Type |
-| --- | --- |
-| `version` | string |
+| Field          | Type              |
+| -------------- | ----------------- |
+| `version`      | string            |
 | `published_at` | timestamp or null |
-| `prerelease` | boolean |
-| `release_url` | string |
+| `prerelease`   | boolean           |
+| `release_url`  | string            |
 
 ### UpdateStatusReport type
 
-| Field | Type |
-| --- | --- |
-| `current_version` | string |
-| `check` | string |
-| `status` | string |
-| `reason` | string or null |
-| `checked_at` | timestamp or null |
-| `last_error` | string or null |
-| `latest` | [UpdateRelease](#updaterelease-type) or null |
-| `upgrade_commands` | list of string |
+| Field              | Type                                         |
+| ------------------ | -------------------------------------------- |
+| `current_version`  | string                                       |
+| `check`            | string                                       |
+| `status`           | string                                       |
+| `reason`           | string or null                               |
+| `checked_at`       | timestamp or null                            |
+| `last_error`       | string or null                               |
+| `latest`           | [UpdateRelease](#updaterelease-type) or null |
+| `upgrade_commands` | list of string                               |

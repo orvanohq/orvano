@@ -5,7 +5,7 @@ description: Create a project for each app and environment, register the web and
 
 import Sample from "@/components/Sample.astro";
 
-A project is one app's backend: its own database schema, its own database roles and its own keys. Nothing in one project can reach another. Most teams keep **dev and production as two projects**, so a test never touches real data.
+A project is one app's backend: its own [databases](/docs/database/databases/), users, files, functions, sites and keys. Nothing in one project can reach another. Most teams keep **dev and production as two projects**, so a test never touches real data.
 
 The examples use `https://orvano.example.com`. Put your own server's address in its place.
 
@@ -39,7 +39,7 @@ A web platform lets pages on that origin **read** the project's answers from a b
 
 A platform you add or remove takes effect at once. With more than one Orvano process, the others follow within 30 seconds.
 
-iOS and Android platforms are stored for sign in callbacks, which arrive with a later feature.
+An iOS or Android platform lets [Google and Apple sign in](/docs/start/google-and-apple-sign-in/) come back to your app: only an app you registered may receive the answer.
 
 ## Create a project from code
 
@@ -51,11 +51,11 @@ This sample runs in the browser on the console's own address, so the console ses
 
 Only an admin deletes a project, on its **Settings** page, after typing the project's name exactly. In one database transaction Orvano removes:
 
-- the project's database schema with every table and row in it,
-- its two database roles and anything they own,
+- every database of the project, with all of its tables and rows,
+- its database roles and logins and anything they own,
 - its platforms,
 - its data key, which makes every secret stored for it unreadable,
-- and, a moment later, its signing key.
+- and, a moment later, everything else that belongs to it: its users and keys, files, functions, sites, webhooks, email templates and logs.
 
 **A delete is final.** Nothing keeps a copy; only a backup of the whole instance brings a project back. Afterwards the name is free for a new project.
 

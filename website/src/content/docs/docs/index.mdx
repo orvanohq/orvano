@@ -7,13 +7,31 @@ sidebar:
 
 Orvano is a backend you host yourself. It gives your app auth, a Postgres database, storage, realtime, functions, webhooks, sites and email, and it is built so AI coding agents can use all of it.
 
-:::note
-Orvano is pre alpha. These docs grow with each release.
-:::
-
 ## Start here
 
-- [Install a release](/docs/start/install-a-release/): run a released version on your own server with Docker Compose.
-- [Check your server](/docs/start/check-your-server/): confirm your Orvano server is up and can reach its database.
-- [Known gaps in the alpha](/docs/start/known-gaps/): what the alpha does not have yet, so you can tell a gap from a bug.
+- [Install on a server](/docs/start/install/): one command sets Orvano up on your own Linux server.
+- [Run it on your own machine](/docs/cli/local-dev/): the same stack for development, with `orvano dev`.
+- [Build your first app](/docs/start/first-app/): sign a user up and save a note only they can read.
+- [Connect your coding agent](/docs/start/mcp/): let Claude Code, Cursor or Codex work on your project.
+- [Known gaps](/docs/start/known-gaps/): what Orvano does not have yet, so you can tell a gap from a bug.
+
+## What you can use
+
+| Service                                           | What it does                                                                                                                |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| [Auth](/docs/start/password-sign-in/)             | Sign in with a password, a link, a code, Google or Apple, and sessions your app needs no key for                            |
+| [Database](/docs/database/tables-and-migrations/) | Postgres tables you change with migrations, and [rules](/docs/database/permissions/) that say who reads and writes each row |
+| [Storage](/docs/storage/buckets-files/)           | Files in buckets, with the same rules, resumable uploads and image transforms                                               |
+| [Realtime](/docs/realtime/)                       | Changes to rows and files as they happen, presence and broadcast                                                            |
+| [Functions](/docs/functions/runtimes-and-builds/) | Your own server code in Node.js, Dart or .NET, called over HTTP, by an event or on a schedule                               |
+| [Sites](/docs/sites/static-sites/)                | Static sites and [Next.js](/docs/sites/nextjs/) apps on your own domain                                                     |
+| [Email](/docs/email/sending/)                     | Email to your users through your own SMTP server, with topics and templates                                                 |
+| [Webhooks](/docs/webhooks/)                       | Your project's events, signed and sent to your own address                                                                  |
+
+You reach all of it from the [TypeScript](/docs/sdks/typescript/), [Dart](/docs/sdks/dart/) and [C#](/docs/sdks/csharp/) SDKs, the [command line](/docs/cli/quickstart/), the console, the [HTTP API](/docs/api/overview/) and [MCP](/docs/start/mcp/).
+
+## When you run it
+
+- [Check your server](/docs/start/check-your-server/): confirm it is up and can reach its database.
+- [Settings](/docs/operate/settings/), [backups](/docs/operate/backups/) and [upgrades](/docs/operate/upgrades/).
 - [Orvano on GitHub](https://github.com/orvanohq/orvano): the source, issues and releases.

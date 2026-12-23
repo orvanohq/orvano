@@ -9,7 +9,7 @@ Orvano sends the emails your users need to sign up, sign in and reset a password
 
 ## Set up SMTP
 
-An admin saves the settings in the console under **Instance settings**, **Email**. They hold for every project on the instance.
+An admin saves the settings in the console under **Instance settings**, **Email**. They hold for every project on the instance that has no settings of its own: an admin can give one project its own server on that project's **Email** page, **SMTP** tab, or with `PATCH /v1/email/project_smtp`. [Send email](/docs/email/sending/) says how the two differ.
 
 | Setting      | What to put there                                                                                                      |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
@@ -61,7 +61,7 @@ Write a variable as two braces around its name; spaces inside the braces are fin
 
 ## Edit a template
 
-Open your project's **Auth** page. Under **Email templates**, pick an email, change its subject, HTML or text, and **Save**. The preview beside the editor shows the email with sample values as you type. Orvano refuses a template that uses an unknown variable or leaves out the required one, and a subject longer than one line.
+In your project, open **Auth**, then **Emails**. Under **Email templates**, pick an email, change its subject, HTML or text, and **Save**. The preview beside the editor shows the email with sample values as you type. Orvano refuses a template that uses an unknown variable or leaves out the required one, and a subject longer than one line.
 
 **Reset to default** goes back to Orvano's built in version. **Send test email** sends your saved version, with sample values, to your own account's email address.
 
@@ -71,7 +71,7 @@ Developers and admins can edit templates; viewers can read them.
 
 ## Recent emails
 
-The **Recent emails** list on the Auth page shows every auth email of the last 30 days: when it was queued, which email, the recipient, and its status.
+The **Recent emails** list on the same tab shows every auth email of the last 30 days: when it was queued, which email, the recipient, and its status.
 
 - **Queued**: waiting for its first try, usually under a second.
 - **Sent**: your SMTP server accepted it. Whether it reached the inbox is up to the server and the recipient's provider.

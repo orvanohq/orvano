@@ -13,7 +13,7 @@ Each Orvano release comes with a small bundle: the Compose file, the Caddyfile a
 - Ports 80 and 443 open to the internet, and a domain whose DNS points at the server (or `localhost` to try it on your own machine).
 - About 2 GB of free memory for Orvano, Postgres and Caddy.
 
-Every release is on the [releases page](https://github.com/orvanohq/orvano/releases). Before you start, read [Known gaps in the alpha](/docs/start/known-gaps/) for what the alpha does not have yet. The commands below use `0.3.0-alpha.1`; put the version you want in its place.
+Every release is on the [releases page](https://github.com/orvanohq/orvano/releases). Before you start, read [Known gaps](/docs/start/known-gaps/) for what Orvano does not have yet. The commands below use `0.3.0-alpha.1`; put the version you want in its place.
 
 ## Download and check the bundle
 
@@ -34,12 +34,13 @@ tar -xzf "orvano-deploy-$VERSION.tar.gz" && cd orvano
 
 ## Configure it
 
-Create your settings file from the example, with a database password and a master key. The master key protects the secrets Orvano stores, so back it up apart from the database (see [Secrets encryption](/docs/concepts/secrets-encryption/)):
+Create your settings file from the example, with a database password, a master key and the token `orvano` shares with the function executor. The master key protects the secrets Orvano stores, so back it up apart from the database (see [Secrets encryption](/docs/concepts/secrets-encryption/)):
 
 ```bash
 cp .env.example .env
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> .env
 echo "ORVANO_MASTER_KEY=$(openssl rand -base64 32)" >> .env
+echo "ORVANO_EXECUTOR_TOKEN=$(openssl rand -base64 32)" >> .env
 ```
 
 Then set your domain in `.env`, so Caddy gets a certificate for it:
@@ -48,7 +49,13 @@ Then set your domain in `.env`, so Caddy gets a certificate for it:
 ORVANO_DOMAIN=orvano.example.com
 ```
 
-Leave it unset to serve `localhost` with a certificate from Caddy's own local authority. `.env.example` explains every other setting.
+Leave it unset to serve `localhost` with a certificate from Caddy's own local authority. [Settings](/docs/operate/settings/) explains every other one.
+
+Orvano backs itself up every night to `/opt/orvano/backups` on the server, unless you set `ORVANO_BACKUP_PATH`. Its container runs as user 1654, so make the folder and give it to that user:
+
+```bash
+sudo mkdir -p /opt/orvano/backups && sudo chown 1654:1654 /opt/orvano/backups && sudo chmod 700 /opt/orvano/backups
+```
 
 To host [static sites](/docs/sites/static-sites/), also point a wildcard DNS record at the server for the sites domain, `sites.<ORVANO_DOMAIN>` unless you set `ORVANO_SITES_DOMAIN`:
 
@@ -56,7 +63,7 @@ To host [static sites](/docs/sites/static-sites/), also point a wildcard DNS rec
 *.sites.orvano.example.com.  300  IN  A  203.0.113.10
 ```
 
-Caddy then gets each site's certificate on its first visit. Site files live in the `orvano-sites` volume; back it up with the database.
+Caddy then gets each site's certificate on its first visit. Site files live in the `orvano-sites` volume, which the nightly backup covers.
 
 ### Custom domains
 
@@ -84,7 +91,7 @@ Use a token scoped to the one DNS zone, with DNS edit rights only. Only the `cad
 docker compose up -d --wait
 ```
 
-Compose pulls `ghcr.io/orvanohq/orvano` and `ghcr.io/orvanohq/orvano-executor` at your version, then returns once all four services are healthy. Check it through Caddy:
+Compose pulls `ghcr.io/orvanohq/orvano`, `orvano-executor` and `orvano-caddy` at your version, then returns once all five services are healthy. Check it through Caddy:
 
 ```bash
 curl https://orvano.example.com/healthz
@@ -100,21 +107,15 @@ The `ORVANO_VERSION` line in `.env` is your pin: Compose runs exactly that versi
 ORVANO_VERSION=0.3.0-alpha.1
 ```
 
-To upgrade, read the release notes for the new version first and back up your database:
+The simplest way to upgrade a server you set up by hand is the CLI: install the `orvano` version you want to move to and run it on this folder. It makes a backup first, moves the database, and goes back on its own when that fails:
 
 ```bash
-docker compose exec -T postgres pg_dump -U orvano --no-owner orvano > "orvano-$(date +%F).sql"
+sudo orvano server upgrade --dir "$PWD"
 ```
 
-Then set the new version in `.env` and pull:
+[Upgrades](/docs/operate/upgrades/) explains each step, how to roll one back, and what blocks one. It keeps your `.env` as it is and only adds settings the new version needs.
 
-```bash
-docker compose pull && docker compose up -d --wait
-```
-
-Orvano updates its database schema when it starts. A new release can also change `compose.yaml` or the Caddyfile; when its notes say so, download its bundle and copy your `.env` into the new folder instead.
-
-To roll back, a schema update is not undone by an older version, so restore the backup you took before the upgrade, set `ORVANO_VERSION` back to the version you ran before, and start again. Never run an older version against a database a newer one has already updated.
+Never run an older version against a database a newer one has already updated: Orvano refuses to start on it. To go back, use `sudo orvano server rollback --dir "$PWD"`, or restore a [backup](/docs/operate/backups/) made by the older version.
 
 ## Prereleases
 

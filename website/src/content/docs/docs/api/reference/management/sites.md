@@ -10,32 +10,32 @@ See [static sites](/docs/sites/static-sites/), [Next.js sites](/docs/sites/nextj
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`site.list`](#sitelist) | `GET /v1/sites` |
-| [`site.create`](#sitecreate) | `POST /v1/sites` |
-| [`site.get`](#siteget) | `GET /v1/sites/{site}` |
-| [`site.update`](#siteupdate) | `PATCH /v1/sites/{site}` |
-| [`site.delete`](#sitedelete) | `DELETE /v1/sites/{site}` |
-| [`site.deploy`](#sitedeploy) | `POST /v1/sites/{site}/deploy` |
-| [`site.request_delete`](#siterequest_delete) | `POST /v1/sites/{site}/request_delete` |
-| [`site.rollback`](#siterollback) | `POST /v1/sites/{site}/rollback` |
-| [`site_deployment.list`](#site_deploymentlist) | `GET /v1/sites/{site}/deployments` |
-| [`site_deployment.create`](#site_deploymentcreate) | `POST /v1/sites/{site}/deployments` |
-| [`site_deployment.get`](#site_deploymentget) | `GET /v1/sites/{site}/deployments/{deployment}` |
-| [`site_deployment.logs`](#site_deploymentlogs) | `GET /v1/sites/{site}/deployments/{deployment}/logs` |
+| Operation                                            | Request                                                  |
+| ---------------------------------------------------- | -------------------------------------------------------- |
+| [`site.list`](#sitelist)                             | `GET /v1/sites`                                          |
+| [`site.create`](#sitecreate)                         | `POST /v1/sites`                                         |
+| [`site.get`](#siteget)                               | `GET /v1/sites/{site}`                                   |
+| [`site.update`](#siteupdate)                         | `PATCH /v1/sites/{site}`                                 |
+| [`site.delete`](#sitedelete)                         | `DELETE /v1/sites/{site}`                                |
+| [`site.deploy`](#sitedeploy)                         | `POST /v1/sites/{site}/deploy`                           |
+| [`site.request_delete`](#siterequest_delete)         | `POST /v1/sites/{site}/request_delete`                   |
+| [`site.rollback`](#siterollback)                     | `POST /v1/sites/{site}/rollback`                         |
+| [`site_deployment.list`](#site_deploymentlist)       | `GET /v1/sites/{site}/deployments`                       |
+| [`site_deployment.create`](#site_deploymentcreate)   | `POST /v1/sites/{site}/deployments`                      |
+| [`site_deployment.get`](#site_deploymentget)         | `GET /v1/sites/{site}/deployments/{deployment}`          |
+| [`site_deployment.logs`](#site_deploymentlogs)       | `GET /v1/sites/{site}/deployments/{deployment}/logs`     |
 | [`site_deployment.promote`](#site_deploymentpromote) | `POST /v1/sites/{site}/deployments/{deployment}/promote` |
-| [`site_alias.list`](#site_aliaslist) | `GET /v1/sites/{site}/aliases` |
-| [`site_github_link.get`](#site_github_linkget) | `GET /v1/sites/{site}/github` |
-| [`site_github_link.set`](#site_github_linkset) | `POST /v1/sites/{site}/github` |
-| [`site_github_link.delete`](#site_github_linkdelete) | `DELETE /v1/sites/{site}/github` |
-| [`site_github_link.deploy`](#site_github_linkdeploy) | `POST /v1/sites/{site}/github/deploy` |
-| [`domain.list`](#domainlist) | `GET /v1/domains` |
-| [`domain.create`](#domaincreate) | `POST /v1/domains` |
-| [`domain.get`](#domainget) | `GET /v1/domains/{domain}` |
-| [`domain.update`](#domainupdate) | `PATCH /v1/domains/{domain}` |
-| [`domain.delete`](#domaindelete) | `DELETE /v1/domains/{domain}` |
-| [`domain.verify`](#domainverify) | `POST /v1/domains/{domain}/verify` |
+| [`site_alias.list`](#site_aliaslist)                 | `GET /v1/sites/{site}/aliases`                           |
+| [`site_github_link.get`](#site_github_linkget)       | `GET /v1/sites/{site}/github`                            |
+| [`site_github_link.set`](#site_github_linkset)       | `POST /v1/sites/{site}/github`                           |
+| [`site_github_link.delete`](#site_github_linkdelete) | `DELETE /v1/sites/{site}/github`                         |
+| [`site_github_link.deploy`](#site_github_linkdeploy) | `POST /v1/sites/{site}/github/deploy`                    |
+| [`domain.list`](#domainlist)                         | `GET /v1/domains`                                        |
+| [`domain.create`](#domaincreate)                     | `POST /v1/domains`                                       |
+| [`domain.get`](#domainget)                           | `GET /v1/domains/{domain}`                               |
+| [`domain.update`](#domainupdate)                     | `PATCH /v1/domains/{domain}`                             |
+| [`domain.delete`](#domaindelete)                     | `DELETE /v1/domains/{domain}`                            |
+| [`domain.verify`](#domainverify)                     | `POST /v1/domains/{domain}/verify`                       |
 
 ## site.list
 
@@ -69,12 +69,12 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `name` | string or null | Required. |
-| `env_production` | [SiteEnvVars](#siteenvvars-type) or null | - |
-| `env_preview` | [SiteEnvVars](#siteenvvars-type) or null | - |
-| `framework` | string or null | - |
+| Field            | Type                                     | What      |
+| ---------------- | ---------------------------------------- | --------- |
+| `name`           | string or null                           | Required. |
+| `env_production` | [SiteEnvVars](#siteenvvars-type) or null | -         |
+| `env_preview`    | [SiteEnvVars](#siteenvvars-type) or null | -         |
+| `framework`      | string or null                           | -         |
 
 Answers `201` with [Site](#site-type).
 
@@ -92,9 +92,9 @@ GET /v1/sites/{site}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `sites.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 Answers `200` with [Site](#site-type).
 
@@ -114,17 +114,17 @@ PATCH /v1/sites/{site}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `env_production` | [SiteEnvVars](#siteenvvars-type) or null | - |
-| `env_preview` | [SiteEnvVars](#siteenvvars-type) or null | - |
-| `framework` | string or null | - |
+| Field            | Type                                     | What |
+| ---------------- | ---------------------------------------- | ---- |
+| `env_production` | [SiteEnvVars](#siteenvvars-type) or null | -    |
+| `env_preview`    | [SiteEnvVars](#siteenvvars-type) or null | -    |
+| `framework`      | string or null                           | -    |
 
 Answers `200` with [Site](#site-type).
 
@@ -142,9 +142,9 @@ DELETE /v1/sites/{site}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 Answers `204` with no body.
 
@@ -162,17 +162,17 @@ POST /v1/sites/{site}/deploy
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `files` | list of [DeploySiteFile](#deploysitefile-type) or null | Required. |
-| `fallback` | string or null | - |
-| `promote` | boolean or null | - |
+| Field      | Type                                                   | What      |
+| ---------- | ------------------------------------------------------ | --------- |
+| `files`    | list of [DeploySiteFile](#deploysitefile-type) or null | Required. |
+| `fallback` | string or null                                         | -         |
+| `promote`  | boolean or null                                        | -         |
 
 Answers `201` with [SiteDeployment](#sitedeployment-type).
 
@@ -192,15 +192,15 @@ POST /v1/sites/{site}/request_delete
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `reason` | string or null | - |
+| Field    | Type           | What |
+| -------- | -------------- | ---- |
+| `reason` | string or null | -    |
 
 Answers `200` with [DeleteRequestAnswer](#deleterequestanswer-type).
 
@@ -220,9 +220,9 @@ POST /v1/sites/{site}/rollback
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 Answers `200` with [Site](#site-type).
 
@@ -242,9 +242,9 @@ GET /v1/sites/{site}/deployments
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 Answers `200` with [a page](/docs/api/pagination/) of [SiteDeployment](#sitedeployment-type).
 
@@ -264,16 +264,16 @@ POST /v1/sites/{site}/deployments
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
-| `fallback` | query | string | The file to serve for a path that matches no file and has no dot in its last segment, such as index.html for a single page app. Omit for none. |
-| `promote` | query | boolean | true to send the new deployment to production at once; default false. |
+| Parameter  | In    | Type    | What                                                                                                                                           |
+| ---------- | ----- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `site`     | path  | string  | Required.                                                                                                                                      |
+| `fallback` | query | string  | The file to serve for a path that matches no file and has no dot in its last segment, such as index.html for a single page app. Omit for none. |
+| `promote`  | query | boolean | true to send the new deployment to production at once; default false.                                                                          |
 
 The body is a form (`multipart/form-data`):
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field     | Type | What      |
+| --------- | ---- | --------- |
 | `archive` | file | Required. |
 
 Answers `201` with [SiteDeployment](#sitedeployment-type).
@@ -290,9 +290,9 @@ GET /v1/sites/{site}/deployments/{deployment}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `sites.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter    | In   | Type         | What      |
+| ------------ | ---- | ------------ | --------- |
+| `site`       | path | string       | Required. |
 | `deployment` | path | ID (`sdp_…`) | Required. |
 
 Answers `200` with [SiteDeployment](#sitedeployment-type).
@@ -311,13 +311,13 @@ GET /v1/sites/{site}/deployments/{deployment}/logs
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `sites.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
-| `deployment` | path | ID (`sdp_…`) | Required. |
-| `after` | query | integer | Return lines after this sequence number (0 or more, default 0): pass the last answer's next\_after. |
-| `limit` | query | integer | The most lines to return: 1 to 1000, default 500. |
-| `wait` | query | integer | Seconds to wait for new lines while the build runs: 0 to 25, default 0. |
+| Parameter    | In    | Type         | What                                                                                                |
+| ------------ | ----- | ------------ | --------------------------------------------------------------------------------------------------- |
+| `site`       | path  | string       | Required.                                                                                           |
+| `deployment` | path  | ID (`sdp_…`) | Required.                                                                                           |
+| `after`      | query | integer      | Return lines after this sequence number (0 or more, default 0): pass the last answer's next\_after. |
+| `limit`      | query | integer      | The most lines to return: 1 to 1000, default 500.                                                   |
+| `wait`       | query | integer      | Seconds to wait for new lines while the build runs: 0 to 25, default 0.                             |
 
 Answers `200` with [FunctionBuildLogPage](#functionbuildlogpage-type).
 
@@ -337,9 +337,9 @@ POST /v1/sites/{site}/deployments/{deployment}/promote
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter    | In   | Type         | What      |
+| ------------ | ---- | ------------ | --------- |
+| `site`       | path | string       | Required. |
 | `deployment` | path | ID (`sdp_…`) | Required. |
 
 Answers `200` with [Site](#site-type).
@@ -360,9 +360,9 @@ GET /v1/sites/{site}/aliases
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 Answers `200` with [a page](/docs/api/pagination/) of [SiteAlias](#sitealias-type).
 
@@ -378,9 +378,9 @@ GET /v1/sites/{site}/github
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 Answers `200` with [SiteGitHubLink](#sitegithublink-type).
 
@@ -398,18 +398,18 @@ POST /v1/sites/{site}/github
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `repository` | string or null | Required. |
+| Field               | Type           | What      |
+| ------------------- | -------------- | --------- |
+| `repository`        | string or null | Required. |
 | `production_branch` | string or null | Required. |
-| `folder` | string or null | - |
-| `previews` | string or null | - |
+| `folder`            | string or null | -         |
+| `previews`          | string or null | -         |
 
 Answers `200` with [SiteGitHubLink](#sitegithublink-type).
 
@@ -427,9 +427,9 @@ DELETE /v1/sites/{site}/github
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 Answers `204` with no body.
 
@@ -447,15 +447,15 @@ POST /v1/sites/{site}/github/deploy
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `site` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `site`    | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `branch` | string or null | - |
+| Field    | Type           | What |
+| -------- | -------------- | ---- |
+| `branch` | string or null | -    |
 
 Answers `200` with [SiteGitHubDeploy](#sitegithubdeploy-type).
 
@@ -491,10 +491,10 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `domain` | string or null | Required. |
-| `target` | [DomainTargetRequest](#domaintargetrequest-type) or null | - |
+| Field    | Type                                                     | What      |
+| -------- | -------------------------------------------------------- | --------- |
+| `domain` | string or null                                           | Required. |
+| `target` | [DomainTargetRequest](#domaintargetrequest-type) or null | -         |
 
 Answers `201` with [Domain](#domain-type).
 
@@ -510,9 +510,9 @@ GET /v1/domains/{domain}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `domain` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `domain`  | path | string | Required. |
 
 Answers `200` with [Domain](#domain-type).
 
@@ -530,15 +530,15 @@ PATCH /v1/domains/{domain}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `domain` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `domain`  | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `target` | [DomainTargetRequest](#domaintargetrequest-type) or null | - |
+| Field    | Type                                                     | What |
+| -------- | -------------------------------------------------------- | ---- |
+| `target` | [DomainTargetRequest](#domaintargetrequest-type) or null | -    |
 
 Answers `200` with [Domain](#domain-type).
 
@@ -556,9 +556,9 @@ DELETE /v1/domains/{domain}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `domain` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `domain`  | path | string | Required. |
 
 Answers `204` with no body.
 
@@ -576,9 +576,9 @@ POST /v1/domains/{domain}/verify
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `domain` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `domain`  | path | string | Required. |
 
 Answers `200` with [Domain](#domain-type).
 
@@ -594,87 +594,87 @@ One of `system`, `account`, `user`, `api_key`, `agent`, `anonymous`, `function`.
 
 ### DeleteRequestAnswer type
 
-| Field | Type |
-| --- | --- |
+| Field              | Type                                             |
+| ------------------ | ------------------------------------------------ |
 | `pending_approval` | [PendingApprovalBody](#pendingapprovalbody-type) |
 
 ### DeploySiteFile type
 
-| Field | Type | What |
-| --- | --- | --- |
-| `path` | string or null | - |
-| `content` | string or null | - |
+| Field      | Type           | What             |
+| ---------- | -------------- | ---------------- |
+| `path`     | string or null | -                |
+| `content`  | string or null | -                |
 | `encoding` | string or null | May be left out. |
 
 ### Domain type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`dom_…`) |
-| `domain` | string |
-| `url` | string |
-| `status` | string |
-| `active` | boolean |
-| `target` | [DomainTarget](#domaintarget-type) or null |
+| Field          | Type                                           |
+| -------------- | ---------------------------------------------- |
+| `id`           | ID (`dom_…`)                                   |
+| `domain`       | string                                         |
+| `url`          | string                                         |
+| `status`       | string                                         |
+| `active`       | boolean                                        |
+| `target`       | [DomainTarget](#domaintarget-type) or null     |
 | `verification` | [DomainVerification](#domainverification-type) |
-| `routing` | list of [RoutingRecord](#routingrecord-type) |
-| `verified_at` | timestamp or null |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
+| `routing`      | list of [RoutingRecord](#routingrecord-type)   |
+| `verified_at`  | timestamp or null                              |
+| `created_at`   | timestamp                                      |
+| `updated_at`   | timestamp                                      |
 
 ### DomainTarget type
 
-| Field | Type |
-| --- | --- |
-| `kind` | string |
-| `site` | string or null |
+| Field           | Type                 |
+| --------------- | -------------------- |
+| `kind`          | string               |
+| `site`          | string or null       |
 | `deployment_id` | ID (`sdp_…`) or null |
-| `function` | string or null |
+| `function`      | string or null       |
 
 ### DomainTargetRequest type
 
-| Field | Type | What |
-| --- | --- | --- |
-| `site` | string or null | May be left out. |
+| Field           | Type                 | What             |
+| --------------- | -------------------- | ---------------- |
+| `site`          | string or null       | May be left out. |
 | `deployment_id` | ID (`sdp_…`) or null | May be left out. |
-| `function` | string or null | May be left out. |
+| `function`      | string or null       | May be left out. |
 
 ### DomainVerification type
 
-| Field | Type |
-| --- | --- |
-| `record_name` | string |
-| `record_type` | string |
-| `record_value` | string |
-| `checked_at` | timestamp or null |
-| `result` | string or null |
+| Field           | Type              |
+| --------------- | ----------------- |
+| `record_name`   | string            |
+| `record_type`   | string            |
+| `record_value`  | string            |
+| `checked_at`    | timestamp or null |
+| `result`        | string or null    |
 | `failing_since` | timestamp or null |
 | `next_check_at` | timestamp or null |
 
 ### EventActor type
 
-| Field | Type |
-| --- | --- |
+| Field  | Type                         |
+| ------ | ---------------------------- |
 | `type` | [ActorType](#actortype-type) |
-| `id` | string or null |
+| `id`   | string or null               |
 
 ### FunctionBuildLogLine type
 
-| Field | Type |
-| --- | --- |
-| `seq` | integer |
+| Field    | Type                                                   |
+| -------- | ------------------------------------------------------ |
+| `seq`    | integer                                                |
 | `stream` | [FunctionBuildLogSource](#functionbuildlogsource-type) |
-| `text` | string |
-| `at` | timestamp |
+| `text`   | string                                                 |
+| `at`     | timestamp                                              |
 
 ### FunctionBuildLogPage type
 
-| Field | Type |
-| --- | --- |
-| `lines` | list of [FunctionBuildLogLine](#functionbuildlogline-type) |
-| `next_after` | integer |
-| `done` | boolean |
-| `truncated` | boolean |
+| Field        | Type                                                       |
+| ------------ | ---------------------------------------------------------- |
+| `lines`      | list of [FunctionBuildLogLine](#functionbuildlogline-type) |
+| `next_after` | integer                                                    |
+| `done`       | boolean                                                    |
+| `truncated`  | boolean                                                    |
 
 ### FunctionBuildLogSource type
 
@@ -682,90 +682,90 @@ One of `stdout`, `stderr`, `system`.
 
 ### PendingApprovalBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`apr_…`) |
-| `status` | string |
-| `expires_at` | timestamp |
+| Field        | Type         |
+| ------------ | ------------ |
+| `id`         | ID (`apr_…`) |
+| `status`     | string       |
+| `expires_at` | timestamp    |
 
 ### RoutingRecord type
 
-| Field | Type |
-| --- | --- |
-| `record_type` | string |
+| Field          | Type   |
+| -------------- | ------ |
+| `record_type`  | string |
 | `record_value` | string |
 
 ### Site type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`sit_…`) |
-| `name` | string |
-| `url` | string or null |
-| `production_deployment_id` | ID (`sdp_…`) or null |
-| `previous_production_deployment_id` | ID (`sdp_…`) or null |
-| `env_production` | [SiteEnvVars](#siteenvvars-type) |
-| `env_preview` | [SiteEnvVars](#siteenvvars-type) |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
-| `framework` | string |
-| `env_withheld` | boolean |
+| Field                               | Type                             |
+| ----------------------------------- | -------------------------------- |
+| `id`                                | ID (`sit_…`)                     |
+| `name`                              | string                           |
+| `url`                               | string or null                   |
+| `production_deployment_id`          | ID (`sdp_…`) or null             |
+| `previous_production_deployment_id` | ID (`sdp_…`) or null             |
+| `env_production`                    | [SiteEnvVars](#siteenvvars-type) |
+| `env_preview`                       | [SiteEnvVars](#siteenvvars-type) |
+| `created_at`                        | timestamp                        |
+| `updated_at`                        | timestamp                        |
+| `framework`                         | string                           |
+| `env_withheld`                      | boolean                          |
 
 ### SiteAlias type
 
-| Field | Type |
-| --- | --- |
-| `label` | string |
-| `url` | string or null |
-| `kind` | string |
-| `branch` | string |
-| `pull_request` | integer or null |
+| Field           | Type                 |
+| --------------- | -------------------- |
+| `label`         | string               |
+| `url`           | string or null       |
+| `kind`          | string               |
+| `branch`        | string               |
+| `pull_request`  | integer or null      |
 | `deployment_id` | ID (`sdp_…`) or null |
-| `closed` | boolean |
-| `updated_at` | timestamp |
+| `closed`        | boolean              |
+| `updated_at`    | timestamp            |
 
 ### SiteDeployment type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`sdp_…`) |
-| `site_id` | ID (`sit_…`) |
-| `site` | string |
-| `url` | string or null |
-| `production` | boolean |
-| `archive_format` | string |
-| `file_count` | integer |
-| `total_bytes` | integer |
-| `fallback` | string or null |
-| `created_by` | [EventActor](#eventactor-type) |
-| `created_at` | timestamp |
-| `kind` | string |
-| `status` | string |
-| `failure` | [SiteDeploymentFailure](#sitedeploymentfailure-type) or null |
-| `promote_on_ready` | boolean |
-| `started_at` | timestamp or null |
-| `finished_at` | timestamp or null |
-| `log_lines` | integer |
-| `log_truncated` | boolean |
-| `source` | string |
-| `git` | [SiteDeploymentGit](#sitedeploymentgit-type) or null |
+| Field              | Type                                                         |
+| ------------------ | ------------------------------------------------------------ |
+| `id`               | ID (`sdp_…`)                                                 |
+| `site_id`          | ID (`sit_…`)                                                 |
+| `site`             | string                                                       |
+| `url`              | string or null                                               |
+| `production`       | boolean                                                      |
+| `archive_format`   | string                                                       |
+| `file_count`       | integer                                                      |
+| `total_bytes`      | integer                                                      |
+| `fallback`         | string or null                                               |
+| `created_by`       | [EventActor](#eventactor-type)                               |
+| `created_at`       | timestamp                                                    |
+| `kind`             | string                                                       |
+| `status`           | string                                                       |
+| `failure`          | [SiteDeploymentFailure](#sitedeploymentfailure-type) or null |
+| `promote_on_ready` | boolean                                                      |
+| `started_at`       | timestamp or null                                            |
+| `finished_at`      | timestamp or null                                            |
+| `log_lines`        | integer                                                      |
+| `log_truncated`    | boolean                                                      |
+| `source`           | string                                                       |
+| `git`              | [SiteDeploymentGit](#sitedeploymentgit-type) or null         |
 
 ### SiteDeploymentFailure type
 
-| Field | Type |
-| --- | --- |
-| `reason` | string |
+| Field       | Type            |
+| ----------- | --------------- |
+| `reason`    | string          |
 | `exit_code` | integer or null |
 
 ### SiteDeploymentGit type
 
-| Field | Type |
-| --- | --- |
-| `repository` | string |
-| `branch` | string |
-| `commit` | string |
-| `pushed_at` | timestamp |
-| `target` | string |
+| Field        | Type      |
+| ------------ | --------- |
+| `repository` | string    |
+| `branch`     | string    |
+| `commit`     | string    |
+| `pushed_at`  | timestamp |
+| `target`     | string    |
 
 ### SiteEnvVars type
 
@@ -773,32 +773,32 @@ A JSON object whose fields depend on your project.
 
 ### SiteGitHubDeploy type
 
-| Field | Type |
-| --- | --- |
+| Field    | Type   |
+| -------- | ------ |
 | `branch` | string |
 | `commit` | string |
 | `target` | string |
 
 ### SiteGitHubLastDeployment type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`sdp_…`) |
-| `status` | string |
-| `git` | [SiteDeploymentGit](#sitedeploymentgit-type) |
-| `created_at` | timestamp |
+| Field        | Type                                         |
+| ------------ | -------------------------------------------- |
+| `id`         | ID (`sdp_…`)                                 |
+| `status`     | string                                       |
+| `git`        | [SiteDeploymentGit](#sitedeploymentgit-type) |
+| `created_at` | timestamp                                    |
 
 ### SiteGitHubLink type
 
-| Field | Type |
-| --- | --- |
-| `site_id` | ID (`sit_…`) |
-| `site` | string |
-| `repository_id` | integer |
-| `repository` | string |
-| `production_branch` | string |
-| `folder` | string |
-| `previews` | string |
-| `last_deployment` | [SiteGitHubLastDeployment](#sitegithublastdeployment-type) or null |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
+| Field               | Type                                                               |
+| ------------------- | ------------------------------------------------------------------ |
+| `site_id`           | ID (`sit_…`)                                                       |
+| `site`              | string                                                             |
+| `repository_id`     | integer                                                            |
+| `repository`        | string                                                             |
+| `production_branch` | string                                                             |
+| `folder`            | string                                                             |
+| `previews`          | string                                                             |
+| `last_deployment`   | [SiteGitHubLastDeployment](#sitegithublastdeployment-type) or null |
+| `created_at`        | timestamp                                                          |
+| `updated_at`        | timestamp                                                          |

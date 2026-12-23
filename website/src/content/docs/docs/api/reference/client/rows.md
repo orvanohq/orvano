@@ -10,15 +10,15 @@ Rows of your tables, decided by the [table's rules](/docs/database/permissions/)
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`row.list`](#rowlist) | `GET /v1/db/{database}/{table}` |
-| [`row.create`](#rowcreate) | `POST /v1/db/{database}/{table}` |
-| [`row.create_many`](#rowcreate_many) | `POST /v1/db/{database}/{table}/bulk` |
-| [`row.count`](#rowcount) | `GET /v1/db/{database}/{table}/count` |
-| [`row.get`](#rowget) | `GET /v1/db/{database}/{table}/{row_id}` |
-| [`row.update`](#rowupdate) | `PATCH /v1/db/{database}/{table}/{row_id}` |
-| [`row.delete`](#rowdelete) | `DELETE /v1/db/{database}/{table}/{row_id}` |
+| Operation                            | Request                                     |
+| ------------------------------------ | ------------------------------------------- |
+| [`row.list`](#rowlist)               | `GET /v1/db/{database}/{table}`             |
+| [`row.create`](#rowcreate)           | `POST /v1/db/{database}/{table}`            |
+| [`row.create_many`](#rowcreate_many) | `POST /v1/db/{database}/{table}/bulk`       |
+| [`row.count`](#rowcount)             | `GET /v1/db/{database}/{table}/count`       |
+| [`row.get`](#rowget)                 | `GET /v1/db/{database}/{table}/{row_id}`    |
+| [`row.update`](#rowupdate)           | `PATCH /v1/db/{database}/{table}/{row_id}`  |
+| [`row.delete`](#rowdelete)           | `DELETE /v1/db/{database}/{table}/{row_id}` |
 
 ## row.list
 
@@ -32,13 +32,13 @@ GET /v1/db/{database}/{table}
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `filter` | query | string | Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is\_null.true. Quote a value holding , ( ) or " in double quotes. |
-| `sort` | query | string | Up to 3 columns separated by commas, each with a leading - for descending, such as -created\_at,title. Rows tie break on id. |
-| `select` | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
+| Parameter  | In    | Type   | What                                                                                                                                                                |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                                   |
+| `table`    | path  | string | Required.                                                                                                                                                           |
+| `filter`   | query | string | Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is\_null.true. Quote a value holding , ( ) or " in double quotes. |
+| `sort`     | query | string | Up to 3 columns separated by commas, each with a leading - for descending, such as -created\_at,title. Rows tie break on id.                                        |
+| `select`   | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields).              |
 
 Answers `200` with [a page](/docs/api/pagination/) of [DbRow](#dbrow-type).
 
@@ -56,11 +56,11 @@ POST /v1/db/{database}/{table}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `select` | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
+| Parameter  | In    | Type   | What                                                                                                                                                   |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                      |
+| `table`    | path  | string | Required.                                                                                                                                              |
+| `select`   | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
 
 The body is a JSON object with the fields to write.
 
@@ -80,16 +80,16 @@ POST /v1/db/{database}/{table}/bulk
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `select` | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
+| Parameter  | In    | Type   | What                                                                                                                                                   |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                      |
+| `table`    | path  | string | Required.                                                                                                                                              |
+| `select`   | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field  | Type                         | What      |
+| ------ | ---------------------------- | --------- |
 | `rows` | list of [DbRow](#dbrow-type) | Required. |
 
 Answers `201` with [DbRowBulkResult](#dbrowbulkresult-type).
@@ -106,11 +106,11 @@ GET /v1/db/{database}/{table}/count
 
 **Who can call it:** A signed in user, or an API key or agent token with the scope `database.read`. Guests may call it too: rules and settings decide what they get. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `filter` | query | string | Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is\_null.true. Quote a value holding , ( ) or " in double quotes. |
+| Parameter  | In    | Type   | What                                                                                                                                                                |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                                   |
+| `table`    | path  | string | Required.                                                                                                                                                           |
+| `filter`   | query | string | Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is\_null.true. Quote a value holding , ( ) or " in double quotes. |
 
 Answers `200` with [DbRowCount](#dbrowcount-type).
 
@@ -126,12 +126,12 @@ GET /v1/db/{database}/{table}/{row_id}
 
 **Who can call it:** A signed in user, or an API key or agent token with the scope `database.read`. Guests may call it too: rules and settings decide what they get. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `row_id` | path | string | Required. |
-| `select` | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
+| Parameter  | In    | Type   | What                                                                                                                                                   |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                      |
+| `table`    | path  | string | Required.                                                                                                                                              |
+| `row_id`   | path  | string | Required.                                                                                                                                              |
+| `select`   | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
 
 Answers `200` with [DbRow](#dbrow-type).
 
@@ -149,12 +149,12 @@ PATCH /v1/db/{database}/{table}/{row_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `row_id` | path | string | Required. |
-| `select` | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
+| Parameter  | In    | Type   | What                                                                                                                                                   |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                      |
+| `table`    | path  | string | Required.                                                                                                                                              |
+| `row_id`   | path  | string | Required.                                                                                                                                              |
+| `select`   | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
 
 The body is a JSON object with the fields to write.
 
@@ -174,11 +174,11 @@ DELETE /v1/db/{database}/{table}/{row_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What                                                                                                              |
+| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `row_id` | path | string | Required. |
+| `table`    | path | string | Required.                                                                                                         |
+| `row_id`   | path | string | Required.                                                                                                         |
 
 Answers `204` with no body.
 
@@ -194,12 +194,12 @@ A JSON object whose fields depend on your project.
 
 ### DbRowBulkResult type
 
-| Field | Type |
-| --- | --- |
+| Field  | Type                         |
+| ------ | ---------------------------- |
 | `data` | list of [DbRow](#dbrow-type) |
 
 ### DbRowCount type
 
-| Field | Type |
-| --- | --- |
+| Field   | Type    |
+| ------- | ------- |
 | `count` | integer |

@@ -64,6 +64,8 @@ scrape_configs:
       - targets: ["orvano:9464"]
 ```
 
+The `orvano server` commands start the stack from `compose.yaml` alone, so after `init`, `upgrade`, `rollback` or `restore` run `sudo docker compose up -d` in the folder once more for your override to count again.
+
 If your Prometheus runs on the server itself but outside Compose, publish the port to loopback only, with `"127.0.0.1:9464:9464"` under the `orvano` service in your `compose.override.yaml`, and scrape `127.0.0.1:9464`. Never bind it to a public address.
 
 ### What it measures

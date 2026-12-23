@@ -10,8 +10,8 @@ Runs a function as the caller. [Calling functions](/docs/functions/calling-funct
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
+| Operation                            | Request                                |
+| ------------------------------------ | -------------------------------------- |
 | [`function.invoke`](#functioninvoke) | `POST /v1/functions/{function}/invoke` |
 
 ## function.invoke
@@ -26,20 +26,20 @@ POST /v1/functions/{function}/invoke
 
 Takes [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `function` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `method` | string or null | - |
-| `path` | string or null | - |
-| `query` | string or null | - |
-| `headers` | [FunctionHeaders](#functionheaders-type) or null | - |
-| `body` | string or null | - |
-| `body_encoding` | [FunctionBodyEncoding](#functionbodyencoding-type) or null | - |
+| Field           | Type                                                       | What |
+| --------------- | ---------------------------------------------------------- | ---- |
+| `method`        | string or null                                             | -    |
+| `path`          | string or null                                             | -    |
+| `query`         | string or null                                             | -    |
+| `headers`       | [FunctionHeaders](#functionheaders-type) or null           | -    |
+| `body`          | string or null                                             | -    |
+| `body_encoding` | [FunctionBodyEncoding](#functionbodyencoding-type) or null | -    |
 
 Answers `200` with [FunctionCallResult](#functioncallresult-type).
 
@@ -57,15 +57,15 @@ One of `utf8`, `base64`.
 
 ### FunctionCallResult type
 
-| Field | Type |
-| --- | --- |
-| `run_id` | ID (`run_…`) or null |
-| `status` | integer or null |
-| `headers` | [FunctionHeaders](#functionheaders-type) or null |
-| `body` | string or null |
+| Field           | Type                                               |
+| --------------- | -------------------------------------------------- |
+| `run_id`        | ID (`run_…`) or null                               |
+| `status`        | integer or null                                    |
+| `headers`       | [FunctionHeaders](#functionheaders-type) or null   |
+| `body`          | string or null                                     |
 | `body_encoding` | [FunctionBodyEncoding](#functionbodyencoding-type) |
-| `duration_ms` | integer |
-| `cold_start` | boolean |
+| `duration_ms`   | integer                                            |
+| `cold_start`    | boolean                                            |
 
 ### FunctionHeaders type
 

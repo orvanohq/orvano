@@ -17,7 +17,7 @@ internal static class Problems
 {
     public static Problem Build(ErrorDefinition error, string? detail) => new(
         error.Type, error.Title, error.Status, error.Code, detail ?? error.Description, error.DefaultHint,
-        "https://orvano.dev" + (error.DocsPath ?? "/docs/reference/errors/"), RequestId.New(), null);
+        "https://orvano.dev" + (error.DocsPath ?? "/docs/api/errors/"), RequestId.New(), null);
 
     public static async Task WriteAsync(HttpContext context, ErrorDefinition error, string? detail = null)
     {

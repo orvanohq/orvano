@@ -44,7 +44,7 @@ The examples use `https://orvano.example.com`. Put your own server's address in 
 
 ## Who may read it
 
-Only **admins** read the audit log: on the **Audit log** page of the console, and through the API with their console session. Developers and viewers are refused with `403` `auth.role_required`, and an API key with `403` `auth.forbidden`. Agents will read it once agent tokens exist.
+Only **admins** read the audit log: on the **Audit log** page of the console, and through the API with their console session. Developers and viewers are refused with `403` `auth.role_required`, and an API key with `403` `auth.forbidden`. An [agent](/docs/start/agent-tokens/) reads only the events of its own token, at `GET /v1/agent_token/audit_events`.
 
 ## Filter the list
 

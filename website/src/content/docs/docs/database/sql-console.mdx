@@ -5,7 +5,7 @@ description: Run one read only SQL query on a project's tables from the console,
 
 import Sample from "@/components/Sample.astro";
 
-The **SQL console** runs one query you write on a project's tables and shows the rows. It is for looking: a count, a join, a check on what an app wrote. It never changes anything. To change a table's shape you plan a [migration](/docs/database/tables-and-migrations/), and to change rows you use the [Rows API](/docs/database/rows/).
+The **SQL console** runs one query you write on the tables of one [database](/docs/database/databases/) of a project and shows the rows. It is for looking: a count, a join, a check on what an app wrote. It never changes anything. To change a table's shape you plan a [migration](/docs/database/tables-and-migrations/), and to change rows you use the [Rows API](/docs/database/rows/).
 
 Developers and admins can run queries. Viewers, API keys, app users and agent tokens cannot.
 
@@ -30,11 +30,11 @@ One query that starts with `SELECT`, `WITH`, `VALUES` or `TABLE`, up to 100,000 
 - A second statement, or any `;` left inside the text (even in a string), answers `db.sql_not_a_query`.
 - `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `SET`, `COMMIT`, `EXPLAIN` and every other command answer `db.sql_not_a_query`.
 
-The query reads every row of the project's tables, whatever the tables' [permissions](/docs/database/permissions/) say: the console is for the team, not for app users.
+The query reads every row of the database's tables, whatever the tables' [permissions](/docs/database/permissions/) say: the console is for the team, not for app users.
 
 ## The walls
 
-The text check is only the first wall. Each project has its own Postgres login for the console, `prj_…_sql`, which can only `SELECT` from that project's tables. It cannot write, create, call another project's tables or read Orvano's own schemas, and it is a member of no other role. Every run opens a new connection as that login, inside a `READ ONLY` transaction that is rolled back at the end, so a write that gets past the text check still fails (`db.sql_read_only` or `db.sql_failed`), and anything a query sets dies with the connection.
+The text check is only the first wall. Each database has its own Postgres login for the console, `prj_…_sql`, which can only `SELECT` from that database's tables. It cannot write, create, read another database or project, or read Orvano's own schemas, and it is a member of no other role. Every run opens a new connection as that login, inside a `READ ONLY` transaction that is rolled back at the end, so a write that gets past the text check still fails (`db.sql_read_only` or `db.sql_failed`), and anything a query sets dies with the connection.
 
 | Limit             | Value                                                                                                                             |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |

@@ -68,4 +68,6 @@ Attach `orvano-strip` to the Orvano router, through the platform's custom labels
 
 ## Updates and backups
 
-Upgrade by changing `ORVANO_VERSION` and deploying again, after reading the release notes and backing up the database ([Install a release](/docs/start/install-a-release/#pin-upgrade-and-roll-back)). When a release changes `compose.yaml`, take the new file and delete its `caddy` service again. Back up the database, the `orvano-storage` volume and your settings, `ORVANO_MASTER_KEY` above all.
+Upgrade by changing `ORVANO_VERSION` and deploying again, after reading the release notes and backing up. When a release changes `compose.yaml`, take the new file and delete its `caddy` service again.
+
+Orvano backs itself up every night here too, to `ORVANO_BACKUP_PATH` on the server or to an S3 bucket: see [Backups and restore](/docs/operate/backups/). The `orvano server` commands do not manage a stack that a platform runs. Keep a copy of your settings somewhere else, `ORVANO_MASTER_KEY` above all.

@@ -124,7 +124,7 @@ These values are **public**: anyone who opens the site can read them. Never put 
 | `Sites:Uploads:MaxStoredMbPerProject`             | 5,120   | Bytes stored for all the project's sites.     |
 | `Sites:Uploads:MaxConcurrent` and `...PerProject` | 4 and 2 | Uploads at once on a server and in a project. |
 
-A file is stored once per site by its content, so redeploying a site where little changed stores little. Deployments are kept until their site is deleted; pruning old previews comes in a later release. An archive over a cap answers `413` `site_deployment.archive_too_large` naming the setting, a broken archive (a link, a path with `..`, a duplicate path) `422` `site_deployment.archive_invalid` naming the rule, and a full project `409` `site.storage_limit_reached`. Two uploads to one site at once: the second answers `429` `site_deployment.upload_busy`; try again in a few seconds.
+A file is stored once per site by its content, so redeploying a site where little changed stores little. Deployments you upload are kept until their site is deleted. Old previews [from GitHub](/docs/sites/github-deploys/) are removed once a day when nothing uses them any more. An archive over a cap answers `413` `site_deployment.archive_too_large` naming the setting, a broken archive (a link, a path with `..`, a duplicate path) `422` `site_deployment.archive_invalid` naming the rule, and a full project `409` `site.storage_limit_reached`. Two uploads to one site at once: the second answers `429` `site_deployment.upload_busy`; try again in a few seconds.
 
 ## Set up the sites domain
 
@@ -142,6 +142,6 @@ Site files live in the `orvano-sites` volume (`ORVANO_SITES_PATH`); back it up w
 
 Site pages run on their own host names, apart from the console and the API: a request to a site address never reaches `/v1`, `/console`, `/mcp` or any other Orvano route, no credential is read there, and nothing there sets a cookie. The console's cookies are `__Host-` cookies, which a site page can neither read nor overwrite. Sites of different projects share the sites domain, so cookies your own apps set on a parent domain could be seen by other sites; for full cookie isolation, use a sites domain on its own registered domain, such as `example-sites.com`.
 
-## Not here yet
+## Who may deploy
 
-API keys for sites come in a later release. The console's pages are on [Sites in the console](/docs/sites/console/).
+Developers and admins deploy, from the console, the CLI or [GitHub](/docs/sites/github-deploys/), and so does an [agent token](/docs/start/agent-tokens/) with `sites.write`. A server key cannot: in CI, sign the CLI in with an agent token. [Sites in the console](/docs/sites/console/) shows the console's pages.

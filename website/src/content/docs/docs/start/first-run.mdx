@@ -7,11 +7,13 @@ import Sample from "@/components/Sample.astro";
 
 A new Orvano server has no accounts. The first person to visit it creates the admin account, and to make sure that person is you, Orvano asks for a setup token that only someone who can read the server's logs has.
 
+When you installed with the [install command](/docs/start/install/), `orvano server init` has claimed the instance for you already: go straight to [Sign in and out](#sign-in-and-out).
+
 The examples use `https://orvano.example.com`. Put your own server's address in its place.
 
 ## Find the setup token
 
-While nobody has claimed the instance, every start of `orvano` writes one warning line with a new setup token. On a Compose install, from the `deploy` folder:
+While nobody has claimed the instance, every start of `orvano` writes one warning line with a new setup token. From the folder that holds your `compose.yaml`:
 
 ```bash
 docker compose logs orvano | grep "setup token"
@@ -23,7 +25,7 @@ The token lives in memory only, so a restart makes a new one. Once the instance 
 
 ### Choose the token ahead
 
-An install script can set the token itself, so it can print it for you. Put it in `deploy/.env` before the first start:
+An install script can set the token itself, so it can print it for you. Put it in the `.env` beside your `compose.yaml` before the first start:
 
 ```bash
 echo "ORVANO_SETUP_TOKEN=$(openssl rand -hex 20 | tr a-f A-F)" >> .env
@@ -41,6 +43,8 @@ Open `https://orvano.example.com/console/`. On an unclaimed instance every conso
 - your organization's name.
 
 You are signed in at once, and the console finishes setting up your organization in a moment. Nobody can claim the instance again.
+
+Next, open **Instance settings** and run the [setup check](/docs/start/setup-check/). It looks at your domain, HTTPS, email, backups and more, and says how to fix what is not ready.
 
 You can ask any server whether it has its admin yet, with no key:
 

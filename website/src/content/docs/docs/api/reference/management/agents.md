@@ -10,27 +10,27 @@ What the AI area of the console is built on. See [agent tokens](/docs/start/agen
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`agent_token.list`](#agent_tokenlist) | `GET /v1/agent_tokens` |
-| [`agent_token.create`](#agent_tokencreate) | `POST /v1/agent_tokens` |
-| [`agent_token.get`](#agent_tokenget) | `GET /v1/agent_tokens/{agent_token_id}` |
-| [`agent_token.revoke`](#agent_tokenrevoke) | `DELETE /v1/agent_tokens/{agent_token_id}` |
-| [`agent_activity.list`](#agent_activitylist) | `GET /v1/agent_activity` |
-| [`approval.list`](#approvallist) | `GET /v1/approvals` |
-| [`approval.count_pending`](#approvalcount_pending) | `GET /v1/approvals/count` |
-| [`approval.get`](#approvalget) | `GET /v1/approvals/{approval_id}` |
-| [`approval.approve`](#approvalapprove) | `POST /v1/approvals/{approval_id}/approve` |
-| [`approval.reject`](#approvalreject) | `POST /v1/approvals/{approval_id}/reject` |
-| [`agent_authorization.get`](#agent_authorizationget) | `GET /v1/agent_authorization` |
-| [`agent_authorization.approve`](#agent_authorizationapprove) | `POST /v1/agent_authorization/approve` |
-| [`agent_authorization.deny`](#agent_authorizationdeny) | `POST /v1/agent_authorization/deny` |
-| [`mcp_setup.get`](#mcp_setupget) | `GET /v1/mcp_setup` |
-| [`doc.list`](#doclist) | `GET /v1/docs` |
-| [`doc.get`](#docget) | `GET /v1/docs/page` |
-| [`doc.search`](#docsearch) | `GET /v1/docs/search` |
-| [`skill.list`](#skilllist) | `GET /v1/skills` |
-| [`skill.get`](#skillget) | `GET /v1/skills/{name}` |
+| Operation                                                    | Request                                    |
+| ------------------------------------------------------------ | ------------------------------------------ |
+| [`agent_token.list`](#agent_tokenlist)                       | `GET /v1/agent_tokens`                     |
+| [`agent_token.create`](#agent_tokencreate)                   | `POST /v1/agent_tokens`                    |
+| [`agent_token.get`](#agent_tokenget)                         | `GET /v1/agent_tokens/{agent_token_id}`    |
+| [`agent_token.revoke`](#agent_tokenrevoke)                   | `DELETE /v1/agent_tokens/{agent_token_id}` |
+| [`agent_activity.list`](#agent_activitylist)                 | `GET /v1/agent_activity`                   |
+| [`approval.list`](#approvallist)                             | `GET /v1/approvals`                        |
+| [`approval.count_pending`](#approvalcount_pending)           | `GET /v1/approvals/count`                  |
+| [`approval.get`](#approvalget)                               | `GET /v1/approvals/{approval_id}`          |
+| [`approval.approve`](#approvalapprove)                       | `POST /v1/approvals/{approval_id}/approve` |
+| [`approval.reject`](#approvalreject)                         | `POST /v1/approvals/{approval_id}/reject`  |
+| [`agent_authorization.get`](#agent_authorizationget)         | `GET /v1/agent_authorization`              |
+| [`agent_authorization.approve`](#agent_authorizationapprove) | `POST /v1/agent_authorization/approve`     |
+| [`agent_authorization.deny`](#agent_authorizationdeny)       | `POST /v1/agent_authorization/deny`        |
+| [`mcp_setup.get`](#mcp_setupget)                             | `GET /v1/mcp_setup`                        |
+| [`doc.list`](#doclist)                                       | `GET /v1/docs`                             |
+| [`doc.get`](#docget)                                         | `GET /v1/docs/page`                        |
+| [`doc.search`](#docsearch)                                   | `GET /v1/docs/search`                      |
+| [`skill.list`](#skilllist)                                   | `GET /v1/skills`                           |
+| [`skill.get`](#skillget)                                     | `GET /v1/skills/{name}`                    |
 
 ## agent_token.list
 
@@ -44,9 +44,9 @@ GET /v1/agent_tokens
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `status` | query | string | - |
+| Parameter | In    | Type   | What |
+| --------- | ----- | ------ | ---- |
+| `status`  | query | string | -    |
 
 Answers `200` with [a page](/docs/api/pagination/) of [AgentTokenBody](#agenttokenbody-type).
 
@@ -66,12 +66,12 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `name` | string | Required. |
-| `scopes` | list of `auth.read`, `auth.write`, `database.read`, `database.write`, `email.read`, `email.write`, `functions.read`, `functions.write`, `logs.read`, `realtime.read`, `realtime.write`, `sites.read`, `sites.write`, `storage.read`, `storage.write`, `webhooks.read`, `webhooks.write` or `admin` | Required. |
-| `expires_in_seconds` | integer or null | - |
-| `dry_run_only` | boolean or null | - |
+| Field                | Type                                                                                                                                                                                                                                                                                               | What      |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `name`               | string                                                                                                                                                                                                                                                                                             | Required. |
+| `scopes`             | list of `auth.read`, `auth.write`, `database.read`, `database.write`, `email.read`, `email.write`, `functions.read`, `functions.write`, `logs.read`, `realtime.read`, `realtime.write`, `sites.read`, `sites.write`, `storage.read`, `storage.write`, `webhooks.read`, `webhooks.write` or `admin` | Required. |
+| `expires_in_seconds` | integer or null                                                                                                                                                                                                                                                                                    | -         |
+| `dry_run_only`       | boolean or null                                                                                                                                                                                                                                                                                    | -         |
 
 Answers `201` with [NewAgentTokenBody](#newagenttokenbody-type).
 
@@ -89,8 +89,8 @@ GET /v1/agent_tokens/{agent_token_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter        | In   | Type         | What      |
+| ---------------- | ---- | ------------ | --------- |
 | `agent_token_id` | path | ID (`agt_…`) | Required. |
 
 Answers `200` with [AgentTokenBody](#agenttokenbody-type).
@@ -109,8 +109,8 @@ DELETE /v1/agent_tokens/{agent_token_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter        | In   | Type         | What      |
+| ---------------- | ---- | ------------ | --------- |
 | `agent_token_id` | path | ID (`agt_…`) | Required. |
 
 Answers `204` with no body.
@@ -129,12 +129,12 @@ GET /v1/agent_activity
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `agent_token_id` | query | ID (`agt_…`) | Only changes this agent token made (agt\_...). A token of another project gives an empty page. |
-| `via` | query | `mcp` or `api` | mcp: only changes made through a tool call on /mcp; api: only changes made straight to the API. |
-| `occurred_from` | query | timestamp | Only changes at or after this time (RFC 3339 with an offset). |
-| `occurred_until` | query | timestamp | Only changes before this time (RFC 3339 with an offset). Must be after occurred\_from. |
+| Parameter        | In    | Type           | What                                                                                            |
+| ---------------- | ----- | -------------- | ----------------------------------------------------------------------------------------------- |
+| `agent_token_id` | query | ID (`agt_…`)   | Only changes this agent token made (agt\_...). A token of another project gives an empty page.  |
+| `via`            | query | `mcp` or `api` | mcp: only changes made through a tool call on /mcp; api: only changes made straight to the API. |
+| `occurred_from`  | query | timestamp      | Only changes at or after this time (RFC 3339 with an offset).                                   |
+| `occurred_until` | query | timestamp      | Only changes before this time (RFC 3339 with an offset). Must be after occurred\_from.          |
 
 Answers `200` with [a page](/docs/api/pagination/) of [AgentActivity](#agentactivity-type).
 
@@ -152,9 +152,9 @@ GET /v1/approvals
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `status` | query | string | - |
+| Parameter | In    | Type   | What |
+| --------- | ----- | ------ | ---- |
+| `status`  | query | string | -    |
 
 Answers `200` with [a page](/docs/api/pagination/) of [ApprovalBody](#approvalbody-type).
 
@@ -186,8 +186,8 @@ GET /v1/approvals/{approval_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or any agent token of the project. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter     | In   | Type         | What      |
+| ------------- | ---- | ------------ | --------- |
 | `approval_id` | path | ID (`apr_…`) | Required. |
 
 Answers `200` with [ApprovalBody](#approvalbody-type).
@@ -206,15 +206,15 @@ POST /v1/approvals/{approval_id}/approve
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter     | In   | Type         | What      |
+| ------------- | ---- | ------------ | --------- |
 | `approval_id` | path | ID (`apr_…`) | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `note` | string or null | - |
+| Field  | Type           | What |
+| ------ | -------------- | ---- |
+| `note` | string or null | -    |
 
 Answers `200` with [ApprovalBody](#approvalbody-type).
 
@@ -232,15 +232,15 @@ POST /v1/approvals/{approval_id}/reject
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter     | In   | Type         | What      |
+| ------------- | ---- | ------------ | --------- |
 | `approval_id` | path | ID (`apr_…`) | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `note` | string or null | - |
+| Field  | Type           | What |
+| ------ | -------------- | ---- |
+| `note` | string or null | -    |
 
 Answers `200` with [ApprovalBody](#approvalbody-type).
 
@@ -274,13 +274,13 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `request_tag` | string | Required. At most 64 characters. |
-| `name` | string | Required. |
-| `scopes` | list of `auth.read`, `auth.write`, `database.read`, `database.write`, `email.read`, `email.write`, `functions.read`, `functions.write`, `logs.read`, `realtime.read`, `realtime.write`, `sites.read`, `sites.write`, `storage.read`, `storage.write`, `webhooks.read`, `webhooks.write` or `admin` | Required. |
-| `expires_in_seconds` | integer or null | - |
-| `dry_run_only` | boolean or null | - |
+| Field                | Type                                                                                                                                                                                                                                                                                               | What                             |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `request_tag`        | string                                                                                                                                                                                                                                                                                             | Required. At most 64 characters. |
+| `name`               | string                                                                                                                                                                                                                                                                                             | Required.                        |
+| `scopes`             | list of `auth.read`, `auth.write`, `database.read`, `database.write`, `email.read`, `email.write`, `functions.read`, `functions.write`, `logs.read`, `realtime.read`, `realtime.write`, `sites.read`, `sites.write`, `storage.read`, `storage.write`, `webhooks.read`, `webhooks.write` or `admin` | Required.                        |
+| `expires_in_seconds` | integer or null                                                                                                                                                                                                                                                                                    | -                                |
+| `dry_run_only`       | boolean or null                                                                                                                                                                                                                                                                                    | -                                |
 
 Answers `200` with [AgentAuthorizationDecisionBody](#agentauthorizationdecisionbody-type).
 
@@ -342,9 +342,9 @@ GET /v1/docs/page
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or any agent token of the project. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `slug` | query | string | Required. The page's slug, such as start/mcp or database/permissions. At most 100 characters. |
+| Parameter | In    | Type   | What                                                                                          |
+| --------- | ----- | ------ | --------------------------------------------------------------------------------------------- |
+| `slug`    | query | string | Required. The page's slug, such as start/mcp or database/permissions. At most 100 characters. |
 
 Answers `200` with [DocPage](#docpage-type).
 
@@ -362,10 +362,10 @@ GET /v1/docs/search
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or any agent token of the project. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `q` | query | string | Required. A few words to search for, such as "upload a large file" or an error code: 1 to 200 characters. At most 200 characters. |
-| `limit` | query | integer | The most pages to answer: 1 to 10, default 5. 1 to 10. |
+| Parameter | In    | Type    | What                                                                                                                              |
+| --------- | ----- | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `q`       | query | string  | Required. A few words to search for, such as "upload a large file" or an error code: 1 to 200 characters. At most 200 characters. |
+| `limit`   | query | integer | The most pages to answer: 1 to 10, default 5. 1 to 10.                                                                            |
 
 Answers `200` with [DocSearchResult](#docsearchresult-type).
 
@@ -397,9 +397,9 @@ GET /v1/skills/{name}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or any agent token of the project. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `name` | path | string | Required. The skill's name, such as orvano-quickstart or orvano-realtime. At most 64 characters. |
+| Parameter | In   | Type   | What                                                                                             |
+| --------- | ---- | ------ | ------------------------------------------------------------------------------------------------ |
+| `name`    | path | string | Required. The skill's name, such as orvano-quickstart or orvano-realtime. At most 64 characters. |
 
 Answers `200` with [Skill](#skill-type).
 
@@ -413,275 +413,275 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### AgentActivity type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`aud_…`) |
-| `occurred_at` | timestamp |
-| `agent` | [AgentActivityAgent](#agentactivityagent-type) |
-| `mcp_tool` | string or null |
-| `action` | string |
-| `target` | [AuditTarget](#audittarget-type) |
-| `diff` | [AuditDiffBody](#auditdiffbody-type) or null |
-| `request_id` | ID (`req_…`) or null |
+| Field         | Type                                           |
+| ------------- | ---------------------------------------------- |
+| `id`          | ID (`aud_…`)                                   |
+| `occurred_at` | timestamp                                      |
+| `agent`       | [AgentActivityAgent](#agentactivityagent-type) |
+| `mcp_tool`    | string or null                                 |
+| `action`      | string                                         |
+| `target`      | [AuditTarget](#audittarget-type)               |
+| `diff`        | [AuditDiffBody](#auditdiffbody-type) or null   |
+| `request_id`  | ID (`req_…`) or null                           |
 
 ### AgentActivityAgent type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`agt_…`) |
+| Field  | Type           |
+| ------ | -------------- |
+| `id`   | ID (`agt_…`)   |
 | `name` | string or null |
 
 ### AgentAuthorizationClientBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`oac_…`) |
-| `client_id` | string |
-| `name` | string |
-| `kind` | string |
+| Field       | Type         |
+| ----------- | ------------ |
+| `id`        | ID (`oac_…`) |
+| `client_id` | string       |
+| `name`      | string       |
+| `kind`      | string       |
 
 ### AgentAuthorizationDecisionBody type
 
-| Field | Type |
-| --- | --- |
-| `status` | string |
+| Field         | Type           |
+| ------------- | -------------- |
+| `status`      | string         |
 | `redirect_to` | string or null |
 
 ### AgentAuthorizationRequestBody type
 
-| Field | Type |
-| --- | --- |
-| `client` | [AgentAuthorizationClientBody](#agentauthorizationclientbody-type) |
-| `client_host` | string or null |
-| `client_created_at` | timestamp or null |
-| `redirect_uri` | string |
-| `redirect_origin` | string |
-| `redirect_loopback` | boolean |
-| `requested_scopes` | list of string |
-| `suggested_name` | string |
-| `resource` | string |
-| `client_ip` | string or null |
-| `approver_ip` | string or null |
-| `created_at` | timestamp |
-| `expires_at` | timestamp |
-| `status` | string |
-| `request_tag` | string |
+| Field               | Type                                                               |
+| ------------------- | ------------------------------------------------------------------ |
+| `client`            | [AgentAuthorizationClientBody](#agentauthorizationclientbody-type) |
+| `client_host`       | string or null                                                     |
+| `client_created_at` | timestamp or null                                                  |
+| `redirect_uri`      | string                                                             |
+| `redirect_origin`   | string                                                             |
+| `redirect_loopback` | boolean                                                            |
+| `requested_scopes`  | list of string                                                     |
+| `suggested_name`    | string                                                             |
+| `resource`          | string                                                             |
+| `client_ip`         | string or null                                                     |
+| `approver_ip`       | string or null                                                     |
+| `created_at`        | timestamp                                                          |
+| `expires_at`        | timestamp                                                          |
+| `status`            | string                                                             |
+| `request_tag`       | string                                                             |
 
 ### AgentTokenBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`agt_…`) |
-| `project_id` | ID (`prj_…`) |
-| `name` | string |
-| `scopes` | list of string |
-| `dry_run_only` | boolean |
-| `secret_hint` | string |
-| `status` | string |
-| `issued_by` | [AgentTokenIssuerBody](#agenttokenissuerbody-type) |
-| `expires_at` | timestamp |
-| `revoked_at` | timestamp or null |
-| `revoked_reason` | string or null |
-| `last_used_at` | timestamp or null |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
-| `oauth_client` | [AgentTokenOAuthClientBody](#agenttokenoauthclientbody-type) or null |
+| Field            | Type                                                                 |
+| ---------------- | -------------------------------------------------------------------- |
+| `id`             | ID (`agt_…`)                                                         |
+| `project_id`     | ID (`prj_…`)                                                         |
+| `name`           | string                                                               |
+| `scopes`         | list of string                                                       |
+| `dry_run_only`   | boolean                                                              |
+| `secret_hint`    | string                                                               |
+| `status`         | string                                                               |
+| `issued_by`      | [AgentTokenIssuerBody](#agenttokenissuerbody-type)                   |
+| `expires_at`     | timestamp                                                            |
+| `revoked_at`     | timestamp or null                                                    |
+| `revoked_reason` | string or null                                                       |
+| `last_used_at`   | timestamp or null                                                    |
+| `created_at`     | timestamp                                                            |
+| `updated_at`     | timestamp                                                            |
+| `oauth_client`   | [AgentTokenOAuthClientBody](#agenttokenoauthclientbody-type) or null |
 
 ### AgentTokenIssuerBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`acc_…`) |
+| Field  | Type           |
+| ------ | -------------- |
+| `id`   | ID (`acc_…`)   |
 | `name` | string or null |
 
 ### AgentTokenOAuthClientBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`oac_…`) |
+| Field       | Type           |
+| ----------- | -------------- |
+| `id`        | ID (`oac_…`)   |
 | `client_id` | string or null |
-| `name` | string or null |
+| `name`      | string or null |
 
 ### ApprovalAgentBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`agt_…`) |
-| `name` | string |
-| `status` | string |
+| Field    | Type         |
+| -------- | ------------ |
+| `id`     | ID (`agt_…`) |
+| `name`   | string       |
+| `status` | string       |
 
 ### ApprovalBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`apr_…`) |
-| `project_id` | ID (`prj_…`) |
-| `kind` | string |
-| `target_id` | string |
-| `status` | string |
-| `title` | string |
-| `reason` | string or null |
-| `preview` | [ApprovalPreviewBody](#approvalpreviewbody-type) |
-| `agent` | [ApprovalAgentBody](#approvalagentbody-type) |
-| `issued_by` | [ApprovalIssuerBody](#approvalissuerbody-type) |
-| `via` | string |
-| `created_at` | timestamp |
-| `expires_at` | timestamp |
-| `decided_at` | timestamp or null |
-| `decided_by` | [ApprovalDeciderBody](#approvaldeciderbody-type) or null |
-| `note` | string or null |
-| `void_reason` | string or null |
+| Field         | Type                                                     |
+| ------------- | -------------------------------------------------------- |
+| `id`          | ID (`apr_…`)                                             |
+| `project_id`  | ID (`prj_…`)                                             |
+| `kind`        | string                                                   |
+| `target_id`   | string                                                   |
+| `status`      | string                                                   |
+| `title`       | string                                                   |
+| `reason`      | string or null                                           |
+| `preview`     | [ApprovalPreviewBody](#approvalpreviewbody-type)         |
+| `agent`       | [ApprovalAgentBody](#approvalagentbody-type)             |
+| `issued_by`   | [ApprovalIssuerBody](#approvalissuerbody-type)           |
+| `via`         | string                                                   |
+| `created_at`  | timestamp                                                |
+| `expires_at`  | timestamp                                                |
+| `decided_at`  | timestamp or null                                        |
+| `decided_by`  | [ApprovalDeciderBody](#approvaldeciderbody-type) or null |
+| `note`        | string or null                                           |
+| `void_reason` | string or null                                           |
 
 ### ApprovalCountBody type
 
-| Field | Type |
-| --- | --- |
+| Field     | Type    |
+| --------- | ------- |
 | `pending` | integer |
 
 ### ApprovalDeciderBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`acc_…`) |
+| Field  | Type           |
+| ------ | -------------- |
+| `id`   | ID (`acc_…`)   |
 | `name` | string or null |
 
 ### ApprovalIssuerBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`acc_…`) |
-| `name` | string or null |
+| Field   | Type           |
+| ------- | -------------- |
+| `id`    | ID (`acc_…`)   |
+| `name`  | string or null |
 | `email` | string or null |
 
 ### ApprovalPreviewBody type
 
-| Field | Type |
-| --- | --- |
-| `lines` | list of string |
-| `destructive` | boolean |
-| `changes_rules` | boolean |
-| `affects` | list of string |
-| `warnings` | list of string |
+| Field           | Type           |
+| --------------- | -------------- |
+| `lines`         | list of string |
+| `destructive`   | boolean        |
+| `changes_rules` | boolean        |
+| `affects`       | list of string |
+| `warnings`      | list of string |
 
 ### AuditDiffBody type
 
-| Field | Type |
-| --- | --- |
+| Field    | Type     |
+| -------- | -------- |
 | `before` | any JSON |
-| `after` | any JSON |
+| `after`  | any JSON |
 
 ### AuditTarget type
 
-| Field | Type |
-| --- | --- |
-| `type` | string |
-| `id` | string or null |
+| Field  | Type           |
+| ------ | -------------- |
+| `type` | string         |
+| `id`   | string or null |
 
 ### DocPage type
 
-| Field | Type |
-| --- | --- |
-| `slug` | string |
-| `title` | string |
+| Field         | Type   |
+| ------------- | ------ |
+| `slug`        | string |
+| `title`       | string |
 | `description` | string |
-| `uri` | string |
-| `url` | string |
-| `markdown` | string |
+| `uri`         | string |
+| `url`         | string |
+| `markdown`    | string |
 
 ### DocPageList type
 
-| Field | Type |
-| --- | --- |
+| Field  | Type                                           |
+| ------ | ---------------------------------------------- |
 | `data` | list of [DocPageSummary](#docpagesummary-type) |
 
 ### DocPageSummary type
 
-| Field | Type |
-| --- | --- |
-| `slug` | string |
-| `title` | string |
+| Field         | Type   |
+| ------------- | ------ |
+| `slug`        | string |
+| `title`       | string |
 | `description` | string |
-| `uri` | string |
-| `url` | string |
+| `uri`         | string |
+| `url`         | string |
 
 ### DocSearchHit type
 
-| Field | Type |
-| --- | --- |
-| `slug` | string |
-| `title` | string |
-| `description` | string |
-| `uri` | string |
-| `url` | string |
-| `section` | [DocSearchSection](#docsearchsection-type) |
-| `snippet` | string |
-| `score` | number |
+| Field         | Type                                       |
+| ------------- | ------------------------------------------ |
+| `slug`        | string                                     |
+| `title`       | string                                     |
+| `description` | string                                     |
+| `uri`         | string                                     |
+| `url`         | string                                     |
+| `section`     | [DocSearchSection](#docsearchsection-type) |
+| `snippet`     | string                                     |
+| `score`       | number                                     |
 
 ### DocSearchResult type
 
-| Field | Type |
-| --- | --- |
-| `query` | string |
+| Field     | Type                                       |
+| --------- | ------------------------------------------ |
+| `query`   | string                                     |
 | `results` | list of [DocSearchHit](#docsearchhit-type) |
 
 ### DocSearchSection type
 
-| Field | Type |
-| --- | --- |
+| Field     | Type           |
+| --------- | -------------- |
 | `heading` | string or null |
-| `anchor` | string or null |
+| `anchor`  | string or null |
 
 ### McpSetup type
 
-| Field | Type |
-| --- | --- |
-| `enabled` | boolean |
+| Field           | Type    |
+| --------------- | ------- |
+| `enabled`       | boolean |
 | `oauth_enabled` | boolean |
-| `server_url` | string |
-| `url` | string |
+| `server_url`    | string  |
+| `url`           | string  |
 
 ### NewAgentTokenBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`agt_…`) |
-| `project_id` | ID (`prj_…`) |
-| `name` | string |
-| `scopes` | list of string |
-| `dry_run_only` | boolean |
-| `secret_hint` | string |
-| `status` | string |
-| `issued_by` | [AgentTokenIssuerBody](#agenttokenissuerbody-type) |
-| `expires_at` | timestamp |
-| `revoked_at` | timestamp or null |
-| `revoked_reason` | string or null |
-| `last_used_at` | timestamp or null |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
-| `oauth_client` | [AgentTokenOAuthClientBody](#agenttokenoauthclientbody-type) or null |
-| `token` | string or null |
+| Field            | Type                                                                 |
+| ---------------- | -------------------------------------------------------------------- |
+| `id`             | ID (`agt_…`)                                                         |
+| `project_id`     | ID (`prj_…`)                                                         |
+| `name`           | string                                                               |
+| `scopes`         | list of string                                                       |
+| `dry_run_only`   | boolean                                                              |
+| `secret_hint`    | string                                                               |
+| `status`         | string                                                               |
+| `issued_by`      | [AgentTokenIssuerBody](#agenttokenissuerbody-type)                   |
+| `expires_at`     | timestamp                                                            |
+| `revoked_at`     | timestamp or null                                                    |
+| `revoked_reason` | string or null                                                       |
+| `last_used_at`   | timestamp or null                                                    |
+| `created_at`     | timestamp                                                            |
+| `updated_at`     | timestamp                                                            |
+| `oauth_client`   | [AgentTokenOAuthClientBody](#agenttokenoauthclientbody-type) or null |
+| `token`          | string or null                                                       |
 
 ### Skill type
 
-| Field | Type |
-| --- | --- |
-| `name` | string |
+| Field         | Type   |
+| ------------- | ------ |
+| `name`        | string |
 | `description` | string |
-| `uri` | string |
-| `version` | string |
-| `markdown` | string |
+| `uri`         | string |
+| `version`     | string |
+| `markdown`    | string |
 
 ### SkillList type
 
-| Field | Type |
-| --- | --- |
-| `version` | string |
-| `data` | list of [SkillSummary](#skillsummary-type) |
+| Field     | Type                                       |
+| --------- | ------------------------------------------ |
+| `version` | string                                     |
+| `data`    | list of [SkillSummary](#skillsummary-type) |
 
 ### SkillSummary type
 
-| Field | Type |
-| --- | --- |
-| `name` | string |
+| Field         | Type   |
+| ------------- | ------ |
+| `name`        | string |
 | `description` | string |
-| `uri` | string |
+| `uri`         | string |

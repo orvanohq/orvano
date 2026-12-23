@@ -10,15 +10,15 @@ What the console's table editor and the MCP row tools call. Your app and your ba
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`table_row.list`](#table_rowlist) | `GET /v1/db/{database}/tables/{table}/rows` |
-| [`table_row.create`](#table_rowcreate) | `POST /v1/db/{database}/tables/{table}/rows` |
-| [`table_row.create_many`](#table_rowcreate_many) | `POST /v1/db/{database}/tables/{table}/rows/bulk` |
-| [`table_row.count`](#table_rowcount) | `GET /v1/db/{database}/tables/{table}/rows/count` |
-| [`table_row.get`](#table_rowget) | `GET /v1/db/{database}/tables/{table}/rows/{row_id}` |
-| [`table_row.update`](#table_rowupdate) | `PATCH /v1/db/{database}/tables/{table}/rows/{row_id}` |
-| [`table_row.delete`](#table_rowdelete) | `DELETE /v1/db/{database}/tables/{table}/rows/{row_id}` |
+| Operation                                        | Request                                                 |
+| ------------------------------------------------ | ------------------------------------------------------- |
+| [`table_row.list`](#table_rowlist)               | `GET /v1/db/{database}/tables/{table}/rows`             |
+| [`table_row.create`](#table_rowcreate)           | `POST /v1/db/{database}/tables/{table}/rows`            |
+| [`table_row.create_many`](#table_rowcreate_many) | `POST /v1/db/{database}/tables/{table}/rows/bulk`       |
+| [`table_row.count`](#table_rowcount)             | `GET /v1/db/{database}/tables/{table}/rows/count`       |
+| [`table_row.get`](#table_rowget)                 | `GET /v1/db/{database}/tables/{table}/rows/{row_id}`    |
+| [`table_row.update`](#table_rowupdate)           | `PATCH /v1/db/{database}/tables/{table}/rows/{row_id}`  |
+| [`table_row.delete`](#table_rowdelete)           | `DELETE /v1/db/{database}/tables/{table}/rows/{row_id}` |
 
 ## table_row.list
 
@@ -32,13 +32,13 @@ GET /v1/db/{database}/tables/{table}/rows
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `filter` | query | string | Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is\_null.true. Quote a value holding , ( ) or " in double quotes. |
-| `sort` | query | string | Up to 3 columns separated by commas, each with a leading - for descending, such as -created\_at,title. Rows tie break on id. |
-| `select` | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
+| Parameter  | In    | Type   | What                                                                                                                                                                |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                                   |
+| `table`    | path  | string | Required.                                                                                                                                                           |
+| `filter`   | query | string | Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is\_null.true. Quote a value holding , ( ) or " in double quotes. |
+| `sort`     | query | string | Up to 3 columns separated by commas, each with a leading - for descending, such as -created\_at,title. Rows tie break on id.                                        |
+| `select`   | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields).              |
 
 Answers `200` with [a page](/docs/api/pagination/) of [DbRow](#dbrow-type).
 
@@ -58,11 +58,11 @@ POST /v1/db/{database}/tables/{table}/rows
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `select` | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
+| Parameter  | In    | Type   | What                                                                                                                                                   |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                      |
+| `table`    | path  | string | Required.                                                                                                                                              |
+| `select`   | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
 
 The body is a JSON object with the fields to write.
 
@@ -82,16 +82,16 @@ POST /v1/db/{database}/tables/{table}/rows/bulk
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `select` | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
+| Parameter  | In    | Type   | What                                                                                                                                                   |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                      |
+| `table`    | path  | string | Required.                                                                                                                                              |
+| `select`   | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field  | Type                         | What      |
+| ------ | ---------------------------- | --------- |
 | `rows` | list of [DbRow](#dbrow-type) | Required. |
 
 Answers `201` with [DbRowBulkResult](#dbrowbulkresult-type).
@@ -110,11 +110,11 @@ GET /v1/db/{database}/tables/{table}/rows/count
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `database.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `filter` | query | string | Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is\_null.true. Quote a value holding , ( ) or " in double quotes. |
+| Parameter  | In    | Type   | What                                                                                                                                                                |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                                   |
+| `table`    | path  | string | Required.                                                                                                                                                           |
+| `filter`   | query | string | Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is\_null.true. Quote a value holding , ( ) or " in double quotes. |
 
 Answers `200` with [DbRowCount](#dbrowcount-type).
 
@@ -130,12 +130,12 @@ GET /v1/db/{database}/tables/{table}/rows/{row_id}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher, or an agent token with the scope `database.read`. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `row_id` | path | string | Required. |
-| `select` | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
+| Parameter  | In    | Type   | What                                                                                                                                                   |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                      |
+| `table`    | path  | string | Required.                                                                                                                                              |
+| `row_id`   | path  | string | Required.                                                                                                                                              |
+| `select`   | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
 
 Answers `200` with [DbRow](#dbrow-type).
 
@@ -153,12 +153,12 @@ PATCH /v1/db/{database}/tables/{table}/rows/{row_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `row_id` | path | string | Required. |
-| `select` | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
+| Parameter  | In    | Type   | What                                                                                                                                                   |
+| ---------- | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database.                                      |
+| `table`    | path  | string | Required.                                                                                                                                              |
+| `row_id`   | path  | string | Required.                                                                                                                                              |
+| `select`   | query | string | The fields to answer, separated by commas: column names, \* for every column, and related rows one level deep as column(fields) or key:column(fields). |
 
 The body is a JSON object with the fields to write.
 
@@ -178,11 +178,11 @@ DELETE /v1/db/{database}/tables/{table}/rows/{row_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What                                                                                                              |
+| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `table` | path | string | Required. |
-| `row_id` | path | string | Required. |
+| `table`    | path | string | Required.                                                                                                         |
+| `row_id`   | path | string | Required.                                                                                                         |
 
 Answers `204` with no body.
 
@@ -198,12 +198,12 @@ A JSON object whose fields depend on your project.
 
 ### DbRowBulkResult type
 
-| Field | Type |
-| --- | --- |
+| Field  | Type                         |
+| ------ | ---------------------------- |
 | `data` | list of [DbRow](#dbrow-type) |
 
 ### DbRowCount type
 
-| Field | Type |
-| --- | --- |
+| Field   | Type    |
+| ------- | ------- |
 | `count` | integer |

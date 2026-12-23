@@ -10,7 +10,13 @@ type RealtimeEvent = {
   type: string; // db.row.created, db.row.updated, db.row.deleted or db.row.left
   topic: string;
   occurred_at: string;
-  data: { table: string; row: Record<string, unknown>; changed?: string[] };
+  data: {
+    table: string;
+    row: Record<string, unknown>;
+    database: string;
+    database_id: string;
+    changed?: string[];
+  };
   truncated?: true; // the event was too large: data.row holds only the id
 };
 
