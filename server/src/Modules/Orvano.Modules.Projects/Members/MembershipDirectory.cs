@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Npgsql;
 using NpgsqlTypes;
 using Orvano.Contracts;
@@ -19,6 +20,17 @@ internal sealed class MembershipDirectory(NpgsqlDataSource database) : IMembersh
     public async Task<AccountMembership?> FindByAccountAsync(AccountId accountId, CancellationToken cancellationToken)
     {
         await using var command = database.CreateCommand(Sql);
+        return await ReadAsync(command, accountId, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<AccountMembership?> HoldByAccountAsync(DbConnection connection, DbTransaction transaction, AccountId accountId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(Sql + " FOR SHARE OF m", (NpgsqlConnection)connection, (NpgsqlTransaction)transaction);
+        return await ReadAsync(command, accountId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<AccountMembership?> ReadAsync(NpgsqlCommand command, AccountId accountId, CancellationToken cancellationToken)
+    {
         command.Parameters.Add(new NpgsqlParameter { Value = accountId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)

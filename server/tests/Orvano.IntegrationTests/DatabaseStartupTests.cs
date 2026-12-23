@@ -176,6 +176,14 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
         // A dump carries no roles: what a restore with --no-owner onto a fresh Postgres leaves behind.
         NpgsqlConnection.ClearAllPools();
         var superuser = postgres.SuperuserFor(owner);
+
+        // Nor what startup granted on Postgres's own functions, which only its grantor, the owner login, takes back (spec 0101, AC-2).
+        await ExecuteAsync(owner, $"""
+            DO $$ DECLARE shared regprocedure; BEGIN
+              FOR shared IN SELECT p.oid FROM pg_proc p WHERE {ProjectSqlLogin.ReservedFunctions} LOOP
+                EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM {appUser}', shared);
+              END LOOP; END $$
+            """, Cancel);
         foreach (var role in new[] { ProjectSchema.OwnerRole(project), ProjectSchema.ApiRole(project), ProjectSchema.SqlRole(project, DatabaseId.DefaultOf(project)), appUser })
         {
             await ExecuteAsync(superuser, $"REASSIGN OWNED BY {role} TO {ownerUser}", Cancel);

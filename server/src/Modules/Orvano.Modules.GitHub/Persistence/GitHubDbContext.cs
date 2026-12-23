@@ -59,10 +59,16 @@ internal sealed class GitHubDbContext(DbContextOptions<GitHubDbContext> options)
 
         modelBuilder.Entity<DeliveryRecord>(entity =>
         {
-            entity.ToTable("deliveries", table => table.HasCheckConstraint("ck_deliveries_event", "event ~ '^[a-z_]{1,64}$'"));
+            entity.ToTable("deliveries", table =>
+            {
+                table.HasCheckConstraint("ck_deliveries_event", "event ~ '^[a-z_]{1,64}$'");
+                table.HasCheckConstraint("ck_deliveries_body_hash", "octet_length(body_hash) = 32");
+            });
             entity.HasKey(d => d.DeliveryId);
             entity.Property(d => d.DeliveryId).ValueGeneratedNever();
             entity.Property(d => d.Event).IsRequired();
+            entity.Property(d => d.BodyHash).IsRequired();
+            entity.HasIndex(d => d.BodyHash).IsUnique().HasDatabaseName("ux_deliveries_body_hash");
             entity.HasIndex(d => d.ReceivedAt).HasDatabaseName("ix_deliveries_received_at");
         });
     }
@@ -116,12 +122,15 @@ internal sealed class ManifestFlowRecord
     public DateTimeOffset ExpiresAt { get; set; }
 }
 
-/// <summary>A <c>github.deliveries</c> row: one delivery ID, kept so it is acted on once.</summary>
+/// <summary>A <c>github.deliveries</c> row: one signed body and the ID it came with, kept so it is acted on once (spec 0101, AC-15).</summary>
 internal sealed class DeliveryRecord
 {
     public Guid DeliveryId { get; set; }
 
     public string Event { get; set; } = "";
+
+    /// <summary>SHA-256 of the signed body.</summary>
+    public byte[] BodyHash { get; set; } = [];
 
     public DateTimeOffset ReceivedAt { get; set; }
 }

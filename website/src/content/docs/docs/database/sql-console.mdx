@@ -34,7 +34,7 @@ The query reads every row of the database's tables, whatever the tables' [permis
 
 ## The walls
 
-The text check is only the first wall. Each database has its own Postgres login for the console, `prj_…_sql`, which can only `SELECT` from that database's tables. It cannot write, create, read another database or project, or read Orvano's own schemas, and it is a member of no other role. Every run opens a new connection as that login, inside a `READ ONLY` transaction that is rolled back at the end, so a write that gets past the text check still fails (`db.sql_read_only` or `db.sql_failed`), and anything a query sets dies with the connection.
+The text check is only the first wall. Each database has its own Postgres login for the console, `prj_…_sql`, which can only `SELECT` from that database's tables. It cannot write, create, read another database or project, or read Orvano's own schemas, and it is a member of no other role. The Postgres functions that reach every session of the server, the advisory locks and `pg_notify`, belong to Orvano's own logins alone, so a query cannot hold up another project. Every run opens a new connection as that login, inside a `READ ONLY` transaction that is rolled back at the end, so a write that gets past the text check still fails (`db.sql_read_only` or `db.sql_failed`), and anything a query sets dies with the connection.
 
 | Limit             | Value                                                                                                                             |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -47,14 +47,14 @@ The text check is only the first wall. Each database has its own Postgres login 
 
 ## Errors
 
-| Code                 | Status | When                                                                       |
-| -------------------- | ------ | -------------------------------------------------------------------------- |
-| `db.sql_not_a_query` | 422    | The text is not one query                                                  |
-| `db.sql_read_only`   | 422    | The query tried to write (`25006`)                                         |
-| `db.sql_timeout`     | 422    | The query ran past the timeout, or waited on a lock too long               |
-| `db.sql_failed`      | 422    | Postgres refused it: a missing column, a syntax error, no right to a table |
-| `db.sql_busy`        | 429    | Too many queries are running                                               |
-| `db.sql_unavailable` | 503    | Orvano cannot reach Postgres as the console login                          |
+| Code                 | Status | When                                                                                                       |
+| -------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
+| `db.sql_not_a_query` | 422    | The text is not one query                                                                                  |
+| `db.sql_read_only`   | 422    | The query tried to write (`25006`)                                                                         |
+| `db.sql_timeout`     | 422    | The query ran past the timeout, or waited on a lock too long                                               |
+| `db.sql_failed`      | 422    | Postgres refused it: a missing column, a syntax error, no right to a table                                 |
+| `db.sql_busy`        | 429    | Too many queries are running                                                                               |
+| `db.sql_unavailable` | 503    | Orvano cannot reach Postgres as the console login, or that login [holds too much](#a-postgres-of-your-own) |
 
 A refusal from Postgres keeps its `detail` as `<SQLSTATE>: <message>`, adds `(at character N)` counted in your text when Postgres points at a place, and puts the SQLSTATE in `errors[0].code`. Its `hint` is Postgres's own when it gives one.
 
@@ -65,3 +65,33 @@ Every run that reaches the database writes a `sql_query.ran` row to the [audit l
 ## Self hosting
 
 The console login signs in to Postgres with a password (SCRAM), so an external Postgres must accept `scram-sha-256` for those roles in `pg_hba.conf`; see [The SQL console logins](https://github.com/orvanohq/orvano/blob/main/deploy/README.md#the-sql-console-logins). With `log_statement` set to `ddl` or `all`, Postgres itself logs the console's queries and the login's password verifier when Orvano sets it.
+
+### A Postgres of your own
+
+The bundled Postgres needs nothing. On a Postgres where Orvano's database owner is not a superuser, Orvano may not take the shared functions away from everyone else, so the console answers `db.sql_unavailable` until an administrator does it once. Run this as a superuser in Orvano's database, with your two login names on the first two lines (Orvano adds `_app` to the owner's name for its second login, unless you set `Database:RuntimeRole`):
+
+```bash
+psql --dbname=orvano <<'SQL'
+DO $$
+DECLARE
+  owner_login text := 'orvano';
+  app_login text := 'orvano_app';
+  shared regprocedure;
+BEGIN
+  FOR shared IN
+    SELECT p.oid FROM pg_proc p
+    WHERE p.pronamespace = 'pg_catalog'::regnamespace
+      AND (p.proname ~ '^pg_(try_)?advisory_' OR p.proname IN ('pg_notify', 'pg_logical_emit_message'))
+  LOOP
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I WITH GRANT OPTION', shared, owner_login);
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = app_login) THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', shared, app_login);
+    END IF;
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', shared);
+  END LOOP;
+END
+$$;
+SQL
+```
+
+The order keeps a running Orvano working, and it is safe to run again. Postgres keeps this per database and no backup carries it, so run it once more after you restore onto a new database.

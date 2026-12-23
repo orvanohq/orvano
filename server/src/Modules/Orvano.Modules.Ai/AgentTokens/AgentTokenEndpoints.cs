@@ -17,6 +17,7 @@ using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
 using Orvano.Modules.Ai.Persistence;
 using Orvano.Wire;
 using Orvano.Wire.Errors;
@@ -230,6 +231,10 @@ internal static partial class AgentTokenEndpoints
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var (connection, raw) = Raw(db, transaction);
+
+            // An approval running this token's plan holds the row (spec 0101, AC-7).
+            await LockWait.BoundAsync(connection, raw, cancellationToken).ConfigureAwait(false);
             var rows = await db.AgentTokens.FromSql($"SELECT * FROM ai.agent_tokens WHERE id = {agentTokenId.Value} FOR NO KEY UPDATE")
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             if (rows.Count == 0)
@@ -238,7 +243,6 @@ internal static partial class AgentTokenEndpoints
             }
 
             var token = rows[0];
-            var (connection, raw) = Raw(db, transaction);
             if (!token.Revoke(reason, now))
             {
                 await idempotency.MarkCommittedAsync(connection, raw, cancellationToken).ConfigureAwait(false);

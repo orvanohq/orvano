@@ -168,8 +168,8 @@ internal static class DatabaseErrors
         SqlDocs);
 
     public static readonly ErrorDefinition SqlUnavailable = new("db.sql_unavailable", 503, "The console cannot reach the database",
-        "Orvano could not open a connection as the project's SQL login: Postgres is starting or shutting down, refused the connection, or the login is missing.",
-        "Try again shortly. If it keeps failing, restart Orvano so it can repair the project's SQL login.",
+        "Orvano could not open a connection as the project's SQL login: Postgres is starting or shutting down, refused the connection, the login is missing, or it could still take locks every project shares, which a Postgres administrator has to change on a database whose owner is no superuser.",
+        "Try again shortly. If it keeps failing, restart Orvano so it can repair the project's SQL login, and see the docs for the statement an administrator runs.",
         SqlDocs);
 
     public static readonly IReadOnlyList<ErrorDefinition> All =

@@ -121,6 +121,65 @@ public sealed class ApprovalScenarioTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(["body"], await ColumnsAsync(owner, "body"));
     }
 
+    // covers: spec 0101 AC-7
+    [Theory]
+    [InlineData("revoke", "agent_revoked")]
+    [InlineData("demote", "issuer_role")]
+    [InlineData("remove", "issuer_inactive")]
+    public async Task What_ends_an_agents_cap_waits_for_a_running_plan_and_voids_the_next_one(string how, string voided)
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel, new Dictionary<string, string> { ["Database:Tenant:LockTimeout"] = "00:00:20" });
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"]));
+        await client.MigrateAsync(admin, project, AddColumn("notes", "body", "text"), AddColumn("notes", "extra", "text"));
+        var (graceMember, grace) = await host.JoinAsync(admin, "developer", Cancel);
+        var (token, agent) = await client.IssueAgentTokenAsync(grace, project, Cancel, scopes: ["database.read", "database.write"]);
+        var first = await WaitAsync(client, agent, await PlanAsAgentAsync(client, agent, Op("drop_column", "notes", new { column = "body" })), ["notes.body"]);
+        var second = await WaitAsync(client, agent, await PlanAsAgentAsync(client, agent, Op("drop_column", "notes", new { column = "extra" })), ["notes.extra"]);
+
+        HttpRequestMessage Ending() => how switch
+        {
+            "revoke" => InProject(HttpMethod.Delete, $"/v1/agent_tokens/{token.GetProperty("id").GetString()}", admin, project),
+            "demote" => Request(HttpMethod.Patch, $"/v1/members/{graceMember}", admin, new { role = "viewer" }),
+            _ => Request(HttpMethod.Delete, $"/v1/members/{graceMember}", admin),
+        };
+
+        Task<HttpResponseMessage> approve;
+        await using (var held = new NpgsqlConnection(owner))
+        {
+            // The plan runs into a held schema, so it stays halfway: after its cap was checked, before it applied.
+            await held.OpenAsync(Cancel);
+            await using var transaction = await held.BeginTransactionAsync(Cancel);
+            await using (var lockRow = new NpgsqlCommand("SELECT 1 FROM db_meta.schemas FOR UPDATE", held, transaction))
+            {
+                await lockRow.ExecuteScalarAsync(Cancel);
+            }
+
+            approve = client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{first}/approve", admin, project, new { }), Cancel);
+            await WaitForLockAsync(owner, "db_meta.schemas");
+
+            // A change that meets it waits its limit, answers 503 and changes nothing.
+            using var refused = await client.SendAsync(Ending(), Cancel);
+            await ApiTestHost.ProblemAsync(refused, HttpStatusCode.ServiceUnavailable, "service.unavailable");
+            Assert.True(refused.Headers.Contains("Retry-After"));
+        }
+
+        await JsonAsync(await approve, HttpStatusCode.OK, Cancel);
+        Assert.Empty(await ColumnsAsync(owner, "body"));
+
+        // One that finished first voids the plan.
+        using (var ended = await client.SendAsync(Ending(), Cancel))
+        {
+            Assert.True(ended.IsSuccessStatusCode, $"{ended.StatusCode}");
+        }
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{second}/approve", admin, project, new { }), Cancel),
+            HttpStatusCode.Conflict, "approval.stale");
+        Assert.Equal(voided, await VoidReasonAsync(owner, second));
+        Assert.Equal(["extra"], await ColumnsAsync(owner, "extra"));
+    }
+
     // covers: AC-11
     [Fact]
     public async Task A_busy_schema_leaves_the_approval_pending_with_no_audit_row_and_a_later_approve_runs_it()
@@ -335,6 +394,22 @@ public sealed class ApprovalScenarioTests(PostgresFixture postgres) : IClassFixt
         await client.MigrateAsync(admin, project, [AddColumn("notes", "body", "text"), .. moreColumns.Select(c => AddColumn("notes", c, "text"))]);
         var (_, agent) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.read", "database.write"]);
         return (project, agent);
+    }
+
+    /// <summary>Waits until a statement that names <paramref name="table"/> is waiting for a lock.</summary>
+    private async Task WaitForLockAsync(string owner, string table)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if (await ScalarAsync<long>(postgres.SuperuserFor(owner), "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() AND query LIKE '%' || $1 || '%'", Cancel, table) > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(50, Cancel);
+        }
+
+        Assert.Fail($"Nothing waited for {table}.");
     }
 
     private static async Task<string> WaitAsync(HttpClient client, string agent, string migration, string[] confirm) =>

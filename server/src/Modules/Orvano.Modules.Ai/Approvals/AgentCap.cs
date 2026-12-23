@@ -17,14 +17,16 @@ internal sealed record AgentCapOutcome(string? VoidReason, string? Detail)
 /// The agent's live cap at decision time (spec 0061, AC-10): the token still exists, is neither revoked nor expired (the
 /// same <see cref="AgentTokenStatuses"/> the agent stage uses), its issuer is still a member of the token's organization
 /// with the developer role or higher, and the token still holds the kind's scope. The token row is read in the caller's
-/// transaction, under the project wall.
+/// transaction, under the project wall. A decision that goes on to run the plan holds both rows until it commits (spec
+/// 0101, AC-7), so a revoke, a removal or a role change lands wholly before the run or wholly after it. The recheck job
+/// runs nothing, so it holds nothing.
 /// </summary>
 internal sealed class AgentCap(IMembershipDirectory members)
 {
     private const string TokenSql = "SELECT revoked_at, expires_at, issued_by, organization_id, scopes FROM ai.agent_tokens WHERE id = $1";
 
     public async Task<AgentCapOutcome> CheckAsync(
-        NpgsqlConnection connection, NpgsqlTransaction transaction, Approval approval, string requiredScope, DateTimeOffset now, CancellationToken cancellationToken)
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Approval approval, string requiredScope, DateTimeOffset now, bool hold, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(approval);
         DateTimeOffset? revokedAt;
@@ -32,7 +34,7 @@ internal sealed class AgentCap(IMembershipDirectory members)
         AccountId issuedBy;
         OrganizationId organizationId;
         string[] scopes;
-        await using (var command = new NpgsqlCommand(TokenSql, connection, transaction))
+        await using (var command = new NpgsqlCommand(hold ? TokenSql + " FOR SHARE" : TokenSql, connection, transaction))
         {
             command.Parameters.Add(new NpgsqlParameter { Value = approval.AgentTokenId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -56,7 +58,9 @@ internal sealed class AgentCap(IMembershipDirectory members)
                 return new AgentCapOutcome(ApprovalVoidReasons.AgentExpired, $"The agent token {approval.AgentTokenId} expired.");
         }
 
-        var membership = await members.FindByAccountAsync(issuedBy, cancellationToken).ConfigureAwait(false);
+        var membership = hold
+            ? await members.HoldByAccountAsync(connection, transaction, issuedBy, cancellationToken).ConfigureAwait(false)
+            : await members.FindByAccountAsync(issuedBy, cancellationToken).ConfigureAwait(false);
         if (membership is null || membership.OrganizationId != organizationId || !ApiRoles.TryParse(membership.Role, out var role))
         {
             return new AgentCapOutcome(ApprovalVoidReasons.IssuerInactive,

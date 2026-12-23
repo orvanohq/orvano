@@ -207,12 +207,12 @@ public sealed class GitHubLinkTests(PostgresFixture postgres, GitHubStubFixture 
     {
         await using var s = await StartAsync(beforeApp: (client, admin) => StartManifestAsync(client, admin));
         await JsonAsync(await s.Client.SendAsync(Set(s, new { repository = "acme/api", branch = "main", folder = "fn" }), Cancel), HttpStatusCode.OK, Cancel);
-        using (var ping = await s.Client.SendAsync(s.Stub.Delivery("ping", "{}"), Cancel))
+        using (var ping = await s.Client.SendAsync(s.Stub.Delivery("ping", "{\"zen\":\"Keep it logically awesome.\"}"), Cancel))
         {
             Assert.Equal(HttpStatusCode.OK, ping.StatusCode);
         }
 
-        await ExecuteAsync(s.Owner, "INSERT INTO github.deliveries (delivery_id, event, received_at) VALUES (gen_random_uuid(), 'push', now() - interval '8 days')", Cancel);
+        await ExecuteAsync(s.Owner, "INSERT INTO github.deliveries (delivery_id, event, body_hash, received_at) VALUES (gen_random_uuid(), 'push', sha256('old'), now() - interval '8 days')", Cancel);
         await ExecuteAsync(s.Owner, "UPDATE github.manifest_flows SET expires_at = now() - interval '1 second'", Cancel);
         await ExecuteAsync(s.Owner, "INSERT INTO core.jobs (id, kind, payload, state, run_at, attempts, created_at) VALUES (gen_random_uuid(), 'github.trim', '{}', 'queued', now() - interval '1 second', 0, now())", Cancel);
         await s.Host.RunBuildsAsync();

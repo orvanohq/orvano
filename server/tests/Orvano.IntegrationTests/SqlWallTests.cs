@@ -121,7 +121,7 @@ public sealed class SqlWallTests(PostgresFixture postgres) : IClassFixture<Postg
         var sequence = await client.SqlProblemAsync(admin, project, "SELECT nextval('counter')", HttpStatusCode.UnprocessableEntity, "db.sql_failed");
         Assert.Equal("42501", Assert.Single(sequence.GetProperty("errors").EnumerateArray()).GetProperty("code").GetString());
 
-        // A notification is allowed but never delivered: the transaction never commits.
+        // A notification is refused (spec 0101, AC-2), and none was ever delivered: the transaction never commits.
         await using var listener = new NpgsqlConnection(owner);
         await listener.OpenAsync(Cancel);
         await using (var listen = new NpgsqlCommand("LISTEN orvano_probe", listener))
@@ -131,7 +131,7 @@ public sealed class SqlWallTests(PostgresFixture postgres) : IClassFixture<Postg
 
         var heard = false;
         listener.Notification += (_, _) => heard = true;
-        Assert.Equal([[""]], RowsOf(await client.RunSqlAsync(admin, project, "SELECT pg_notify('orvano_probe', 'x')")));
+        await client.SqlProblemAsync(admin, project, "SELECT pg_notify('orvano_probe', 'x')", HttpStatusCode.UnprocessableEntity, "db.sql_failed");
         await listener.WaitAsync(TimeSpan.FromMilliseconds(500), Cancel);
         Assert.False(heard);
 

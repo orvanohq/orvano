@@ -98,7 +98,7 @@ public sealed class GitHubWebhookTests(PostgresFixture postgres, GitHubStubFixtu
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i < 12; i++)
         {
-            using var answer = await s.Client.SendAsync(s.Stub.Delivery("ping", "{}"), Cancel);
+            using var answer = await s.Client.SendAsync(s.Stub.Delivery("ping", $"{{\"zen\":\"{i}\"}}"), Cancel);
             statuses.Add(answer.StatusCode);
         }
 
@@ -131,6 +131,30 @@ public sealed class GitHubWebhookTests(PostgresFixture postgres, GitHubStubFixtu
         Assert.Equal("ignored", (await DeliverAsync(s, deleted, HttpStatusCode.Accepted)).GetProperty("status").GetString());
         Assert.Equal("ignored", (await DeliverAsync(s, "{\"action\":\"created\"}", HttpStatusCode.Accepted, "installation")).GetProperty("status").GetString());
         Assert.Equal(1L, await DeployJobsAsync(s));
+    }
+
+    // covers: spec 0101 AC-15
+    [Fact]
+    public async Task A_signed_body_is_acted_on_once_whatever_its_unsigned_headers_say()
+    {
+        await using var s = await StartAsync();
+        await LinkedProjectAsync(s, "Replay");
+        var push = GitHubStub.PushBody(s.Repository, "main", s.Commit, ["fn/a/index.js"]);
+
+        // The signature covers the body alone: under another event's name it is refused, and nothing is kept.
+        foreach (var other in new[] { "pull_request", "ping" })
+        {
+            Assert.Equal("github.delivery_invalid", (await DeliverAsync(s, push, HttpStatusCode.BadRequest, other)).GetProperty("code").GetString());
+        }
+
+        Assert.Equal(0L, await ScalarAsync<long>(s.Owner, "SELECT count(*) FROM github.deliveries", Cancel));
+        Assert.Equal(1, (await DeliverAsync(s, push, HttpStatusCode.Accepted)).GetProperty("queued").GetInt32());
+
+        // Sent again under a new delivery ID, and as an event that does nothing.
+        Assert.Equal("duplicate", (await DeliverAsync(s, push, HttpStatusCode.OK, delivery: Guid.NewGuid())).GetProperty("status").GetString());
+        Assert.Equal("duplicate", (await DeliverAsync(s, push, HttpStatusCode.OK, "installation", Guid.NewGuid())).GetProperty("status").GetString());
+        Assert.Equal(1L, await DeployJobsAsync(s));
+        Assert.Equal(1L, await ScalarAsync<long>(s.Owner, "SELECT count(*) FROM github.deliveries", Cancel));
     }
 
     // covers: AC-7, AC-18

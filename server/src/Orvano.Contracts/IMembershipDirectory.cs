@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Contracts;
@@ -15,6 +16,16 @@ public interface IMembershipDirectory
     /// <param name="accountId">The account.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     Task<AccountMembership?> FindByAccountAsync(AccountId accountId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The account's membership, held in the caller's transaction (spec 0101, AC-7): until it ends, a removal or a role
+    /// change of this member waits. <see langword="null"/>, and nothing held, when the account belongs to no organization.
+    /// </summary>
+    /// <param name="connection">The open connection of the caller's transaction.</param>
+    /// <param name="transaction">The caller's transaction.</param>
+    /// <param name="accountId">The account.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    Task<AccountMembership?> HoldByAccountAsync(DbConnection connection, DbTransaction transaction, AccountId accountId, CancellationToken cancellationToken);
 
     /// <summary>
     /// The first <paramref name="limit"/> admin accounts of an organization, by account ID, and how many it has in all

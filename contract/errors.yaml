@@ -813,8 +813,8 @@ errors:
   - code: "db.sql_unavailable"
     status: 503
     title: "The console cannot reach the database"
-    description: "Orvano could not open a connection as the project's SQL login: Postgres is starting or shutting down, refused the connection, or the login is missing."
-    default_hint: "Try again shortly. If it keeps failing, restart Orvano so it can repair the project's SQL login."
+    description: "Orvano could not open a connection as the project's SQL login: Postgres is starting or shutting down, refused the connection, the login is missing, or it could still take locks every project shares, which a Postgres administrator has to change on a database whose owner is no superuser."
+    default_hint: "Try again shortly. If it keeps failing, restart Orvano so it can repair the project's SQL login, and see the docs for the statement an administrator runs."
     docs_path: "/docs/database/sql-console/"
     type: "https://orvano.dev/errors/db.sql_unavailable"
   - code: "db.table_not_found"
