@@ -42,7 +42,7 @@ pnpm --filter @orvano/website build && pnpm --filter @orvano/website test:e2e
 
 ## Last run
 
-2026-12-22, on a production build of this branch: the full Playwright and axe suite passed (@@), and lint, typecheck and the unit tests passed. The two drift checks failed as they should, and the files were put back. After the fresh model review, changing the ports or a next step in the built page, or taking the Back fix out, failed the tests as it should. On a throttled phone (Playwright's Chromium) the largest paint came at 0.6 seconds with no visible layout shift, about 91 KB transferred with the fonts.
+2026-12-22, on a production build of this branch: the full Playwright and axe suite passed (183 tests, 41 of them for this page), and lint, typecheck and the unit tests passed. The two drift checks failed as they should, and the files were put back. After the fresh model review, changing the ports or a next step in the built page, or taking the Back fix out, failed the tests as it should. On a throttled phone (Playwright's Chromium) the largest paint came at 0.6 seconds with no visible layout shift, about 91 KB transferred with the fonts.
 
 Not checked: the page on `orvano.dev`, since nothing deploys `website/` yet, and any browser but Chromium.
 
