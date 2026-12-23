@@ -3,7 +3,7 @@
 # the way a fresh server starts it, on http://localhost.
 #
 #   tools/alpha-gate/local.sh up     # build the images, bundle, npm package and CLI; start the stack; print the run line
-#   tools/alpha-gate/local.sh down   # remove the stack, its volumes, the two local image tags and the scratch folder
+#   tools/alpha-gate/local.sh down   # remove the stack, its volumes, the three local image tags and the scratch folder
 #
 # Needs Docker, .NET 10, Node 26 with pnpm, git and openssl. The scratch folder is $ALPHA_GATE_SCRATCH, by default
 # orvano-alpha-gate under $TMPDIR, and must be outside the checkout. Ports 80, 443 and 3100 must be free.
@@ -26,7 +26,7 @@ esac
 
 if [[ "$1" == down ]]; then
   "$here/server-up.sh" --reset --dir "$scratch/server" --project-name "$project"
-  docker image rm "ghcr.io/orvanohq/orvano:$version" "ghcr.io/orvanohq/orvano-executor:$version" >/dev/null 2>&1 || true
+  docker image rm "ghcr.io/orvanohq/orvano:$version" "ghcr.io/orvanohq/orvano-executor:$version" "ghcr.io/orvanohq/orvano-caddy:$version" >/dev/null 2>&1 || true
   rm -rf "$scratch"
   step "down: the $project stack, its volumes, the $version images and $scratch are gone"
   exit 0
@@ -53,9 +53,9 @@ case "$(uname -s)-$(uname -m)" in
   *) fail "no CLI runtime identifier for $(uname -s) $(uname -m)" ;;
 esac
 
-step "building both images as $version (from $root)"
+step "building the three images of the stack as $version (from $root)"
 (cd "$root" && POSTGRES_PASSWORD=unused ORVANO_EXECUTOR_TOKEN=unused ORVANO_VERSION="$version" \
-  docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml build orvano orvano-executor)
+  docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml build orvano orvano-executor caddy)
 
 step "writing the deploy bundle"
 rm -rf "$scratch/bundle" && "$root/.github/scripts/release-bundle.sh" "$version" "$scratch/bundle"
