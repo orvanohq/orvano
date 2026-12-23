@@ -336,6 +336,7 @@ MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 - [0092 Backups and restore](../docs/specs/0092-backups-restore/index.md): the Backups module, `IBackupFence`, `IProjectRowsRestore`, `BackupDatabase`, the image's `backup` commands, the rebuild after `instance.restored` and `Backups:`
 - [0095 Upgrades and update notice](../docs/specs/0095-upgrades-update-notice/index.md): `UpdateChecker`, `update.get_status`, `MigrationPath`, `instance status` and `instance migrate`, `pre_upgrade` backups and `Updates:`
 - [0094 Multiple databases](../docs/specs/0094-multiple-databases/index.md): `db_meta.databases`, `DatabaseDirectory`, `/v1/databases` and `/v1/db/{database}/`, per database schemas and SQL logins, `database_delete` and `Database:Databases:`
+- [0102 Public beta](../docs/specs/0102-public-beta/index.md): the frozen migrations (`release-freeze.sh`, `MigrationFingerprintTests`) and the images `docker-guard` lets the executor pull
 - [0101 Security follow-ups](../docs/specs/0101-security-follow-ups/index.md): the credential memory of `RejectionLimiter`, `ProxyHosts`, `SandboxSource`, `OwnAddresses`, the fair `TransformGate`, `docker-guard` and the build disk watch
 - [0056 Email templates, scheduling and log](../docs/specs/0056-email-templates-scheduling-log/index.md): app email templates, `send_at` and cancel, `SendDispatch` with `IActorStanding`, the send log and `RecipientRedaction`
 
