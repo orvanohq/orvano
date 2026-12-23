@@ -45,7 +45,7 @@ Spec [0100](../specs/0100-landing-page/index.md) · code in `website/src/pages/i
   - [x] The services, the example session, the agent section, themes and copy buttons (AC-2, AC-4, AC-5, AC-9, AC-10, AC-13)
   - [x] Metadata and the social preview (AC-14)
   - [x] Access, phone, links and weight tests, with the machine readable docs unchanged (AC-8, AC-11, AC-12, AC-13, AC-15)
-- [ ] Verify it: `/check verify landing page`
+- [x] Verify it: `/check verify landing page`
 
 ## Deferred
 - **Full marketing site**: features, comparison and changelog pages
