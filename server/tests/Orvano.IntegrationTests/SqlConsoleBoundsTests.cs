@@ -5,6 +5,7 @@ using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Orvano.Infrastructure.Database;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.PermissionTestSupport;
 using static Orvano.IntegrationTests.SqlTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
@@ -134,6 +135,7 @@ public sealed class SqlConsoleBoundsTests(PostgresFixture postgres) : IClassFixt
         // The in memory test server may turn the abort into a 499 answer where a real socket would show nothing.
         var run = client.SendAsync(ContractCheck.Skip(Sql(admin, project, "SELECT pg_sleep(8)")), leave.Token);
         await WaitForBackendsAsync(superuser, project, 1);
+        var clock = Stopwatch.StartNew();
         await leave.CancelAsync();
         try
         {
@@ -145,7 +147,6 @@ public sealed class SqlConsoleBoundsTests(PostgresFixture postgres) : IClassFixt
             // The usual end: the caller saw no answer.
         }
 
-        var clock = Stopwatch.StartNew();
         while ((await SqlAuditsAsync(owner, project)).Count == 0 && clock.Elapsed < TimeSpan.FromSeconds(5))
         {
             await Task.Delay(100, Cancel);
@@ -153,7 +154,49 @@ public sealed class SqlConsoleBoundsTests(PostgresFixture postgres) : IClassFixt
 
         var audit = Assert.Single(await SqlAuditsAsync(owner, project));
         Assert.Equal("cancelled", audit.GetProperty("outcome").GetString());
-        Assert.Equal(0L, await SqlBackendsAsync(superuser, project));
+
+        // Postgres ends a closed connection's process a moment later. pg_sleep(8) cannot end by itself this soon.
+        while (await SqlBackendsAsync(superuser, project) > 0)
+        {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(6), "the query's connection is still open");
+            await Task.Delay(50, Cancel);
+        }
+    }
+
+    [Fact]
+    public async Task A_caller_who_leaves_while_the_login_opens_leaves_no_connection_behind() // covers: AC-11, AC-13
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.NotesWithRowsAsync(admin);
+        await client.RunSqlAsync(admin, project, "SELECT 1"); // sets the login's password
+
+        // OpenAsync reads pg_proc before it hands the connection out, so a lock on pg_proc holds it there.
+        await using var holder = new NpgsqlConnection(postgres.SuperuserFor(owner));
+        await holder.OpenAsync(Cancel);
+        await using var transaction = await holder.BeginTransactionAsync(Cancel);
+        await ExecAsync(holder, "LOCK TABLE pg_catalog.pg_proc IN ACCESS EXCLUSIVE MODE");
+        var login = host.Services.GetRequiredService<ProjectSqlLogin>();
+        var id = ProjectId.Parse(project, null);
+
+        // A connection nobody closed ends too, once it is garbage collected, so only one that ends at once counts. A busy
+        // machine may be slow to end a closed one: one of three is enough.
+        var closedAtOnce = false;
+        for (var attempt = 0; attempt < 3 && !closedAtOnce; attempt++)
+        {
+            using var leave = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+            var opening = login.OpenAsync(id, DatabaseId.DefaultOf(id), TimeSpan.FromSeconds(30), leave.Token);
+            await WaitUntilAsync(async () => opening.IsCompleted || await CountAsync(holder, project, "wait_event_type = 'Lock'") == 1, TimeSpan.FromSeconds(2.5), "the open never reached its check");
+            await leave.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening);
+
+            // One quiet wait: polling allocates, and the collection it brings on would close a forgotten connection.
+            await Task.Delay(200, Cancel);
+            closedAtOnce = await CountAsync(holder, project, "true") == 0;
+        }
+
+        Assert.True(closedAtOnce, "the login's connection stayed open after its caller left");
     }
 
     [Fact]
@@ -249,12 +292,31 @@ public sealed class SqlConsoleBoundsTests(PostgresFixture postgres) : IClassFixt
     private static Task<long> SqlBackendsAsync(string superuser, string project) =>
         ScalarAsync<long>(superuser, "SELECT count(*) FROM pg_stat_activity WHERE usename = $1", Cancel, $"{project}_sql");
 
+    // Waits for the caller's pg_sleep itself, not for a statement the console sends before it.
     private static async Task WaitForBackendsAsync(string superuser, string project, int count)
     {
         var clock = Stopwatch.StartNew();
-        while (await ScalarAsync<long>(superuser, "SELECT count(*) FROM pg_stat_activity WHERE usename = $1 AND state = 'active'", Cancel, $"{project}_sql") < count)
+        while (await ScalarAsync<long>(superuser, "SELECT count(*) FROM pg_stat_activity WHERE usename = $1 AND wait_event = 'PgSleep'", Cancel, $"{project}_sql") < count)
         {
             Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{count} console queries never started");
+            await Task.Delay(50, Cancel);
+        }
+    }
+
+    private static async Task<long> CountAsync(NpgsqlConnection connection, string project, string condition)
+    {
+        await ExecAsync(connection, "SELECT pg_stat_clear_snapshot()"); // a transaction sees one snapshot of pg_stat_activity otherwise
+        await using var command = new NpgsqlCommand($"SELECT count(*) FROM pg_stat_activity WHERE usename = $1 AND {condition}", connection);
+        command.Parameters.AddWithValue($"{project}_sql");
+        return (long)(await command.ExecuteScalarAsync(Cancel))!;
+    }
+
+    private static async Task WaitUntilAsync(Func<Task<bool>> condition, TimeSpan within, string otherwise)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!await condition())
+        {
+            Assert.True(clock.Elapsed < within, otherwise);
             await Task.Delay(50, Cancel);
         }
     }
