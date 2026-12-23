@@ -3,8 +3,8 @@
 # "release" environment for a reviewer. After approval it promotes the images to their version tags and signs their
 # digests, publishes npm (with provenance), pub.dev and NuGet through OIDC, attests the release files and creates the
 # GitHub Release, updates the CLI's Homebrew tap and Scoop bucket and opens its winget pull request (spec 0077, with
-# the only two stored secrets, both in the "release" environment), and checks that a fresh server can verify, pull
-# and run it. Spec 0096: each image carries an SBOM and provenance, and signing and attesting need no stored secret.
+# the only two stored secrets, both in the "release" environment), checks that a fresh server can verify, pull
+# and run it, and runs the whole alpha gate against it (spec 0102). Spec 0096: each image carries an SBOM and provenance, and signing and attesting need no stored secret.
 #
 # A manual run (version input) and a pull request that changes the release files are dry runs: the same builds and
 # publish dry runs with nothing pushed or published (the images go only to a registry on the runner, signed there with
@@ -27,6 +27,10 @@ on:
       - .github/scripts/release-*
       - cli/npm/**
       - templates/**
+      - tools/alpha-gate/**
+      - examples/next/**
+      - deploy/compose.yaml
+      - deploy/.env.example
 
 permissions:
   contents: read
@@ -100,6 +104,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ github.sha }}
         run: .github/scripts/release-eval-gate.sh report
+      - name: Check the shipped migrations are unchanged
+        run: .github/scripts/release-freeze.sh
+      # Spec 0102, AC-19: the packages npm and pub.dev must already know and the variables Publish reads, before a build
+      # and long before anything is public. Reads no secret; the maintainer's own look is `release-ready.sh all`.
+      - name: Check the registries and settings are ready
+        env:
+          MODE: ${{ github.event_name == 'push' && 'check' || 'report' }}
+          RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          NUGET_USER: ${{ vars.NUGET_USER }}
+          WINGET_FORK_OWNER: ${{ vars.WINGET_FORK_OWNER }}
+          CLI_CHANNELS: ${{ steps.resolve.outputs.cli_channels }}
+        run: .github/scripts/release-ready.sh "$MODE"
 
   # A tag run: build both platforms and push only the candidate tag. Skipped for a version already promoted, so a
   # rerun never points a published version at new bytes.
@@ -800,7 +816,9 @@ jobs:
             gh release upload "v$VERSION" "${assets[@]}" --clobber
             echo "- GitHub Release v$VERSION existed, assets replaced" >>"$GITHUB_STEP_SUMMARY"
           else
-            flags=(--verify-tag --generate-notes --title "v$VERSION" "--latest=$MAKE_LATEST")
+            # Our own opening first, then GitHub's list of changes (spec 0102).
+            notes="$("$GITHUB_WORKSPACE/.github/scripts/release-notes.sh" "$VERSION")"
+            flags=(--verify-tag --notes "$notes" --generate-notes --title "v$VERSION" "--latest=$MAKE_LATEST")
             [[ "$PRERELEASE" == true ]] && flags+=(--prerelease)
             gh release create "v$VERSION" "${flags[@]}" "${assets[@]}"
             echo "- GitHub Release v$VERSION" >>"$GITHUB_STEP_SUMMARY"
@@ -863,7 +881,10 @@ jobs:
           grep -qx "ORVANO_INSTALL_VERSION=\"$VERSION\"" install.sh || { echo "install.sh is not stamped with $VERSION" >&2; exit 1; }
           tar -xzf "orvano-deploy-$VERSION.tar.gz"
           cp orvano/.env.example orvano/.env
-          printf 'POSTGRES_PASSWORD=%s\nORVANO_MASTER_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -base64 32)" >>orvano/.env
+          # Every variable compose.yaml requires, and the backup folder of the docs page "Install a release" (uid 1654).
+          printf 'POSTGRES_PASSWORD=%s\nORVANO_MASTER_KEY=%s\nORVANO_EXECUTOR_TOKEN=%s\nORVANO_BACKUP_PATH=%s\n' \
+            "$(openssl rand -hex 32)" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$PWD/orvano/backups" >>orvano/.env
+          sudo install -d -m 700 -o 1654 -g 1654 orvano/backups
       # The checks of the docs page "Verify a release" (spec 0096, AC-7, AC-13), as a self hoster runs them.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
@@ -972,3 +993,116 @@ jobs:
       - name: Remove the stack
         if: ${{ always() }}
         run: if [[ -d orvano ]]; then (cd orvano && docker compose down -v --remove-orphans) || true; fi
+
+  # The whole alpha gate against the published release (spec 0102, AC-14): a server from the release bundle, the CLI from
+  # the GitHub Release, the todo app on orvano from npm, an agent over MCP and a Flutter app on orvano_flutter from pub.dev.
+  alpha-gate:
+    name: Gate app
+    needs: [prepare, publish]
+    if: ${{ needs.prepare.outputs.dry_run == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Set up Flutter
+        run: .github/scripts/setup-flutter.sh 3.47.9
+      - name: Install the Node packages
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium's system packages
+        run: pnpm --filter @orvano/example-next exec playwright install --with-deps chromium
+      # The setup token goes to a file, then is masked, before anything else can print it.
+      - name: Start the release and run the gate
+        run: |
+          tools/alpha-gate/server-up.sh "$VERSION" --domain http://localhost --project-name orvano-gate \
+            --dir "$RUNNER_TEMP/orvano" >"$RUNNER_TEMP/server-up.txt"
+          token="$(tail -n 1 "$RUNNER_TEMP/server-up.txt")"
+          [[ "$token" =~ ^[0-9A-F]{32}$ ]] || { echo "server-up.sh printed no setup token" >&2; exit 1; }
+          echo "::add-mask::$token"
+          ORVANO_GATE_SETUP_TOKEN="$token" node tools/alpha-gate/src/gate.ts run --url http://localhost \
+            --version "$VERSION" --digests "$RUNNER_TEMP/orvano/digests.txt" --out "$RUNNER_TEMP/gate" --require-flutter
+      - name: Add the report to the summary
+        if: ${{ !cancelled() }}
+        run: if [[ -f "$RUNNER_TEMP/gate/report.md" ]]; then cat "$RUNNER_TEMP/gate/report.md" >>"$GITHUB_STEP_SUMMARY"; fi
+      # By name: the run folder also holds the run's credentials, the CLI's sign in and the app's own files.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: alpha-gate-${{ needs.prepare.outputs.version }}
+          path: |
+            ${{ runner.temp }}/gate/report.md
+            ${{ runner.temp }}/gate/report.json
+            ${{ runner.temp }}/orvano/digests.txt
+          if-no-files-found: warn
+      - name: Print the logs
+        if: ${{ failure() }}
+        run: docker compose -p orvano-gate logs --no-color --tail 300 || true
+
+  # The same gate before a release, on images, a CLI and packages built from this checkout.
+  alpha-gate-dry-run:
+    name: Gate app (dry run)
+    needs: prepare
+    if: ${{ needs.prepare.outputs.dry_run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      ALPHA_GATE_SCRATCH: ${{ github.workspace }}/../orvano-alpha-gate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install the native toolchain
+        run: .github/scripts/apt-install.sh clang zlib1g-dev lsof
+      - name: Set up Flutter
+        run: .github/scripts/setup-flutter.sh 3.47.9
+      - name: Install the Node packages
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium's system packages
+        run: pnpm --filter @orvano/example-next exec playwright install --with-deps chromium
+      - name: Build this checkout, start it and run the gate
+        run: |
+          tools/alpha-gate/local.sh up >"$RUNNER_TEMP/server-up.txt"
+          token="$(grep -xE '[0-9A-F]{32}' "$RUNNER_TEMP/server-up.txt" | tail -n 1)"
+          [[ -n "$token" ]] || { echo "local.sh printed no setup token" >&2; exit 1; }
+          echo "::add-mask::$token"
+          scratch="$(cd "$ALPHA_GATE_SCRATCH" && pwd -P)"
+          mkdir -p "$RUNNER_TEMP/orvano" && cp "$scratch/server/digests.txt" "$RUNNER_TEMP/orvano/"
+          ORVANO_GATE_SETUP_TOKEN="$token" node tools/alpha-gate/src/gate.ts run --url http://localhost \
+            --version 0.3.0-gate.local --cli "$scratch/cli/orvano" --sdk "$scratch/npm/orvano-0.3.0-gate.local.tgz" \
+            --flutter-sdk "$scratch/stamp/dart" --digests "$scratch/server/digests.txt" --out "$RUNNER_TEMP/gate" --require-flutter
+      - name: Add the report to the summary
+        if: ${{ !cancelled() }}
+        run: if [[ -f "$RUNNER_TEMP/gate/report.md" ]]; then cat "$RUNNER_TEMP/gate/report.md" >>"$GITHUB_STEP_SUMMARY"; fi
+      # By name: the run folder also holds the run's credentials, the CLI's sign in and the app's own files.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: alpha-gate-dry-run
+          path: |
+            ${{ runner.temp }}/gate/report.md
+            ${{ runner.temp }}/gate/report.json
+            ${{ runner.temp }}/orvano/digests.txt
+          if-no-files-found: warn
+      - name: Print the logs
+        if: ${{ failure() }}
+        run: docker compose -p orvano-gate logs --no-color --tail 300 || true

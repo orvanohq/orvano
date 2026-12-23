@@ -13,6 +13,8 @@ export interface StepRecord {
   durationMs: number;
   notes: string[];
   failure?: string;
+  /** Why a step that may be left out did not run (spec 0102, AC-15). The run can still pass. */
+  leftOut?: string;
 }
 
 export interface RunFacts {
@@ -25,11 +27,15 @@ export interface RunFacts {
   readonly digests: string;
   readonly sdk: string;
   readonly cli: string;
+  readonly flutter: string;
   readonly commit: string;
 }
 
 /** A failure inside a step: what was attempted, and what came back. */
 export class StepFailure extends Error {}
+
+/** Thrown by a step that may be left out, before it does anything: the machine lacks what it needs. */
+export class StepLeftOut extends Error {}
 
 const maxDetail = 4_000;
 
@@ -98,6 +104,13 @@ export class Report {
       process.stdout.write(`passed (${seconds(record.durationMs)})\n`);
     } catch (error) {
       record.durationMs = Math.round(performance.now() - started);
+      if (error instanceof StepLeftOut) {
+        record.status = "skipped";
+        record.leftOut = this.clip(error.message);
+        record.notes.push(`Skipped: ${record.leftOut}`);
+        process.stdout.write(`skipped: ${record.leftOut}\n`);
+        return;
+      }
       record.status = "failed";
       record.failure = this.clip(
         error instanceof Error ? error.message : String(error),
@@ -123,7 +136,9 @@ export class Report {
   }
 
   get passed(): boolean {
-    return this.steps.every((s) => s.status === "passed");
+    return this.steps.every(
+      (s) => s.status === "passed" || s.leftOut !== undefined,
+    );
   }
 
   write(extra: string): void {
@@ -160,6 +175,7 @@ export function renderMarkdown(report: Report, extra: string): string {
     `| Checkout | ${f.commit} |`,
     `| CLI | ${f.cli} |`,
     `| orvano package | ${f.sdk} |`,
+    `| orvano_flutter package | ${f.flutter} |`,
     "",
     "## Image digests",
     "",

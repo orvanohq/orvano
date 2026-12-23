@@ -21,10 +21,11 @@ import {
   sourceExports,
 } from "./app.ts";
 import { Cli, downloadCli } from "./cli.ts";
-import { run, runOk } from "./exec.ts";
+import { run, runOk, runOkWhenListed } from "./exec.ts";
+import { copyFlutterApp, flutterVersion, lockedVersion } from "./flutter.ts";
 import { Mcp, renderCalls } from "./mcp.ts";
-import type { SdkSource } from "./options.ts";
-import { Report, StepFailure } from "./report.ts";
+import type { FlutterSource, SdkSource } from "./options.ts";
+import { Report, StepFailure, StepLeftOut } from "./report.ts";
 
 export const repoRoot = resolve(import.meta.dirname, "../../..");
 
@@ -34,6 +35,9 @@ export interface RunInput {
   readonly setupToken: string;
   readonly cli: string | undefined;
   readonly sdk: SdkSource;
+  readonly flutter: FlutterSource;
+  /** Fail, rather than leave the Flutter step out, when this machine has no Flutter. */
+  readonly requireFlutter: boolean;
   readonly digests: string | undefined;
   readonly out: string;
 }
@@ -47,6 +51,8 @@ export interface Secrets {
   csrf_token?: string;
   project?: string;
   cli_token?: string;
+  flutter_email?: string;
+  flutter_password?: string;
 }
 
 export const adminEmail = "gate-admin@gate.example.com";
@@ -71,6 +77,10 @@ const steps = [
     "The new column reaches the types and the app still builds (AC-11)",
   ],
   ["app_after", "The typed notes test passes on the changed table (AC-11)"],
+  [
+    "flutter",
+    "A Flutter app signs up, writes a row, reads it and signs out (spec 0102)",
+  ],
 ] as const;
 
 type StepName = (typeof steps)[number][0];
@@ -362,10 +372,12 @@ export async function gateRun(
     });
 
     await step("install", async (note) => {
-      await runOk("npm", ["install", "--no-audit", "--no-fund"], {
-        cwd: appDir,
-        timeoutMs: 15 * 60_000,
-      });
+      // A version published minutes ago may not be in npm's listing yet (spec 0102, AC-14).
+      await (input.sdk.kind === "version" ? runOkWhenListed : runOk)(
+        "npm",
+        ["install", "--no-audit", "--no-fund", "--prefer-online"],
+        { cwd: appDir, timeoutMs: 15 * 60_000 },
+      );
       const installed = JSON.parse(
         readFileSync(join(appDir, "node_modules/orvano/package.json"), "utf8"),
       ) as { version: string; exports?: unknown };
@@ -557,6 +569,65 @@ export async function gateRun(
       }
       note(
         "`npm run build` passed with the new types, and the typed notes test passed on the changed table.",
+      );
+    });
+
+    await step("flutter", async (note) => {
+      const flutter = await flutterVersion();
+      if (flutter === undefined) {
+        const why = "this machine has no `flutter` command.";
+        throw input.requireFlutter
+          ? new StepFailure(`--require-flutter is set and ${why}`)
+          : new StepLeftOut(why);
+      }
+      const dir = join(input.out, "flutter");
+      copyFlutterApp(repoRoot, dir, input.flutter);
+      await (cli as Cli).ok(
+        [
+          "types",
+          "--lang",
+          "dart",
+          "--out",
+          join(dir, "lib/orvano_types.dart"),
+        ],
+        appDir,
+      );
+      await (input.flutter.kind === "version" ? runOkWhenListed : runOk)(
+        "flutter",
+        ["pub", "get"],
+        { cwd: dir, timeoutMs: 15 * 60_000 },
+      );
+      const installed = lockedVersion(
+        readFileSync(join(dir, "pubspec.lock"), "utf8"),
+        "orvano_flutter",
+      );
+      if (installed !== input.version) {
+        throw new StepFailure(
+          `flutter pub get took orvano_flutter ${installed ?? "(none)"}, expected ${input.version}.`,
+        );
+      }
+      const flutterPassword = password();
+      report.secret(flutterPassword);
+      secrets.flutter_email = "flutter@gate.example.com";
+      secrets.flutter_password = flutterPassword;
+      writeSecrets(input.out, secrets);
+      const ran = await runOk("flutter", ["test", "--reporter", "expanded"], {
+        cwd: dir,
+        env: {
+          ORVANO_GATE_URL: input.url,
+          ORVANO_GATE_PROJECT: api.project,
+          ORVANO_GATE_EMAIL: secrets.flutter_email,
+          ORVANO_GATE_PASSWORD: flutterPassword,
+        },
+        timeoutMs: 15 * 60_000,
+      });
+      if (!/\+1: All tests passed!/.test(ran.stdout)) {
+        throw new StepFailure(
+          `Expected one Flutter test to pass:\n${ran.stdout}`,
+        );
+      }
+      note(
+        `${flutter}: \`orvano_flutter ${installed}\` signed a user up, wrote a note, read it back typed and signed out.`,
       );
     });
   } catch {

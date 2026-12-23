@@ -18,6 +18,7 @@ import { Mcp } from "./mcp.ts";
 import {
   GateInputError,
   agentToken,
+  flutterSource,
   releaseVersion,
   sdkSource,
   serverUrl,
@@ -34,6 +35,7 @@ import {
 
 const usage = `Usage:
   gate.ts run --url <url> --version <version> [--cli <path>] [--sdk <version|file.tgz>] [--digests <file>] [--out <dir>]
+          [--flutter-sdk <folder with orvano/ and orvano_flutter/>] [--require-flutter]
       (the setup token in ORVANO_GATE_SETUP_TOKEN)
   gate.ts mcp --url <url> list | call <tool> [<json arguments>]
       (the agent token in ORVANO_AGENT_TOKEN)
@@ -59,6 +61,8 @@ async function runCommand(args: string[]): Promise<number> {
       sdk: { type: "string" },
       digests: { type: "string" },
       out: { type: "string" },
+      "flutter-sdk": { type: "string" },
+      "require-flutter": { type: "boolean", default: false },
     },
     strict: true,
   });
@@ -70,6 +74,11 @@ async function runCommand(args: string[]): Promise<number> {
   const token = setupToken(process.env.ORVANO_GATE_SETUP_TOKEN);
   const sdk = sdkSource(
     values.sdk === undefined ? undefined : resolveTgz(values.sdk),
+    version,
+  );
+  const folder = values["flutter-sdk"];
+  const flutter = flutterSource(
+    folder === undefined ? undefined : resolve(folder),
     version,
   );
   const out = makeOut(values.out, version);
@@ -92,6 +101,10 @@ async function runCommand(args: string[]): Promise<number> {
         values.cli === undefined
           ? `the GitHub Release archive of v${version}`
           : `--cli ${values.cli}`,
+      flutter:
+        flutter.kind === "version"
+          ? `orvano_flutter ${flutter.version} from pub.dev`
+          : `stamped folder ${flutter.path}`,
       commit: await commit(),
     },
     out,
@@ -104,6 +117,8 @@ async function runCommand(args: string[]): Promise<number> {
       setupToken: token,
       cli: values.cli === undefined ? undefined : resolve(values.cli),
       sdk,
+      flutter,
+      requireFlutter: values["require-flutter"],
       digests: values.digests,
       out,
     },

@@ -91,11 +91,15 @@ while IFS= read -r path; do
     case "$path" in
       sdks/csharp/*) csharp_sdk=true ;;
     esac
+    # FeedbackLinkTests reads these, and release-test.sh runs the check and the switch of the texts that turn with the
+    # beta (beta-texts.py) on them (spec 0102).
+    case "$path" in
+      README.md | CONTRIBUTING.md | SECURITY.md) dotnet=true release=true ;;
+      website/src/content/docs/* | deploy/* | templates/* | console/src/*) release=true ;;
+    esac
     # The CLI embeds the AGENTS.md block's parts and checks them, and the release mirrors the templates (spec 0079).
     case "$path" in
       templates/agent/*) dotnet=true sdk_integration=true release=true ;;
-      # release-test.sh checks this page's verify commands against the workflow (spec 0096, AC-13).
-      website/src/content/docs/docs/operate/verify-a-release.mdx) release=true ;;
     esac
     continue
   fi
@@ -109,6 +113,10 @@ while IFS= read -r path; do
     # The skills eval (spec 0081) is a Node tool too; only its redaction cases (tools/fixtures/) reach a C# test.
     tools/alpha-gate/* | tools/skills-eval/* | cli/npm/*) ;;
     .github/scripts/ci-test-shards.py | .github/test-timings.json) dotnet=true ;;
+    # The migration freeze runs in the job dotnet-build (spec 0102).
+    .github/scripts/release-freeze.sh | .github/scripts/release-version.sh | .github/frozen-migrations.txt) dotnet=true ;;
+    # What FeedbackLinkTests and DocsCompatibilityTests read (spec 0102).
+    .github/ISSUE_TEMPLATE/* | .github/scripts/release-notes.sh | .github/scripts/release-images.sh | .github/scripts/release-cli-lib.sh | console/src/feedback/*) dotnet=true ;;
     server/* | cli/* | tools/* | contract/* | sdks/* | website/samples/cli/* | website/src/content/docs/docs/cli/commands/*) dotnet=true ;;
     # The API reference's page map (spec 0099): generate --check writes the reference pages from it.
     website/api-reference.yaml) dotnet=true ;;
@@ -193,7 +201,9 @@ while IFS= read -r path; do
   # The release scripts and the publish dry runs (spec 0029, AC-16): the scripts, what they stamp or bundle, and
   # the CLI and version they build, with the CLI's npm launcher and its tests (spec 0077).
   case "$path" in
-    .github/* | deploy/* | sdks/* | cli/* | runtimes/* | Directory.Build.props | tools/alpha-gate/*.sh) release=true ;;
+    .github/* | deploy/* | sdks/* | cli/* | runtimes/* | Directory.Build.props | tools/alpha-gate/*) release=true ;;
+    # The texts that turn with the beta and the release number they name (spec 0102, beta-texts.py).
+    website/src/* | console/src/overview/snippets.ts) release=true ;;
     # Each release mirrors the templates (spec 0079, release-templates.sh).
     templates/*) release=true ;;
   esac

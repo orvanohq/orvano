@@ -83,7 +83,8 @@ cat <<EOF
 Local stack up. Run the gate from $root:
 
   ORVANO_GATE_SETUP_TOKEN=<the token above> node tools/alpha-gate/src/gate.ts run --url http://localhost \\
-    --version $version --cli $cli --sdk $tgz --digests $scratch/server/digests.txt
+    --version $version --cli $cli --sdk $tgz --flutter-sdk $scratch/stamp/dart \\
+    --digests $scratch/server/digests.txt
 
 Then: tools/alpha-gate/local.sh down
 EOF
