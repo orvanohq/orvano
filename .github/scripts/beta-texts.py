@@ -73,7 +73,7 @@ TURNS = [
      "## In this version\n"),
     (DOCS + "operate/upgrades.mdx",
      "Until the first beta, Orvano may still rebuild a database schema's first migration instead of adding a new one. An upgrade between two alpha versions across such a change is refused",
-     "From the first beta on, every schema change adds a migration, and every upgrade from a beta or later runs in place. The alpha versions before it did not do that: an upgrade that starts from one is refused"),
+     "From the first beta on, every schema change adds a migration, and every upgrade from a beta or later runs in place. The alpha versions before it did not promise that: an upgrade that starts from one can be refused"),
     (DOCS + "operate/upgrades.mdx",
      " and move your data over. From the first beta on, every schema change adds a migration, and every upgrade from a beta or later runs in place.\n",
      " and move your data over.\n"),
