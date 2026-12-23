@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Storage.Transforms;
 
@@ -33,32 +34,42 @@ internal sealed class TransformWork(string path)
 /// The transform gate (spec 0049, AC-8): at most <c>MaxConcurrent</c> transforms at once, callers with no credential
 /// held to <c>MaxConcurrent</c> − 1 of them (when there are two or more), at most 4 × <c>MaxConcurrent</c> waiting, a wait
 /// of at most <c>QueueTimeout</c>, identical requests sharing one transform, and the <c>422</c>s found after reading the
-/// source remembered for 5 minutes.
+/// source remembered for 5 minutes. Projects share it fairly (spec 0101, AC-6): each has its own queue, a free slot goes to
+/// the waiting project that holds the fewest and waited longest for its turn, and no project fills more than half of the
+/// waiting places. A project alone still uses every slot.
 /// </summary>
-internal sealed class TransformGate : IDisposable
+internal sealed class TransformGate
 {
     public const int MaxRemembered = 10_000;
 
     public static readonly TimeSpan RememberFor = TimeSpan.FromMinutes(5);
 
-    private readonly SemaphoreSlim _all;
-    private readonly SemaphoreSlim? _anonymous;
+    private readonly int _slots;
+    private readonly int _guestSlots;
     private readonly int _maxWaiting;
+    private readonly int _maxWaitingPerProject;
     private readonly TimeSpan _queueTimeout;
     private readonly TimeProvider _time;
     private readonly Lock _lock = new();
     private readonly Dictionary<string, TransformWork> _inFlight = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (ErrorDefinition Error, string Detail, DateTimeOffset Until)> _refused = new(StringComparer.Ordinal);
+
+    // The projects with work waiting, the one whose turn is next first; and the slots each project holds.
+    private readonly List<ProjectQueue> _turns = [];
+    private readonly Dictionary<ProjectId, int> _held = [];
     private int _waiting;
+    private int _running;
+    private int _runningGuests;
     private long _produced;
 
     public TransformGate(IOptions<StorageOptions> options, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(options);
         var settings = options.Value.Transforms;
-        _all = new SemaphoreSlim(settings.MaxConcurrent, settings.MaxConcurrent);
-        _anonymous = settings.MaxConcurrent >= 2 ? new SemaphoreSlim(settings.MaxConcurrent - 1, settings.MaxConcurrent - 1) : null;
+        _slots = settings.MaxConcurrent;
+        _guestSlots = Math.Max(1, settings.MaxConcurrent - 1);
         _maxWaiting = 4 * settings.MaxConcurrent;
+        _maxWaitingPerProject = _maxWaiting / 2;
         _queueTimeout = settings.QueueTimeout;
         _time = time;
     }
@@ -113,9 +124,9 @@ internal sealed class TransformGate : IDisposable
 
     /// <summary>
     /// Joins the transform in flight for <paramref name="path"/>, or starts one that runs <paramref name="produce"/> once
-    /// it holds a slot. The caller awaits <see cref="TransformWork.Done"/>, opens the result, then calls <see cref="Leave"/>.
+    /// it holds a slot of <paramref name="project"/>'s turn. The caller awaits <see cref="TransformWork.Done"/>, opens the result, then calls <see cref="Leave"/>.
     /// </summary>
-    public TransformWork Join(string path, bool credentialed, Func<Task<TransformResult>> produce)
+    public TransformWork Join(string path, ProjectId project, bool credentialed, Func<Task<TransformResult>> produce)
     {
         ArgumentNullException.ThrowIfNull(produce);
         TransformWork work;
@@ -138,7 +149,7 @@ internal sealed class TransformGate : IDisposable
             _inFlight[path] = work;
         }
 
-        _ = RunAsync(work, credentialed, produce);
+        _ = RunAsync(work, project, credentialed, produce);
         return work;
     }
 
@@ -184,54 +195,14 @@ internal sealed class TransformGate : IDisposable
         }
     }
 
-    public void Dispose()
+    private async Task RunAsync(TransformWork work, ProjectId project, bool credentialed, Func<Task<TransformResult>> produce)
     {
-        _all.Dispose();
-        _anonymous?.Dispose();
-    }
-
-    private async Task RunAsync(TransformWork work, bool credentialed, Func<Task<TransformResult>> produce)
-    {
-        var slots = new List<SemaphoreSlim>(2);
+        var waiter = new Waiter(project, guest: !credentialed);
+        var holds = false;
         try
         {
-            lock (_lock)
-            {
-                if (_waiting >= _maxWaiting)
-                {
-                    throw new TransformBusyException();
-                }
-
-                _waiting++;
-            }
-
-            try
-            {
-                using var deadline = new CancellationTokenSource(_queueTimeout, _time);
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, work.Abandoned.Token);
-                try
-                {
-                    if (!credentialed && _anonymous is not null)
-                    {
-                        await _anonymous.WaitAsync(linked.Token).ConfigureAwait(false);
-                        slots.Add(_anonymous);
-                    }
-
-                    await _all.WaitAsync(linked.Token).ConfigureAwait(false);
-                    slots.Add(_all);
-                }
-                catch (OperationCanceledException) when (deadline.IsCancellationRequested && !work.Abandoned.IsCancellationRequested)
-                {
-                    throw new TransformBusyException();
-                }
-            }
-            finally
-            {
-                lock (_lock)
-                {
-                    _waiting--;
-                }
-            }
+            await WaitForSlotAsync(waiter, work).ConfigureAwait(false);
+            holds = true;
 
             lock (work)
             {
@@ -254,13 +225,146 @@ internal sealed class TransformGate : IDisposable
         }
         finally
         {
-            foreach (var slot in slots)
+            if (holds)
             {
-                slot.Release();
+                Release(waiter);
             }
 
             work.Abandoned.Dispose();
         }
+    }
+
+    private async Task WaitForSlotAsync(Waiter waiter, TransformWork work)
+    {
+        lock (_lock)
+        {
+            var queue = _turns.Find(q => q.Project == waiter.Project);
+            if (queue is null)
+            {
+                queue = new ProjectQueue(waiter.Project);
+                _turns.Add(queue);
+            }
+
+            queue.Waiting.AddLast(waiter);
+            _waiting++;
+            GiveSlots();
+            if (!waiter.Granted.Task.IsCompleted && (_waiting > _maxWaiting || queue.Waiting.Count > _maxWaitingPerProject))
+            {
+                Withdraw(waiter);
+                throw new TransformBusyException();
+            }
+        }
+
+        using var deadline = new CancellationTokenSource(_queueTimeout, _time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, work.Abandoned.Token);
+        try
+        {
+            await waiter.Granted.Task.WaitAsync(linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            lock (_lock)
+            {
+                // A slot given in the same moment is kept and used, or it would be lost.
+                if (!Withdraw(waiter))
+                {
+                    return;
+                }
+            }
+
+            if (deadline.IsCancellationRequested && !work.Abandoned.IsCancellationRequested)
+            {
+                throw new TransformBusyException();
+            }
+
+            throw;
+        }
+    }
+
+    // Under _lock. False when the waiter already left its queue with a slot.
+    private bool Withdraw(Waiter waiter)
+    {
+        var queue = _turns.Find(q => q.Project == waiter.Project);
+        if (queue is null || !queue.Waiting.Remove(waiter))
+        {
+            return false;
+        }
+
+        _waiting--;
+        if (queue.Waiting.Count == 0)
+        {
+            _turns.Remove(queue);
+        }
+
+        return true;
+    }
+
+    private void Release(Waiter waiter)
+    {
+        lock (_lock)
+        {
+            _running--;
+            _runningGuests -= waiter.Guest ? 1 : 0;
+            if (--_held[waiter.Project] == 0)
+            {
+                _held.Remove(waiter.Project);
+            }
+
+            GiveSlots();
+        }
+    }
+
+    // Under _lock: hands every free slot to the next work that may start.
+    private void GiveSlots()
+    {
+        while (_running < _slots && Next() is { } next)
+        {
+            var (queue, waiter) = next;
+            queue.Waiting.Remove(waiter);
+            _waiting--;
+            _turns.Remove(queue);
+            if (queue.Waiting.Count > 0)
+            {
+                _turns.Add(queue);
+            }
+
+            _running++;
+            _runningGuests += waiter.Guest ? 1 : 0;
+            _held[waiter.Project] = _held.GetValueOrDefault(waiter.Project) + 1;
+            waiter.Granted.SetResult();
+        }
+    }
+
+    private (ProjectQueue Queue, Waiter Waiter)? Next()
+    {
+        (ProjectQueue Queue, Waiter Waiter)? best = null;
+        var fewest = int.MaxValue;
+        foreach (var queue in _turns)
+        {
+            var held = _held.GetValueOrDefault(queue.Project);
+            if (held < fewest && queue.Waiting.FirstOrDefault(w => !w.Guest || _runningGuests < _guestSlots) is { } waiter)
+            {
+                (best, fewest) = ((queue, waiter), held);
+            }
+        }
+
+        return best;
+    }
+
+    private sealed class Waiter(ProjectId project, bool guest)
+    {
+        public ProjectId Project { get; } = project;
+
+        public bool Guest { get; } = guest;
+
+        public TaskCompletionSource Granted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private sealed class ProjectQueue(ProjectId project)
+    {
+        public ProjectId Project { get; } = project;
+
+        public LinkedList<Waiter> Waiting { get; } = [];
     }
 
     private void Finish(TransformWork work, TransformResult? result, Exception? exception)

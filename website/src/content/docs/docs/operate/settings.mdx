@@ -135,11 +135,12 @@ See [Static sites](/docs/sites/static-sites/), [Custom domains](/docs/sites/cust
 | `AWS_SECRET_ACCESS_KEY`     | empty                   | The secret key for Route 53.                                                                                                                                                  |
 | `AWS_REGION`                | empty                   | The region for Route 53.                                                                                                                                                      |
 
-## Webhooks
+## Webhooks and outgoing requests
 
-| Variable                               | Default | What it does                                                                                                                                                     |
-| -------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES` | empty   | Private ranges [webhooks](/docs/webhooks/) may reach, in CIDR form separated by commas, for a receiver on your own network. Empty refuses every private address. |
+| Variable                               | Default | What it does                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES` | empty   | Private ranges [webhooks](/docs/webhooks/) may reach, in CIDR form separated by commas, for a receiver on your own network. Empty refuses every private address.                                                                                                                                                                                                                                                                    |
+| `ORVANO_OWN_ADDRESSES`                 | empty   | This server's own public IP addresses, separated by commas. Webhooks and [project SMTP servers](/docs/email/sending/) never reach them, so a request a project member set up cannot come back in through your front door. Empty looks up the hosts of `ORVANO_PUBLIC_URL` and `ORVANO_SITES_DOMAIN`. Set it if your server sits behind a CDN, because other sites share the CDN's addresses, or if it cannot look up its own names. |
 
 ## Monitoring and updates
 

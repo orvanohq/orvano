@@ -405,6 +405,12 @@ public sealed class OrvanoAppFactory(
             builder.UseSetting("Email:Smtp:AllowPrivateHosts", "true");
         }
 
+        // Spec 0101, AC-3: no test asks a real resolver for the server's own names, unless it is about them.
+        if (!given.ContainsKey("Outbound:OwnAddresses"))
+        {
+            builder.UseSetting("Outbound:OwnAddresses", "192.0.2.10");
+        }
+
         // Spec 0057: webhook tests receive on a loopback http listener, so loopback and http are allowed unless a test
         // sets its own guard (the SSRF tests set an empty allow list).
         if (!given.ContainsKey("Webhooks:AllowPrivateRanges"))

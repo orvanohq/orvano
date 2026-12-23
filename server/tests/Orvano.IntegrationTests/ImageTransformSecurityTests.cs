@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Orvano.Modules.Storage.Transforms;
 using Orvano.Wire.Api;
+using Orvano.Wire.Ids;
 using SkiaSharp;
 using static Orvano.IntegrationTests.AgentTestSupport;
 using static Orvano.IntegrationTests.ApiTestHost;
@@ -121,7 +122,7 @@ public sealed class ImageTransformSecurityTests(PostgresFixture postgres) : ICla
         // A damaged image's 422 is remembered: the repeat answers it with every slot taken.
         var gate = host.Services.GetRequiredService<TransformGate>();
         var hold = new TaskCompletionSource<TransformResult>();
-        var held = Enumerable.Range(0, 2).Select(i => gate.Join($"/held/{i}", credentialed: true, () => hold.Task)).ToList();
+        var held = Enumerable.Range(0, 2).Select(i => gate.Join($"/held/{i}", ProjectId.New(), credentialed: true, () => hold.Task)).ToList();
         var made = gate.Produced;
         await ProblemAsync(await client.SendAsync(Files(HttpMethod.Get, $"photos/files/{cut}/content?w=10", key, project), Cancel),
             HttpStatusCode.UnprocessableEntity, "storage.transform_unsupported");
@@ -214,7 +215,7 @@ public sealed class ImageTransformSecurityTests(PostgresFixture postgres) : ICla
         try
         {
             // A guest holds the one slot callers with no credential may take: the next guest waits and gets 503 busy...
-            held.Add(gate.Join("/held/guest", credentialed: false, () => hold.Task));
+            held.Add(gate.Join("/held/guest", ProjectId.New(), credentialed: false, () => hold.Task));
             await WaitUntilAsync(() => gate.Produced >= 1);
             using var busy = await client.GetAsync($"/v1/storage/files/{project}/photos/{id}?w=10", Cancel);
             await ProblemAsync(busy, HttpStatusCode.ServiceUnavailable, "storage.transform_busy");
@@ -224,14 +225,14 @@ public sealed class ImageTransformSecurityTests(PostgresFixture postgres) : ICla
             Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Files(HttpMethod.Get, $"photos/files/{id}/content?w=10", key, project), Cancel)).StatusCode);
 
             // With both slots held a credentialed caller waits QueueTimeout, then 503.
-            held.Add(gate.Join("/held/key", credentialed: true, () => hold.Task));
+            held.Add(gate.Join("/held/key", ProjectId.New(), credentialed: true, () => hold.Task));
             await WaitUntilAsync(() => gate.Produced >= 3);
             var watch = Stopwatch.StartNew();
             await ProblemAsync(await client.SendAsync(Files(HttpMethod.Get, $"photos/files/{id}/content?w=11", key, project), Cancel), HttpStatusCode.ServiceUnavailable, "storage.transform_busy");
             Assert.True(watch.Elapsed >= TimeSpan.FromMilliseconds(900), $"answered after {watch.Elapsed}");
 
             // With 4 × MaxConcurrent waiting, one more is refused at once; a cache hit needs no slot.
-            held.AddRange(Enumerable.Range(0, 8).Select(i => gate.Join($"/waiting/{i}", credentialed: true, () => hold.Task)));
+            held.AddRange(Enumerable.Range(0, 8).Select(i => gate.Join($"/waiting/{i}", ProjectId.New(), credentialed: true, () => hold.Task)));
             watch.Restart();
             await ProblemAsync(await client.SendAsync(Files(HttpMethod.Get, $"photos/files/{id}/content?w=12", key, project), Cancel), HttpStatusCode.ServiceUnavailable, "storage.transform_busy");
             Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(900), $"answered after {watch.Elapsed}");

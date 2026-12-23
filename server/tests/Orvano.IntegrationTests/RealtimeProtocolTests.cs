@@ -10,6 +10,48 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    private static readonly string[] Staff = ["staff"];
+
+    // covers: spec 0101 AC-10
+    [Fact]
+    public async Task A_table_whose_rules_never_match_the_caller_answers_like_one_that_does_not_exist()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["label:staff"], create: ["users"]));
+        var user = await client.SignedInUserAsync(key, project, Cancel);
+        var (_, watcherKey) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.RealtimeRead, ApiScopes.DatabaseRead]);
+        await host.StartRealtimeAsync();
+
+        foreach (var token in new[] { user.AccessToken, null })
+        {
+            var (socket, _) = await host.SignedInAsync(project, token);
+            await using (socket)
+            {
+                foreach (var row in new[] { "", $".{Guid.CreateVersion7()}" })
+                {
+                    await socket.SendAsync(new { type = "subscribe", id = "s", channel = "db.default.notes" + row });
+                    var hidden = await socket.ExpectErrorAsync("realtime.channel_not_found");
+                    await socket.SendAsync(new { type = "subscribe", id = "s", channel = "db.default.absent" + row });
+                    var absent = await socket.ExpectErrorAsync("realtime.channel_not_found");
+                    Assert.Equal(absent.GetRawText().Replace("absent", "notes", StringComparison.Ordinal), hidden.GetRawText());
+                }
+            }
+        }
+
+        // The label opens it, and a server key reads past the rules.
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.UpdateUserAsync(key, project, user.UserId, new { labels = Staff }, Cancel)).StatusCode);
+        foreach (var token in new[] { user.AccessToken, watcherKey })
+        {
+            var (socket, _) = await host.SignedInAsync(project, token);
+            await using (socket)
+            {
+                await socket.SubscribeAsync("s", "db.default.notes");
+            }
+        }
+    }
+
     // covers: AC-3, AC-4, AC-5, AC-10
     [Fact]
     public async Task Each_bad_subscribe_answers_its_code_and_keeps_the_connection()

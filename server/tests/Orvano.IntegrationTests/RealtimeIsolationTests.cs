@@ -52,7 +52,9 @@ public sealed class RealtimeIsolationTests(PostgresFixture postgres) : IClassFix
             await asB.SubscribeAsync("by-owner", "db.default.notes", new Dictionary<string, object> { ["owner_id"] = a.UserId });
             await asB.SubscribeAsync("by-id", "db.default.notes", new Dictionary<string, object> { ["id"] = first });
             await asB.SubscribeAsync("row", $"db.default.notes.{first}");
-            await guest.SubscribeAsync("all", "db.default.notes");
+            // Spec 0101, AC-10: rules that can never match a guest answer it like a table that does not exist.
+            await guest.SendAsync(new { type = "subscribe", id = "all", channel = "db.default.notes" });
+            await guest.ExpectErrorAsync("realtime.channel_not_found");
             await watcher.SubscribeAsync("all", "db.default.notes");
             await elsewhere.SubscribeAsync("all", "db.default.notes");
             await strangerSocket.SubscribeAsync("all", "db.default.notes");

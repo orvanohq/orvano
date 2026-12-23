@@ -31,7 +31,7 @@ namespace Orvano.Modules.Auth.Users;
 internal static partial class UserEndpoints
 {
     private const string CreateTool = """
-        Create a real end user of the project, for testing the app: email (optional, 3 to 254 characters, unique in the project ignoring case) and labels (optional, at most 20, each 1 to 36 lowercase letters, digits, _ and -). The user has no password and no session; the app signs them in through its own sign in methods (get_auth_config shows which are on), such as a magic link or passcode sent to that email. Labels can be principals in table and bucket rules (label:staff), so a label gives the user what those rules give it; an agent token needs the admin scope to give labels (agent.approval_required otherwise), and may always remove them. Answers the user: its id (usr_...), email, email_verified, labels and created_at. Try it first with dry_run: true; list users with list_users.
+        Create a real end user of the project, for testing the app: email (optional, 3 to 254 characters, unique in the project ignoring case) and labels (optional, at most 20, each 1 to 36 lowercase letters, digits, _ and -). The user has no password and no session; the app signs them in through its own sign in methods (get_auth_config shows which are on), such as a magic link or passcode sent to that email. Labels can be principals in table and bucket rules (label:staff), so a label gives the user what those rules give it; an agent token needs the admin scope to give labels (agent.approval_required otherwise), and may always remove them. While the project has sign ups off, an agent token without the admin scope cannot create users either (agent.approval_required). Answers the user: its id (usr_...), email, email_verified, labels and created_at. Try it first with dry_run: true; list users with list_users.
         """;
 
     public static void Map(RouteGroupBuilder users)
@@ -71,6 +71,7 @@ internal static partial class UserEndpoints
         NpgsqlDataSource database,
         ITenantContext tenant,
         HttpContext http,
+        SignInMethods.SignInGate signIn,
         IOutboxWriter outbox,
         IAuditWriter audit,
         ChangeCommitter committer,
@@ -103,6 +104,12 @@ internal static partial class UserEndpoints
         }
 
         var (projectId, organizationId) = Tenant(tenant);
+        if (IsAgentUnderRules(tenant, http) && !await signIn.AllowsSignUpAsync(projectId, cancellationToken).ConfigureAwait(false))
+        {
+            return AccessErrors.AgentApprovalRequired.Problem(
+                "This project closed new sign ups, and this agent token does not hold the admin scope. A person or an API key creates its users, or opens sign ups.");
+        }
+
         var user = User.Create(projectId, email, time.GetUtcNow(), labels: labels);
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);

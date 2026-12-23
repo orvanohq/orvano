@@ -201,7 +201,7 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
         var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
         await using var _h = host;
         using var client = host.Client();
-        var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["label:pro"], create: ["users"]));
+        var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["owner", "label:pro"], create: ["users"]));
         var a = await client.SignedInUserAsync(key, project, Cancel);
         await host.StartRealtimeAsync();
 

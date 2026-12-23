@@ -16,6 +16,8 @@ public sealed class ProjectSqlLoginAllowListTests
         "server/src/Modules/Orvano.Modules.Database/Changes/MigrationApplier.cs",
         // Spec 0094: a database create and delete make and drop its schema and SQL console login on the owner login.
         "server/src/Modules/Orvano.Modules.Database/Databases/DatabaseSchemas.cs",
+        // Spec 0101, AC-2: startup takes the functions the login must never run away from everyone; it only reads their list.
+        "server/src/Orvano.Infrastructure/Database/DatabaseGrants.cs",
         "server/tests/Orvano.ArchitectureTests/ProjectSqlLoginAllowListTests.cs",
         "server/tests/Orvano.ArchitectureTests/OwnerDataSourceAllowListTests.cs",
     ];

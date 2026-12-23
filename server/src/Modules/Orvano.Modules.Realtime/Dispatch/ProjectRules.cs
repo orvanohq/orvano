@@ -106,8 +106,11 @@ internal static class SchemaEvents
 /// <summary>One table: its read rules (null when they did not parse), its columns and its database's name (spec 0094).</summary>
 internal sealed record TableRules(string Name, PermissionRules? Rules, IReadOnlyDictionary<string, ColumnSummary> Fields, string Database)
 {
-    /// <summary>Whether the caller may subscribe: a bypass caller always; under rules, only when the read list is not empty.</summary>
-    public bool OpenTo(PermissionCaller caller) => caller.Bypass || Rules is { Read.Count: > 0 };
+    /// <summary>
+    /// Whether the caller may subscribe: a bypass caller always; under rules, only one whose read rules could match some row,
+    /// as for a bucket. Everyone else gets one answer, so a channel never confirms a table the REST list hides (spec 0101, AC-10).
+    /// </summary>
+    public bool OpenTo(PermissionCaller caller) => caller.Bypass || (Rules?.CanEver(caller, PermissionAction.Read) ?? false);
 
     /// <summary>Whether the caller may read a row with this owner. Unparsed rules refuse everyone under rules.</summary>
     public bool CanRead(PermissionCaller caller, Guid? owner) => caller.Bypass || (Rules?.CanRead(caller, owner) ?? false);

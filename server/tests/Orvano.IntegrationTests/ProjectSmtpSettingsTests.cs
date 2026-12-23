@@ -112,7 +112,7 @@ public sealed class ProjectSmtpSettingsTests(PostgresFixture postgres, MailpitFi
             new { host = "127.0.0.1", port = mailpit.Mailpit.SmtpPort, security = "none", from_address = "a@example.com" }), Cancel), HttpStatusCode.OK, Cancel);
 
         var problem = await ProblemAsync(await client.SendAsync(Smtp(HttpMethod.Post, admin, project, path: "/test"), Cancel), HttpStatusCode.BadGateway, "email.send_failed");
-        Assert.Contains("The SMTP host resolves to a private address.", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Contains("The SMTP host resolves to a private address, or to this server itself.", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
 
         // The instance's own settings are the admin's and are not checked.
         await client.SaveSmtpAsync(admin, new { host = "127.0.0.1", port = mailpit.Mailpit.SmtpPort, security = "none", from_address = "a@example.com" }, Cancel);

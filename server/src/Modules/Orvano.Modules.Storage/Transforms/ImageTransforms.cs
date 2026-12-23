@@ -122,7 +122,7 @@ internal sealed partial class ImageTransforms(
         TransformWork work;
         try
         {
-            work = gate.Join(path, credentialed, () => ProduceAsync(blob, file, plan, path, admitted));
+            work = gate.Join(path, file.ProjectId, credentialed, () => ProduceAsync(blob, file, plan, path, admitted));
         }
         catch (TransformBusyException)
         {

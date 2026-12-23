@@ -124,6 +124,9 @@ services:
       # running transform can use about 300 MB of memory. https://orvano.dev/docs/storage/transforms/
       Storage__Transforms__CacheMaxBytes: ${ORVANO_STORAGE_TRANSFORMS_CACHE_MAX_BYTES:-1073741824}
       Storage__Transforms__MaxConcurrent: ${ORVANO_STORAGE_TRANSFORMS_MAX_CONCURRENT:-2}
+      # This server's public addresses, comma separated (spec 0101). Empty looks up ORVANO_PUBLIC_URL and the sites
+      # domain. Webhooks and project SMTP servers never reach them. https://orvano.dev/docs/operate/settings/
+      Outbound__OwnAddresses: ${ORVANO_OWN_ADDRESSES:-}
       # Private ranges webhooks may reach (spec 0057), comma separated CIDR, such as 10.20.0.0/16 for an internal
       # receiver. Empty refuses every private, loopback and link local address. https://orvano.dev/docs/webhooks/
       Webhooks__AllowPrivateRanges: ${ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES:-}

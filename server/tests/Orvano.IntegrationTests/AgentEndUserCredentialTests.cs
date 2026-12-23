@@ -113,6 +113,32 @@ public sealed class AgentEndUserCredentialTests(PostgresFixture postgres) : ICla
         Assert.Equal(HttpStatusCode.OK, (await client.UpdateUserAsync(key, project, user, new { labels = new[] { "staff", "vip" } }, Cancel)).StatusCode);
     }
 
+    // covers: spec 0101 AC-17
+    [Fact]
+    public async Task An_agent_without_admin_creates_no_user_while_sign_ups_are_closed()
+    {
+        var (host, owner, admin) = await StartWithUsersAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.ProjectWithKeyAsync(admin, Cancel);
+        var (_, agent) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["auth.read", "auth.write"]);
+        var (_, adminAgent) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["auth.read", "auth.write", "admin"], name: "Admin agent");
+        await JsonAsync(await client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Patch, "/v1/auth/sign_in_methods", admin, project, new { sign_up = false }), Cancel), HttpStatusCode.OK, Cancel);
+
+        foreach (var dryRun in new[] { false, true })
+        {
+            await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/users", agent, project,
+                new { email = "mallory@orvano.example.com" }, dryRun: dryRun), Cancel), HttpStatusCode.Forbidden, "agent.approval_required");
+        }
+
+        Assert.Equal([], await ColumnAsync(owner, "SELECT email FROM auth.users", Cancel));
+
+        // A key and an agent with admin still may.
+        await client.CreateUserIdAsync(key, project, Cancel, "ada@orvano.example.com");
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/users", adminAgent, project,
+            new { email = "grace@orvano.example.com" }), Cancel)).StatusCode);
+    }
+
     // The guard reads whether a field was sent, so an explicit null (removing a password or an email) is refused too.
     [Fact]
     public async Task An_agent_never_removes_an_end_users_password_or_email()
