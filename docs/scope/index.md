@@ -109,7 +109,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 86 | Project overview page | M9 | done |
 | 87 | Unified logs page | M9 | done |
 | 88 | Command palette | M9 | done |
-| 89 | Console completeness pass | M9 | planned |
+| 89 | Console completeness pass | M9 | in-progress |
 | 90 | Docs site complete | M9 | in-progress |
 | 91 | Machine readable docs | M9 | done |
 | 92 | Landing page | M9 | done |
