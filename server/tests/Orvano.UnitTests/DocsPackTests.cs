@@ -1,10 +1,11 @@
+using System.Text.RegularExpressions;
 using Orvano.Modules.Ai.Docs;
 using Orvano.Wire.Mcp;
 
 namespace Orvano.UnitTests;
 
 /// <summary>Spec 0069, AC-8, AC-11 and AC-12: the docs built into the server, their conversion and their search.</summary>
-public sealed class DocsPackTests
+public sealed partial class DocsPackTests
 {
     private const string Base = "https://orvano.dev";
 
@@ -46,6 +47,30 @@ public sealed class DocsPackTests
         });
         Assert.Equal([.. Real.Pages.Select(p => p.Content.Slug).Order(StringComparer.Ordinal)], Real.Pages.Select(p => p.Content.Slug));
     }
+
+    // covers: spec 0099, AC-25
+    [Fact]
+    public void Every_link_in_the_pack_names_a_page_it_holds_or_the_docs_site()
+    {
+        var links = Real.Pages.SelectMany(p => PackLink().Matches(OutsideFences(p.Content.Markdown)).Select(m => (From: p.Content.Slug, To: m.Groups["slug"].Value))).ToList();
+        Assert.NotEmpty(links);
+        Assert.DoesNotContain(links, l => Real.Find(l.To) is null);
+        Assert.Contains("](https://orvano.dev/docs/cli/commands/)", Real.Find("cli/reference")!.Content.Markdown, StringComparison.Ordinal);
+    }
+
+    // covers: spec 0099, AC-25
+    [Fact]
+    public void A_link_to_a_page_outside_the_pack_goes_to_the_docs_site()
+    {
+        var page = MdxConverter.Convert("start/x.mdx", "---\ntitle: X\n---\nSee [rows](/docs/api/reference/client/rows/#rowcreate) and [`a.b`](/docs/api/errors/#db.row_not_found).\n",
+            _ => null, _ => null, slug => slug == "api/errors" ? null : DocsPack.UrlOf(Base, slug));
+        Assert.Empty(page.Problems);
+        Assert.Contains("[rows](https://orvano.dev/docs/api/reference/client/rows/#rowcreate)", page.Markdown, StringComparison.Ordinal);
+        Assert.Contains("[`a.b`](orvano://docs/api/errors#db.row_not_found)", page.Markdown, StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex(@"\]\(orvano://docs/(?<slug>[^)#]+)", RegexOptions.CultureInvariant)]
+    private static partial Regex PackLink();
 
     // covers: AC-8
     [Fact]

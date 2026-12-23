@@ -65,8 +65,11 @@ internal static partial class MdxConverter
     /// <summary>
     /// Converts one page. <paramref name="sample"/> answers a file under <c>website/samples/</c> by its path, and
     /// <paramref name="starter"/> a file under <c>runtimes/</c> by <c>&lt;runtime&gt;/template/&lt;file&gt;</c>; each null when missing.
+    /// <paramref name="publicUrl"/> answers the docs site address of a slug the pack does not hold (a generated page, spec
+    /// 0099), and null for one it does; with none given, every link stays in the pack.
     /// </summary>
-    public static DocPageContent Convert(string path, string text, Func<string, string?> sample, Func<string, string?> starter)
+    public static DocPageContent Convert(string path, string text, Func<string, string?> sample, Func<string, string?> starter,
+        Func<string, string?>? publicUrl = null)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(text);
@@ -204,7 +207,7 @@ internal static partial class MdxConverter
                 problems.Add($"{slug}: the component {component.Groups["name"].Value} has no Markdown form.");
             }
 
-            var rewritten = RewriteLinks(line, slug);
+            var rewritten = RewriteLinks(line, slug, publicUrl);
             Write(output, inAside ? (rewritten.Length == 0 ? ">" : "> " + rewritten) : rewritten, ref blankRun);
         }
 
@@ -370,8 +373,9 @@ internal static partial class MdxConverter
         output.Append(line).Append('\n');
     }
 
-    // Rewrites docs links outside inline code: /docs/<path>/ to orvano://docs/<slug>, and a same page #anchor to this page's URI.
-    private static string RewriteLinks(string line, string slug)
+    // Rewrites docs links outside inline code: /docs/<path>/ to orvano://docs/<slug>, or to the docs site when the pack has no
+    // such page, and a same page #anchor to this page's URI.
+    private static string RewriteLinks(string line, string slug, Func<string, string?>? publicUrl)
     {
         if (!line.Contains("](/docs/", StringComparison.Ordinal) && !line.Contains("](#", StringComparison.Ordinal))
         {
@@ -386,7 +390,7 @@ internal static partial class MdxConverter
                 var path = match.Groups["path"].Value.Trim('/');
                 var target = path.Length == 0 ? "index" : path.EndsWith("/index", StringComparison.Ordinal) ? path[..^6] : path;
                 var anchor = match.Groups["anchor"].Success ? match.Groups["anchor"].Value : "";
-                return $"]({UriPrefix}{target}{anchor})";
+                return $"]({publicUrl?.Invoke(target) ?? UriPrefix + target}{anchor})";
             });
             parts[i] = SamePageLink().Replace(parts[i], match => $"]({UriPrefix}{slug}{match.Groups["anchor"].Value})");
         }
@@ -474,13 +478,13 @@ internal static partial class MdxConverter
     [GeneratedRegex(@"`[^`]*`", RegexOptions.CultureInvariant)]
     private static partial Regex InlineCode();
 
-    [GeneratedRegex(@"\]\(/docs/(?<path>[a-z0-9/-]*?)/?(?<anchor>#[A-Za-z0-9_-]+)?\)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\]\(/docs/(?<path>[a-z0-9/-]*?)/?(?<anchor>#[A-Za-z0-9_.-]+)?\)", RegexOptions.CultureInvariant)]
     private static partial Regex DocsLink();
 
     [GeneratedRegex(@"\[(?<text>[^\]]*)\]\([^)]*\)", RegexOptions.CultureInvariant)]
     private static partial Regex MarkdownLink();
 
-    [GeneratedRegex(@"\]\((?<anchor>#[A-Za-z0-9_-]+)\)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\]\((?<anchor>#[A-Za-z0-9_.-]+)\)", RegexOptions.CultureInvariant)]
     private static partial Regex SamePageLink();
 
     [GeneratedRegex(@"^:::(?<kind>note|tip|caution|danger)(\[(?<title>[^\]]+)\])?$", RegexOptions.CultureInvariant)]
