@@ -324,147 +324,76 @@ test.describe("AC-5: fonts come from the site itself", () => {
 });
 
 test.describe("AC-6: the docs home", () => {
-  test("is a plain page with the pre alpha note and a Start here list", async ({
+  test("is a plain page that lists where to start and every service", async ({
     page,
   }) => {
     await page.goto("/docs/");
     await expect(page.locator(".hero")).toHaveCount(0);
-    await expect(page.locator(".starlight-aside--note")).toContainText(
-      "Orvano is pre alpha. These docs grow with each release.",
-    );
     const content = page.locator(".sl-markdown-content");
     await expect(
       content.getByRole("heading", { level: 2, name: "Start here" }),
     ).toBeVisible();
-    await expect(
-      content.getByRole("link", { name: "Check your server" }),
-    ).toHaveAttribute("href", "/docs/start/check-your-server/");
-    await expect(
-      content.getByRole("link", { name: "Known gaps in the alpha" }),
-    ).toHaveAttribute("href", "/docs/start/known-gaps/");
-    await expect(
-      content.getByRole("link", { name: "Orvano on GitHub" }),
-    ).toHaveAttribute("href", "https://github.com/orvanohq/orvano");
+    const links: Array<[string, string]> = [
+      ["Install on a server", "/docs/start/install/"],
+      ["Build your first app", "/docs/start/first-app/"],
+      ["Check your server", "/docs/start/check-your-server/"],
+      ["Known gaps", "/docs/start/known-gaps/"],
+      ["Auth", "/docs/start/password-sign-in/"],
+      ["Database", "/docs/database/tables-and-migrations/"],
+      ["Storage", "/docs/storage/buckets-files/"],
+      ["Realtime", "/docs/realtime/"],
+      ["Functions", "/docs/functions/runtimes-and-builds/"],
+      ["Sites", "/docs/sites/static-sites/"],
+      ["Email", "/docs/email/sending/"],
+      ["Webhooks", "/docs/webhooks/"],
+      ["Orvano on GitHub", "https://github.com/orvanohq/orvano"],
+    ];
+    for (const [name, href] of links) {
+      await expect(
+        content.getByRole("link", { name, exact: true }),
+      ).toHaveAttribute("href", href);
+    }
   });
 
-  // Spec 0004 shipped one group; spec 0005 adds Concepts after it; spec 0006 adds API last; spec 0007 adds Contract to API;
-  // spec 0008 adds Events to Concepts; spec 0009 adds Secrets encryption to Concepts; spec 0010 adds First run;
-  // spec 0011 adds Members and roles; spec 0012 adds Projects and platforms; spec 0013 adds API keys; spec 0014
-  // adds Audit log; spec 0016 adds Sessions and tokens after API keys; spec 0017 adds Email after Audit log;
-  // spec 0018 adds Email and password sign in after Sessions and tokens; spec 0019 adds SDKs, with TypeScript SDK, last;
-  // spec 0020 adds Dart SDK after it; spec 0021 adds Magic link and passcode sign in after Email and password sign in;
-  // spec 0023 adds Next.js after TypeScript SDK; spec 0024 adds Account emails after Email; spec 0022 adds Google and Apple
-  // sign in after Magic link and passcode sign in; spec 0025 adds Flutter SDK after Dart SDK; spec 0026 adds Abuse
-  // protection after Google and Apple sign in; spec 0029 adds Install a release after Overview; spec 0028 adds Database,
-  // with Tables and migrations, after Start here; spec 0027 adds Users and labels after Google and Apple sign in;
-  // spec 0030 adds Permissions after Tables and migrations; spec 0031 adds CLI, with CLI quickstart and CLI reference, after Database;
-  // spec 0035 adds MCP server after Agent tokens; spec 0040 adds Known gaps in the alpha after Install a release;
-  // spec 0041 adds Storage, with Buckets and files, after Database.
-  // spec 0042 adds Realtime, with Realtime events, after Database; spec 0044 adds Presence and broadcast and Room rules; spec 0046 adds Resume after reconnect; spec 0048 adds the two SDK pages after Realtime events; spec 0050 adds Realtime in the console after Resume after reconnect.
-  // spec 0043 adds File permissions and links after Buckets and files.
-  // spec 0045 adds Resumable uploads after File permissions and links, and spec 0047 S3 compatible storage after it.
-  // spec 0049 adds Transform images after Resumable uploads.
-  // spec 0051 adds File columns after Transform images.
-  // spec 0052 adds Storage in the console after S3 compatible storage.
-  // spec 0053 adds Function sandbox after Check your server.
-  // spec 0054 adds Sending email and Email topics after Account emails; spec 0056 adds Email templates and Scheduling
-  // and the log after them.
-  // spec 0055 adds Functions, with Runtimes and builds, after Realtime.
-  // spec 0060 adds Deployments and secrets after Runtimes and builds.
-  // spec 0062 adds Calling functions after Deployments and secrets.
-  // spec 0064 adds Event and cron triggers after Calling functions.
-  // spec 0068 adds Functions in the console after Event and cron triggers.
-  // spec 0066 adds Deploys from GitHub after Deployments and secrets.
-  // spec 0057 adds Webhooks, with its one page, after Realtime.
-  // spec 0059 adds Local dev stack between CLI quickstart and CLI reference; spec 0070 adds Projects, keys and more, Storage
-  // from the CLI and Logs from the CLI before CLI reference, and the generated Command list after it.
-  // spec 0061 adds Approvals after MCP server.
-  // spec 0063 adds MCP sign in with OAuth between MCP server and Approvals.
-  // spec 0080 adds The AI area after Approvals.
-  // spec 0069 adds MCP resources and prompts after MCP sign in with OAuth.
-  // spec 0072 adds Local MCP server after MCP resources and prompts.
-  // spec 0078 adds Skills for coding agents after Local MCP server.
-  // spec 0085 adds Docs for agents after Skills for coding agents.
-  // spec 0065 adds Logs after Audit log.
-  // spec 0073 adds C# SDK after Flutter SDK.
-  // spec 0076 adds Sites, with Static sites and deployments, between Functions and Webhooks.
-  // spec 0082 adds Next.js SSR sites after Static sites and deployments, then spec 0083 Custom domains.
-  // spec 0087 adds the sites Deploys from GitHub after Custom domains; spec 0090 adds Sites in the console after it.
-  // spec 0079 adds Start a project after CLI quickstart.
-  // spec 0084 adds The project overview after Projects and platforms; spec 0088 adds The command palette after it.
-  // spec 0089 adds Install on a server before Install a release, and Coolify and Dokploy after it.
-  // spec 0093 adds Monitoring after Check your server; spec 0092 adds the Operate group with Backups and restore.
-  // spec 0094 adds Databases at the head of Database.
-  // spec 0095 adds Upgrades after Backups and restore; spec 0096 adds Verify a release after Upgrades; spec 0097 adds Security after it.
-  test("the sidebar starts with Start here, holding Overview, Install on a server, Install a release, Coolify and Dokploy, Known gaps in the alpha, Check your server, Monitoring, Function sandbox, First run, Setup check, Members and roles, Projects and platforms, The project overview, The command palette, API keys, Agent tokens, MCP server, MCP sign in with OAuth, MCP resources and prompts, Local MCP server, Skills for coding agents, Docs for agents, Approvals, The AI area, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Operate (Backups and restore, Upgrades, Verify a release, Security), then Database (Databases first), then Storage, then Realtime, then Functions, then Sites, then Webhooks, then CLI (quickstart, start a project, config as code, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
-    page,
-  }) => {
-    await page.goto("/docs/");
-    const sidebar = page.locator(".sidebar-content");
-    await expect(sidebar.locator(".group-label")).toHaveText([
-      "Start here",
-      "Operate",
-      "Database",
-      "Storage",
-      "Realtime",
-      "Functions",
-      "Sites",
-      "Webhooks",
-      "CLI",
-      "Concepts",
-      "API",
-      "SDKs",
-    ]);
-    await expect(sidebar.getByRole("link")).toHaveText([
+  // The whole sidebar, group by group (spec 0099, AC-1). A new page goes here and in sidebar.mjs.
+  const groups: Record<string, string[]> = {
+    "Start here": [
       "Overview",
+      "Build your first app",
       "Install on a server",
       "Install a release",
       "Coolify and Dokploy",
-      "Known gaps in the alpha",
-      "Check your server",
-      "Monitoring",
-      "Function sandbox",
       "First run",
       "Setup check",
-      "Members and roles",
+      "Known gaps",
+    ],
+    Projects: [
       "Projects and platforms",
       "The project overview",
       "The command palette",
+      "Members and roles",
       "API keys",
-      "Agent tokens",
-      "MCP server",
-      "MCP sign in with OAuth",
-      "MCP resources and prompts",
-      "Local MCP server",
-      "Skills for coding agents",
-      "Docs for agents",
-      "Approvals",
-      "The AI area",
-      "Sessions and tokens",
+      "Audit log",
+      "Logs",
+    ],
+    Auth: [
       "Email and password sign in",
       "Magic link and passcode sign in",
       "Google and Apple sign in",
+      "Sessions and tokens",
       "Users and labels",
       "Abuse protection",
-      "Audit log",
-      "Logs",
-      "Email",
-      "Account emails",
-      "Sending email",
-      "Email topics",
-      "Email templates",
-      "Scheduling and the log",
-      "Backups and restore",
-      "Upgrades",
-      "Verify a release",
-      "Security",
+    ],
+    Database: [
       "Databases",
       "Tables and migrations",
       "Permissions",
-      "SQL console",
       "Rows",
-      "Transactions",
       "Typed queries",
+      "Transactions",
+      "SQL console",
+    ],
+    Storage: [
       "Buckets and files",
       "File permissions and links",
       "Resumable uploads",
@@ -472,6 +401,8 @@ test.describe("AC-6: the docs home", () => {
       "File columns",
       "S3 compatible storage",
       "Storage in the console",
+    ],
+    Realtime: [
       "Realtime events",
       "Realtime in TypeScript and React",
       "Realtime in Dart and Flutter",
@@ -479,18 +410,43 @@ test.describe("AC-6: the docs home", () => {
       "Room rules",
       "Resume after reconnect",
       "Realtime in the console",
+    ],
+    Functions: [
       "Runtimes and builds",
       "Deployments and secrets",
       "Deploys from GitHub",
       "Calling functions",
       "Event and cron triggers",
       "Functions in the console",
+    ],
+    Sites: [
       "Static sites and deployments",
       "Next.js SSR sites",
       "Custom domains",
       "Deploys from GitHub",
       "Sites in the console",
-      "Webhooks",
+    ],
+    Email: [
+      "Email",
+      "Account emails",
+      "Sending email",
+      "Email topics",
+      "Email templates",
+      "Scheduling and the log",
+    ],
+    Webhooks: ["Webhooks"],
+    "AI agents": [
+      "MCP server",
+      "Local MCP server",
+      "MCP sign in with OAuth",
+      "MCP resources and prompts",
+      "Agent tokens",
+      "Approvals",
+      "Skills for coding agents",
+      "Docs for agents",
+      "The AI area",
+    ],
+    CLI: [
       "CLI quickstart",
       "Start a project",
       "Config as code",
@@ -500,10 +456,20 @@ test.describe("AC-6: the docs home", () => {
       "Logs from the CLI",
       "CLI reference",
       "Command list",
-      "IDs",
-      "Project isolation",
-      "Events",
-      "Secrets encryption",
+    ],
+    SDKs: ["TypeScript SDK", "Next.js", "Dart SDK", "Flutter SDK", "C# SDK"],
+    Operate: [
+      "Check your server",
+      "Monitoring",
+      "Settings",
+      "Backups and restore",
+      "Upgrades",
+      "Function sandbox",
+      "Verify a release",
+      "Security",
+    ],
+    Concepts: ["IDs", "Project isolation", "Events", "Secrets encryption"],
+    API: [
       "API overview",
       "Errors",
       "Pagination",
@@ -511,12 +477,65 @@ test.describe("AC-6: the docs home", () => {
       "Dry runs",
       "Rate limits",
       "Contract",
-      "TypeScript SDK",
-      "Next.js",
-      "Dart SDK",
-      "Flutter SDK",
-      "C# SDK",
+      "Event list",
+      "Reading the API reference",
+    ],
+  };
+  const referenceGroups = ["Client API", "Server API", "Management API"];
+
+  test("the sidebar lists every group and page in order, with the reference folded", async ({
+    page,
+  }) => {
+    await page.goto("/docs/");
+    const sidebar = page.locator(".sidebar-content");
+    await expect(sidebar.locator(".group-label")).toHaveText([
+      ...Object.keys(groups),
+      ...referenceGroups,
     ]);
+    // Links by role are the visible ones, so the folded groups' pages are not among them.
+    await expect(sidebar.getByRole("link")).toHaveText(
+      Object.values(groups).flat(),
+    );
+  });
+
+  test("a reference group opens on a click, and is open on its own pages", async ({
+    page,
+  }) => {
+    await page.goto("/docs/");
+    const sidebar = page.locator(".sidebar-content");
+    const sites = sidebar.getByRole("link", { name: "Sites and domains" });
+    await expect(sites).toHaveCount(0);
+    await sidebar.getByText("Management API", { exact: true }).click();
+    await expect(sites).toBeVisible();
+
+    await page.goto("/docs/api/reference/client/rows/");
+    await expect(
+      sidebar.getByRole("link", { name: "Rows", exact: true }).last(),
+    ).toHaveAttribute("aria-current", "page");
+  });
+});
+
+// Spec 0099, AC-4: each page links to itself as Markdown; the 404 page has no such twin.
+test.describe("the View as Markdown link", () => {
+  for (const [url, markdown] of [
+    ["/docs/", "/docs.md"],
+    ["/docs/realtime/", "/docs/realtime.md"],
+    ["/docs/api/reference/client/rows/", "/docs/api/reference/client/rows.md"],
+  ]) {
+    test(`${url} links to ${markdown}`, async ({ page, request }) => {
+      await page.goto(url);
+      await expect(
+        page.getByRole("link", { name: "View as Markdown" }),
+      ).toHaveAttribute("href", markdown);
+      expect((await request.get(markdown)).status()).toBe(200);
+    });
+  }
+
+  test("the 404 page has none", async ({ page }) => {
+    await page.goto("/no-such-page/");
+    await expect(
+      page.getByRole("link", { name: "View as Markdown" }),
+    ).toHaveCount(0);
   });
 });
 

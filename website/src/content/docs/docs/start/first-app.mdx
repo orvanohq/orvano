@@ -1,0 +1,105 @@
+---
+title: Build your first app
+description: Go from a running Orvano server to a signed in user saving a note that only they can read, with the command line tool and the TypeScript SDK.
+---
+
+import Sample from "@/components/Sample.astro";
+
+This guide takes you from an empty project to a small program that signs a user up and saves a note only that user can read. It takes about ten minutes. There is no backend code to write: your app talks to Orvano directly, and rules on the table decide who sees what.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## Before you start
+
+- **A server.** [Install one](/docs/start/install/), or run one on your own machine with [`orvano dev`](/docs/cli/local-dev/).
+- **The command line tool**, `orvano`, on your machine: see the [CLI quickstart](/docs/cli/quickstart/#install-it).
+- **Node 26**, which runs TypeScript files as they are.
+
+Make a folder and install the TypeScript SDK in it:
+
+```bash
+mkdir my-first-app && cd my-first-app
+npm init -y && npm pkg set type=module
+npm install orvano@next
+```
+
+## 1. Create a project
+
+Sign in, then create a project. A project is one app's backend: its own users, tables, files and keys.
+
+```bash
+orvano login --url https://orvano.example.com
+orvano projects create --name my-first-app
+orvano link --project my-first-app
+```
+
+`link` remembers the project for this folder, so the next commands need no flags. `orvano whoami` shows the server and the project's ID, which starts with `prj_`. You need both later.
+
+## 2. Create a table
+
+Tables change through migration files, which you keep with your code. Make one:
+
+```bash
+orvano db migrate new add_notes
+```
+
+It writes an empty file into `orvano/migrations/`. Put this in it:
+
+<Sample file="cli/first-app/20261222120000_add_notes.json" />
+
+The first three steps create a `notes` table with a title and a `done` box. You do not add an ID, a time or an owner: Orvano gives every row those. The last step sets the table's [rules](/docs/database/permissions/). `owner` means the user who created the row, so each user can create notes, and only read, change and delete their own. Without rules, a table is closed to everyone but your own server.
+
+Apply it. The command shows what it will do and asks first:
+
+```bash
+orvano db migrate up
+```
+
+## 3. Generate the types
+
+This writes a TypeScript file that knows your tables, so a misspelled column does not compile:
+
+```bash
+orvano types --lang ts --out orvano-types.ts
+```
+
+Run it again after every migration.
+
+## 4. Write the app
+
+Save this as `first-app.ts`:
+
+<Sample file="typescript/first-app/first-app.ts" />
+
+Run it with your server's address and your project's ID:
+
+```bash
+ORVANO_URL=https://orvano.example.com ORVANO_PROJECT=prj_01jf8k2m4q0000000000000000 node first-app.ts
+```
+
+```text
+Signed up usr_01kd3v7x2m4q0000000000000a
+Created 019b4b75-82a8-7568-af66-01fb3417c54a, owned by usr_01kd3v7x2m4q0000000000000a
+Done: Buy milk
+Another user sees 0 notes
+```
+
+The program holds no key and no password of yours. The address and the project ID are not secrets: they are what any app you publish carries. What protects the note is the rule on the table, which the database itself checks on every call. A visitor who never signed in does not even learn that the table exists: with no rule for guests, their call answers `404` `db.table_not_found`.
+
+## See it in the console
+
+Open your project at `https://orvano.example.com/console/`. The new user is under **Auth**, and the note is in the `notes` table under **Database**. As a member of the project you see every row there; the rules hold for your app's users.
+
+## If something stops you
+
+- `auth.sign_up_disabled` or `auth.method_disabled`: sign up or password sign in is turned off for the project. Turn it on in the console under **Auth**.
+- `409` `user.email_taken`: that email has an account already. The program makes a new address each time, so you meet this only once you use your own.
+- **A verified email.** A new user can sign in before they verify their email, and `user.email_verified` tells your app which it is. To send the verification link, set up [email](/docs/start/email/) and pass `redirect_url` to the sign up, as [Email and password sign in](/docs/start/password-sign-in/#verify-the-email) shows.
+- Every other code is on the [errors page](/docs/api/errors/), with what to do about it.
+
+## Next
+
+- Start a real app from a template with [`orvano init`](/docs/cli/init/), for [Next.js](/docs/sdks/nextjs/) or [Flutter](/docs/sdks/flutter/).
+- Let your coding agent build on your project over [MCP](/docs/start/mcp/).
+- Add [file uploads](/docs/storage/buckets-files/), [live updates](/docs/realtime/) or a [function](/docs/functions/runtimes-and-builds/).
+- Read how [rules](/docs/database/permissions/) work before you put real data in a table.

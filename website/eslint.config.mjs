@@ -24,5 +24,6 @@ export default defineConfig([
     "test-results/**",
     // Written by orvano types (spec 0036): compiled by the samples check, never linted.
     "samples/typescript/orvano-types.ts",
+    "samples/typescript/first-app/orvano-types.ts",
   ]),
 ]);

@@ -128,7 +128,7 @@ A callback that matches no sign in in progress (expired, already finished, or ma
 
 ## Settings
 
-The callback address is your server's own address plus `/auth/oauth/{provider}/callback`. If your instance answers under more than one host name, set `ORVANO_OAUTH_CALLBACK_BASE_URL` in `deploy/.env` to the one you registered with Google and Apple, such as `https://orvano.example.com`.
+The callback address is your server's own address plus `/auth/oauth/{provider}/callback`. If your instance answers under more than one host name, set `ORVANO_OAUTH_CALLBACK_BASE_URL` in your server's [settings file](/docs/operate/settings/), `.env`, to the one you registered with Google and Apple, such as `https://orvano.example.com`.
 
 The server settings `Auth:OAuth:FlowLifetime` (10 minutes by default, 2 to 30) and `Auth:OAuth:CodeLifetime` (5 minutes by default, 1 to 10) change how long a sign in lasts, and `Auth:OAuth:Timeout` (10 seconds by default) how long Orvano waits for the provider. Compose does not pass them through, so set them on the `orvano` service in a `compose.override.yaml`:
 

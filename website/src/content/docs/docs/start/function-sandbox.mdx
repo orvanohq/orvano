@@ -3,7 +3,7 @@ title: Function sandbox
 description: How Orvano keeps code it did not write away from your server, your data and other projects, and how to turn on gVisor.
 ---
 
-Functions run code that you and your users write (see [Runtimes and builds](/docs/functions/runtimes-and-builds/)). Orvano never runs that code in its own process. Every build and every run happens in its own Docker container, which a separate service, `orvano-executor`, creates and watches. This page explains what that wall stops, how each part works, the settings you may want to change, and what it does not stop yet.
+Functions and [Next.js sites](/docs/sites/nextjs/) run code that you and your users write. Orvano never runs that code in its own process. Every build and every run happens in its own Docker container, which a separate service, `orvano-executor`, creates and watches. This page explains what that wall stops, how each part works, the settings you may want to change, and what it does not stop yet.
 
 ## What the wall stops
 
@@ -30,24 +30,26 @@ The executor's test suite proves each of these against real containers on every 
 
 **Egress.** A function reaches the internet only through the executor's proxy on port `3128`, which `HTTP_PROXY` and `HTTPS_PROXY` point at. The proxy resolves the name itself, refuses private, loopback, link local and metadata addresses even when an allowed name points at one, and answers a refused request with `403` and an `Orvano-Egress-Denied` header naming the reason.
 
+**Reuse.** A container answers more than one call: it stays warm after a call, and the executor stops it after 5 minutes with nothing to do (15 for a Next.js site). A container only ever serves the deployment, environment and project it was started for. One project runs at most 10 containers at once.
+
 **Cleanup.** When the executor starts, it removes every container and network it left behind, and later removes idle ones. Deleting a project removes its containers, images and network.
 
 ## Settings
 
-The settings you are most likely to change, with their Compose variables:
+The settings you are most likely to change, with their Compose variables ([Settings](/docs/operate/settings/#functions) lists them all):
 
-| Compose variable                     | Default                      | What it does                                                                      |
-| ------------------------------------ | ---------------------------- | --------------------------------------------------------------------------------- |
-| `ORVANO_EXECUTOR_TOKEN`              | none (required)              | The shared secret between `orvano` and the executor, 32 characters or more        |
-| `ORVANO_SANDBOX_RUNTIME`             | `runc`                       | The Docker runtime of every sandbox container; `runsc` turns on gVisor            |
-| `ORVANO_SANDBOX_SUBNET_POOL`         | `10.213.0.0/16`              | Where project networks come from; it must not overlap your host's networks        |
-| `ORVANO_SANDBOX_MAX_CONTAINERS`      | `50`                         | Run containers at once                                                            |
-| `ORVANO_SANDBOX_MAX_TOTAL_MEMORY_MB` | `4096`                       | Memory of all run containers together                                             |
-| `ORVANO_EGRESS_RUN_HOSTS`            | `*`                          | Comma separated hosts functions may reach, such as `api.stripe.com,*.example.com` |
-| `ORVANO_EGRESS_BUILD_HOSTS`          | the npm, pub and NuGet hosts | Hosts builds may reach                                                            |
-| `ORVANO_EGRESS_ALLOW_PRIVATE`        | empty                        | Private networks of yours that functions may reach                                |
-| `ORVANO_BUILD_BASE_IMAGES`           | empty                        | The exact base images builds may use; empty means the three runtime images        |
-| `ORVANO_RUNTIME_REGISTRY`            | `ghcr.io/orvanohq`           | Where the runtime images come from, for both `orvano` and the executor            |
+| Compose variable                     | Default                                    | What it does                                                                              |
+| ------------------------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `ORVANO_EXECUTOR_TOKEN`              | none (required)                            | The shared secret between `orvano` and the executor, 32 characters or more                |
+| `ORVANO_SANDBOX_RUNTIME`             | `runc`                                     | The Docker runtime of every sandbox container; `runsc` turns on [gVisor](#turn-on-gvisor) |
+| `ORVANO_SANDBOX_SUBNET_POOL`         | `10.213.0.0/16`                            | Where project networks come from; it must not overlap your host's networks                |
+| `ORVANO_SANDBOX_MAX_CONTAINERS`      | `50`                                       | Run containers at once                                                                    |
+| `ORVANO_SANDBOX_MAX_TOTAL_MEMORY_MB` | `4096`                                     | Memory of all run containers together                                                     |
+| `ORVANO_EGRESS_RUN_HOSTS`            | `*`                                        | Comma separated hosts functions may reach, such as `api.stripe.com,*.example.com`         |
+| `ORVANO_EGRESS_BUILD_HOSTS`          | the npm, pub, NuGet and Google Fonts hosts | Hosts builds may reach (pub packages come from `storage.googleapis.com`)                  |
+| `ORVANO_EGRESS_ALLOW_PRIVATE`        | empty                                      | Private networks of yours that functions may reach                                        |
+| `ORVANO_BUILD_BASE_IMAGES`           | empty                                      | The exact base images builds may use; empty means the three runtime images                |
+| `ORVANO_RUNTIME_REGISTRY`            | `ghcr.io/orvanohq`                         | Where the runtime images come from, for both `orvano` and the executor                    |
 
 `ORVANO_EGRESS_RUN_HOSTS` set to `*` lets a function reach any public host. You may want to narrow it to the APIs your functions call.
 

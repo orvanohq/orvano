@@ -10,17 +10,17 @@ Who may work on this server. [Members and roles](/docs/start/members-and-roles/)
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`member.list`](#memberlist) | `GET /v1/members` |
-| [`member.update`](#memberupdate) | `PATCH /v1/members/{member_id}` |
-| [`member.remove`](#memberremove) | `DELETE /v1/members/{member_id}` |
-| [`invitation.preview`](#invitationpreview) | `GET /v1/invitation` |
-| [`invitation.accept`](#invitationaccept) | `POST /v1/invitation/accept` |
-| [`invitation.list`](#invitationlist) | `GET /v1/invitations` |
-| [`invitation.create`](#invitationcreate) | `POST /v1/invitations` |
-| [`invitation.get`](#invitationget) | `GET /v1/invitations/{invitation_id}` |
-| [`invitation.revoke`](#invitationrevoke) | `DELETE /v1/invitations/{invitation_id}` |
+| Operation                                  | Request                                  |
+| ------------------------------------------ | ---------------------------------------- |
+| [`member.list`](#memberlist)               | `GET /v1/members`                        |
+| [`member.update`](#memberupdate)           | `PATCH /v1/members/{member_id}`          |
+| [`member.remove`](#memberremove)           | `DELETE /v1/members/{member_id}`         |
+| [`invitation.preview`](#invitationpreview) | `GET /v1/invitation`                     |
+| [`invitation.accept`](#invitationaccept)   | `POST /v1/invitation/accept`             |
+| [`invitation.list`](#invitationlist)       | `GET /v1/invitations`                    |
+| [`invitation.create`](#invitationcreate)   | `POST /v1/invitations`                   |
+| [`invitation.get`](#invitationget)         | `GET /v1/invitations/{invitation_id}`    |
+| [`invitation.revoke`](#invitationrevoke)   | `DELETE /v1/invitations/{invitation_id}` |
 
 ## member.list
 
@@ -50,15 +50,15 @@ PATCH /v1/members/{member_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter   | In   | Type         | What      |
+| ----------- | ---- | ------------ | --------- |
 | `member_id` | path | ID (`mem_…`) | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `role` | string | - |
+| Field  | Type   | What |
+| ------ | ------ | ---- |
+| `role` | string | -    |
 
 Answers `200` with [MemberBody](#memberbody-type).
 
@@ -76,8 +76,8 @@ DELETE /v1/members/{member_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter   | In   | Type         | What      |
+| ----------- | ---- | ------------ | --------- |
 | `member_id` | path | ID (`mem_…`) | Required. |
 
 Answers `204` with no body.
@@ -94,8 +94,8 @@ GET /v1/invitation
 
 **Who can call it:** Anyone, with no credential.
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter                 | In     | Type   | What      |
+| ------------------------- | ------ | ------ | --------- |
 | `Orvano-Invitation-Token` | header | string | Required. |
 
 Answers `200` with [InvitationPreview](#invitationpreview-type).
@@ -116,10 +116,10 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `token` | string | Required. |
-| `name` | string | Required. |
+| Field      | Type   | What      |
+| ---------- | ------ | --------- |
+| `token`    | string | Required. |
+| `name`     | string | Required. |
 | `password` | string | Required. |
 
 Answers `201` with [SessionBody](#sessionbody-type).
@@ -158,11 +158,11 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `email` | string | Required. |
-| `role` | string | Required. |
-| `send_email` | boolean or null | - |
+| Field        | Type            | What      |
+| ------------ | --------------- | --------- |
+| `email`      | string          | Required. |
+| `role`       | string          | Required. |
+| `send_email` | boolean or null | -         |
 
 Answers `201` with [InvitationCreatedBody](#invitationcreatedbody-type).
 
@@ -180,8 +180,8 @@ GET /v1/invitations/{invitation_id}
 
 **Who can call it:** A console or CLI sign in with the role `admin` or higher.
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter       | In   | Type         | What      |
+| --------------- | ---- | ------------ | --------- |
 | `invitation_id` | path | ID (`inv_…`) | Required. |
 
 Answers `200` with [InvitationBody](#invitationbody-type).
@@ -200,8 +200,8 @@ DELETE /v1/invitations/{invitation_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter       | In   | Type         | What      |
+| --------------- | ---- | ------------ | --------- |
 | `invitation_id` | path | ID (`inv_…`) | Required. |
 
 Answers `204` with no body.
@@ -214,116 +214,116 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### InvitationBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`inv_…`) |
-| `email` | string |
-| `role` | string |
-| `invited_by` | [InvitationInviter](#invitationinviter-type) or null |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
-| `expires_at` | timestamp |
-| `expired` | boolean |
-| `email_delivery` | [InvitationEmail](#invitationemail-type) or null |
+| Field            | Type                                                 |
+| ---------------- | ---------------------------------------------------- |
+| `id`             | ID (`inv_…`)                                         |
+| `email`          | string                                               |
+| `role`           | string                                               |
+| `invited_by`     | [InvitationInviter](#invitationinviter-type) or null |
+| `created_at`     | timestamp                                            |
+| `updated_at`     | timestamp                                            |
+| `expires_at`     | timestamp                                            |
+| `expired`        | boolean                                              |
+| `email_delivery` | [InvitationEmail](#invitationemail-type) or null     |
 
 ### InvitationCreatedBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`inv_…`) |
-| `email` | string |
-| `role` | string |
-| `invited_by` | [InvitationInviter](#invitationinviter-type) or null |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
-| `expires_at` | timestamp |
-| `expired` | boolean |
-| `email_delivery` | [InvitationEmail](#invitationemail-type) or null |
-| `token` | string or null |
-| `accept_url` | string or null |
-| `replaced` | boolean |
-| `email_skipped` | string or null |
+| Field            | Type                                                 |
+| ---------------- | ---------------------------------------------------- |
+| `id`             | ID (`inv_…`)                                         |
+| `email`          | string                                               |
+| `role`           | string                                               |
+| `invited_by`     | [InvitationInviter](#invitationinviter-type) or null |
+| `created_at`     | timestamp                                            |
+| `updated_at`     | timestamp                                            |
+| `expires_at`     | timestamp                                            |
+| `expired`        | boolean                                              |
+| `email_delivery` | [InvitationEmail](#invitationemail-type) or null     |
+| `token`          | string or null                                       |
+| `accept_url`     | string or null                                       |
+| `replaced`       | boolean                                              |
+| `email_skipped`  | string or null                                       |
 
 ### InvitationEmail type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`eml_…`) |
-| `status` | string |
-| `error` | string or null |
+| Field     | Type              |
+| --------- | ----------------- |
+| `id`      | ID (`eml_…`)      |
+| `status`  | string            |
+| `error`   | string or null    |
 | `sent_at` | timestamp or null |
 
 ### InvitationInviter type
 
-| Field | Type |
-| --- | --- |
+| Field        | Type         |
+| ------------ | ------------ |
 | `account_id` | ID (`acc_…`) |
-| `name` | string |
+| `name`       | string       |
 
 ### InvitationOrganization type
 
-| Field | Type |
-| --- | --- |
+| Field  | Type   |
+| ------ | ------ |
 | `name` | string |
 
 ### InvitationPreview type
 
-| Field | Type |
-| --- | --- |
-| `email` | string |
-| `role` | string |
-| `organization` | [InvitationOrganization](#invitationorganization-type) |
-| `invited_by_name` | string or null |
-| `expires_at` | timestamp |
+| Field             | Type                                                   |
+| ----------------- | ------------------------------------------------------ |
+| `email`           | string                                                 |
+| `role`            | string                                                 |
+| `organization`    | [InvitationOrganization](#invitationorganization-type) |
+| `invited_by_name` | string or null                                         |
+| `expires_at`      | timestamp                                              |
 
 ### MemberBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`mem_…`) |
-| `account_id` | ID (`acc_…`) |
-| `email` | string or null |
-| `name` | string or null |
-| `role` | string |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
+| Field          | Type              |
+| -------------- | ----------------- |
+| `id`           | ID (`mem_…`)      |
+| `account_id`   | ID (`acc_…`)      |
+| `email`        | string or null    |
+| `name`         | string or null    |
+| `role`         | string            |
+| `created_at`   | timestamp         |
+| `updated_at`   | timestamp         |
 | `last_seen_at` | timestamp or null |
 
 ### SessionAccount type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`acc_…`) |
-| `email` | string |
-| `name` | string |
-| `created_at` | timestamp |
+| Field        | Type         |
+| ------------ | ------------ |
+| `id`         | ID (`acc_…`) |
+| `email`      | string       |
+| `name`       | string       |
+| `created_at` | timestamp    |
 
 ### SessionBody type
 
-| Field | Type |
-| --- | --- |
-| `session` | [SessionTimes](#sessiontimes-type) |
-| `account` | [SessionAccount](#sessionaccount-type) |
+| Field          | Type                                                     |
+| -------------- | -------------------------------------------------------- |
+| `session`      | [SessionTimes](#sessiontimes-type)                       |
+| `account`      | [SessionAccount](#sessionaccount-type)                   |
 | `organization` | [SessionOrganization](#sessionorganization-type) or null |
-| `role` | string or null |
-| `access` | string |
-| `csrf_token` | string or null |
+| `role`         | string or null                                           |
+| `access`       | string                                                   |
+| `csrf_token`   | string or null                                           |
 
 ### SessionOrganization type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`org_…`) |
-| `name` | string |
-| `slug` | string |
+| Field  | Type         |
+| ------ | ------------ |
+| `id`   | ID (`org_…`) |
+| `name` | string       |
+| `slug` | string       |
 
 ### SessionTimes type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`ses_…`) |
-| `kind` | string |
-| `created_at` | timestamp |
-| `last_seen_at` | timestamp |
-| `idle_expires_at` | timestamp |
-| `expires_at` | timestamp |
+| Field             | Type         |
+| ----------------- | ------------ |
+| `id`              | ID (`ses_…`) |
+| `kind`            | string       |
+| `created_at`      | timestamp    |
+| `last_seen_at`    | timestamp    |
+| `idle_expires_at` | timestamp    |
+| `expires_at`      | timestamp    |

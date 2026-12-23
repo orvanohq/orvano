@@ -10,22 +10,22 @@ Files in your buckets, decided by the [bucket's rules](/docs/storage/permissions
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`file.serve`](#fileserve) | `GET /v1/storage/files/{project_id}/{bucket}/{file_id}` |
-| [`file.list`](#filelist) | `GET /v1/storage/{bucket}/files` |
-| [`file.upload`](#fileupload) | `POST /v1/storage/{bucket}/files` |
-| [`file.get`](#fileget) | `GET /v1/storage/{bucket}/files/{file_id}` |
-| [`file.update`](#fileupdate) | `PATCH /v1/storage/{bucket}/files/{file_id}` |
-| [`file.delete`](#filedelete) | `DELETE /v1/storage/{bucket}/files/{file_id}` |
-| [`file.download`](#filedownload) | `GET /v1/storage/{bucket}/files/{file_id}/content` |
-| [`file.replace`](#filereplace) | `POST /v1/storage/{bucket}/files/{file_id}/content` |
-| [`file.sign_url`](#filesign_url) | `GET /v1/storage/{bucket}/files/{file_id}/url` |
-| [`upload.create`](#uploadcreate) | `POST /v1/storage/{bucket}/uploads` |
-| [`upload.get`](#uploadget) | `GET /v1/storage/{bucket}/uploads/{upload_id}` |
-| [`upload.append`](#uploadappend) | `PATCH /v1/storage/{bucket}/uploads/{upload_id}` |
-| [`upload.cancel`](#uploadcancel) | `DELETE /v1/storage/{bucket}/uploads/{upload_id}` |
-| [`upload.head`](#uploadhead) | `HEAD /v1/storage/{bucket}/uploads/{upload_id}` |
+| Operation                        | Request                                                 |
+| -------------------------------- | ------------------------------------------------------- |
+| [`file.serve`](#fileserve)       | `GET /v1/storage/files/{project_id}/{bucket}/{file_id}` |
+| [`file.list`](#filelist)         | `GET /v1/storage/{bucket}/files`                        |
+| [`file.upload`](#fileupload)     | `POST /v1/storage/{bucket}/files`                       |
+| [`file.get`](#fileget)           | `GET /v1/storage/{bucket}/files/{file_id}`              |
+| [`file.update`](#fileupdate)     | `PATCH /v1/storage/{bucket}/files/{file_id}`            |
+| [`file.delete`](#filedelete)     | `DELETE /v1/storage/{bucket}/files/{file_id}`           |
+| [`file.download`](#filedownload) | `GET /v1/storage/{bucket}/files/{file_id}/content`      |
+| [`file.replace`](#filereplace)   | `POST /v1/storage/{bucket}/files/{file_id}/content`     |
+| [`file.sign_url`](#filesign_url) | `GET /v1/storage/{bucket}/files/{file_id}/url`          |
+| [`upload.create`](#uploadcreate) | `POST /v1/storage/{bucket}/uploads`                     |
+| [`upload.get`](#uploadget)       | `GET /v1/storage/{bucket}/uploads/{upload_id}`          |
+| [`upload.append`](#uploadappend) | `PATCH /v1/storage/{bucket}/uploads/{upload_id}`        |
+| [`upload.cancel`](#uploadcancel) | `DELETE /v1/storage/{bucket}/uploads/{upload_id}`       |
+| [`upload.head`](#uploadhead)     | `HEAD /v1/storage/{bucket}/uploads/{upload_id}`         |
 
 ## file.serve
 
@@ -37,16 +37,16 @@ GET /v1/storage/files/{project_id}/{bucket}/{file_id}
 
 **Who can call it:** Anyone, with no credential.
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `project_id` | path | string | Required. |
-| `bucket` | path | string | Required. |
-| `file_id` | path | string | Required. |
-| `w` | query | integer | The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges. 1 to 16384. |
-| `h` | query | integer | The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape. 1 to 16384. |
-| `fit` | query | `cover`, `contain` or `fill` | How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches). |
-| `format` | query | `origin`, `jpeg`, `png` or `webp` | The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp. |
-| `q` | query | integer | The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG. 1 to 100. |
+| Parameter    | In    | Type                              | What                                                                                                                                                                                                            |
+| ------------ | ----- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project_id` | path  | string                            | Required.                                                                                                                                                                                                       |
+| `bucket`     | path  | string                            | Required.                                                                                                                                                                                                       |
+| `file_id`    | path  | string                            | Required.                                                                                                                                                                                                       |
+| `w`          | query | integer                           | The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges. 1 to 16384. |
+| `h`          | query | integer                           | The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape. 1 to 16384.                                                                                |
+| `fit`        | query | `cover`, `contain` or `fill`      | How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches).                                                                                    |
+| `format`     | query | `origin`, `jpeg`, `png` or `webp` | The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp.                                                                                                                           |
+| `q`          | query | integer                           | The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG. 1 to 100.                                                                                                                                     |
 
 Answers `200` with the bytes (`application/octet-stream`).
 
@@ -66,10 +66,10 @@ GET /v1/storage/{bucket}/files
 
 Takes [`cursor` and `limit`](/docs/api/pagination/).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
-| `prefix` | query | string | Only files whose name starts with this text, matched literally (% and \_ are not wildcards). At most 1,024 bytes. |
+| Parameter | In    | Type   | What                                                                                                              |
+| --------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| `bucket`  | path  | string | Required.                                                                                                         |
+| `prefix`  | query | string | Only files whose name starts with this text, matched literally (% and \_ are not wildcards). At most 1,024 bytes. |
 
 Answers `200` with [a page](/docs/api/pagination/) of [StoredFile](#storedfile-type).
 
@@ -87,18 +87,18 @@ POST /v1/storage/{bucket}/files
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `bucket`  | path | string | Required. |
 
 The body is a form (`multipart/form-data`):
 
-| Field | Type | What |
-| --- | --- | --- |
-| `file` | file | Required. |
-| `name` | string | - |
-| `metadata` | [FileMetadata](#filemetadata-type) | - |
-| `owner_id` | ID (`usr_…`) | - |
+| Field      | Type                               | What      |
+| ---------- | ---------------------------------- | --------- |
+| `file`     | file                               | Required. |
+| `name`     | string                             | -         |
+| `metadata` | [FileMetadata](#filemetadata-type) | -         |
+| `owner_id` | ID (`usr_…`)                       | -         |
 
 Answers `201` with [StoredFile](#storedfile-type).
 
@@ -114,9 +114,9 @@ GET /v1/storage/{bucket}/files/{file_id}
 
 **Who can call it:** A signed in user, or an API key or agent token with the scope `storage.read`. Guests may call it too: rules and settings decide what they get. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `bucket`  | path | string | Required. |
 | `file_id` | path | string | Required. |
 
 Answers `200` with [StoredFile](#storedfile-type).
@@ -135,18 +135,18 @@ PATCH /v1/storage/{bucket}/files/{file_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `bucket`  | path | string | Required. |
 | `file_id` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `name` | string or null | - |
-| `metadata` | [FileMetadata](#filemetadata-type) or null | - |
-| `owner_id` | ID (`usr_…`) or null | - |
+| Field      | Type                                       | What |
+| ---------- | ------------------------------------------ | ---- |
+| `name`     | string or null                             | -    |
+| `metadata` | [FileMetadata](#filemetadata-type) or null | -    |
+| `owner_id` | ID (`usr_…`) or null                       | -    |
 
 Answers `200` with [StoredFile](#storedfile-type).
 
@@ -164,9 +164,9 @@ DELETE /v1/storage/{bucket}/files/{file_id}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `bucket`  | path | string | Required. |
 | `file_id` | path | string | Required. |
 
 Answers `204` with no body.
@@ -183,15 +183,15 @@ GET /v1/storage/{bucket}/files/{file_id}/content
 
 **Who can call it:** A signed in user, or an API key or agent token with the scope `storage.read`. Guests may call it too: rules and settings decide what they get. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
-| `file_id` | path | string | Required. |
-| `w` | query | integer | The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges. 1 to 16384. |
-| `h` | query | integer | The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape. 1 to 16384. |
-| `fit` | query | `cover`, `contain` or `fill` | How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches). |
-| `format` | query | `origin`, `jpeg`, `png` or `webp` | The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp. |
-| `q` | query | integer | The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG. 1 to 100. |
+| Parameter | In    | Type                              | What                                                                                                                                                                                                            |
+| --------- | ----- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bucket`  | path  | string                            | Required.                                                                                                                                                                                                       |
+| `file_id` | path  | string                            | Required.                                                                                                                                                                                                       |
+| `w`       | query | integer                           | The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges. 1 to 16384. |
+| `h`       | query | integer                           | The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape. 1 to 16384.                                                                                |
+| `fit`     | query | `cover`, `contain` or `fill`      | How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches).                                                                                    |
+| `format`  | query | `origin`, `jpeg`, `png` or `webp` | The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp.                                                                                                                           |
+| `q`       | query | integer                           | The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG. 1 to 100.                                                                                                                                     |
 
 Answers `200` with the bytes (`application/octet-stream`).
 
@@ -209,15 +209,15 @@ POST /v1/storage/{bucket}/files/{file_id}/content
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `bucket`  | path | string | Required. |
 | `file_id` | path | string | Required. |
 
 The body is a form (`multipart/form-data`):
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field  | Type | What      |
+| ------ | ---- | --------- |
 | `file` | file | Required. |
 
 Answers `200` with [StoredFile](#storedfile-type).
@@ -234,16 +234,16 @@ GET /v1/storage/{bucket}/files/{file_id}/url
 
 **Who can call it:** A signed in user, or an API key or agent token with the scope `storage.read`. Guests may call it too: rules and settings decide what they get. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
-| `file_id` | path | string | Required. |
-| `expires_in` | query | integer | How long the link works, in whole seconds: 1 to Storage:SignedUrls:MaxLifetime (7 days by default). Default Storage:SignedUrls:DefaultLifetime (1 hour). |
-| `w` | query | integer | The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges. 1 to 16384. |
-| `h` | query | integer | The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape. 1 to 16384. |
-| `fit` | query | `cover`, `contain` or `fill` | How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches). |
-| `format` | query | `origin`, `jpeg`, `png` or `webp` | The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp. |
-| `q` | query | integer | The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG. 1 to 100. |
+| Parameter    | In    | Type                              | What                                                                                                                                                                                                            |
+| ------------ | ----- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bucket`     | path  | string                            | Required.                                                                                                                                                                                                       |
+| `file_id`    | path  | string                            | Required.                                                                                                                                                                                                       |
+| `expires_in` | query | integer                           | How long the link works, in whole seconds: 1 to Storage:SignedUrls:MaxLifetime (7 days by default). Default Storage:SignedUrls:DefaultLifetime (1 hour).                                                        |
+| `w`          | query | integer                           | The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges. 1 to 16384. |
+| `h`          | query | integer                           | The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape. 1 to 16384.                                                                                |
+| `fit`        | query | `cover`, `contain` or `fill`      | How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches).                                                                                    |
+| `format`     | query | `origin`, `jpeg`, `png` or `webp` | The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp.                                                                                                                           |
+| `q`          | query | integer                           | The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG. 1 to 100.                                                                                                                                     |
 
 Answers `200` with [SignedFileUrl](#signedfileurl-type).
 
@@ -261,11 +261,11 @@ POST /v1/storage/{bucket}/uploads
 
 Takes [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
-| `Tus-Resumable` | header | string | Required. The tus version the client speaks. Must be 1.0.0, else the answer is 412 storage.tus\_version\_unsupported. |
-| `Upload-Length` | header | string | Required. The file's total size in bytes: 1 to 19 digits, no sign, no leading zero. |
+| Parameter         | In     | Type   | What                                                                                                                                                                                              |
+| ----------------- | ------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bucket`          | path   | string | Required.                                                                                                                                                                                         |
+| `Tus-Resumable`   | header | string | Required. The tus version the client speaks. Must be 1.0.0, else the answer is 412 storage.tus\_version\_unsupported.                                                                             |
+| `Upload-Length`   | header | string | Required. The file's total size in bytes: 1 to 19 digits, no sign, no leading zero.                                                                                                               |
 | `Upload-Metadata` | header | string | Comma separated key and base64 value pairs, at most 32 KiB: name (else filename), filetype (else type), metadata (a JSON object) and owner\_id. Other keys are ignored. At most 32768 characters. |
 
 Answers `201` with [ResumableUpload](#resumableupload-type), and the headers `Tus-Resumable`, `Upload-Offset` and `Upload-Expires`.
@@ -284,9 +284,9 @@ GET /v1/storage/{bucket}/uploads/{upload_id}
 
 **Who can call it:** A signed in user, or an API key or agent token with the scope `storage.write`. Guests may call it too: rules and settings decide what they get. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
+| Parameter   | In   | Type   | What      |
+| ----------- | ---- | ------ | --------- |
+| `bucket`    | path | string | Required. |
 | `upload_id` | path | string | Required. |
 
 Answers `200` with [ResumableUpload](#resumableupload-type).
@@ -305,12 +305,12 @@ PATCH /v1/storage/{bucket}/uploads/{upload_id}
 
 Takes [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
-| `upload_id` | path | string | Required. |
+| Parameter       | In     | Type   | What                                                                                                                  |
+| --------------- | ------ | ------ | --------------------------------------------------------------------------------------------------------------------- |
+| `bucket`        | path   | string | Required.                                                                                                             |
+| `upload_id`     | path   | string | Required.                                                                                                             |
 | `Tus-Resumable` | header | string | Required. The tus version the client speaks. Must be 1.0.0, else the answer is 412 storage.tus\_version\_unsupported. |
-| `Upload-Offset` | header | string | Required. Where this chunk starts: the upload's current offset, as HEAD answers it. |
+| `Upload-Offset` | header | string | Required. Where this chunk starts: the upload's current offset, as HEAD answers it.                                   |
 
 The body is raw bytes (`application/offset+octet-stream`).
 
@@ -332,10 +332,10 @@ DELETE /v1/storage/{bucket}/uploads/{upload_id}
 
 Takes [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
-| `upload_id` | path | string | Required. |
+| Parameter       | In     | Type   | What                                                                                                                  |
+| --------------- | ------ | ------ | --------------------------------------------------------------------------------------------------------------------- |
+| `bucket`        | path   | string | Required.                                                                                                             |
+| `upload_id`     | path   | string | Required.                                                                                                             |
 | `Tus-Resumable` | header | string | Required. The tus version the client speaks. Must be 1.0.0, else the answer is 412 storage.tus\_version\_unsupported. |
 
 Answers `204` with no body, and the header `Tus-Resumable`.
@@ -354,10 +354,10 @@ HEAD /v1/storage/{bucket}/uploads/{upload_id}
 
 **Who can call it:** A signed in user, or an API key or agent token with the scope `storage.write`. Guests may call it too: rules and settings decide what they get. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `bucket` | path | string | Required. |
-| `upload_id` | path | string | Required. |
+| Parameter       | In     | Type   | What                                                                                                                  |
+| --------------- | ------ | ------ | --------------------------------------------------------------------------------------------------------------------- |
+| `bucket`        | path   | string | Required.                                                                                                             |
+| `upload_id`     | path   | string | Required.                                                                                                             |
 | `Tus-Resumable` | header | string | Required. The tus version the client speaks. Must be 1.0.0, else the answer is 412 storage.tus\_version\_unsupported. |
 
 Answers `200` with no body, and the headers `Tus-Resumable`, `Upload-Offset`, `Upload-Length`, `Upload-Expires` and `Orvano-File-Id`.
@@ -376,37 +376,37 @@ A JSON object whose fields depend on your project.
 
 ### ResumableUpload type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`upl_…`) |
-| `bucket` | string |
-| `bucket_id` | ID (`bkt_…`) |
-| `name` | string |
-| `length` | integer |
-| `offset` | integer |
-| `expires_at` | timestamp |
-| `created_at` | timestamp |
-| `file` | [StoredFile](#storedfile-type) or null |
+| Field        | Type                                   |
+| ------------ | -------------------------------------- |
+| `id`         | ID (`upl_…`)                           |
+| `bucket`     | string                                 |
+| `bucket_id`  | ID (`bkt_…`)                           |
+| `name`       | string                                 |
+| `length`     | integer                                |
+| `offset`     | integer                                |
+| `expires_at` | timestamp                              |
+| `created_at` | timestamp                              |
+| `file`       | [StoredFile](#storedfile-type) or null |
 
 ### SignedFileUrl type
 
-| Field | Type |
-| --- | --- |
-| `url` | string |
+| Field        | Type      |
+| ------------ | --------- |
+| `url`        | string    |
 | `expires_at` | timestamp |
 
 ### StoredFile type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`fil_…`) |
-| `bucket` | string |
-| `bucket_id` | ID (`bkt_…`) |
-| `name` | string |
-| `size` | integer |
-| `mime_type` | string |
-| `sha256` | string |
-| `owner_id` | ID (`usr_…`) or null |
-| `metadata` | [FileMetadata](#filemetadata-type) |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
+| Field        | Type                               |
+| ------------ | ---------------------------------- |
+| `id`         | ID (`fil_…`)                       |
+| `bucket`     | string                             |
+| `bucket_id`  | ID (`bkt_…`)                       |
+| `name`       | string                             |
+| `size`       | integer                            |
+| `mime_type`  | string                             |
+| `sha256`     | string                             |
+| `owner_id`   | ID (`usr_…`) or null               |
+| `metadata`   | [FileMetadata](#filemetadata-type) |
+| `created_at` | timestamp                          |
+| `updated_at` | timestamp                          |

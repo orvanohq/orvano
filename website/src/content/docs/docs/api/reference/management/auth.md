@@ -10,21 +10,21 @@ How your app's users may sign in. See [Google and Apple](/docs/start/google-and-
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`sign_in_methods.get`](#sign_in_methodsget) | `GET /v1/auth/sign_in_methods` |
-| [`sign_in_methods.update`](#sign_in_methodsupdate) | `PATCH /v1/auth/sign_in_methods` |
-| [`oauth_provider.list`](#oauth_providerlist) | `GET /v1/oauth_providers` |
-| [`oauth_provider.get`](#oauth_providerget) | `GET /v1/oauth_providers/{provider}` |
-| [`oauth_provider.update`](#oauth_providerupdate) | `PATCH /v1/oauth_providers/{provider}` |
-| [`oauth_provider.delete`](#oauth_providerdelete) | `DELETE /v1/oauth_providers/{provider}` |
-| [`security_settings.get`](#security_settingsget) | `GET /v1/auth/security_settings` |
-| [`security_settings.update`](#security_settingsupdate) | `PATCH /v1/auth/security_settings` |
-| [`auth_template.list`](#auth_templatelist) | `GET /v1/email/auth_templates` |
-| [`auth_template.get`](#auth_templateget) | `GET /v1/email/auth_templates/{kind}` |
-| [`auth_template.update`](#auth_templateupdate) | `PATCH /v1/email/auth_templates/{kind}` |
-| [`auth_template.reset`](#auth_templatereset) | `DELETE /v1/email/auth_templates/{kind}` |
-| [`auth_template.test`](#auth_templatetest) | `POST /v1/email/auth_templates/{kind}/test` |
+| Operation                                              | Request                                     |
+| ------------------------------------------------------ | ------------------------------------------- |
+| [`sign_in_methods.get`](#sign_in_methodsget)           | `GET /v1/auth/sign_in_methods`              |
+| [`sign_in_methods.update`](#sign_in_methodsupdate)     | `PATCH /v1/auth/sign_in_methods`            |
+| [`oauth_provider.list`](#oauth_providerlist)           | `GET /v1/oauth_providers`                   |
+| [`oauth_provider.get`](#oauth_providerget)             | `GET /v1/oauth_providers/{provider}`        |
+| [`oauth_provider.update`](#oauth_providerupdate)       | `PATCH /v1/oauth_providers/{provider}`      |
+| [`oauth_provider.delete`](#oauth_providerdelete)       | `DELETE /v1/oauth_providers/{provider}`     |
+| [`security_settings.get`](#security_settingsget)       | `GET /v1/auth/security_settings`            |
+| [`security_settings.update`](#security_settingsupdate) | `PATCH /v1/auth/security_settings`          |
+| [`auth_template.list`](#auth_templatelist)             | `GET /v1/email/auth_templates`              |
+| [`auth_template.get`](#auth_templateget)               | `GET /v1/email/auth_templates/{kind}`       |
+| [`auth_template.update`](#auth_templateupdate)         | `PATCH /v1/email/auth_templates/{kind}`     |
+| [`auth_template.reset`](#auth_templatereset)           | `DELETE /v1/email/auth_templates/{kind}`    |
+| [`auth_template.test`](#auth_templatetest)             | `POST /v1/email/auth_templates/{kind}/test` |
 
 ## sign_in_methods.get
 
@@ -56,12 +56,12 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `password` | boolean or null | - |
-| `magic_link` | boolean or null | - |
-| `passcode` | boolean or null | - |
-| `sign_up` | boolean or null | - |
+| Field        | Type            | What |
+| ------------ | --------------- | ---- |
+| `password`   | boolean or null | -    |
+| `magic_link` | boolean or null | -    |
+| `passcode`   | boolean or null | -    |
+| `sign_up`    | boolean or null | -    |
 
 Answers `200` with [SignInMethodsBody](#signinmethodsbody-type).
 
@@ -95,8 +95,8 @@ GET /v1/oauth_providers/{provider}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `provider` | path | string | Required. |
 
 Answers `200` with [OAuthProviderBody](#oauthproviderbody-type).
@@ -115,21 +115,21 @@ PATCH /v1/oauth_providers/{provider}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `provider` | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `enabled` | boolean or null | - |
-| `client_id` | string or null | - |
-| `client_secret` | string or null | A secret. |
-| `apple_team_id` | string or null | - |
-| `apple_key_id` | string or null | - |
-| `apple_private_key` | string or null | A secret. |
-| `native_client_ids` | list of string or null | - |
+| Field               | Type                   | What      |
+| ------------------- | ---------------------- | --------- |
+| `enabled`           | boolean or null        | -         |
+| `client_id`         | string or null         | -         |
+| `client_secret`     | string or null         | A secret. |
+| `apple_team_id`     | string or null         | -         |
+| `apple_key_id`      | string or null         | -         |
+| `apple_private_key` | string or null         | A secret. |
+| `native_client_ids` | list of string or null | -         |
 
 Answers `200` with [OAuthProviderBody](#oauthproviderbody-type).
 
@@ -147,8 +147,8 @@ DELETE /v1/oauth_providers/{provider}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What      |
+| ---------- | ---- | ------ | --------- |
 | `provider` | path | string | Required. |
 
 Answers `204` with no body.
@@ -183,12 +183,12 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `limits` | [UpdateSecurityLimits](#updatesecuritylimits-type) or null | - |
-| `sign_in_lock` | [SignInLockInput](#signinlockinput-type) or null | - |
-| `password_min_length` | integer or null | - |
-| `breached_password_check` | boolean or null | - |
+| Field                     | Type                                                       | What |
+| ------------------------- | ---------------------------------------------------------- | ---- |
+| `limits`                  | [UpdateSecurityLimits](#updatesecuritylimits-type) or null | -    |
+| `sign_in_lock`            | [SignInLockInput](#signinlockinput-type) or null           | -    |
+| `password_min_length`     | integer or null                                            | -    |
+| `breached_password_check` | boolean or null                                            | -    |
 
 Answers `200` with [SecuritySettingsBody](#securitysettingsbody-type).
 
@@ -218,9 +218,9 @@ GET /v1/email/auth_templates/{kind}
 
 **Who can call it:** A console or CLI sign in with the role `viewer` or higher. Send [`Orvano-Project`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `kind` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `kind`    | path | string | Required. |
 
 Answers `200` with [AuthTemplateBody](#authtemplatebody-type).
 
@@ -238,17 +238,17 @@ PATCH /v1/email/auth_templates/{kind}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `kind` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `kind`    | path | string | Required. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `subject` | string | - |
-| `html` | string | - |
-| `text` | string | - |
+| Field     | Type   | What |
+| --------- | ------ | ---- |
+| `subject` | string | -    |
+| `html`    | string | -    |
+| `text`    | string | -    |
 
 Answers `200` with [AuthTemplateBody](#authtemplatebody-type).
 
@@ -266,9 +266,9 @@ DELETE /v1/email/auth_templates/{kind}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `kind` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `kind`    | path | string | Required. |
 
 Answers `204` with no body.
 
@@ -286,9 +286,9 @@ POST /v1/email/auth_templates/{kind}/test
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `kind` | path | string | Required. |
+| Parameter | In   | Type   | What      |
+| --------- | ---- | ------ | --------- |
+| `kind`    | path | string | Required. |
 
 Answers `200` with [TestEmailBody](#testemailbody-type).
 
@@ -300,138 +300,138 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### AuthTemplateBody type
 
-| Field | Type |
-| --- | --- |
-| `kind` | string |
-| `subject` | string |
-| `html` | string |
-| `text` | string |
-| `customized` | boolean |
-| `updated_at` | timestamp or null |
-| `variables` | list of [TemplateVariableBody](#templatevariablebody-type) |
+| Field        | Type                                                       |
+| ------------ | ---------------------------------------------------------- |
+| `kind`       | string                                                     |
+| `subject`    | string                                                     |
+| `html`       | string                                                     |
+| `text`       | string                                                     |
+| `customized` | boolean                                                    |
+| `updated_at` | timestamp or null                                          |
+| `variables`  | list of [TemplateVariableBody](#templatevariablebody-type) |
 
 ### AuthTemplateListBody type
 
-| Field | Type |
-| --- | --- |
-| `templates` | list of [AuthTemplateBody](#authtemplatebody-type) |
-| `smtp_configured` | boolean |
+| Field             | Type                                               |
+| ----------------- | -------------------------------------------------- |
+| `templates`       | list of [AuthTemplateBody](#authtemplatebody-type) |
+| `smtp_configured` | boolean                                            |
 
 ### BreachedPasswordCheckBody type
 
-| Field | Type |
-| --- | --- |
-| `value` | boolean |
+| Field        | Type    |
+| ------------ | ------- |
+| `value`      | boolean |
 | `is_default` | boolean |
-| `available` | boolean |
+| `available`  | boolean |
 
 ### LimitBody type
 
-| Field | Type |
-| --- | --- |
-| `max` | integer |
+| Field            | Type    |
+| ---------------- | ------- |
+| `max`            | integer |
 | `window_seconds` | integer |
-| `is_default` | boolean |
+| `is_default`     | boolean |
 
 ### LimitInput type
 
-| Field | Type | What |
-| --- | --- | --- |
-| `max` | integer or null | 1 to 10000. |
-| `window_seconds` | integer or null | - |
+| Field            | Type            | What        |
+| ---------------- | --------------- | ----------- |
+| `max`            | integer or null | 1 to 10000. |
+| `window_seconds` | integer or null | -           |
 
 ### OAuthProviderBody type
 
-| Field | Type |
-| --- | --- |
-| `provider` | string |
-| `configured` | boolean |
-| `enabled` | boolean |
-| `client_id` | string or null |
-| `apple_team_id` | string or null |
-| `apple_key_id` | string or null |
-| `native_client_ids` | list of string |
-| `has_secret` | boolean |
-| `callback_url` | string |
-| `created_at` | timestamp or null |
-| `updated_at` | timestamp or null |
+| Field               | Type              |
+| ------------------- | ----------------- |
+| `provider`          | string            |
+| `configured`        | boolean           |
+| `enabled`           | boolean           |
+| `client_id`         | string or null    |
+| `apple_team_id`     | string or null    |
+| `apple_key_id`      | string or null    |
+| `native_client_ids` | list of string    |
+| `has_secret`        | boolean           |
+| `callback_url`      | string            |
+| `created_at`        | timestamp or null |
+| `updated_at`        | timestamp or null |
 
 ### PasswordMinLengthBody type
 
-| Field | Type |
-| --- | --- |
-| `value` | integer |
+| Field        | Type    |
+| ------------ | ------- |
+| `value`      | integer |
 | `is_default` | boolean |
 
 ### SecurityLimitsBody type
 
-| Field | Type |
-| --- | --- |
-| `sign_in_per_ip` | [LimitBody](#limitbody-type) |
-| `sign_up_per_ip` | [LimitBody](#limitbody-type) |
-| `sign_up_per_email` | [LimitBody](#limitbody-type) |
-| `email_per_ip` | [LimitBody](#limitbody-type) |
-| `email_per_email` | [LimitBody](#limitbody-type) |
+| Field                | Type                         |
+| -------------------- | ---------------------------- |
+| `sign_in_per_ip`     | [LimitBody](#limitbody-type) |
+| `sign_up_per_ip`     | [LimitBody](#limitbody-type) |
+| `sign_up_per_email`  | [LimitBody](#limitbody-type) |
+| `email_per_ip`       | [LimitBody](#limitbody-type) |
+| `email_per_email`    | [LimitBody](#limitbody-type) |
 | `passcode_per_email` | [LimitBody](#limitbody-type) |
 | `oauth_start_per_ip` | [LimitBody](#limitbody-type) |
 
 ### SecuritySettingsBody type
 
-| Field | Type |
-| --- | --- |
-| `limits` | [SecurityLimitsBody](#securitylimitsbody-type) |
-| `sign_in_lock` | [SignInLockBody](#signinlockbody-type) |
-| `password_min_length` | [PasswordMinLengthBody](#passwordminlengthbody-type) |
+| Field                     | Type                                                         |
+| ------------------------- | ------------------------------------------------------------ |
+| `limits`                  | [SecurityLimitsBody](#securitylimitsbody-type)               |
+| `sign_in_lock`            | [SignInLockBody](#signinlockbody-type)                       |
+| `password_min_length`     | [PasswordMinLengthBody](#passwordminlengthbody-type)         |
 | `breached_password_check` | [BreachedPasswordCheckBody](#breachedpasswordcheckbody-type) |
-| `updated_at` | timestamp or null |
+| `updated_at`              | timestamp or null                                            |
 
 ### SignInLockBody type
 
-| Field | Type |
-| --- | --- |
-| `max_failures` | integer |
+| Field            | Type    |
+| ---------------- | ------- |
+| `max_failures`   | integer |
 | `window_seconds` | integer |
-| `is_default` | boolean |
+| `is_default`     | boolean |
 
 ### SignInLockInput type
 
-| Field | Type | What |
-| --- | --- | --- |
-| `max_failures` | integer or null | 1 to 100. |
-| `window_seconds` | integer or null | - |
+| Field            | Type            | What      |
+| ---------------- | --------------- | --------- |
+| `max_failures`   | integer or null | 1 to 100. |
+| `window_seconds` | integer or null | -         |
 
 ### SignInMethodsBody type
 
-| Field | Type |
-| --- | --- |
-| `password` | boolean |
-| `magic_link` | boolean |
-| `passcode` | boolean |
-| `sign_up` | boolean |
+| Field        | Type              |
+| ------------ | ----------------- |
+| `password`   | boolean           |
+| `magic_link` | boolean           |
+| `passcode`   | boolean           |
+| `sign_up`    | boolean           |
 | `updated_at` | timestamp or null |
 
 ### TemplateVariableBody type
 
-| Field | Type |
-| --- | --- |
-| `name` | string |
+| Field      | Type    |
+| ---------- | ------- |
+| `name`     | string  |
 | `required` | boolean |
 
 ### TestEmailBody type
 
-| Field | Type |
-| --- | --- |
-| `to` | string |
+| Field     | Type              |
+| --------- | ----------------- |
+| `to`      | string            |
 | `sent_at` | timestamp or null |
 
 ### UpdateSecurityLimits type
 
-| Field | Type | What |
-| --- | --- | --- |
-| `sign_in_per_ip` | [LimitInput](#limitinput-type) or null | May be left out. |
-| `sign_up_per_ip` | [LimitInput](#limitinput-type) or null | May be left out. |
-| `sign_up_per_email` | [LimitInput](#limitinput-type) or null | May be left out. |
-| `email_per_ip` | [LimitInput](#limitinput-type) or null | May be left out. |
-| `email_per_email` | [LimitInput](#limitinput-type) or null | May be left out. |
+| Field                | Type                                   | What             |
+| -------------------- | -------------------------------------- | ---------------- |
+| `sign_in_per_ip`     | [LimitInput](#limitinput-type) or null | May be left out. |
+| `sign_up_per_ip`     | [LimitInput](#limitinput-type) or null | May be left out. |
+| `sign_up_per_email`  | [LimitInput](#limitinput-type) or null | May be left out. |
+| `email_per_ip`       | [LimitInput](#limitinput-type) or null | May be left out. |
+| `email_per_email`    | [LimitInput](#limitinput-type) or null | May be left out. |
 | `passcode_per_email` | [LimitInput](#limitinput-type) or null | May be left out. |
 | `oauth_start_per_ip` | [LimitInput](#limitinput-type) or null | May be left out. |

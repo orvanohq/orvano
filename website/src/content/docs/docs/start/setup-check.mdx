@@ -80,7 +80,7 @@ Reads from Orvano's own PostgreSQL database, checks its version, then checks the
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `backup_ok`                | Nothing. The row names the nightly time, where backups go, how long they are kept and the last backup's age. On a local folder, copy backups off the server or use S3.   |
 | `backup_pending`           | Nothing yet. The instance is new and the first nightly backup has not run. Run `sudo orvano server backup` if you want one now.                                          |
-| `backups_off`              | `Backups:Enabled` is false, so nothing is backed up. Turn it back on in `deploy/.env` (`ORVANO_BACKUPS_ENABLED=true`).                                                   |
+| `backups_off`              | `Backups:Enabled` is false, so nothing is backed up. Turn it back on in the server's [`.env`](/docs/operate/settings/) (`ORVANO_BACKUPS_ENABLED=true`).                  |
 | `backup_folder_unwritable` | Orvano cannot write to the backup folder. Run the `sudo chown 1654:1654 <folder>` command the row shows.                                                                 |
 | `backup_key_missing`       | The newest backup was made with a master key this server no longer has. Put that key back, or back up now with the current key.                                          |
 | `backup_failed`            | The last backup failed; the row says why. Fix the cause (the [Backups](/docs/operate/backups/) page lists each reason), then back up now from Instance settings.         |

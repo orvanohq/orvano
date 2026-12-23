@@ -9,7 +9,7 @@ import {
   site,
   smallExclusions,
 } from "../llms.config.mjs";
-import { sidebar } from "../sidebar.mjs";
+import { generatedReference, sidebar } from "../sidebar.mjs";
 
 describe("llms.config.mjs", () => {
   const options = llmsOptions(sidebar);
@@ -46,13 +46,16 @@ describe("llms.config.mjs", () => {
     );
   });
 
-  // covers: AC-5
+  // covers: AC-5; spec 0099 adds the generated API reference, which the preamble names by its first page
   it("leaves the small exclusions out of llms-small.txt and names each in the preamble", () => {
-    assert.deepEqual(options.exclude, smallExclusions);
+    assert.deepEqual(options.exclude, [
+      ...smallExclusions,
+      ...generatedReference,
+    ]);
     const slugs = new Set(
       sidebar.flatMap((group) => group.items.map((item) => item.slug)),
     );
-    for (const slug of smallExclusions) {
+    for (const slug of [...smallExclusions, generatedReference[0]]) {
       assert.ok(slugs.has(slug), `${slug} is in no sidebar group`);
       const preamble = options.details.slice(
         0,

@@ -7,6 +7,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
+import { generatedReference } from "./sidebar.mjs";
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pagesRoot = path.join(here, "src", "content", "docs");
 
@@ -22,6 +24,9 @@ export const smallExclusions = [
   "docs/functions/console",
   "docs/start/ai-console",
 ];
+
+/** The generated API reference (spec 0099), left out the same way; the preamble names it by its first page. */
+export const referenceExclusions = generatedReference;
 
 /**
  * The front matter of the page with this sidebar slug.
@@ -82,7 +87,7 @@ export function llmsOptions(sidebar) {
     "These are the Orvano docs as Markdown for AI agents. Every page is also served as Markdown: add `.md` to its path without the trailing slash (`https://orvano.dev/docs/start/mcp.md`).",
     "The code samples on the pages are files that CI compiles and type checks against the SDKs, and every `orvano` command and `/v1` request written in a page is checked against the CLI and the API contract. Example addresses use `https://orvano.example.com`; put your own server's address in its place.",
     "A connected agent can also search and read these pages on any Orvano server through MCP (`search_docs`, `get_doc`).",
-    `The abridged file leaves out the generated reference lists and the console tours: ${excluded}.`,
+    `The abridged file leaves out the generated reference lists and the console tours: ${excluded}, the event list and the API reference (start at [${pageMatter(referenceExclusions[0]).title}](${markdownUrl(referenceExclusions[0])})).`,
   ].join(" ");
 
   const index = sidebar.map((group) => {
@@ -102,7 +107,7 @@ export function llmsOptions(sidebar) {
       paths: group.items.map(({ slug }) => slug),
       description: `The ${group.label} pages of the Orvano docs.`,
     })),
-    exclude: smallExclusions,
+    exclude: [...smallExclusions, ...referenceExclusions],
     optionalLinks: [
       {
         label: "orvano.json schema",

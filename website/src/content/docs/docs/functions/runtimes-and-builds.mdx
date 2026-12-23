@@ -6,7 +6,7 @@ description: Write a function for Node.js 22, Dart 3 or .NET 10, upload its sour
 import Sample from "@/components/Sample.astro";
 import Starter from "@/components/Starter.astro";
 
-A function is a small HTTP handler you write and Orvano builds into an image in a locked down sandbox. This page covers the runtimes, the starter each one gives you, how a build runs, how to follow its log, and every way a build can fail. Running a built function on a URL comes in a later release.
+A function is a small HTTP handler you write and Orvano builds into an image in a locked down sandbox. This page covers the runtimes, the starter each one gives you, how a build runs, how to follow its log, and every way a build can fail. To put a built function live, see [Deployments and secrets](/docs/functions/deployments-and-secrets/), and to call it, [Calling functions](/docs/functions/calling-functions/).
 
 You need a server with the [function sandbox](/docs/start/function-sandbox/) running. The quickest way to start is the [CLI](/docs/cli/reference/):
 
@@ -160,6 +160,6 @@ Docker does not always record an out of memory kill, so a build that stopped wit
 
 ## Who may do what
 
-Viewers read functions, builds and logs. Developers and admins create, build, cancel and delete. An [agent token](/docs/start/agent-tokens/) with `functions.read` reads, and with `functions.write` creates functions, changes their runtime, builds and cancels, but never deletes: `POST /v1/functions/{function}/request_delete` (the MCP tool `delete_function`) asks a person on the [Approvals](/docs/start/approvals/) page, and build, deployment and secret deletes stay with people. The MCP server offers `list_function_runtimes`, `list_functions`, `create_function`, `list_function_builds`, `get_function_build_logs` and `delete_function`.
+Viewers read functions, builds and logs. Developers and admins create, build, cancel and delete. An [agent token](/docs/start/agent-tokens/) with `functions.read` reads, and with `functions.write` creates functions, changes their runtime, builds and cancels, but never deletes: `POST /v1/functions/{function}/request_delete` (the MCP tool `delete_function`) asks a person on the [Approvals](/docs/start/approvals/) page, and build, deployment and secret deletes stay with people. The [MCP server](/docs/start/mcp/#functions) has a tool for each of these.
 
 Every change writes an event and an audit row: `function.created`, `function.updated`, `function.deleted`, and `function_build.created`, `started`, `succeeded`, `failed`, `canceled` and `deleted`. No event, audit row or Orvano log line holds a log line, your source or the built image's ID.

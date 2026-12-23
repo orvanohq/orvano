@@ -10,11 +10,11 @@ A key or token describes itself. Creating and revoking them is on the management
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`api_key.get_current`](#api_keyget_current) | `GET /v1/api_key` |
-| [`agent_token.get_current`](#agent_tokenget_current) | `GET /v1/agent_token` |
-| [`agent_token.revoke_current`](#agent_tokenrevoke_current) | `DELETE /v1/agent_token` |
+| Operation                                                        | Request                            |
+| ---------------------------------------------------------------- | ---------------------------------- |
+| [`api_key.get_current`](#api_keyget_current)                     | `GET /v1/api_key`                  |
+| [`agent_token.get_current`](#agent_tokenget_current)             | `GET /v1/agent_token`              |
+| [`agent_token.revoke_current`](#agent_tokenrevoke_current)       | `DELETE /v1/agent_token`           |
 | [`agent_token.list_audit_events`](#agent_tokenlist_audit_events) | `GET /v1/agent_token/audit_events` |
 
 ## api_key.get_current
@@ -83,50 +83,50 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### AgentTokenIssuerBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`acc_…`) |
+| Field  | Type           |
+| ------ | -------------- |
+| `id`   | ID (`acc_…`)   |
 | `name` | string or null |
 
 ### AgentTokenOAuthClientBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`oac_…`) |
+| Field       | Type           |
+| ----------- | -------------- |
+| `id`        | ID (`oac_…`)   |
 | `client_id` | string or null |
-| `name` | string or null |
+| `name`      | string or null |
 
 ### AgentTokenProjectBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`prj_…`) |
-| `name` | string |
+| Field  | Type         |
+| ------ | ------------ |
+| `id`   | ID (`prj_…`) |
+| `name` | string       |
 
 ### ApiKeyBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`key_…`) |
-| `project_id` | ID (`prj_…`) |
-| `name` | string |
-| `scopes` | list of string |
-| `secret_hint` | string |
-| `status` | string |
-| `expires_at` | timestamp or null |
-| `revoked_at` | timestamp or null |
-| `last_used_at` | timestamp or null |
+| Field          | Type                 |
+| -------------- | -------------------- |
+| `id`           | ID (`key_…`)         |
+| `project_id`   | ID (`prj_…`)         |
+| `name`         | string               |
+| `scopes`       | list of string       |
+| `secret_hint`  | string               |
+| `status`       | string               |
+| `expires_at`   | timestamp or null    |
+| `revoked_at`   | timestamp or null    |
+| `last_used_at` | timestamp or null    |
 | `rolled_to_id` | ID (`key_…`) or null |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
+| `created_at`   | timestamp            |
+| `updated_at`   | timestamp            |
 
 ### AuditActor type
 
-| Field | Type |
-| --- | --- |
+| Field  | Type                                   |
+| ------ | -------------------------------------- |
 | `type` | [AuditActorType](#auditactortype-type) |
-| `id` | string or null |
-| `name` | string or null |
+| `id`   | string or null                         |
+| `name` | string or null                         |
 
 ### AuditActorType type
 
@@ -134,51 +134,51 @@ One of `system`, `account`, `user`, `api_key`, `agent`, `anonymous`, `function`.
 
 ### AuditDiffBody type
 
-| Field | Type |
-| --- | --- |
+| Field    | Type     |
+| -------- | -------- |
 | `before` | any JSON |
-| `after` | any JSON |
+| `after`  | any JSON |
 
 ### AuditEvent type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`aud_…`) |
-| `occurred_at` | timestamp |
-| `actor` | [AuditActor](#auditactor-type) |
-| `action` | string |
-| `target` | [AuditTarget](#audittarget-type) |
-| `organization_id` | ID (`org_…`) or null |
-| `project_id` | ID (`prj_…`) or null |
-| `diff` | [AuditDiffBody](#auditdiffbody-type) or null |
-| `ip` | string or null |
-| `request_id` | ID (`req_…`) or null |
-| `mcp_tool` | string or null |
+| Field             | Type                                         |
+| ----------------- | -------------------------------------------- |
+| `id`              | ID (`aud_…`)                                 |
+| `occurred_at`     | timestamp                                    |
+| `actor`           | [AuditActor](#auditactor-type)               |
+| `action`          | string                                       |
+| `target`          | [AuditTarget](#audittarget-type)             |
+| `organization_id` | ID (`org_…`) or null                         |
+| `project_id`      | ID (`prj_…`) or null                         |
+| `diff`            | [AuditDiffBody](#auditdiffbody-type) or null |
+| `ip`              | string or null                               |
+| `request_id`      | ID (`req_…`) or null                         |
+| `mcp_tool`        | string or null                               |
 
 ### AuditTarget type
 
-| Field | Type |
-| --- | --- |
-| `type` | string |
-| `id` | string or null |
+| Field  | Type           |
+| ------ | -------------- |
+| `type` | string         |
+| `id`   | string or null |
 
 ### CurrentAgentTokenBody type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`agt_…`) |
-| `project_id` | ID (`prj_…`) |
-| `name` | string |
-| `scopes` | list of string |
-| `dry_run_only` | boolean |
-| `secret_hint` | string |
-| `status` | string |
-| `issued_by` | [AgentTokenIssuerBody](#agenttokenissuerbody-type) |
-| `expires_at` | timestamp |
-| `revoked_at` | timestamp or null |
-| `revoked_reason` | string or null |
-| `last_used_at` | timestamp or null |
-| `created_at` | timestamp |
-| `updated_at` | timestamp |
-| `oauth_client` | [AgentTokenOAuthClientBody](#agenttokenoauthclientbody-type) or null |
-| `project` | [AgentTokenProjectBody](#agenttokenprojectbody-type) |
+| Field            | Type                                                                 |
+| ---------------- | -------------------------------------------------------------------- |
+| `id`             | ID (`agt_…`)                                                         |
+| `project_id`     | ID (`prj_…`)                                                         |
+| `name`           | string                                                               |
+| `scopes`         | list of string                                                       |
+| `dry_run_only`   | boolean                                                              |
+| `secret_hint`    | string                                                               |
+| `status`         | string                                                               |
+| `issued_by`      | [AgentTokenIssuerBody](#agenttokenissuerbody-type)                   |
+| `expires_at`     | timestamp                                                            |
+| `revoked_at`     | timestamp or null                                                    |
+| `revoked_reason` | string or null                                                       |
+| `last_used_at`   | timestamp or null                                                    |
+| `created_at`     | timestamp                                                            |
+| `updated_at`     | timestamp                                                            |
+| `oauth_client`   | [AgentTokenOAuthClientBody](#agenttokenoauthclientbody-type) or null |
+| `project`        | [AgentTokenProjectBody](#agenttokenprojectbody-type)                 |

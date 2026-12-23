@@ -5,7 +5,7 @@ description: Every change in Orvano sends an event. Each one says what happened,
 
 import Sample from "@/components/Sample.astro";
 
-When something changes in Orvano, such as a new project, it sends an event. Webhooks, function triggers and realtime all deliver the same events, in the same shape. Every event type Orvano can send is listed in the event catalog, at `GET /v1/contract/events` on your server and in `contract/events.yaml` in the repository.
+When something changes in Orvano, such as a new project, it sends an event. Webhooks, function triggers and realtime all deliver the same events, in the same shape. Every event type is on the [event list](/docs/api/reference/events/), with its meaning and its payload; the same catalog, with a schema for each, is at `GET /v1/contract/events` on your server and in `contract/events.yaml` in the repository.
 
 An event is written in the same database transaction as the change it describes. So you never get an event for a change that was rolled back, and a change that was saved always has its event.
 
@@ -17,25 +17,30 @@ Every event comes in the same envelope. Every field is always there; the ones ma
 {
   "id": "evt_01jf3m9x8y7w6v5t4s3r2q1p0n",
   "type": "db.row.created",
-  "resource": "posts",
+  "resource": "default.posts",
   "organization_id": "org_01jf3m9x8y7w6v5t4s3r2q1p0n",
   "project_id": "prj_01jf3m9x8y7w6v5t4s3r2q1p0n",
   "actor": { "type": "user", "id": "usr_01jf3m9x8y7w6v5t4s3r2q1p0n" },
   "occurred_at": "2026-11-30T12:00:00.000000Z",
-  "payload": { "id": "row_42" }
+  "payload": {
+    "table": "posts",
+    "row": { "id": "01a2674f-d8ed-7cfd-960b-eedefccf69ee", "title": "Hello" },
+    "database": "default",
+    "database_id": "dbs_01jf3m9x8y7w6v5t4s3r2q1p0n"
+  }
 }
 ```
 
-| Field             | What it holds                                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`              | The event's own ID. Use it to spot a repeat.                                                                                          |
-| `type`            | What happened, such as `project.created`. The catalog gives each type's payload.                                                      |
-| `resource`        | What it is about, such as a table name, for types that are about one; or null.                                                        |
-| `organization_id` | The organization, or null.                                                                                                            |
-| `project_id`      | The project, or null.                                                                                                                 |
-| `actor`           | Who caused it: `type` is `system`, `account`, `user`, `api_key` or `agent`, and `id` is that caller's ID, or null when Orvano did it. |
-| `occurred_at`     | When the change happened, in UTC.                                                                                                     |
-| `payload`         | The details. Its shape depends on `type`.                                                                                             |
+| Field             | What it holds                                                                                                                                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | The event's own ID. Use it to spot a repeat.                                                                                                                                            |
+| `type`            | What happened, such as `project.created`. The catalog gives each type's payload.                                                                                                        |
+| `resource`        | What it is about, such as a table (`default.posts`) or a bucket, for types that are about one; or null.                                                                                 |
+| `organization_id` | The organization, or null.                                                                                                                                                              |
+| `project_id`      | The project, or null.                                                                                                                                                                   |
+| `actor`           | Who caused it: `type` is `system`, `account`, `user`, `api_key`, `agent`, `function` or `anonymous`, and `id` is that caller's ID, or null when Orvano or someone not signed in did it. |
+| `occurred_at`     | When the change happened, in UTC.                                                                                                                                                       |
+| `payload`         | The details. Its shape depends on `type`.                                                                                                                                               |
 
 The actor is only a type and an ID, never a name or an email.
 

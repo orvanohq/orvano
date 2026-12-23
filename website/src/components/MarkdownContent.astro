@@ -1,0 +1,23 @@
+---
+/**
+ * A page's content. The generated API reference weighs less in the search index (spec 0099, AC-13): its pages repeat the
+ * words of every guide, so without this a search for "api key" would open on a list of operations.
+ */
+import Default from "@astrojs/starlight/components/MarkdownContent.astro";
+
+const isReference = Astro.locals.starlightRoute.id.startsWith(
+  "docs/api/reference/",
+);
+---
+
+{isReference ? (
+  <div data-pagefind-weight="0.2">
+    <Default>
+      <slot />
+    </Default>
+  </div>
+) : (
+  <Default>
+    <slot />
+  </Default>
+)}

@@ -40,7 +40,41 @@ Each entry in `events` matches an event's `type` or its `topic`:
 | `db.analytics.*.*`        | every row event of every table in the `analytics` database                              |
 | `storage.avatars.created` | new files in the `avatars` bucket                                                       |
 
-`GET /v1/webhooks/event_types` lists every type you can receive, with its topic form. Today that is row, file and bucket events, `database.created` and `database.deleted`, user and user session events, `migration.applied`, and email topic and subscription events. Events about members, keys, agent tokens, settings and webhooks themselves are never sent.
+## Event types
+
+A webhook and a function's [event trigger](/docs/functions/triggers/) can receive these types. The [event list](/docs/api/reference/events/) gives each one's payload, and `GET /v1/webhooks/event_types` answers the same list with each type's topic form.
+
+| Type                            | Sent when                                                        |
+| ------------------------------- | ---------------------------------------------------------------- |
+| `db.row.created`                | A row is created, once per row of a bulk insert                  |
+| `db.row.updated`                | A row is updated                                                 |
+| `db.row.deleted`                | A row is deleted. Rows a cascade removes send none               |
+| `storage.file.created`          | A file is uploaded                                               |
+| `storage.file.updated`          | A file's bytes, name, metadata or owner change                   |
+| `storage.file.deleted`          | One file is deleted                                              |
+| `bucket.created`                | A bucket is created                                              |
+| `bucket.updated`                | A bucket's limits, types, public flag or rules change            |
+| `bucket.deleted`                | A bucket is deleted with its files, which send none of their own |
+| `user.created`                  | A user signs up, first signs in, or is created by a key          |
+| `user.updated`                  | A key or a member changes a user                                 |
+| `user.deleted`                  | A user is deleted                                                |
+| `user.email_verified`           | A user's email is verified                                       |
+| `user.password_changed`         | A user's password is set or changed                              |
+| `user.identity_linked`          | A Google or Apple account is added to a user                     |
+| `user.identity_removed`         | A Google or Apple account is removed from a user                 |
+| `user_session.created`          | A user signs in                                                  |
+| `user_session.ended`            | A session ends before it expires                                 |
+| `migration.applied`             | A migration ran, so the tables changed                           |
+| `database.created`              | A database is created                                            |
+| `database.deleted`              | A database is deleted with everything in it                      |
+| `email_topic.created`           | An email topic is created                                        |
+| `email_topic.updated`           | An email topic changes                                           |
+| `email_topic.deleted`           | An email topic is deleted                                        |
+| `topic_subscription.subscribed` | A user is subscribed to a topic                                  |
+| `topic_subscription.opted_out`  | A user opts out of a topic                                       |
+| `topic_subscription.removed`    | A subscription is removed                                        |
+
+Events about members, keys, agent tokens, settings and webhooks themselves are never sent.
 
 ## The body
 

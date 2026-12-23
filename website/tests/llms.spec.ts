@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { parse } from "yaml";
 
-import { smallExclusions } from "../llms.config.mjs";
+import { referenceExclusions, smallExclusions } from "../llms.config.mjs";
 import { sidebar } from "../sidebar.mjs";
 
 import { websiteRoot } from "./helpers";
@@ -217,7 +217,10 @@ test.describe("AC-5: llms-small.txt leaves out the excluded pages and stays smal
       ),
     ).toBe(true);
 
-    const excluded = new Set<string>(smallExclusions);
+    const excluded = new Set<string>([
+      ...smallExclusions,
+      ...referenceExclusions,
+    ]);
     const keptTitles = new Set(
       pages.filter((page) => !excluded.has(page.id)).map((page) => page.title),
     );

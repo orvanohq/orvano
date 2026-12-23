@@ -74,7 +74,7 @@ A request with a bad pair of headers is refused, even on endpoints that need no 
 
 The counts live in the server's memory, so a restart clears them. The instance defaults come from `Auth:Limits:Defaults`, and the console's own forgot password email has two instance limits of its own (10 per hour per address, 5 per hour per email).
 
-To switch every auth limit off, for example during a load test, set this in your `deploy/.env` and restart:
+To switch every auth limit off, for example during a load test, set this in your server's [settings file](/docs/operate/settings/), `.env`, and restart:
 
 ```dotenv
 ORVANO_AUTH_LIMITS_ENABLED=false

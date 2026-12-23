@@ -27,7 +27,7 @@ Both take your server's address (`https`; plain `http` only on `localhost`, `127
 
 <Sample file="dart/client_sign_in.dart" />
 
-Any answer that carries a session becomes the client's session: a password sign up or sign in, a password reset, `auth.refreshSession`, and every sign in method that comes later. From then on:
+Any answer that carries a session becomes the client's session: a password sign up or sign in, a password reset, `auth.refreshSession`, and every other sign in method. From then on:
 
 - every call that needs a user sends the access token,
 - a token that has less than a minute left is refreshed before the call, and a call the server answers with `auth.token_expired` is refreshed and sent once more,
@@ -86,3 +86,12 @@ Every method takes an `abortTrigger`, a `Future<void>`. When it completes, the c
 - A list call answers one `Page<T>` with `data` and `nextCursor`; its `<method>All` twin walks every page for you as a `Stream<T>`. See [pagination](/docs/api/pagination/).
 - `dryRun` holds a twin of every change that supports a [dry run](/docs/api/dry-runs/): `orvano.user.dryRun.create(…)` answers what would happen and changes nothing.
 - Every model has value equality, so two answers with the same fields are `==`, which suits Flutter's rebuild checks.
+
+## Each service
+
+- [Typed queries](/docs/database/typed-queries/): rows, with types from your tables.
+- [Buckets and files](/docs/storage/buckets-files/) and [resumable uploads](/docs/storage/resumable-uploads/).
+- [Realtime](/docs/realtime/dart/): live rows and files, presence and broadcast.
+- [Email topics](/docs/email/topics/): let a user subscribe and leave.
+- [Users and labels](/docs/start/users-and-labels/), and [calling functions](/docs/functions/calling-functions/).
+- [The API reference](/docs/api/reference/): every operation the methods come from.

@@ -151,10 +151,10 @@ Fields have no description today, because the contract carries none (its types' 
 | Part | Choice |
 |---|---|
 | Before | a running server (the install page), Node 26, the CLI signed in and linked to a project (`orvano login`, `orvano link`) |
-| Table | `notes` (`title` text, `done` boolean) with rules that let a signed in user create rows and only the owner read, change and delete them, from the migration file `samples/cli/migrations/` format, planned and applied with `orvano db` |
+| Table | `notes` (`title` text, `done` boolean) with rules that let a signed in user create rows and only the owner read, change and delete them, from the migration file `samples/cli/first-app/`, applied with `orvano db migrate up` |
 | Types | `orvano types` |
-| Code | `samples/typescript/first-app.ts`, on the `orvano` package: signs up a user with email and password, creates a note, lists that user's notes, then lists as a guest and gets none |
-| Settings the script reads | `ORVANO_URL` and `ORVANO_PROJECT` from the environment, printed by `orvano status` |
+| Code | `samples/typescript/first-app/first-app.ts`, on the `orvano` package with the generated `orvano-types.ts` beside it: signs up a user with email and password, creates a note, lists that user's notes, then signs up a second user who sees none. (A guest gets `404` `db.table_not_found`, since no rule names guests; the page says so) |
+| Settings the script reads | `ORVANO_URL` and `ORVANO_PROJECT` from the environment; `orvano whoami` shows both |
 | Email verification | the page says how the project's verification setting changes the first step |
 | Next | links to the Next.js, Flutter and agent guides |
 

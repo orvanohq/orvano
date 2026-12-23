@@ -16,7 +16,7 @@ An agent token is checked twice on every call:
 - **Against its own scopes.** The same scopes as [API keys](/docs/start/api-keys/), such as `database.read` and `database.write`, plus `admin`.
 - **Against the person who issued it, today.** The token never does more than that person may do right now. If they become a viewer, the agent can only read. If they leave the organization, delete their account, change or reset their password, or sign out everywhere, their tokens stop working.
 
-An agent token works in its own project only. It can call the client and server API (users, rows, files, and so on, as its scopes allow) and, in the management API, these operations: read the project, read the schema and tables, list, plan, apply and discard migrations, and read and change rows through the same endpoints as `orvano db rows`. It also reaches the auth, storage, functions, webhooks, email and logs operations its scopes allow (`logs.read` reads the project's logs); every [MCP tool](/docs/start/mcp/#the-tools) lists its scope. It can never issue, list or revoke agent tokens, change members, or touch project settings: those stay with people.
+An agent token works in its own project only. It can call the client and server API (users, rows, files, and so on, as its scopes allow) and, in the management API, these operations: read the project, read the schema and tables, list, plan, apply and discard migrations, and read and change rows through the same endpoints as `orvano db rows`. It also reaches the database, auth, storage, functions, sites, realtime, webhooks, email and logs operations its scopes allow, database backups and the project's usage; every [MCP tool](/docs/start/mcp/#the-tools) lists its scope. It can never issue, list or revoke agent tokens, change members, or touch project settings: those stay with people.
 
 **Without the `admin` scope, an agent obeys your table permission rules like a signed out visitor**: it sees only rows open to `any` or `guests`. With `admin` it skips every rule, like a server key. Give `admin` only when the agent really needs to see everything.
 
@@ -48,7 +48,9 @@ Start a new agent with a dry run only token, read what it would do, then issue a
 
 Even with `database.write`, an agent cannot apply a migration that drops data on its own. Without `admin`, it also cannot apply a plan that changes permission rules (`set_rules`), so an agent under the rules can never open a table to itself. Such an apply answers `200` with the plan still planned and a `pending_approval`: it waits on the project's [Approvals](/docs/start/approvals/) page until a developer or admin approves it (it then runs as that person) or rejects it.
 
-Other changes an agent may not make alone, such as room rules, bucket rules, webhooks and email, answer `403` `agent.approval_required`: a person makes them in the console, or gives the agent a token with `admin` where that is enough.
+A delete of a database, a bucket, a function or a site always waits for a person too.
+
+Without `admin`, some more changes answer `403` `agent.approval_required`, because they decide who gets in or run code that holds your secrets: sign in methods, room rules, bucket rules, a new webhook, deploying a function or a Next.js site, triggers and a user's labels. A person makes them in the console, or gives the agent a token with `admin`.
 
 ## Call Orvano with a token
 

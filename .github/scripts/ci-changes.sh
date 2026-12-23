@@ -50,10 +50,10 @@ while IFS= read -r path; do
   esac
 
   # The skills pack (spec 0078): the CLI and the server embed it and their tests check it, the docs lint counts the
-  # sample markers in it, the image copies it and the release mirrors it.
+  # sample markers in it, the image copies it and the release mirrors it. The docs link test reads its addresses (spec 0099).
   case "$path" in
     skills/*)
-      dotnet=true web=true images=true release=true
+      dotnet=true web=true images=true release=true docs_e2e=true
       continue
       ;;
   esac
@@ -72,7 +72,11 @@ while IFS= read -r path; do
     # The setup check page's docs test reads the reasons table of spec 0091, and the landing page's test the root
     # README's section it links to (spec 0100).
     case "$path" in
-      website/* | docs/specs/0091-setup-check/index.md | README.md) docs_e2e=true ;;
+      website/* | docs/specs/0091-setup-check/index.md) docs_e2e=true ;;
+      # The link test checks every docs address these and the root's Markdown files hold (spec 0099, AC-15).
+      cli/* | deploy/* | templates/* | sdks/* | runtimes/*) docs_e2e=true ;;
+      */*) ;;
+      *) docs_e2e=true ;;
     esac
     # The CLI test reads every page's commands (spec 0085, AC-12), and the server's docs pack embeds the pages (spec
     # 0069), so the .NET tests and the image need them.
@@ -173,6 +177,8 @@ while IFS= read -r path; do
   # Docs Playwright and axe tests.
   case "$path" in
     website/* | contract/* | docs/design/design-system/*) docs_e2e=true ;;
+    # The link test reads the docs addresses these hold (spec 0099, AC-15).
+    console/src/* | server/src/* | cli/* | deploy/* | templates/* | sdks/* | runtimes/*) docs_e2e=true ;;
   esac
   if node_root "$path"; then docs_e2e=true; fi
 

@@ -37,7 +37,7 @@ services:
       ORVANO_SITES_DOMAIN: ${ORVANO_SITES_DOMAIN:-sites.${ORVANO_DOMAIN:-localhost}}
       # How the sites wildcard gets its certificates (spec 0083): on_demand (one per site name, on its first visit) or a
       # DNS provider for one wildcard certificate: cloudflare, route53, digitalocean, hetzner or porkbun. The provider's
-      # credentials below go to caddy only, never to orvano. https://orvano.dev/docs/self-hosting/
+      # credentials below go to caddy only, never to orvano. https://orvano.dev/docs/operate/settings/
       ORVANO_SITES_TLS: ${ORVANO_SITES_TLS:-on_demand}
       ORVANO_DNS_API_TOKEN: ${ORVANO_DNS_API_TOKEN:-}
       ORVANO_DNS_API_KEY: ${ORVANO_DNS_API_KEY:-}

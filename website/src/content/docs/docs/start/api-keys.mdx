@@ -33,17 +33,18 @@ A create retried with the same `Idempotency-Key` answers `409` `idempotency.resp
 
 Each service has a `read` and a `write` scope (logs have only `logs.read`). **`write` does not include `read`**: a backend that reads and writes rows needs both `database.read` and `database.write`.
 
-| Scope                               | What a key may do with it                                           |
-| ----------------------------------- | ------------------------------------------------------------------- |
-| `auth.read`, `auth.write`           | Read users, labels and sessions; create, change and delete users    |
-| `database.read`, `database.write`   | Read rows; insert, change and delete rows, run server transactions  |
-| `email.read`, `email.write`         | Read the delivery log and topics; send email, change subscriptions  |
-| `functions.read`, `functions.write` | Read functions, runs and logs; call a function                      |
-| `logs.read`                         | Read the project's logs (agent tokens only today)                   |
-| `realtime.read`, `realtime.write`   | Subscribe to channels; broadcast and set presence                   |
-| `sites.read`, `sites.write`         | Read sites and deployments; deploy and promote                      |
-| `storage.read`, `storage.write`     | List and download files, make signed links; upload and delete files |
-| `webhooks.read`, `webhooks.write`   | Read webhooks and deliveries; change webhooks, replay a delivery    |
+| Scope                               | What a key may do with it                                                                                                                                             |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth.read`, `auth.write`           | Read users, labels and sessions; create, change and delete users                                                                                                      |
+| `auth.forward_client_ip`            | Send the end user's own address in `Orvano-Client-Ip`, so sign in limits count your users and not your server (see [Abuse protection](/docs/start/abuse-protection/)) |
+| `database.read`, `database.write`   | Read rows; insert, change and delete rows, run server transactions                                                                                                    |
+| `email.read`, `email.write`         | Read the delivery log and topics; send email, change subscriptions                                                                                                    |
+| `functions.read`, `functions.write` | Read functions, runs and logs; call a function                                                                                                                        |
+| `logs.read`                         | Read the project's logs (agent tokens only today)                                                                                                                     |
+| `realtime.read`, `realtime.write`   | Subscribe to channels; broadcast and set presence                                                                                                                     |
+| `sites.read`, `sites.write`         | Read sites and deployments; deploy and promote                                                                                                                        |
+| `storage.read`, `storage.write`     | List and download files, make signed links; upload and delete files                                                                                                   |
+| `webhooks.read`, `webhooks.write`   | Read webhooks and deliveries; change webhooks, replay a delivery                                                                                                      |
 
 Scopes cannot be added to a key later. To widen a key, create a new one and deploy it. A key never reaches project settings, members or other keys: those stay with people in the console.
 

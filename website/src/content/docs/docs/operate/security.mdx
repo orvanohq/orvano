@@ -36,7 +36,7 @@ Each line is one trust boundary of the threat model.
 
 ## What stays your job
 
-- Keep the master key and the backup key off the server's own backups, in a secret store, and never commit them.
+- Keep a copy of the master key in a secret store, away from the server and its backups, and never commit it. Every backup is encrypted under it, so a backup without the key opens for nobody, you included.
 - Keep the server, its kernel and Docker patched, SSH locked down, and only Caddy's ports open. Compose publishes only those.
 - Run the sandbox under gVisor (`runsc`) where your host supports it. See [Function sandbox](/docs/start/function-sandbox/).
 - Leave `Webhooks:AllowPrivateRanges` off, and put `Sites:BaseUrl` on its own domain, apart from your instance host.
@@ -45,4 +45,4 @@ Each line is one trust boundary of the threat model.
 
 ## Known limits
 
-Orvano is in alpha. A security review against the threat model fixed every high finding before the public beta. The medium and low ones left are tracked in the repository's scope and fixed release by release. An external penetration test is planned before any hosted offering. See also [Known gaps in the alpha](/docs/start/known-gaps/).
+Orvano is in alpha. A security review against the threat model fixed every high finding before the public beta. The medium and low ones left are tracked in the repository's scope and fixed release by release. An external penetration test is planned before any hosted offering. See also [Known gaps](/docs/start/known-gaps/).

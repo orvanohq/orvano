@@ -10,12 +10,12 @@ What a server key adds to the [client rows calls](/docs/api/reference/client/row
 
 New here? [How to read this reference](/docs/api/reference/) says how to sign in, which headers to send and which errors every call can answer.
 
-| Operation | Request |
-| --- | --- |
-| [`database.list`](#databaselist) | `GET /v1/databases` |
-| [`database.create`](#databasecreate) | `POST /v1/databases` |
-| [`database.get`](#databaseget) | `GET /v1/databases/{database}` |
-| [`database.delete`](#databasedelete) | `DELETE /v1/databases/{database}` |
+| Operation                            | Request                               |
+| ------------------------------------ | ------------------------------------- |
+| [`database.list`](#databaselist)     | `GET /v1/databases`                   |
+| [`database.create`](#databasecreate) | `POST /v1/databases`                  |
+| [`database.get`](#databaseget)       | `GET /v1/databases/{database}`        |
+| [`database.delete`](#databasedelete) | `DELETE /v1/databases/{database}`     |
 | [`transaction.run`](#transactionrun) | `POST /v1/db/{database}/transactions` |
 
 ## database.list
@@ -48,10 +48,10 @@ Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
-| `name` | string | Required. |
-| `type` | `postgres` or null | - |
+| Field  | Type               | What      |
+| ------ | ------------------ | --------- |
+| `name` | string             | Required. |
+| `type` | `postgres` or null | -         |
 
 Answers `201` with [DatabaseInfo](#databaseinfo-type).
 
@@ -67,8 +67,8 @@ GET /v1/databases/{database}
 
 **Who can call it:** An API key or agent token with the scope `database.read`.
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What                                                                                                              |
+| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
 
 Answers `200` with [DatabaseInfo](#databaseinfo-type).
@@ -87,10 +87,10 @@ DELETE /v1/databases/{database}
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
-| `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
-| `confirm` | query | string | Required. The database's name again, so a delete never happens by a slip. At most 32 characters. |
+| Parameter  | In    | Type   | What                                                                                                              |
+| ---------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| `database` | path  | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
+| `confirm`  | query | string | Required. The database's name again, so a delete never happens by a slip. At most 32 characters.                  |
 
 Answers `204` with no body.
 
@@ -108,14 +108,14 @@ POST /v1/db/{database}/transactions
 
 Takes [`Idempotency-Key`](/docs/api/reference/#headers) and [`Orvano-Dry-Run`](/docs/api/reference/#headers).
 
-| Parameter | In | Type | What |
-| --- | --- | --- | --- |
+| Parameter  | In   | Type   | What                                                                                                              |
+| ---------- | ---- | ------ | ----------------------------------------------------------------------------------------------------------------- |
 | `database` | path | string | Required. The database's name. Every project has the database default; other names come from creating a database. |
 
 The body is JSON:
 
-| Field | Type | What |
-| --- | --- | --- |
+| Field   | Type                                                 | What      |
+| ------- | ---------------------------------------------------- | --------- |
 | `steps` | list of [DbTransactionStep](#dbtransactionstep-type) | Required. |
 
 Answers `200` with [DbTransactionResult](#dbtransactionresult-type).
@@ -128,14 +128,14 @@ The objects and value lists the calls above take and answer. A timestamp is a UT
 
 ### DatabaseInfo type
 
-| Field | Type |
-| --- | --- |
-| `id` | ID (`dbs_…`) |
-| `name` | string |
-| `type` | string |
-| `default` | boolean |
-| `table_count` | integer |
-| `created_at` | timestamp |
+| Field         | Type         |
+| ------------- | ------------ |
+| `id`          | ID (`dbs_…`) |
+| `name`        | string       |
+| `type`        | string       |
+| `default`     | boolean      |
+| `table_count` | integer      |
+| `created_at`  | timestamp    |
 
 ### DbRow type
 
@@ -147,29 +147,29 @@ One of `create`, `create_many`, `update`, `delete`.
 
 ### DbTransactionResult type
 
-| Field | Type |
-| --- | --- |
+| Field     | Type                                                             |
+| --------- | ---------------------------------------------------------------- |
 | `results` | list of [DbTransactionStepResult](#dbtransactionstepresult-type) |
 
 ### DbTransactionStep type
 
-| Field | Type | What |
-| --- | --- | --- |
-| `op` | [DbTransactionOp](#dbtransactionop-type) | - |
-| `table` | string | - |
-| `ref` | string or null | May be left out. |
-| `row_id` | string or null | May be left out. |
-| `row_ref` | string or null | May be left out. |
-| `data` | [DbRow](#dbrow-type) or null | May be left out. |
-| `rows` | list of [DbRow](#dbrow-type) or null | May be left out. |
-| `filter` | string or null | May be left out. |
-| `select` | string or null | May be left out. |
+| Field     | Type                                     | What             |
+| --------- | ---------------------------------------- | ---------------- |
+| `op`      | [DbTransactionOp](#dbtransactionop-type) | -                |
+| `table`   | string                                   | -                |
+| `ref`     | string or null                           | May be left out. |
+| `row_id`  | string or null                           | May be left out. |
+| `row_ref` | string or null                           | May be left out. |
+| `data`    | [DbRow](#dbrow-type) or null             | May be left out. |
+| `rows`    | list of [DbRow](#dbrow-type) or null     | May be left out. |
+| `filter`  | string or null                           | May be left out. |
+| `select`  | string or null                           | May be left out. |
 
 ### DbTransactionStepResult type
 
-| Field | Type |
-| --- | --- |
-| `op` | [DbTransactionOp](#dbtransactionop-type) |
-| `table` | string |
-| `row` | [DbRow](#dbrow-type) or null |
-| `rows` | list of [DbRow](#dbrow-type) or null |
+| Field   | Type                                     |
+| ------- | ---------------------------------------- |
+| `op`    | [DbTransactionOp](#dbtransactionop-type) |
+| `table` | string                                   |
+| `row`   | [DbRow](#dbrow-type) or null             |
+| `rows`  | list of [DbRow](#dbrow-type) or null     |

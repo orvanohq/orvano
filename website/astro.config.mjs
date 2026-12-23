@@ -23,7 +23,12 @@ export default defineConfig({
       ],
       // llms.txt, llms-full.txt, llms-small.txt and the per group sets (spec 0085).
       plugins: [starlightLlmsTxt(llmsOptions(sidebar))],
-      components: { SiteTitle: "./src/components/SiteTitle.astro" },
+      components: {
+        SiteTitle: "./src/components/SiteTitle.astro",
+        // The "View as Markdown" link, and the API reference's lower search weight (spec 0099).
+        PageTitle: "./src/components/PageTitle.astro",
+        MarkdownContent: "./src/components/MarkdownContent.astro",
+      },
       // The head link to each page's Markdown (spec 0085).
       routeMiddleware: "./src/routeData.ts",
       customCss: [

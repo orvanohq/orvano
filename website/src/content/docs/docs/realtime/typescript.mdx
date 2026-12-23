@@ -26,7 +26,7 @@ A channel is `pending` until the server answers, then `subscribed`; `failed` whe
 
 ## Events and fetching again
 
-Each event has `id` (its `evt_` ID), `type` (such as `db.row.updated`), `topic`, `occurredAt`, `data` (for a row, `{ table, row }`, and `changed` on an update) and `truncated` (true when the server sent only the row's `id` because the row was too large).
+Each event has `id` (its `evt_` ID), `type` (such as `db.row.updated`), `topic`, `occurredAt`, `data` (for a row, `{ table, row, database, database_id }`, and `changed` on an update) and `truncated` (true when the server sent only the row's `id` because the row was too large).
 
 Fetch what the screen shows **after** the channel is `subscribed`; fetching earlier can miss a row written in between. Then apply events, and fetch again on every `resync`:
 
