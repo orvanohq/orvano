@@ -76,7 +76,7 @@ internal sealed partial class SiteBuildJob(
     private static readonly string[] RetryCodes =
     [
         SandboxErrors.Busy.Code, SandboxErrors.DockerUnavailable.Code, SandboxErrors.RuntimeUnavailable.Code, SandboxErrors.DockerTooOld.Code,
-        SandboxErrors.BaseImageUnavailable.Code, SandboxErrors.BuildExists.Code,
+        SandboxErrors.DiskQuotaUnavailable.Code, SandboxErrors.BaseImageUnavailable.Code, SandboxErrors.BuildExists.Code,
     ];
 
     private IAuditWriter Audit => audit;

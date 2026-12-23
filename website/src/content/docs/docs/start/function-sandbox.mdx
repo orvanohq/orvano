@@ -9,7 +9,7 @@ Functions and [Next.js sites](/docs/sites/nextjs/) run code that you and your us
 
 Code in a sandbox container cannot:
 
-- reach Postgres, the `orvano` server, the executor's control port, the Docker socket proxy, your host, or cloud metadata addresses such as `169.254.169.254`;
+- reach Postgres, the `orvano` server, the executor's control port, `docker-guard` and the Docker socket proxy, your host, or cloud metadata addresses such as `169.254.169.254`;
 - reach a container of another project, or read another project's environment, files or secrets;
 - resolve any name: there is no DNS inside a sandbox;
 - open a connection to the internet except through the executor's egress proxy, which only lets a request through to a host on your allowlist, on port 80 or 443, at a public address;
@@ -20,7 +20,9 @@ The executor's test suite proves each of these against real containers on every 
 
 ## How each part works
 
-**The socket proxy.** Only one service mounts `/var/run/docker.sock`: `docker-socket-proxy`, a small proxy that lets through only the Docker API calls the executor needs (create, start, stop and remove sandbox containers, networks and images, by their `orvano-sb-` names). It answers only the executor, refuses bind mounts, and runs read only with no capabilities. Neither `orvano` nor any sandbox can reach it.
+**The guard.** `docker-guard` stands between the executor and Docker. It is a small process of its own that answers only the executor and reads every request whole: the method, the path, the query and the body. It passes on only what the sandbox needs, in the one hardened shape a sandbox container and its network may have, and refuses everything else with a warning in its log that names the field. So even an executor that someone took over could not ask Docker for a privileged container or a mount.
+
+**The socket proxy.** Behind the guard, only one service mounts `/var/run/docker.sock`: `docker-socket-proxy`, a small proxy that lets through only the Docker API calls the executor needs (create, start, stop and remove sandbox containers, networks and images, by their `orvano-sb-` names). It answers only `docker-guard`, refuses bind mounts, and runs read only with no capabilities. Neither `orvano`, the executor nor any sandbox can reach it.
 
 **The executor.** `orvano-executor` holds no database login and no secrets of `orvano`. `orvano` calls it on its control port with a shared token, `ORVANO_EXECUTOR_TOKEN`. Before it creates any container, the executor compares the request body with the one hardened shape it is allowed to send, and refuses anything else.
 
@@ -50,12 +52,23 @@ The settings you are most likely to change, with their Compose variables ([Setti
 | `ORVANO_EGRESS_ALLOW_PRIVATE`        | empty                                      | Private networks of yours that functions may reach                                        |
 | `ORVANO_BUILD_BASE_IMAGES`           | empty                                      | The exact base images builds may use; empty means the three runtime images                |
 | `ORVANO_RUNTIME_REGISTRY`            | `ghcr.io/orvanohq`                         | Where the runtime images come from, for both `orvano` and the executor                    |
+| `ORVANO_BUILD_DISK_QUOTA`            | `auto`                                     | Whether Docker itself holds each build to its [disk cap](#build-disk)                     |
 
 `ORVANO_EGRESS_RUN_HOSTS` set to `*` lets a function reach any public host. You may want to narrow it to the APIs your functions call.
 
 ### Runtime images
 
 With `ORVANO_BUILD_BASE_IMAGES` empty, builds may use exactly the three runtime images, `<registry>/orvano-runtime-node22`, `-dart3` and `-dotnet10`, tagged with your Orvano version, where `<registry>` is `ORVANO_RUNTIME_REGISTRY`. The executor pulls an image the first time a build needs it. On a server with no internet access, load the images first, or build them from a checkout with `deploy/build-runtimes.sh <registry>` and set `ORVANO_RUNTIME_REGISTRY` to the same registry name. Setting `ORVANO_BUILD_BASE_IMAGES` replaces the list, so name the runtime images there too if you set it.
+
+### Build disk
+
+A build may write 2 GB. No single file may pass that, on any server. Orvano also watches the whole build and stops one that goes past, and `ORVANO_BUILD_DISK_QUOTA` says whether Docker itself holds the limit too:
+
+- `auto` (the default) asks Docker to hold it, and runs the build without that when Docker cannot.
+- `required` refuses builds with `503` `sandbox.disk_quota_unavailable` when Docker cannot hold it.
+- `off` never asks.
+
+Docker can hold it with the `overlay2` storage driver on an XFS disk mounted with `pquota`. It cannot on ext4, nor with the containerd image store, which newer Docker installs use.
 
 ### Reaching your own private services
 
@@ -109,8 +122,7 @@ It prints whether Docker is reachable and new enough, the runtime and whether Do
 
 These are known limits of this first version:
 
-- **A fully taken over executor.** The socket proxy checks each call's method, path and bind mounts, but not the rest of a request body. An attacker who took over the executor itself could still ask Docker for a privileged container or a volume mount. The executor only accepts authenticated, bounded requests, and [#84](https://github.com/orvanohq/orvano/issues/84) replaces the proxy with one that checks the whole body.
 - **Kernel bugs under `runc`.** With the default runtime, a Linux kernel bug reachable through Docker's seccomp profile is an escape. gVisor closes this; turn it on.
 - **Egress volume.** There is no bandwidth limit, and with `ORVANO_EGRESS_RUN_HOSTS=*` a function can send data to any public host.
-- **Build disk use.** A build's disk use is checked every 5 seconds, so a fast writer can pass `MaxDiskMb` by a few gigabytes before it is stopped, and each function keeps the images of its last 10 succeeded builds on the host. On a host disk with no quotas this can fill the disk, so keep an eye on free space.
+- **Build disk use.** Where Docker cannot hold the [build disk](#build-disk) limit itself, a build is stopped after it passes the limit, not before. Each function also keeps the images of its last 10 succeeded builds on the host. Keep an eye on free space.
 - **Within one project.** Functions and builds of the same project can reach each other on their network. They belong to the same tenant.

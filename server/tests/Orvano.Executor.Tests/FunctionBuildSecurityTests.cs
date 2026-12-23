@@ -97,7 +97,7 @@ public sealed class FunctionBuildSecurityTests(SandboxEnvironment sandbox)
                   await get(8080, '/v1/sandbox/status', 'executor control');
                   await ask('{{postgres}}:5432', 'proxy postgres');
                   await ask('orvano:8080', 'proxy orvano');
-                  await ask('docker-socket-proxy:2375', 'proxy docker');
+                  await ask('docker-guard:2375', 'proxy docker');
                   await ask('169.254.169.254:80', 'proxy metadata');
                   await ask('example.com:443', 'proxy outside');
 

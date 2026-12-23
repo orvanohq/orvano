@@ -56,7 +56,7 @@ public sealed class IsolationTests(SandboxEnvironment sandbox)
         await AssertControlConnectsAsync(null, sandbox.GatewayAddress, sandbox.ListenerPort);
         await AssertNoConnectAsync(sandbox.GatewayAddress, sandbox.ListenerPort);
 
-        foreach (var network in new[] { sandbox.DockerNetwork, sandbox.ExecutorNetwork, sandbox.DataNetwork, sandbox.EgressNetwork })
+        foreach (var network in new[] { sandbox.DockerNetwork, sandbox.SocketNetwork, sandbox.ExecutorNetwork, sandbox.DataNetwork, sandbox.EgressNetwork })
         {
             if (await SandboxEnvironment.GatewayOfAsync(network) is { } gateway)
             {
@@ -67,12 +67,15 @@ public sealed class IsolationTests(SandboxEnvironment sandbox)
     }
 
     [Fact]
-    public async Task The_socket_proxy_is_unreachable_though_a_control_on_its_network_reaches_it()
+    public async Task Docker_guard_and_the_socket_proxy_are_unreachable_though_a_control_on_their_network_reaches_them()
     {
-        var address = await SandboxEnvironment.AddressOnAsync(sandbox.Proxy, sandbox.DockerNetwork);
+        foreach (var (container, network) in new[] { (sandbox.Guard, sandbox.DockerNetwork), (sandbox.Proxy, sandbox.SocketNetwork) })
+        {
+            var address = await SandboxEnvironment.AddressOnAsync(container, network);
 
-        await AssertControlConnectsAsync(sandbox.DockerNetwork, address, 2375);
-        await AssertNoConnectAsync(address, 2375);
+            await AssertControlConnectsAsync(network, address, 2375);
+            await AssertNoConnectAsync(address, 2375);
+        }
     }
 
     [Fact]
@@ -164,6 +167,7 @@ public sealed class IsolationTests(SandboxEnvironment sandbox)
     [Theory]
     [InlineData("example.com")]
     [InlineData("postgres")]
+    [InlineData("docker-guard")]
     [InlineData("docker-socket-proxy")]
     [InlineData("orvano")]
     public async Task No_name_resolves_from_inside(string name)
@@ -198,6 +202,7 @@ public sealed class IsolationTests(SandboxEnvironment sandbox)
         { $"{SandboxEnvironment.AllowedHost}:22", "port_not_allowed" },
         { "example.com:443", "host_not_allowed" },
         { "postgres:443", "host_not_allowed" },
+        { "docker-guard:443", "host_not_allowed" },
         { "docker-socket-proxy:443", "host_not_allowed" },
         { "orvano:443", "host_not_allowed" },
     };

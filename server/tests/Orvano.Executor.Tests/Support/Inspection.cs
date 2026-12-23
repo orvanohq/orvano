@@ -28,6 +28,7 @@ internal static class Inspection
         Assert.Equal(host.GetProperty("Memory").GetInt64(), host.GetProperty("MemorySwap").GetInt64());
         Assert.True(host.GetProperty("NanoCpus").GetInt64() > 0);
         Assert.True(host.GetProperty("PidsLimit").GetInt64() > 0);
+        Assert.Equal(build, host.GetProperty("Ulimits").EnumerateArray().Any(l => l.GetProperty("Name").GetString() == "fsize"));
         Assert.Equal(500, host.GetProperty("OomScoreAdj").GetInt32());
         Assert.Equal(16L * 1024 * 1024, host.GetProperty("ShmSize").GetInt64());
         Assert.Equal("no", host.GetProperty("RestartPolicy").GetProperty("Name").GetString());

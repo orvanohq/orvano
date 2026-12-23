@@ -41,7 +41,7 @@ services:
   # The fake SMTP inbox. orvano sends to mailpit:1025 (the CLI saves those SMTP settings); Caddy serves its web view
   # at /mail. Nothing is published: it is reachable only through Caddy on 127.0.0.1.
   mailpit:
-    image: axllent/mailpit:v1.34.1
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -61,6 +61,11 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+
+# Loopback only, so no visitor comes over IPv6 and no Docker needs to support it.
+networks:
+  edge:
+    enable_ipv6: !reset null
 
 volumes:
   orvano-backups: {}

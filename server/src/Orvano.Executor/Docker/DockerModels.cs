@@ -7,7 +7,7 @@ namespace Orvano.Executor.Docker;
 
 internal sealed record DockerVersion(string? Version, string? ApiVersion, string? MinAPIVersion);
 
-internal sealed record DockerInfo(Dictionary<string, DockerRuntime>? Runtimes, string? DefaultRuntime);
+internal sealed record DockerInfo(Dictionary<string, DockerRuntime>? Runtimes, string? DefaultRuntime, List<List<string>>? DriverStatus = null);
 
 internal sealed record DockerRuntime(string? Path);
 

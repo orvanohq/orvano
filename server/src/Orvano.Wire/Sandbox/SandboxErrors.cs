@@ -68,8 +68,8 @@ public static class SandboxErrors
 
     /// <summary>The socket proxy does not answer.</summary>
     public static readonly ErrorDefinition DockerUnavailable = new("sandbox.docker_unavailable", 503, "Docker not reachable",
-        "The executor cannot reach Docker through the socket proxy.",
-        "Check that docker-socket-proxy is running and Executor:Docker:Url points at it.", Docs);
+        "The executor cannot reach Docker through docker-guard and the socket proxy behind it.",
+        "Check that docker-guard and docker-socket-proxy are running and Executor:Docker:Url points at docker-guard.", Docs);
 
     /// <summary>A Docker Engine older than 25.0.5.</summary>
     public static readonly ErrorDefinition DockerTooOld = new("sandbox.docker_too_old", 503, "Docker too old",
@@ -80,6 +80,11 @@ public static class SandboxErrors
     public static readonly ErrorDefinition RuntimeUnavailable = new("sandbox.runtime_unavailable", 503, "Runtime not installed",
         "Docker does not list the runtime named in Executor:Sandbox:Runtime. The executor never falls back to another runtime.",
         "Install the runtime (for gVisor: runsc) and restart Docker, or set the runtime back to runc.", Docs);
+
+    /// <summary>Docker cannot hold a build to its disk cap and the setting requires it (spec 0101, AC-5).</summary>
+    public static readonly ErrorDefinition DiskQuotaUnavailable = new("sandbox.disk_quota_unavailable", 503, "Disk limit not available",
+        "Executor:Builds:DiskQuota is required, and Docker's storage driver on this host cannot limit a container's disk.",
+        "Use a storage driver with quotas (overlay2 on XFS mounted with pquota), or set ORVANO_BUILD_DISK_QUOTA to auto.", Docs);
 
     /// <summary>A build base image that is missing and could not be pulled (spec 0055, AC-16).</summary>
     public static readonly ErrorDefinition BaseImageUnavailable = new("sandbox.base_image_unavailable", 503, "Base image not available",
@@ -110,7 +115,7 @@ public static class SandboxErrors
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
         Unauthorized, Forbidden, InvalidRequest, LimitOutOfRange, BaseImageNotAllowed, SourceInvalid, SourceTooLarge,
-        BuildExists, BodyTooLarge, ImageNotFound, Busy, DockerUnavailable, DockerTooOld, RuntimeUnavailable, BaseImageUnavailable,
+        BuildExists, BodyTooLarge, ImageNotFound, Busy, DockerUnavailable, DockerTooOld, RuntimeUnavailable, DiskQuotaUnavailable, BaseImageUnavailable,
         StartFailed, Timeout, Crashed, OutOfMemory,
     ];
 }

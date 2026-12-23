@@ -7,7 +7,9 @@
 FROM --platform=$BUILDPLATFORM caddy:2.11-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb AS build
 ARG TARGETOS
 ARG TARGETARCH
-RUN GOOS=$TARGETOS GOARCH=$TARGETARCH xcaddy build \
+# XCADDY_SETCAP=0: the binary carries no file capability. compose.yaml runs it as a plain user with every capability
+# dropped (spec 0101), and the kernel refuses to start a binary that asks for one it may not have.
+RUN XCADDY_SETCAP=0 GOOS=$TARGETOS GOARCH=$TARGETARCH xcaddy build \
     --output /usr/bin/caddy \
     --with github.com/caddy-dns/cloudflare@v0.2.4 \
     --with github.com/caddy-dns/route53@v1.6.3 \

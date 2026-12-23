@@ -420,7 +420,8 @@ public sealed class OrvanoAppFactory(
 
         if (!given.ContainsKey("Webhooks:AllowHttp"))
         {
-            builder.UseSetting("Webhooks:AllowHttp", "true");
+            // Startup refuses it with no private range and a public address that is not loopback (spec 0101, AC-13).
+            builder.UseSetting("Webhooks:AllowHttp", given.GetValueOrDefault("Webhooks:AllowPrivateRanges") is "" ? "false" : "true");
         }
 
         if (given.TryGetValue("Storage:Backend", out var backend))

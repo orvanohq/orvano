@@ -4,7 +4,7 @@ using Orvano.Cli.Core;
 namespace Orvano.Cli.Commands.Dev;
 
 /// <summary>One service as <c>docker compose ps --format json</c> reports it.</summary>
-internal sealed record ComposeService(string Service, string State, string? Health, IReadOnlyList<int> PublishedPorts, string? Image = null, string? RunningFor = null)
+internal sealed record ComposeService(string Service, string State, string? Health, IReadOnlyList<int> PublishedPorts, string? Image = null, string? RunningFor = null, int? ExitCode = null)
 {
     public bool Running => State == "running";
 
@@ -18,6 +18,9 @@ internal sealed record ComposeService(string Service, string State, string? Heal
 internal sealed class DevDocker(CliHost host, DevStack stack)
 {
     public const string File = DockerChecks.File;
+
+    /// <summary>The service of <c>compose.yaml</c> that gives Caddy its volumes and ends (spec 0101, AC-13).</summary>
+    public const string OneShot = "caddy-volumes";
 
     /// <summary>The oldest Compose that reads <c>!override</c> (AC-2).</summary>
     public static Version MinimumCompose => DockerChecks.MinimumCompose;
@@ -66,7 +69,10 @@ internal sealed class DevDocker(CliHost host, DevStack stack)
         return ParseServices(ps.Output);
     }
 
-    /// <summary>Reads <c>ps --format json</c> both as one JSON array and as one object per line (AC-16).</summary>
+    /// <summary>
+    /// Reads <c>ps --format json</c> both as one JSON array and as one object per line (AC-16). The one shot service
+    /// <see cref="OneShot"/> is left out once it ended well (spec 0101): it has done its work and never runs on.
+    /// </summary>
     public static IReadOnlyList<ComposeService> ParseServices(string output)
     {
         var text = output.Trim();
@@ -97,7 +103,7 @@ internal sealed class DevDocker(CliHost host, DevStack stack)
             throw CliErrors.DockerUnavailable("docker compose ps answered something that is not JSON.");
         }
 
-        return [.. services.OrderBy(s => s.Service, StringComparer.Ordinal)];
+        return [.. services.Where(s => s is not { Service: OneShot, State: "exited", ExitCode: 0 }).OrderBy(s => s.Service, StringComparer.Ordinal)];
     }
 
     private static ComposeService Service(JsonElement element)
@@ -115,7 +121,8 @@ internal sealed class DevDocker(CliHost host, DevStack stack)
         }
 
         return new ComposeService(Text(element, "Service") ?? Text(element, "Name") ?? "unknown", Text(element, "State") ?? "unknown", Text(element, "Health"), ports,
-            Text(element, "Image"), Text(element, "RunningFor"));
+            Text(element, "Image"), Text(element, "RunningFor"),
+            element.TryGetProperty("ExitCode", out var code) && code.TryGetInt32(out var exit) ? exit : null);
     }
 
     private static string? Text(JsonElement element, string name) =>

@@ -30,7 +30,7 @@ VERSION="${ORVANO_SMOKE_IMAGE_TAG:-0.3.0-dev}"
 COMPOSE_FILES=(-f compose.yaml)
 [[ -n "${ORVANO_SMOKE_IMAGE_TAG:-}" ]] || COMPOSE_FILES+=(-f compose.build.yaml)
 ORVANO_SERVICES=(orvano orvano-executor)
-ALL_SERVICES=(caddy orvano orvano-executor docker-socket-proxy postgres)
+ALL_SERVICES=(caddy orvano orvano-executor docker-guard docker-socket-proxy postgres)
 MAILPIT="${PROJECT}-mailpit"
 DEV_CADDY="${PROJECT}-dev-caddy"
 DOMAIN_DNS="${PROJECT}-dns"
@@ -233,7 +233,7 @@ docker rm -f "$DEV_CADDY" >/dev/null
 pass "the dev Caddyfile answers 421 to any Host but a loopback name, before any proxy"
 
 # ---------------------------------------------------------------------------------------------------------
-step "AC-1: the stack starts with five healthy services"
+step "AC-1: the stack starts with six healthy services"
 # Spec 0093, AC-14: metrics on, and OTLP to the collector the next step starts. http/protobuf opens a connection per
 # export, so the exports before the collector is up are lost and the later ones arrive.
 printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_MASTER_KEY=%s\nORVANO_EXECUTOR_TOKEN=%s\nORVANO_DOMAIN_DNS_SERVERS=smoke-dns:53\nORVANO_METRICS_ENABLED=true\nORVANO_OTLP_ENDPOINT=http://smoke-otel:4318\nORVANO_OTLP_PROTOCOL=http/protobuf\n' \
@@ -255,6 +255,9 @@ for service in "${ALL_SERVICES[@]}"; do
   [[ "$state" == "running healthy" ]] || fail "$service is '$state'"
   pass "$service running and healthy"
 done
+volumes_state="$(compose ps --all --format json caddy-volumes | jq -rs '.[0] | "\(.State) \(.ExitCode)"')"
+[[ "$volumes_state" == "exited 0" ]] || fail "the one shot service caddy-volumes is '$volumes_state'"
+pass "caddy-volumes ended with code 0"
 caddy_ports
 pass "caddy is on 127.0.0.1:$HTTP_PORT (80) and 127.0.0.1:$HTTPS_PORT (443) for this run"
 
@@ -305,7 +308,10 @@ if grep -q "^Auth__SetupToken=" <<<"$executor_env"; then
 fi
 pass "only orvano gets the setup token setting (spec 0010, AC-17)"
 
-printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_EXECUTOR_TOKEN=%s\n' "$(openssl rand -hex 16)" "$VERSION" "$EXECUTOR_TOKEN" >"$WORK/nokey.env"
+# Its backup folder is this test's own, so no /opt/orvano/backups is made on the host (Docker Desktop refuses that path).
+mkdir "$WORK/nokey-backups"
+printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_EXECUTOR_TOKEN=%s\nORVANO_BACKUP_PATH=%s\n' \
+  "$(openssl rand -hex 16)" "$VERSION" "$EXECUTOR_TOKEN" "$WORK/nokey-backups" >"$WORK/nokey.env"
 # A one off container, so no restart policy hides the exit. As PID 1 an unhandled startup failure once left the
 # process spinning at full CPU instead of exiting.
 nokey_container="$(nokey run -d --no-deps orvano 2>/dev/null)"
@@ -1295,6 +1301,24 @@ pass "DELETE the project -> 204 and then 404"
   || fail "the audit log page does not hold one event: $(cat "$WORK/api.body")"
 pass "GET /v1/audit_events?limit=1 with the admin session -> 200 and one event"
 
+# Spec 0101, AC-4: a visitor over IPv6 reaches orvano with their own address. A container on the edge network makes a
+# change through Caddy's IPv6 address (its own hosts file points localhost there), and the audit row names its address.
+caddy_ipv6="$(docker inspect -f "{{(index .NetworkSettings.Networks \"${PROJECT}_edge\").GlobalIPv6Address}}" "$(container_id caddy)")"
+[[ "$caddy_ipv6" == *:* ]] || fail "caddy has no IPv6 address on the edge network"
+visitor_ipv6="$(docker run --rm --network "${PROJECT}_edge" --user 0:0 --entrypoint sh \
+  -e CADDY="$caddy_ipv6" -e COOKIE="__Host-orvano_session=$session" -e CSRF="$csrf" \
+  "$(docker inspect -f '{{.Config.Image}}' "$(container_id caddy)")" -c '
+    echo "$CADDY localhost" >/etc/hosts
+    wget -q --no-check-certificate -O /dev/null --header "Cookie: $COOKIE" --header "Orvano-Csrf: $CSRF" \
+      --header "Origin: https://localhost" --header "Content-Type: application/json" \
+      --post-data "{\"email\":\"ipv6@orvano.example.com\",\"role\":\"viewer\"}" https://localhost/v1/invitations || exit 1
+    ip -6 addr show dev eth0 scope global | sed -nE "s#.*inet6 ([0-9a-f:]+)/.*#\1#p" | head -n1')" \
+  || fail "a request over IPv6 through Caddy failed"
+[[ "$(api GET '/v1/audit_events?limit=1' -H "Cookie: __Host-orvano_session=$session")" == 200 ]] || fail "the audit log read did not answer 200"
+[[ -n "$visitor_ipv6" && "$(jq -r '.data[0].ip' "$WORK/api.body")" == "$visitor_ipv6" ]] \
+  || fail "a visitor at $visitor_ipv6 was recorded as $(jq -r '.data[0].ip' "$WORK/api.body")"
+pass "a visitor over IPv6 is recorded with their own address"
+
 # Spec 0024, AC-21: the admin asks for a console reset, reads the link from Mailpit, resets and reads the session.
 # The reset ends every session, so the sign out below uses the new one.
 [[ "$(api POST /v1/account/password/recovery -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
@@ -1402,7 +1426,7 @@ code="$(on_network executor wget -S -qO /dev/null http://orvano-executor:8080/v1
   | sed -nE 's#.*HTTP/1\.[01] ([0-9]{3}).*#\1#p' | tail -n1 || true)"
 [[ "$code" == 401 ]] || fail "the control API without the token answered '$code', expected 401"
 pass "the control API without the token -> 401"
-for service in orvano orvano-executor caddy postgres; do
+for service in orvano orvano-executor docker-guard caddy postgres; do
   if grep -q 'docker.sock' <<<"$(docker inspect -f '{{range .Mounts}}{{println .Source}}{{end}}' "$(container_id "$service")")"; then
     fail "$service mounts the Docker socket"
   fi
@@ -1410,11 +1434,16 @@ done
 grep -q 'docker.sock false' <<<"$(docker inspect -f '{{range .Mounts}}{{println .Source .RW}}{{end}}' "$(container_id docker-socket-proxy)")" \
   || fail "docker-socket-proxy does not mount the Docker socket read only"
 pass "only docker-socket-proxy mounts the Docker socket, read only"
-if on_network docker nc -z -w 2 docker-socket-proxy 2375 2>/dev/null \
-  && on_network docker wget -qO- http://docker-socket-proxy:2375/v1.44/version >/dev/null 2>&1; then
-  fail "a container other than the executor gets answers from the socket proxy"
-fi
-pass "the socket proxy answers no one but the executor"
+# Spec 0101, AC-12: the guard answers only the executor, the proxy only the guard, and the executor has no route to it.
+docker_status() { # network host -> the status a container on that network gets for Docker's version
+  on_network "$1" wget -S -qO /dev/null "http://$2:2375/v1.44/version" 2>&1 | sed -nE 's#.*HTTP/1\.[01] ([0-9]{3}).*#\1#p' | tail -n1 || true
+}
+[[ "$(docker_status docker docker-guard)" == 403 ]] || fail "docker-guard answers a container other than the executor"
+[[ "$(docker_status docker-socket docker-socket-proxy)" == 403 ]] || fail "the socket proxy answers a container other than docker-guard"
+if on_network docker nc -z -w 2 docker-socket-proxy 2375 2>/dev/null; then fail "the socket proxy is on the executor's network"; fi
+proxy_networks="$(docker inspect -f '{{len .NetworkSettings.Networks}}' "$(container_id docker-socket-proxy)")"
+[[ "$proxy_networks" == 1 ]] || fail "the socket proxy is on $proxy_networks networks, expected docker-socket alone"
+pass "docker-guard answers no one but the executor, and the socket proxy no one but docker-guard"
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-11: non root, read only, chiseled, health from the binary itself"
@@ -1427,6 +1456,13 @@ for service in "${ORVANO_SERVICES[@]}"; do
   image="$(docker inspect -f '{{.Config.Image}}' "$id")"
   if docker run --rm --entrypoint /bin/sh "$image" -c true >/dev/null 2>&1; then fail "$service image has a shell"; fi
   pass "$service: user $user, read only root filesystem, no shell, healthcheck argument"
+done
+
+# Spec 0101, AC-13 and AC-12: Caddy runs as a plain user too, and docker-guard as the executor image does.
+for service in caddy docker-guard; do
+  hardened="$(docker inspect -f '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.CapAdd}}' "$(container_id "$service")")"
+  [[ "$hardened" == "1654"*" true [\"ALL\"] null" ]] || fail "$service runs with '$hardened'"
+  pass "$service: uid 1654, read only root filesystem, no capability"
 done
 
 # ---------------------------------------------------------------------------------------------------------
@@ -1463,7 +1499,7 @@ pass "orvano stayed up with no restart"
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-6 and AC-5: every log line is JSON, and the readiness change is logged with its cause"
-for service in orvano orvano-executor docker-socket-proxy caddy; do
+for service in orvano orvano-executor docker-guard docker-socket-proxy caddy; do
   compose logs --no-log-prefix --no-color "$service" >"$WORK/$service.log"
   bad="$(jq -nR '[inputs | select(length > 0) | select((fromjson? | type) != "object")] | length' "$WORK/$service.log")"
   [[ "$bad" == 0 ]] || fail "$service wrote $bad lines that are not JSON objects"
@@ -1485,6 +1521,9 @@ compose exec -T postgres psql -q -U orvano -d orvano -c 'CREATE TABLE smoke_mark
 fingerprint_before="$(openssl x509 -in "$ROOT_CERT" -noout -fingerprint -sha256)"
 
 compose down >/dev/null 2>&1
+# As a version before spec 0101 left them, when Caddy ran as root: caddy-volumes hands them over on the next start.
+docker run --rm --user 0:0 --network none -v "${PROJECT}_caddy-data:/data" -v "${PROJECT}_caddy-config:/config" --entrypoint chown \
+  "$CADDY_IMAGE" -R 0:0 /data /config || fail "could not make Caddy's volumes root's"
 compose up --wait --wait-timeout 300 >/dev/null 2>&1
 caddy_ports
 

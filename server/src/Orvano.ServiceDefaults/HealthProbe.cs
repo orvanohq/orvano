@@ -24,10 +24,11 @@ public static class HealthProbe
     }
 
     /// <summary>Calls <c>http://127.0.0.1:&lt;port&gt;/healthz</c>. Returns exit code <c>0</c> on <c>200</c>, else <c>1</c>.</summary>
-    public static async Task<int> RunAsync()
-    {
-        var port = ResolvePort(Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS"));
+    public static Task<int> RunAsync() => RunAsync(ResolvePort(Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS")));
 
+    /// <summary>The same probe for a process that listens on <paramref name="port"/>.</summary>
+    public static async Task<int> RunAsync(int port)
+    {
         try
         {
             using var handler = new HttpClientHandler { UseProxy = false };

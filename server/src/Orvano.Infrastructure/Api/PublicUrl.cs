@@ -113,6 +113,11 @@ public sealed class PublicUrl(IOptions<PublicUrlOptions> options)
         return true;
     }
 
+    /// <summary>Whether <paramref name="value"/> is a valid public URL on a loopback host.</summary>
+    /// <param name="value">The configured value.</param>
+    public static bool IsLoopback(string? value) =>
+        TryNormalize(value, out var origin, out _) && Uri.TryCreate(origin, UriKind.Absolute, out var uri) && IsLoopback(uri);
+
     private static bool IsLoopback(Uri uri)
     {
         var host = uri.IdnHost.ToLowerInvariant();

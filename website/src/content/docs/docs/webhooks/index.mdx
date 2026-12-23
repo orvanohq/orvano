@@ -196,14 +196,14 @@ It also refuses your Orvano server's own public address, so a webhook can never 
 
 An operator sets these under `Webhooks:` (environment variables `Webhooks__<Name>`):
 
-| Setting                             | Default          | What it does                                                                                                                                       |
-| ----------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MaxPerProject`                     | 20               | Webhooks per project (1 to 1,000)                                                                                                                  |
-| `Timeout`                           | 10 seconds       | The whole request, connect to answer (1 to 30 seconds)                                                                                             |
-| `MaxBodyBytes`                      | 256 KiB          | Bodies above this are truncated (64 KiB to 1 MiB)                                                                                                  |
-| `RotationGrace`, `MaxRotationGrace` | 24 hours, 7 days | The old secret's grace after a rotation                                                                                                            |
-| `Messages:Retention`                | 7 days           | How long a message and its tries are kept after it ends (1 to 30 days)                                                                             |
-| `MaxPendingPerEndpoint`             | 1,000            | Messages waiting per endpoint; more fail as `backlog`                                                                                              |
-| `DisableAfter`                      | 5 days           | How long every message must fail before an endpoint turns itself off (1 to 30 days)                                                                |
-| `AllowHttp`                         | off              | Allows `http` URLs                                                                                                                                 |
-| `AllowPrivateRanges`                | empty            | Comma separated CIDR ranges a webhook may reach anyway, for receivers inside your network. In Compose, set `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES`. |
+| Setting                             | Default          | What it does                                                                                                                                                                  |
+| ----------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MaxPerProject`                     | 20               | Webhooks per project (1 to 1,000)                                                                                                                                             |
+| `Timeout`                           | 10 seconds       | The whole request, connect to answer (1 to 30 seconds)                                                                                                                        |
+| `MaxBodyBytes`                      | 256 KiB          | Bodies above this are truncated (64 KiB to 1 MiB)                                                                                                                             |
+| `RotationGrace`, `MaxRotationGrace` | 24 hours, 7 days | The old secret's grace after a rotation                                                                                                                                       |
+| `Messages:Retention`                | 7 days           | How long a message and its tries are kept after it ends (1 to 30 days)                                                                                                        |
+| `MaxPendingPerEndpoint`             | 1,000            | Messages waiting per endpoint; more fail as `backlog`                                                                                                                         |
+| `DisableAfter`                      | 5 days           | How long every message must fail before an endpoint turns itself off (1 to 30 days)                                                                                           |
+| `AllowHttp`                         | off              | Allows `http` URLs, for a receiver on this machine or your own network. Orvano starts with it only when `Api:PublicUrl` is a loopback address or `AllowPrivateRanges` is set. |
+| `AllowPrivateRanges`                | empty            | Comma separated CIDR ranges a webhook may reach anyway, for receivers inside your network. In Compose, set `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES`.                            |

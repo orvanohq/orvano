@@ -26,8 +26,34 @@ x-orvano: &orvano
   stop_grace_period: 30s
 
 services:
+  # Runs once before each start of caddy and ends (spec 0101): caddy runs as uid 1654, and Docker makes its two volumes
+  # owned by root, as older versions left them. It touches nothing else and has no network.
+  caddy-volumes:
+    <<: *defaults
+    image: ghcr.io/orvanohq/orvano-caddy:${ORVANO_VERSION:?ORVANO_VERSION is required}
+    restart: "no"
+    user: "0:0"
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+    network_mode: none
+    command: ["chown", "-R", "1654:1654", "/data", "/config"]
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
   caddy:
     <<: *defaults
+    # No root, no capability and no writable root (spec 0101): Docker lets any user in a container open ports 80 and 443.
+    user: "1654:1654"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
     # Caddy with five DNS provider plugins (spec 0083), built from deploy/orvano-caddy.Dockerfile.
     image: ghcr.io/orvanohq/orvano-caddy:${ORVANO_VERSION:?ORVANO_VERSION is required}
     environment:
@@ -56,6 +82,8 @@ services:
     networks:
       - edge
     depends_on:
+      caddy-volumes:
+        condition: service_completed_successfully
       orvano:
         condition: service_healthy
     healthcheck:
@@ -199,7 +227,7 @@ services:
       - /tmp:size=1g
     environment:
       Executor__Token: ${ORVANO_EXECUTOR_TOKEN:?ORVANO_EXECUTOR_TOKEN is required}
-      Executor__Docker__Url: ${ORVANO_DOCKER_PROXY_URL:-http://docker-socket-proxy:2375}
+      Executor__Docker__Url: http://docker-guard:2375
       # gVisor: install runsc on the host, register it with Docker, then set runsc here.
       # https://orvano.dev/docs/start/function-sandbox/
       Executor__Sandbox__Runtime: ${ORVANO_SANDBOX_RUNTIME:-runc}
@@ -211,6 +239,9 @@ services:
       # images of this release from the registry; a value replaces that list.
       Executor__Builds__RuntimeRegistry: ${ORVANO_RUNTIME_REGISTRY:-ghcr.io/orvanohq}
       Executor__Builds__BaseImages: ${ORVANO_BUILD_BASE_IMAGES:-}
+      # Whether Docker itself holds each build to its disk cap (spec 0101): auto where the storage driver can, required
+      # to refuse builds where it cannot, off never. https://orvano.dev/docs/start/function-sandbox/
+      Executor__Builds__DiskQuota: ${ORVANO_BUILD_DISK_QUOTA:-auto}
       # What function code may reach through the egress proxy: comma separated host patterns, and your own private
       # networks in CIDR form (empty: none). Private, loopback and link local addresses are refused otherwise.
       Executor__Egress__RunHosts: ${ORVANO_EGRESS_RUN_HOSTS:-*}
@@ -224,20 +255,40 @@ services:
       OTEL_EXPORTER_OTLP_PROTOCOL: ${ORVANO_OTLP_PROTOCOL:-grpc}
       OTEL_EXPORTER_OTLP_HEADERS: ${ORVANO_OTLP_HEADERS:-}
       OTEL_SERVICE_NAME: orvano-executor
-    # executor: orvano calls it. docker: the socket proxy. egress: the way out for function traffic it allows.
+    # executor: orvano calls it. docker: docker-guard. egress: the way out for function traffic it allows.
     # Never data or edge. Function containers run on their own internal network per project, made at runtime.
     networks:
       - executor
       - docker
       - egress
 
-  # The only service that holds the Docker socket (spec 0053, AC-1). It forwards to Docker only the requests the
-  # executor needs, on container, network and image names that start with orvano-sb-, refuses every bind mount, and
-  # answers 403 to anything else. It checks the method and path only: see the residual risks in the function sandbox
-  # docs page (https://orvano.dev/docs/start/function-sandbox/).
+  # Stands between the executor and the socket proxy (spec 0101): the executor image as a second process of its own. It
+  # answers only the executor, reads every request whole (method, path, query and body) and passes on only the ones the
+  # sandbox needs, in the one hardened shape. Anything else is a 403 and a warning in its log.
+  docker-guard:
+    <<: *orvano
+    image: ghcr.io/orvanohq/orvano-executor:${ORVANO_VERSION:?ORVANO_VERSION is required}
+    command: ["docker-guard"]
+    environment:
+      # The socket proxy, on the docker-socket network.
+      Guard__Upstream: ${ORVANO_DOCKER_PROXY_URL:-http://docker-socket-proxy:2375}
+      Guard__Runtime: ${ORVANO_SANDBOX_RUNTIME:-runc}
+    networks:
+      - docker
+      - docker-socket
+    healthcheck:
+      test: ["CMD", "dotnet", "Orvano.Executor.dll", "docker-guard", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+
+  # The only service that holds the Docker socket (spec 0053, AC-1), and the second wall behind docker-guard, the only
+  # one it answers. It forwards to Docker only the methods and paths the sandbox needs, on container, network and image
+  # names that start with orvano-sb-, refuses every bind mount, and answers 403 to anything else.
   docker-socket-proxy:
     <<: *defaults
-    image: wollomatic/socket-proxy:1.14.0
+    image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
     user: "0:0"
     read_only: true
     cap_drop:
@@ -247,7 +298,7 @@ services:
       - '-logjson'
       - '-listenip=0.0.0.0'
       - '-proxyport=2375'
-      - '-allowfrom=orvano-executor'
+      - '-allowfrom=docker-guard'
       - '-allowbindmountfrom=/orvano-no-bind-mounts'
       - '-shutdowngracetime=5'
       - '-allowhealthcheck'
@@ -259,7 +310,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
-      - docker
+      - docker-socket
     healthcheck:
       test: ["CMD", "/healthcheck"]
       interval: 10s
@@ -269,7 +320,7 @@ services:
 
   postgres:
     <<: *defaults
-    image: postgres:17
+    image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
     environment:
       POSTGRES_USER: orvano
       POSTGRES_DB: orvano
@@ -286,15 +337,21 @@ services:
       retries: 5
       start_period: 20s
 
-# caddy reaches orvano only. The executor has no route to Postgres. data, executor and docker have no route outside.
-# docker holds only the executor and the socket proxy; egress is the executor's own way out for allowed traffic.
+# caddy reaches orvano only. The executor has no route to Postgres. Only edge and egress have a route outside. docker
+# holds only the executor and docker-guard, docker-socket only docker-guard and the socket proxy; egress is the
+# executor's own way out for allowed traffic.
 networks:
-  edge: {}
+  edge:
+    # So a visitor over IPv6 reaches Caddy with their own address (spec 0101): without it Docker hands every one of them
+    # over as the same address, and the limits per address count them as one. Needs Docker 27 or newer.
+    enable_ipv6: ${ORVANO_IPV6:-true}
   data:
     internal: true
   executor:
     internal: true
   docker:
+    internal: true
+  docker-socket:
     internal: true
   egress: {}
 

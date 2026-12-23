@@ -42,6 +42,15 @@ internal sealed class FakeDocker
     /// <summary>Whether Docker holds containers or volumes of the project orvano before the run (a removed folder's leftovers).</summary>
     public bool ServerLeftovers { get; set; }
 
+    /// <summary>What Docker says to a network with IPv6; <see langword="null"/> when it makes it (spec 0101, AC-4).</summary>
+    public string? Ipv6Error { get; set; }
+
+    /// <summary>How the one shot service <c>caddy-volumes</c> ended.</summary>
+    public int VolumesExitCode { get; set; }
+
+    /// <summary>Whether the edge network has IPv6.</summary>
+    public bool EdgeIpv6 { get; set; } = true;
+
     /// <summary>orvano's address on the edge network.</summary>
     public string OrvanoAddress { get; set; } = "172.18.0.5";
 
@@ -50,7 +59,7 @@ internal sealed class FakeDocker
 
     private Dictionary<string, (string State, string Health)>? _serverState;
 
-    private static readonly string[] ServerServices = ["caddy", "docker-socket-proxy", "orvano", "orvano-executor", "postgres"];
+    private static readonly string[] ServerServices = ["caddy", "docker-guard", "docker-socket-proxy", "orvano", "orvano-executor", "postgres"];
 
     public bool ImagesPresent { get; set; } = true;
 
@@ -119,6 +128,16 @@ internal sealed class FakeDocker
             || line.StartsWith("inspect --format", StringComparison.Ordinal))
         {
             return Server(line);
+        }
+
+        if (line == "network create --internal --ipv6 orvano-ipv6-check" && Ipv6Error is { } refused)
+        {
+            return new ProcessResult(1, "", refused + "\n");
+        }
+
+        if (line == "network inspect orvano_edge --format {{.EnableIPv6}}")
+        {
+            return Ok(EdgeIpv6 ? "true\n" : "false\n");
         }
 
         if (line == "version --format {{.Server.Version}}")
@@ -217,7 +236,9 @@ internal sealed class FakeDocker
             var lines = ServerServices
                 .Select(name => _serverState is { } states && states.TryGetValue(name, out var s) ? (name, s.State, s.Health) : (name, State: "running", Health: Health))
                 .Where(service => service.State != "missing")
-                .Select(service => $$"""{"Name":"orvano-{{service.name}}-1","Service":"{{service.name}}","State":"{{service.State}}","Health":"{{service.Health}}","Image":"{{ServerImage(service.name)}}","RunningFor":"2 days ago","Publishers":[]}""");
+                .Select(service => $$"""{"Name":"orvano-{{service.name}}-1","Service":"{{service.name}}","State":"{{service.State}}","Health":"{{service.Health}}","Image":"{{ServerImage(service.name)}}","RunningFor":"2 days ago","Publishers":[]}""")
+                // The one shot service ends before caddy starts, and stays in the list as exited (spec 0101, AC-13).
+                .Append($$"""{"Name":"orvano-caddy-volumes-1","Service":"caddy-volumes","State":"exited","Health":"","ExitCode":{{VolumesExitCode}},"Image":"{{ServerImage("caddy")}}","RunningFor":"2 days ago","Publishers":[]}""");
             return Ok(string.Join('\n', lines) + "\n");
         }
 
@@ -242,7 +263,7 @@ internal sealed class FakeDocker
     private string ServerImage(string service) => service switch
     {
         "orvano" => $"ghcr.io/orvanohq/orvano:{ServerImageTag}",
-        "orvano-executor" => $"ghcr.io/orvanohq/orvano-executor:{ServerImageTag}",
+        "orvano-executor" or "docker-guard" => $"ghcr.io/orvanohq/orvano-executor:{ServerImageTag}",
         "postgres" => "postgres:17",
         "caddy" => "caddy:2",
         _ => "tecnativa/docker-socket-proxy:0.3",
@@ -255,7 +276,7 @@ internal sealed class FakeDocker
         string Service(string name, string ports = "[]") =>
             $$"""{"Name":"orvano-dev-default-{{name}}-1","Service":"{{name}}","State":"{{state}}","Health":"{{health}}","Publishers":{{ports}}}""";
         var caddyPorts = Running ? $$"""[{"URL":"127.0.0.1","TargetPort":80,"PublishedPort":{{CaddyPort}},"Protocol":"tcp"}]""" : "[]";
-        return string.Join('\n', Service("caddy", caddyPorts), Service("mailpit"), Service("orvano"), Service("orvano-executor"), Service("postgres")) + "\n";
+        return string.Join('\n', Service("caddy", caddyPorts), """{"Name":"orvano-dev-default-caddy-volumes-1","Service":"caddy-volumes","State":"exited","Health":"","ExitCode":0,"Publishers":[]}""", Service("mailpit"), Service("orvano"), Service("orvano-executor"), Service("postgres")) + "\n";
     }
 
     private static ProcessResult Ok(string output) => new(0, output, "");

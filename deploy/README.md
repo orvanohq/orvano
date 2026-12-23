@@ -1,6 +1,6 @@
 # deploy
 
-Everything you need to run Orvano on one Linux server with Docker Compose: Caddy in front with automatic HTTPS, the `orvano` host, Postgres 17 behind it, and the `orvano-executor` beside it, which reaches Docker only through `docker-socket-proxy` to run function code in sandboxed containers.
+Everything you need to run Orvano on one Linux server with Docker Compose: Caddy in front with automatic HTTPS, the `orvano` host, Postgres 17 behind it, and the `orvano-executor` beside it, which reaches Docker only through `docker-guard` and `docker-socket-proxy` to run function code in sandboxed containers.
 
 | File | What it is |
 |---|---|
@@ -208,10 +208,12 @@ To make your browser trust it, add `caddy-root.crt` to your system's trust store
 ## What runs where
 
 - Only `caddy` publishes ports: 80 and 443 on TCP, 443 on UDP (HTTP/3).
-- Five networks: `edge`, `data`, `executor`, `docker` and `egress`; `data`, `executor` and `docker` have no way out to the internet. `caddy` reaches `orvano` only. `orvano` reaches Postgres and the executor. The executor cannot reach Postgres. On the `docker` network only the executor reaches `docker-socket-proxy`, the one service that mounts the Docker socket (read only), and the proxy forwards only the Docker calls the sandbox needs. The executor's own way out is the `egress` network, which carries only the function traffic its egress proxy allows.
+- Six networks: `edge`, `data`, `executor`, `docker`, `docker-socket` and `egress`; all but `edge` and `egress` have no way out to the internet. `caddy` reaches `orvano` only. `orvano` reaches Postgres and the executor. The executor cannot reach Postgres. On the `docker` network the executor reaches only `docker-guard`, which checks each request whole and passes on only the ones the sandbox needs. On `docker-socket` the guard alone reaches `docker-socket-proxy`, the one service that mounts the Docker socket (read only). The executor's own way out is the `egress` network, which carries only the function traffic its egress proxy allows.
 - Function code runs in containers the executor creates on a separate internal network per project, with no route to Postgres, `orvano`, the Docker socket, the host or the internet. Check the sandbox with `docker compose -f compose.yaml exec orvano dotnet Orvano.Host.dll executor status`, which exits 0 when Docker and the runtime are ready. The [function sandbox page](https://orvano.dev/docs/start/function-sandbox/) covers gVisor, the egress allowlist and the risks that remain.
-- The `orvano` and `orvano-executor` containers run as a non root user on a chiseled image (no shell, no package manager) with a read only root filesystem and no Linux capabilities. You debug them from their logs, or with a temporary debug container.
-- Every log line from `orvano`, `orvano-executor`, `docker-socket-proxy` and `caddy` is one JSON object. Logs rotate at 10 MB, five files per container.
+- The `orvano`, `orvano-executor` and `docker-guard` containers run as a non root user on a chiseled image (no shell, no package manager) with a read only root filesystem and no Linux capabilities. You debug them from their logs, or with a temporary debug container.
+- Every log line from `orvano`, `orvano-executor`, `docker-guard`, `docker-socket-proxy` and `caddy` is one JSON object. Logs rotate at 10 MB, five files per container.
+- `caddy` runs as uid 1654 with a read only root filesystem and no Linux capabilities. Before it starts, the one shot service `caddy-volumes` gives it its two volumes, then ends: `docker compose ps --all` shows it as exited with code 0. `Caddyfile` must be readable by every user (`chmod 644 Caddyfile`).
+- The `edge` network has IPv6, so a visitor over IPv6 reaches Orvano with their own address. That needs Docker 27 or newer; set `ORVANO_IPV6=false` where Docker says it has no IPv6 address pool, then run `docker compose down` and `docker compose up -d`.
 - Data lives in six named volumes: `postgres-data`, `orvano-storage` (uploaded files), `orvano-sites` (deployed site files), `orvano-functions` (function sources waiting for their build; nothing there needs a backup), `caddy-data` (certificates) and `caddy-config`.
 - A function build starts from a runtime image (`orvano-runtime-node22`, `-dart3` or `-dotnet10`) of the same version as `orvano`, which the executor pulls the first time a project builds on it. To build them yourself instead, run `deploy/build-runtimes.sh ghcr.io/orvanohq` from a clone of the same version.
 

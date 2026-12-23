@@ -18,7 +18,20 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
     /// </summary>
     public ServerStack With(string compose, string envOverride) => new(context, folder, redactor, compose, envOverride);
 
-    public static readonly IReadOnlyList<string> Services = ["caddy", "docker-socket-proxy", "orvano", "orvano-executor", "postgres"];
+    private const string Guard = "docker-guard";
+
+    public static readonly IReadOnlyList<string> Services = ["caddy", Guard, "docker-socket-proxy", "orvano", "orvano-executor", "postgres"];
+    /// <summary>
+    /// The services this stack should run: <see cref="Services"/>, less one its compose file does not know yet. A server
+    /// checked before its upgrade, or after its rollback, may be older than <c>docker-guard</c> (spec 0101).
+    /// </summary>
+    public IReadOnlyList<string> Expected()
+    {
+        var file = composePath ?? folder.ComposePath;
+        var hasGuard = !File.Exists(file) || File.ReadLines(file).Any(line => line.TrimEnd() == $"  {Guard}:");
+        return hasGuard ? Services : [.. Services.Where(name => name != Guard)];
+    }
+
     public static readonly TimeSpan HealthTimeout = TimeSpan.FromSeconds(600);
     public static readonly TimeSpan HealthPoll = TimeSpan.FromSeconds(2);
 
@@ -58,7 +71,7 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
     }
 
     /// <summary>
-    /// <c>up --detach</c>, then <c>ps</c> every 2 seconds until all five services run healthy (AC-11). An unhealthy
+    /// <c>up --detach</c>, then <c>ps</c> every 2 seconds until every service runs healthy (AC-11). An unhealthy
     /// service, or an <c>up</c> that stopped on a dependency still starting, is waited out until the deadline; a
     /// service that exited, or the deadline, is <c>cli.server_start_failed</c>.
     /// </summary>
@@ -83,7 +96,7 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
                 throw CliErrors.ServerStartFailed($"{Join(exited)} stopped.", folder.Dir);
             }
 
-            var waiting = Services.Where(name => services.FirstOrDefault(s => s.Service == name) is not { Healthy: true }).ToList();
+            var waiting = Expected().Where(name => services.FirstOrDefault(s => s.Service == name) is not { Healthy: true }).ToList();
             if (waiting.Count == 0)
             {
                 return;

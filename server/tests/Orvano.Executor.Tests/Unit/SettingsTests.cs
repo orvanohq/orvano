@@ -29,7 +29,7 @@ public sealed class SettingsTests
     [InlineData("Token", "has a space in it 0123456789abcdefghij")]
     [InlineData("Docker:Url", "unix:///var/run/docker.sock")]
     [InlineData("Docker:Url", "/var/run/docker.sock")]
-    [InlineData("Docker:Url", "http://docker-socket-proxy:2375/v1.44")]
+    [InlineData("Docker:Url", "http://docker-guard:2375/v1.44")]
     [InlineData("Sandbox:Instance", "Main")]
     [InlineData("Sandbox:Instance", "")]
     [InlineData("Sandbox:Runtime", "runsc; rm -rf /")]
@@ -37,6 +37,10 @@ public sealed class SettingsTests
     [InlineData("Sandbox:SubnetPool", "fd00::/64")]
     [InlineData("Sandbox:SubnetPool", "127.0.0.0/8")]
     [InlineData("Sandbox:SubnetPool", "169.254.0.0/16")]
+    [InlineData("Sandbox:SubnetPool", "100.64.0.0/16")]
+    [InlineData("Sandbox:SubnetPool", "172.0.0.0/8")]
+    [InlineData("Builds:DiskQuota", "on")]
+    [InlineData("Builds:DiskQuota", "")]
     [InlineData("Builds:BaseImages", "node:22-alpine,not a ref")]
     [InlineData("Builds:RuntimeRegistry", "")]
     [InlineData("Builds:RuntimeRegistry", "localhost:5000/orvano")]
@@ -167,6 +171,7 @@ public sealed class SettingsTests
             case "Sandbox:Instance": s.Sandbox.Instance = value; break;
             case "Sandbox:Runtime": s.Sandbox.Runtime = value; break;
             case "Sandbox:SubnetPool": s.Sandbox.SubnetPool = value; break;
+            case "Builds:DiskQuota": s.Builds.DiskQuota = value; break;
             case "Builds:BaseImages": s.Builds.BaseImages = value; break;
             case "Builds:RuntimeRegistry": s.Builds.RuntimeRegistry = value; break;
             case "Egress:RunHosts": s.Egress.RunHosts = value; break;

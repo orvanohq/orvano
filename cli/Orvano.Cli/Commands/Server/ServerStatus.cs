@@ -20,7 +20,7 @@ internal static class ServerStatus
         var stack = session.Stack;
         var pinned = ServerUpgrade.Pinned(session).ToString();
         var services = await stack.ServicesAsync(cancellationToken).ConfigureAwait(false);
-        var rows = ServerStack.Services.Select(name => services.FirstOrDefault(s => s.Service == name) is { } s
+        var rows = stack.Expected().Select(name => services.FirstOrDefault(s => s.Service == name) is { } s
             ? new ServerStatusService(name, s.State, string.IsNullOrEmpty(s.Health) ? null : s.Health, s.Image, s.RunningFor)
             : new ServerStatusService(name, "missing", null, null, null)).ToList();
         var problems = new List<string>();

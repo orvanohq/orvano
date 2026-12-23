@@ -53,6 +53,24 @@ public sealed class SandboxPolicyTests
     }
 
     [Fact]
+    public void A_build_never_writes_a_file_past_its_disk_cap_and_asks_docker_to_hold_the_whole_layer_when_it_can()
+    {
+        var policy = Policy();
+        var plan = Plan(SandboxKind.Build);
+        var plain = policy.Container(plan).HostConfig!;
+        var held = policy.Container(plan with { DiskQuota = true }).HostConfig!;
+
+        Assert.Equal(new DockerUlimit("fsize", 2048L << 20, 2048L << 20), plain.Ulimits!.Single(l => l.Name == "fsize"));
+        Assert.Null(plain.StorageOpt);
+        Assert.Equal("2048m", held.StorageOpt!["size"]);
+        Assert.DoesNotContain(policy.Container(Plan(SandboxKind.Run)).HostConfig!.Ulimits!, l => l.Name == "fsize");
+
+        // A run never asks for it, and a build's body must say what its plan says.
+        Assert.Null(policy.Container(Plan(SandboxKind.Run) with { DiskQuota = true }).HostConfig!.StorageOpt);
+        Assert.Throws<SandboxPolicyException>(() => policy.Check(policy.Container(plan), plan with { DiskQuota = true }));
+    }
+
+    [Fact]
     public void A_build_with_the_run_log_size_and_a_run_with_the_build_log_size_are_refused()
     {
         var policy = Policy();
@@ -172,6 +190,7 @@ public sealed class SandboxPolicyTests
         ["shm"] = b => b with { HostConfig = b.HostConfig! with { ShmSize = 1L << 30 } },
         ["no init"] = b => b with { HostConfig = b.HostConfig! with { Init = false } },
         ["ulimits"] = b => b with { HostConfig = b.HostConfig! with { Ulimits = [new DockerUlimit("nofile", 1_000_000, 1_000_000)] } },
+        ["storage"] = b => b with { HostConfig = b.HostConfig! with { StorageOpt = new() { ["size"] = "2048m" } } },
         ["log config"] = b => b with { HostConfig = b.HostConfig! with { LogConfig = new LogConfig("json-file", []) } },
         ["root user"] = b => b with { User = "0:0" },
         ["image"] = b => b with { Image = "alpine" },

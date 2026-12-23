@@ -76,6 +76,9 @@ internal static partial class ExecutorLog
     [LoggerMessage(Level = LogLevel.Warning, Message = "The sandbox reaper could not reach Docker: {Reason}")]
     public static partial void ReaperFailed(this ILogger logger, string reason);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Docker's storage driver cannot hold a build to its disk cap: Builds:DiskQuota auto runs builds with the watch and the file size limit alone, required refuses them")]
+    public static partial void DiskQuotaUnavailable(this ILogger logger);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not pull the build base image {Reference}: {Reason}")]
     public static partial void BaseImagePullFailed(this ILogger logger, string reference, string reason);
 

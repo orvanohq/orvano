@@ -118,7 +118,8 @@ internal static class ServerInit
         }
 
         await ServerHttps.ShowDnsAsync(context, domain!, warnings, cancellationToken).ConfigureAwait(false);
-        WriteFiles(context, folder, fresh, domain!, version, redactor, warnings, out var held);
+        var ipv6 = !fresh || await ServerIpv6.SupportedAsync(context, cancellationToken).ConfigureAwait(false);
+        WriteFiles(context, folder, fresh, domain!, version, ipv6, redactor, warnings, out var held);
         using (held)
         {
             var stored = ReadEnv(folder);
@@ -201,8 +202,8 @@ internal static class ServerInit
     /// The folder, the lock and the files (AC-10, AC-16): <c>.env</c> once and first, then <c>compose.yaml</c> and
     /// <c>Caddyfile</c> on a fresh install or when one is missing.
     /// </summary>
-    private static void WriteFiles(CliContext context, ServerFolder folder, bool fresh, string domain, string version, Redactor redactor, List<string> warnings,
-        out IDisposable held)
+    private static void WriteFiles(CliContext context, ServerFolder folder, bool fresh, string domain, string version, bool ipv6, Redactor redactor,
+        List<string> warnings, out IDisposable held)
     {
         folder.EnsureFolder();
         held = folder.Lock();
@@ -229,6 +230,11 @@ internal static class ServerInit
 
                 values[ServerEnv.Domain] = domain;
                 values[ServerEnv.BackupPath] = Path.Combine(folder.Dir, ServerFolder.BackupsFolder);
+                if (!ipv6)
+                {
+                    values[ServerEnv.Ipv6] = "false";
+                }
+
                 var env = ServerEnv.Build(Encoding.UTF8.GetString(ServerAssets.EnvExample), values, version, context.Host.Time.GetUtcNow());
                 folder.RemoveOwnTemps();
                 folder.Write(ServerFolder.EnvFile, Encoding.UTF8.GetBytes(env), ServerFolder.SecretMode);
@@ -288,8 +294,9 @@ internal static class ServerInit
         ];
         IReadOnlyList<string> steps =
         [
+            .. fresh ? [$"make and remove the Docker network {ServerIpv6.Network} to see whether Docker has IPv6; if not, set {ServerEnv.Ipv6}=false in .env"] : Array.Empty<string>(),
             $"make the backup folder's owner uid {BackupFolder.Owner} (chown {BackupFolder.Owner} {backups})",
-            "wait until caddy, docker-socket-proxy, orvano, orvano-executor and postgres are healthy (up to 600 seconds)",
+            "wait until caddy, docker-guard, docker-socket-proxy, orvano, orvano-executor and postgres are healthy (up to 600 seconds)",
             "read GET /v1/setup on orvano's own address; when it is not claimed, claim it with the admin you give and the setup token in .env",
             "save SMTP and send a test email to the admin, unless you skip SMTP",
             "sign the setup session out, then check HTTPS through Caddy",

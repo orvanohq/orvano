@@ -27,7 +27,9 @@ internal sealed class BuildRunner(
     SandboxPolicy policy,
     SandboxContainers containers,
     Naming naming,
+    BuildDiskQuota quota,
     IOptions<ExecutorSettings> options,
+    TimeProvider time,
     ExecutorMetrics metrics,
     ILogger<BuildRunner> logger)
 {
@@ -109,7 +111,7 @@ internal sealed class BuildRunner(
                 Cpus = limits.Cpus,
                 Cmd = spec.Command,
             };
-            await docker.CreateContainerAsync(name, policy.Container(plan), aborted);
+            await quota.CreateAsync(held => docker.CreateContainerAsync(name, policy.Container(plan with { DiskQuota = held }), aborted), aborted);
             created = true;
             await using (var tar = File.OpenRead(sourcePath))
             {
@@ -139,6 +141,10 @@ internal sealed class BuildRunner(
             {
                 await finish();
             }
+        }
+        catch (DiskQuotaUnavailableException)
+        {
+            throw new SandboxProblemException(SandboxErrors.DiskQuotaUnavailable);
         }
         catch (DockerUnavailableException e)
         {
@@ -233,14 +239,17 @@ internal sealed class BuildRunner(
             reason = "out_of_memory";
         }
 
+        // A write past the cap may have failed inside the build (the file size limit, or Docker's own), so a build that ended
+        // on an error with its disk full is over the limit too (spec 0101, AC-5). Docker's limit stops a little short of it.
+        var maxDisk = Settings.MaxDiskMb * 1024L * 1024;
+        if (reason is null && (inspect?.SizeRw ?? 0) > (exitCode == 0 ? maxDisk : maxDisk / 100 * 98))
+        {
+            reason = "disk_limit";
+        }
+
         if (reason is null && exitCode != 0)
         {
             return Finish(writer, spec, "exit_code", exitCode, null, baseImage.Id, watch);
-        }
-
-        if (reason is null && (inspect?.SizeRw ?? 0) > Settings.MaxDiskMb * 1024L * 1024)
-        {
-            reason = "disk_limit";
         }
 
         if (reason is not null)
@@ -413,10 +422,18 @@ internal sealed class BuildRunner(
         var max = Settings.MaxDiskMb * 1024L * 1024;
         try
         {
+            var watch = new DiskWatch(max, Settings.DiskCheckInterval, DiskWatch.FreeSpace(), time);
             while (!stop.IsCancellationRequested)
             {
-                await Task.Delay(Settings.DiskCheckInterval, stop);
+                await Task.Delay(DiskWatch.Tick, stop);
+                var free = DiskWatch.FreeSpace();
+                if (!watch.IsDue(free))
+                {
+                    continue;
+                }
+
                 var inspect = await docker.InspectContainerAsync(name, size: true, stop);
+                watch.Measured(inspect?.SizeRw ?? 0, free);
                 if (inspect?.SizeRw > max)
                 {
                     overLimit();
