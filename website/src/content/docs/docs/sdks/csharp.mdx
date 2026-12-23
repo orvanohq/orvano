@@ -9,7 +9,7 @@ The `Orvano.Sdk` NuGet package calls Orvano from your own server: an ASP.NET Cor
 
 It is a server SDK. It holds no user session and has no sign in flow, because a key must never reach an app. For an app, use the [TypeScript](/docs/sdks/typescript/), [Dart](/docs/sdks/dart/) or [Flutter](/docs/sdks/flutter/) SDK.
 
-Add it from NuGet. Orvano is in alpha, so only prerelease versions exist, and you name the one that matches your server (every [release](/docs/start/install-a-release/) publishes the SDK with the same version as the server images):
+Add it from NuGet. Until the first stable release only prerelease versions exist, and `--prerelease` takes the newest. To name the one [your server runs](/docs/operate/compatibility/), use `--version` instead:
 
 ```bash
 dotnet add package Orvano.Sdk --prerelease

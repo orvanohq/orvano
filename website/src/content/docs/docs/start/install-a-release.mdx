@@ -93,7 +93,7 @@ Use a token scoped to the one DNS zone, with DNS edit rights only. Only the `cad
 docker compose up -d --wait
 ```
 
-Compose pulls `ghcr.io/orvanohq/orvano`, `orvano-executor` and `orvano-caddy` at your version, then returns once all five services are healthy. Check it through Caddy:
+Compose pulls `ghcr.io/orvanohq/orvano`, `orvano-executor` and `orvano-caddy` at your version, then returns once every service is healthy. Check it through Caddy:
 
 ```bash
 curl https://orvano.example.com/healthz
@@ -121,7 +121,7 @@ Never run an older version against a database a newer one has already updated: O
 
 ## Prereleases
 
-While Orvano is in its alpha, every release is a prerelease such as `0.3.0-alpha.3`, and no image has the `latest` tag yet. Pin an exact version. Once stable versions exist, `latest`, `0` and `0.3` follow the newest stable release, but pinning an exact version stays the safe choice for a server.
+Until the first stable version, every release is a prerelease such as `0.3.0-alpha.3`, and no image has the `latest` tag yet. Pin an exact version. Once stable versions exist, `latest`, `0` and `0.3` follow the newest stable release, but pinning an exact version stays the safe choice for a server.
 
 ## The command line tool
 

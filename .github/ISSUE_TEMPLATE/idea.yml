@@ -1,0 +1,20 @@
+name: An idea or a question
+description: Something Orvano should do, something that was hard to understand, or how it went when you tried it.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** The [roadmap](https://github.com/orvanohq/orvano/blob/main/docs/scope/index.md) shows what is planned already.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to tell us?
+      description: What you wanted to do matters more to us than how it could be built.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Orvano version, if you run one
+      placeholder: 0.3.0-alpha.3

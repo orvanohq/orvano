@@ -101,6 +101,14 @@ const catalog = {
     minRole: "viewer",
     page: "place",
   }),
+  // Spec 0102, AC-2: the issue forms on GitHub, in a new tab.
+  "feedback.report": action({
+    text: "Report a problem",
+    keywords: ["feedback", "bug", "issue", "help", "idea", "github"],
+    scope: "any",
+    minRole: "viewer",
+    page: "place",
+  }),
   "project.copy_id": action({
     text: "Copy project ID",
     keywords: ["clipboard", "prj"],

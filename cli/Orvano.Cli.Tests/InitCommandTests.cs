@@ -96,7 +96,7 @@ public sealed class InitCommandTests : IDisposable
         Assert.Equal(TestCli.Url, link["url"]!.GetValue<string>());
         Assert.Equal("*\n", Read(".orvano/.gitignore"));
         Assert.Equal(1, JsonNode.Parse(Read("orvano.json"))!["version"]!.GetValue<int>());
-        Assert.Contains("\"orvano\": \"^1.2.3\"", Read("package.json"), StringComparison.Ordinal);
+        Assert.Contains("\"orvano\": \"1.2.3\"", Read("package.json"), StringComparison.Ordinal);
         Assert.Contains("\"name\": \"app\"", Read("package.json"), StringComparison.Ordinal);
         Assert.Contains($"\nNEXT_PUBLIC_ORVANO_URL={TestCli.Url}\nNEXT_PUBLIC_ORVANO_PROJECT={TestCli.ProjectId}\n", Read(".env.local"), StringComparison.Ordinal);
         Assert.StartsWith("<!-- orvano:start -->\n## Orvano\n", Read("AGENTS.md"), StringComparison.Ordinal);
@@ -162,7 +162,7 @@ public sealed class InitCommandTests : IDisposable
 
         Assert.Equal(0, await _cli.RunAsync("init", "app", "--new-project", "blog", "--template", "next", "--force", "--no-input", "--json"));
         Assert.Equal("replaced", Actions(_cli.OutJson)["package.json"]);
-        Assert.Contains("\"orvano\": \"^1.2.3\"", Read("package.json"), StringComparison.Ordinal);
+        Assert.Contains("\"orvano\": \"1.2.3\"", Read("package.json"), StringComparison.Ordinal);
     }
 
     [Fact]

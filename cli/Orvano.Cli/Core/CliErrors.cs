@@ -444,6 +444,6 @@ internal static class CliErrors
         new("cli.interrupted", "Stopped.", null, ExitCodes.Interrupted);
 
     public static CliException Unexpected(string detail, int? status = null, string? requestId = null) =>
-        new("cli.unexpected", detail, "Check that the address is an Orvano instance and that the CLI and server versions match.", ExitCodes.Failed,
+        new("cli.unexpected", detail, $"Check that the address is an Orvano instance and that the CLI and server versions match. If they do, report it: {CliText.FeedbackUrl}", ExitCodes.Failed,
             requestId: requestId, title: status is { } s ? $"HTTP {s}" : null);
 }

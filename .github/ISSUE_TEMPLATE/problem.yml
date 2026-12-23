@@ -1,0 +1,57 @@
+name: Something is wrong
+description: An install, an upgrade, the server, the console, the CLI, an SDK or a docs page did not do what it says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. **This page is public.** Take out your domain, email addresses, passwords, keys, tokens (`orl_`, `ora_`, `ork_`, `ors_`), your `.env` file and anything about your users. A security problem goes through [a private report](https://github.com/orvanohq/orvano/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw. The error's `code` helps most.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Orvano version
+      description: Instance settings, Updates shows it, and so does `sudo orvano server status`.
+      placeholder: 0.3.0-alpha.3
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Install or upgrade
+        - Server or API
+        - Console
+        - Command line tool
+        - TypeScript or Next.js SDK
+        - Dart or Flutter SDK
+        - C# SDK
+        - Agents and MCP
+        - Docs
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      description: The commands or the smallest piece of code that shows it.
+  - type: textarea
+    id: server
+    attributes:
+      label: Your server
+      description: Where Orvano runs (the system, such as `Ubuntu 24.04`, and the kind of machine) and the output of `sudo orvano server status`. For an install or upgrade problem, `docker version` and `docker compose version` too. Take your domain out.
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: A few lines around the problem, with addresses and names you want to keep private taken out.
+      render: text

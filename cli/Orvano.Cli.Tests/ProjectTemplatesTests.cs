@@ -127,9 +127,9 @@ public sealed partial class ProjectTemplatesTests
     }
 
     [Theory]
-    [InlineData("next", "package.json.tmpl", "\"orvano\": \"^{{sdk_version}}\"")]
-    [InlineData("flutter", "pubspec.yaml.tmpl", "orvano_flutter: ^{{sdk_version}}")]
-    [InlineData("dart", "pubspec.yaml.tmpl", "orvano: ^{{sdk_version}}")]
+    [InlineData("next", "package.json.tmpl", "\"orvano\": \"{{sdk_version}}\"")]
+    [InlineData("flutter", "pubspec.yaml.tmpl", "orvano_flutter: {{sdk_version}}")]
+    [InlineData("dart", "pubspec.yaml.tmpl", "orvano: {{sdk_version}}")]
     public void The_sdk_dependency_is_the_cli_version(string name, string source, string line)
     {
         var file = ProjectTemplates.Get(name).Files.Single(f => f.Source == source);

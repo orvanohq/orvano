@@ -7,12 +7,12 @@ Orvano is in **alpha**, before its first stable release. Security fixes land on 
 | Version | Supported |
 | --- | --- |
 | `main` | yes |
-| the newest `v0.x.y-alpha.n` prerelease | yes |
+| the newest prerelease | yes |
 | any older prerelease | no |
 
 ## What Orvano defends
 
-The [threat model](docs/security/threat-model.md) names every trust boundary (B1 to B20), its threats, its controls and the tests that prove them. The [security page](https://orvano.dev/docs/operate/security/) in the docs says the same in plain words, and lists what stays your job when you run Orvano. A full review against the model was done before the public beta ([spec 0097](docs/specs/0097-security-review-threat-model/index.md)).
+The [threat model](docs/security/threat-model.md) names every trust boundary (B1 to B20), its threats, its controls and the tests that prove them. The [security page](https://orvano.dev/docs/operate/security/) in the docs says the same in plain words, and lists what stays your job when you run Orvano. The project reviewed itself against the model before the public beta ([spec 0097](docs/specs/0097-security-review-threat-model/index.md)). Nobody outside the project has tested Orvano yet.
 
 ## Reporting a vulnerability
 

@@ -59,6 +59,7 @@ export const sidebar = [
       { slug: "docs/start/first-run" },
       { slug: "docs/start/setup-check" },
       { slug: "docs/start/known-gaps" },
+      { slug: "docs/start/feedback" },
     ],
   },
   {

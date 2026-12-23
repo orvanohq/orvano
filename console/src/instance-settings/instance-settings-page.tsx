@@ -12,12 +12,13 @@ import { RecentAccountEmailsSection } from "./recent-account-emails-section";
 import { SetupCheckSettingsSection } from "@/setup-check/setup-check-notice";
 import { UpdatesSection } from "@/updates/updates-section";
 import { Page } from "@/components/page";
+import { FeedbackSection } from "@/feedback/feedback-section";
 
 /**
  * `/console/settings/` (spec 0017, AC-19): the instance's own settings. Admins get the Setup check link (spec 0091,
  * AC-20), then Email (`#email`), then GitHub (`#github`, spec 0066,
  * AC-16), then Backups (`#backups`, spec 0092, AC-20), then Updates (`#updates`, spec 0095, AC-4), then Recent account
- * emails (spec 0024). Someone who is
+ * emails (spec 0024). Feedback (spec 0102) is the last section for every role. Someone who is
  * not an admin gets a message and no email call, and sees the GitHub section read only.
  */
 export function InstanceSettingsPage() {
@@ -53,6 +54,7 @@ export function InstanceSettingsPage() {
           <GitHubSection />
         </>
       )}
+      <FeedbackSection />
     </Page>
   );
 }

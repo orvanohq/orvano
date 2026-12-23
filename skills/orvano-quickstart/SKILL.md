@@ -31,12 +31,12 @@ orvano context
 
 ## SDK calls
 
-Install the SDK for the app's platform, at the version of the server's release (the server, the CLI and every SDK of a release share one number; `orvano --version` prints the CLI's). Replace `0.3.0-alpha.1` with that version:
+Install the SDK for the app's platform, at the version of the server's release (the server, the CLI and every SDK of a release share one number; `orvano --version` prints the CLI's). Replace `0.3.0-alpha.3` with that version:
 
 ```bash
 npm install orvano@next
-flutter pub add "orvano_flutter:^0.3.0-alpha.1"
-dart pub add "orvano:^0.3.0-alpha.1"
+flutter pub add "orvano_flutter:0.3.0-alpha.3"
+dart pub add "orvano:0.3.0-alpha.3"
 dotnet add package Orvano.Sdk --prerelease
 ```
 
@@ -124,7 +124,7 @@ Read a skill with `get_skill` (MCP) or from your skills folder before you start 
 - Putting a server key (`ork_`), an agent token (`ora_`) or a function secret in app code, a `.env` file the app ships, or a public repository. App code holds only the URL and the project ID.
 - Creating tables by hand in SQL. Tables change only through migrations: `plan_migration` then `apply_migration`, or `orvano db migrate`.
 - Forgetting rules on a new table or bucket, then "fixing" the empty answers by using a server key in the app.
-- Adding a Dart or Flutter package without a version: pub.dev also holds an old `0.2.0` from before the alpha, which a plain `pub add` picks.
+- Adding a Dart or Flutter package without a version: pub.dev also holds an old `0.2.0` from before the first release, which a plain `pub add` picks.
 - Writing your own `fetch` calls to `/v1`. The SDK adds the project header, idempotency keys, retries and token refresh for you.
 - Guessing an SDK method. Call `search_docs` or read the skill for the area; the docs match the server's version.
 - Making changes without a dry run. Every change tool takes `dry_run: true`, and the CLI takes `--dry-run`.

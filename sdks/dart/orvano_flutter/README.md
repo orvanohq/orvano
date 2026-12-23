@@ -7,7 +7,7 @@ Orvano for Flutter apps on iOS and Android ([spec 0025](../../../docs/specs/0025
 - emailed links (verify email, magic link, reset password) handled as they open the app,
 - `OrvanoProvider` and `AuthStateBuilder`, so screens follow the sign in state.
 
-Add it with `flutter pub add orvano_flutter` (during the alpha, `flutter pub add orvano_flutter:^0.3.0-alpha.1`; its version follows Orvano's). MIT licensed.
+Add it with `flutter pub add orvano_flutter:<version>`, naming the version your server runs: they share one number, and until the first stable release a plain `flutter pub add` picks an old package. MIT licensed.
 
 ## Use it
 

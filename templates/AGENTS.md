@@ -15,5 +15,5 @@ The starter apps `orvano init --template next|flutter|dart` writes (spec 0079), 
 ## Rules
 
 - A template never holds `orvano.json`, `.orvano/`, `orvano/`, `AGENTS.md`, `CLAUDE.md`, editor settings (`.mcp.json`, `.cursor/`, `.vscode/`, `.codex/`, `.gemini/`), a lockfile, a key or a token. At most 64 files and 512 KiB each. `ProjectTemplatesTests` checks all of it and that the embedded files equal this folder.
-- Every SDK dependency is `^{{sdk_version}}`. The CLI integration test and `ci/render.sh` swap it for the local SDK.
+- Every SDK dependency is exactly `{{sdk_version}}`, the CLI's version and so the server's (spec 0102: a caret would move to the next beta on its own). The CLI integration test and `ci/render.sh` swap it for the local SDK.
 - Keep each template minimal: password sign up and sign in against a new project with no other setup. A change here needs its build to pass: `InitIntegrationTests` builds `next` and runs `dart`; the `flutter` CI job analyzes and tests `flutter`.

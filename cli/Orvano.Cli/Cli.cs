@@ -61,6 +61,7 @@ internal static class Cli
         root.Add(InitCommand.Create(host));
         root.Add(SkillCommands.Create(host));
         CommandTree.Add(root, host, GeneratedOperations.All, GeneratedOperations.Groups);
+        RootHelpAction.AddTo(root);
         return root;
     }
 

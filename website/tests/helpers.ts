@@ -27,6 +27,7 @@ export const themes: readonly Theme[] = ["light", "dark"];
 export const pages = [
   ["the docs home", "/docs/"],
   ["Known gaps", "/docs/start/known-gaps/"],
+  ["Feedback and problems", "/docs/start/feedback/"],
   ["Build your first app", "/docs/start/first-app/"],
   ["Settings", "/docs/operate/settings/"],
   ["Event list", "/docs/api/reference/events/"],
@@ -37,6 +38,7 @@ export const pages = [
   ["Check your server", "/docs/start/check-your-server/"],
   ["Monitoring", "/docs/start/monitoring/"],
   ["Upgrades", "/docs/operate/upgrades/"],
+  ["Versions and compatibility", "/docs/operate/compatibility/"],
   ["Security", "/docs/operate/security/"],
   ["Docs for agents", "/docs/start/docs-for-agents/"],
   ["The command palette", "/docs/start/command-palette/"],
