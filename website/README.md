@@ -1,6 +1,6 @@
-# Orvano docs site
+# Orvano docs site and landing page
 
-The Orvano documentation, built with Astro Starlight and themed with the design tokens in `docs/design/design-system/`. The design is spec [0004](../docs/specs/0004-docs-site-skeleton/index.md).
+The Orvano documentation at `/docs/` and the landing page at `/`, built with Astro Starlight and themed with the design tokens in `docs/design/design-system/`. The design is spec [0004](../docs/specs/0004-docs-site-skeleton/index.md); the landing page's is spec [0100](../docs/specs/0100-landing-page/index.md).
 
 You can run it from the repo root:
 
@@ -41,6 +41,15 @@ Program code never goes into a page. It lives in a real file that CI compiles, a
 Inline fenced blocks are for things that are not program code: `bash`, `sh`, `json`, `jsonc`, `yaml`, `toml`, `dotenv`, `http`, `text` and `diff`. The lint fails on a block with no language or any other language, on `<Code>` used directly, on a `<Sample>` whose file is missing, and on a sample file no page shows.
 
 A new sample language needs three things: its extension in the map in `src/components/Sample.astro`, its folder under `samples/` with a compile step in `typecheck`, and a decision in a spec.
+
+## Change the landing page
+
+The page is `src/pages/index.astro`, with its copy, styles and snippets in `src/landing/`. It uses the design tokens and nothing of Starlight's.
+
+- Never type a command into it. `src/landing/snippets.ts` reads each one from the docs page that owns it, and the build fails when that page or heading moves.
+- Say only what is true on `main`. `tests/landing.spec.ts` compares the page with the docs pages it rests on.
+- After a change to the tagline or the tokens, run `pnpm --filter @orvano/website social-card` and commit `public/social-card.png`.
+- End a line that comes before a link with `{" "}`: Astro drops the line break, and the space with it.
 
 ## Colours and tokens
 
