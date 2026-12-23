@@ -1,0 +1,4 @@
+# Shipped migrations that a spec, or an EF Core or Npgsql update writing the same schema in other words, was allowed to
+# change (spec 0102, AC-7). .github/scripts/release-freeze.sh reads it. One a line, and the hash is today's from
+# fingerprints.json:
+# <schema> <migration ID> <hash> <spec number>

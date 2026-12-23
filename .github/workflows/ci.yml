@@ -102,6 +102,12 @@ jobs:
       - name: Plan the test shards
         id: plan
         run: python3 .github/scripts/ci-test-shards.py plan --shards 5 --timings .github/test-timings.json --out "$RUNNER_TEMP/test-plan"
+      # A migration that shipped in a beta never changes (spec 0102, AC-5). The checkout has no tags, so fetch them, each
+      # one commit deep.
+      - name: Check the shipped migrations are unchanged
+        run: |
+          git fetch --quiet --depth 1 origin 'refs/tags/v*:refs/tags/v*'
+          .github/scripts/release-freeze.sh
       # Every bin/Release folder, without the Windows and macOS native libraries (about 290 MB with zstd). Packing,
       # uploading and the shard's download take about 30 seconds, a build in each shard about 100. The shards restore
       # for obj/ themselves. sdks/ holds the C# SDK's test projects (spec 0073), which run in the shard "other".

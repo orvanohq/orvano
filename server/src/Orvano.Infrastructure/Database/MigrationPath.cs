@@ -45,7 +45,7 @@ public sealed record MigrationPathResult(string State, IReadOnlyList<SchemaMigra
 /// <summary>
 /// The migration path rule (spec 0095, AC-7): for each platform schema, the IDs in its history table against the
 /// migrations this image carries. A database is migrated only when nothing applied is unknown, so a version never runs
-/// EF Core against a database a newer version migrated, or one whose baseline was generated again before v1.0.
+/// EF Core against a database a newer version migrated, or one whose baseline was generated again before the first beta (spec 0102).
 /// </summary>
 public static class MigrationPath
 {

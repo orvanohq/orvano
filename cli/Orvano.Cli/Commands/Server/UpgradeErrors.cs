@@ -18,7 +18,7 @@ internal static class UpgradeErrors
 
     public static CliException BaselineChanged(string current, string target, string message) =>
         new("cli.upgrade_baseline_changed", $"Orvano {target} cannot migrate this database from {current} in place: {message}",
-            "Before v1.0 a schema's baseline can be rebuilt between versions. The way across is a fresh install of the new version; see the upgrade docs.",
+            "Between two alphas a schema's first migration could be rebuilt; from the first beta on it cannot. The way across is a fresh install of the new version; see the upgrade docs.",
             ExitCodes.Invalid, docsUrl: DocsUrl);
 
     public static CliException Blocked(string reason, string detail, string hint) =>
