@@ -38,8 +38,9 @@ Verified 2026-12-23 on Docker 28.1.1 (arm64, containerd image store) and Compose
 - [x] Bodies and routes the sandbox never sends → `403`, and Docker makes nothing → AC-12 (S, `SocketProxyTests`, `DockerGuardTests`)
 - [x] A build that writes past its cap → `disk_limit` → AC-5 (S, `FunctionBuildSecurityTests`, `BuildDiskTests`)
 - [x] `deploy/restore-test.sh` → passes → AC-13
-- [ ] `deploy/install-test.sh debian` → passes, with IPv6 left on or turned off with a reason → AC-4
-- [ ] `deploy/upgrade-test.sh` on Linux → passes → AC-13
+- [x] `deploy/install-test.sh debian` → passes, with IPv6 left on or turned off with a reason → AC-4
+- [x] `deploy/upgrade-test.sh` on Linux → passes → AC-13
+- [x] A running stack from the Compose file of `main` before this change, then `instance status` and `up` with the new one → both work, every service healthy, `/readyz` 200 → AC-4, AC-13
 - [x] `Webhooks:AllowHttp` on a public server → startup refuses it and names it → AC-13 (S, `WebhooksOptionsTests`)
 
 ## Dependencies and documents
