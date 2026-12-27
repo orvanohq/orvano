@@ -29,8 +29,12 @@ You do these once, by hand. `.github/scripts/release-ready.sh all`, run signed i
 4. **The first release bootstrap** (below). npm and pub.dev trusted publishing cannot create a package, so the two new packages are published by you once.
 5. **npm trusted publisher.** On npmjs.com, in the `orvano` package's settings, add a trusted publisher: GitHub Actions, repository `orvanohq/orvano`, workflow `release.yml`, environment `release`.
 6. **pub.dev automated publishing.** On both `orvano` and `orvano_flutter`, in the admin tab, enable publishing from GitHub Actions: repository `orvanohq/orvano`, tag pattern `v{{version}}`, and require the environment `release`. You may also mark the old `orvano_core` package discontinued.
-7. **NuGet trusted publishing** (spec 0073). On nuget.org, signed in as the account or organization that will own `Orvano.Sdk`, open Trusted Publishing and add a policy: repository owner `orvanohq`, repository `orvano`, workflow file `release.yml`, environment `release`. Then, in the repository settings under Variables, set `NUGET_USER` to that nuget.org profile name (not an email); `NuGet/login` sends it with the OIDC token. A policy belongs to its owner, not to a package, so the first tag run can create `Orvano.Sdk` itself. If nuget.org refuses that first push, push the `Orvano.Sdk.<version>.nupkg` from the dry run's artifact once by hand with `dotnet nuget push` and an API key you make for it and delete afterwards, then rerun `Publish`.
-8. **The CLI's npm packages** (spec 0077). npm trusted publishing cannot create a package, so publish the seven CLI packages by hand once (*The CLI channels bootstrap*, below). Then, on npmjs.com, add the same trusted publisher as step 5 to each of the seven: `@orvano/cli`, `@orvano/cli-linux-x64`, `@orvano/cli-linux-arm64`, `@orvano/cli-darwin-arm64`, `@orvano/cli-darwin-x64`, `@orvano/cli-win32-x64` and `@orvano/cli-win32-arm64`. The workflow publishes them with npm 11.5.1 or later, which trusted publishing needs.
+7. **NuGet trusted publishing** (spec 0073). On nuget.org, signed in with your personal account, open Trusted Publishing and add a policy: package owner the organization `orvano`, repository owner `orvanohq`, repository `orvano`, workflow file `release.yml`, environment `release`, allowed to push new packages and new versions. Then, in the repository settings under Variables, set `NUGET_USER` to the profile name of the **personal account that made the policy** (not an email, and not the organization: nuget.org refuses an organization's name there, even when the organization owns the package); `NuGet/login` sends it with the OIDC token. A policy belongs to its owner, not to a package, so the first tag run can create `Orvano.Sdk` itself. If nuget.org refuses that first push, push the `Orvano.Sdk.<version>.nupkg` from the dry run's artifact once by hand with `dotnet nuget push` and an API key you make for it and delete afterwards, then rerun `Publish`.
+
+   Check the repository ID the saved policy shows against `gh api repos/orvanohq/orvano --jq .id`. When the account already has a policy for the same owner and repository name, the page copies the ID from that one instead of looking it up, so after a repository was deleted and made again the new policy trusts the old one and every push is refused. Delete the old policy first, then make the new one.
+
+   Done for `orvanohq`: the policy `orvano-release` was made by `atteprojects`, which is what `NUGET_USER` holds.
+8. **The CLI's npm packages** (spec 0077). npm trusted publishing cannot create a package, so publish the seven CLI packages by hand once (*The CLI channels bootstrap*, below). Then add the same trusted publisher as step 5 to each of the seven, with the command in that bootstrap's step 4 or on npmjs.com: `@orvano/cli`, `@orvano/cli-linux-x64`, `@orvano/cli-linux-arm64`, `@orvano/cli-darwin-arm64`, `@orvano/cli-darwin-x64`, `@orvano/cli-win32-x64` and `@orvano/cli-win32-arm64`. The workflow publishes them with npm 11.5.1 or later, which trusted publishing needs. Done for `orvanohq`.
 9. **The tap and bucket repos.** In the `orvanohq` organization, create two public repositories, each with a `README.md` and the MIT `LICENSE`, on the default branch `main`:
    - `homebrew-tap`, with an empty `Formula/` folder (a `Formula/.gitkeep` file), so `brew install orvanohq/tap/orvano` finds it,
    - `scoop-bucket`, with an empty `bucket/` folder (a `bucket/.gitkeep` file).
@@ -56,6 +60,8 @@ You do these once, by hand. `.github/scripts/release-ready.sh all`, run signed i
 
     On the first pull request, a bot asks that account to agree to the Microsoft contributor license agreement: reply as it asks, signed in as that account. If the token expires, make a new one and replace the secret; `Publish` checks both values before it publishes anything and says which step to redo.
 
+    Done for `orvanohq`: the fork is `Atteprojects/winget-pkgs`, on the maintainer's own account rather than a bot's. That token can write to every public repository of that account, this one included, so keep it nowhere but in the environment secret and revoke it at once if it leaks.
+
 12. **The skills repo** (spec 0078). In the `orvanohq` organization, create the public repository `skills` with a `README.md` and the MIT `LICENSE` on the default branch `main` (one first commit is enough; the first release replaces both with the pack's own). Then, in the release App's installation settings (step 10), add `skills` to the repositories it may reach. Done for `orvanohq`: `orvanohq/skills` exists on `main` with no branch protection, and the App reaches it.
 
     Every `Publish` commits the pack from `skills/` as "Orvano <version>" on top of `main`, tags it `v<version>`, and moves `main` only when no higher `v*` tag exists, so give `main` no branch protection, ruleset or DCO check that blocks a direct commit from the App, and protect the `v*` tags there as in step 2 if you like (the App only creates tags, never moves them). The repository takes no pull requests: say so in its description, and turn issues off or point them to `orvanohq/orvano`. Until this step is done, `Publish` stops at `Check the skills repo` before anything is published, and names this step.
@@ -65,13 +71,13 @@ You do these once, by hand. `.github/scripts/release-ready.sh all`, run signed i
     - in this repository's settings, under Environments, create `skills-eval`, and under deployment branches and tags allow only the branch `main`. Add no required reviewer: the workflow runs only when someone with write access starts it,
     - add the secret `ANTHROPIC_API_KEY` to the `skills-eval` environment (under Environments, not repository secrets) with that key.
 
-    Only the eval step of `.github/workflows/skills-eval.yml` reads the secret. The release workflow reads none for the gate: it uses its own `GITHUB_TOKEN` to find the eval run and read its results. Until this step is done, a run of `Skills eval` marks every scenario skipped with `no_api_key` and fails, and a tag is refused at `Check the skills eval passed on the commit`.
+    Only the eval step of `.github/workflows/skills-eval.yml` reads the secret. The release workflow reads none for the gate: it uses its own `GITHUB_TOKEN` to find the eval run and read its results. Until this step is done, a run of `Skills eval` marks every scenario skipped with `no_api_key` and fails, and a tag is refused at `Check the skills eval passed on the commit`. Done for `orvanohq`.
 
     What a run costs: each skill scenario stops at its own cap (0.60 to 1.00 USD an attempt, 8.25 USD for one attempt of all eleven), the agent build gate (`reference-app`, spec 0086) runs three times at up to 3 USD each, and the whole run stops starting attempts at 20 USD (`--run-budget`), keeping room for the gate's runs before any skill's second attempt. A typical run, where most skills pass first time, is expected near 3 USD (about 1.5 USD for the eleven skills; the first gate run took 26 turns and 0.38 USD, so about 1.2 USD for three), at most 20. With the 30 USD monthly limit that allows one worst case run a month: if you need a second one, raise the workspace limit first, because a run that hits the limit midway fails its remaining runs and blocks the release.
 
 14. **`get.orvano.dev`** (spec 0089). The install command is `curl -fsSL https://get.orvano.dev | sudo sh`, so that name must answer with an HTTPS redirect to a release's `install.sh`. Set it up once at your DNS or redirect provider (Orvano's code never touches DNS). Until the first stable release, point it at the newest prerelease's asset, `https://github.com/orvanohq/orvano/releases/download/v<version>/install.sh`, and move it with every release (*Cut a release*, step 8). From the first stable release on, point it once at `https://github.com/orvanohq/orvano/releases/latest/download/install.sh` and never change it again. Until it exists, the docs give the release address.
 
-15. **Dependabot** (spec 0096). `.github/dependabot.yml` turns on weekly version updates for Actions, NuGet, the .NET SDK, pnpm, Docker, Compose, pub and Gradle, grouped so minor and patch updates of each come as one pull request, with a 7 day cooldown (14 for a major). Those need nothing from you. Turn on, in the repository settings under Security (Advanced Security): the dependency graph, Dependabot alerts and Dependabot security updates. A Dependabot pull request passes the DCO check without a sign off only when its commits are Dependabot's own, verified by GitHub (`check-dco.sh`); review and merge it like any other.
+15. **Dependabot** (spec 0096). `.github/dependabot.yml` turns on weekly version updates for Actions, NuGet, the .NET SDK, pnpm, Docker, Compose, pub and Gradle, grouped so minor and patch updates of each come as one pull request, with a 7 day cooldown (14 for a major). Those need nothing from you. Turn on, in the repository settings under Security (Advanced Security): the dependency graph, Dependabot alerts and Dependabot security updates. A Dependabot pull request passes the DCO check without a sign off only when its commits are Dependabot's own, verified by GitHub (`check-dco.sh`); review and merge it like any other. Done for `orvanohq`.
 
 ## The first release bootstrap
 
@@ -115,7 +121,7 @@ Do this after the release pipeline is merged, for `0.3.0-alpha.1`.
 
 ## The CLI channels bootstrap
 
-Do this once, for the first release after spec 0077 merged, after steps 9 to 11 of the one time setup.
+Do this once, for the first release after spec 0077 merged, after steps 9 to 11 of the one time setup. Steps 1 to 5 are done; step 6 waits for the first release.
 
 Publish a version made only for this, `0.0.0-bootstrap.1`, never the one you are about to tag. A version you publish by hand has no provenance, so `Fresh server check` would fail for it, and nobody could verify it.
 
@@ -133,7 +139,12 @@ Publish a version made only for this, `0.0.0-bootstrap.1`, never the one you are
    for p in cli cli-linux-x64 cli-linux-arm64 cli-darwin-arm64 cli-darwin-x64 cli-win32-x64 cli-win32-arm64; do npm access grant read-write orvano:developers "@orvano/$p"; done
    ```
 
-4. Do step 8 of the one time setup (the trusted publishers).
+4. Do step 8 of the one time setup (the trusted publishers). One command sets all seven; npm asks you to confirm in the browser:
+
+   ```bash
+   for p in cli cli-linux-x64 cli-linux-arm64 cli-darwin-arm64 cli-darwin-x64 cli-win32-x64 cli-win32-arm64; do npm trust github "@orvano/$p" --repository orvanohq/orvano --file release.yml --environment release --allow-publish --yes; done
+   ```
+
 5. Check it: `.github/scripts/release-ready.sh all` no longer names an npm package. Then cut the release as always; the workflow publishes the seven packages with provenance, writes the formula and the Scoop manifest, and opens the winget pull request.
 6. After that release, mark the bootstrap version as not for use: `npm deprecate "@orvano/cli@0.0.0-bootstrap.1" "Only made the package. Install a newer version."`, and the same for the six platform packages.
 
@@ -176,7 +187,7 @@ Everything the repo needs is in place (spec [0102](docs/specs/0102-public-beta/i
 
 The recommended version is **`v0.3.0-beta.1`**, after one rehearsal as **`v0.3.0-alpha.4`**. The rehearsal is worth its time: the signing, the CLI channels, C#, the install script and the gate have never run on a real tag, and a version number cannot be used twice. From the first beta tag on every shipped migration is frozen, so a schema mistake the rehearsal finds is still cheap to fix.
 
-1. **Finish the one time setup.** Still open are step 7 (the NuGet policy and `NUGET_USER`), step 8 with *The CLI channels bootstrap*, step 11 (the winget fork, `WINGET_FORK_OWNER` and `WINGET_TOKEN`), step 13 (the `skills-eval` environment and its key) and step 15 (Dependabot's settings).
+1. **Finish the one time setup.** Done on 2026-12-27, except `get.orvano.dev` (step 6 below). The model key, the NuGet policy, the npm trusted publishers and the winget token are first used by steps 2 and 3 below, so a mistake in one of them shows there.
    - *Check*: `.github/scripts/release-ready.sh all` says `ready`. Its lines that start with `later:` belong to steps 3 and 6.
 2. **Run `Skills eval`** on `main`'s tip and wait for it (*Cut a release*, step 2). Merge nothing until the tag is pushed, since the tag must be on that commit.
    - *Check*: the run is green and its summary has a row for every skill and the build gate.
