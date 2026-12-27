@@ -772,7 +772,7 @@ jobs:
         with:
           global-json-file: global.json
       # Trusted publishing: nuget.org trades this job's OIDC token for an API key that lasts an hour, under the policy
-      # its owner made for this repository, workflow and environment (RELEASING.md). NUGET_USER is that owner's profile name.
+      # its owner made for this repository, workflow and environment (RELEASING.md). NUGET_USER is the personal account that made it.
       - name: Log in to NuGet
         id: nuget
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
