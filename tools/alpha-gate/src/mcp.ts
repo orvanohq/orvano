@@ -44,11 +44,14 @@ export class Mcp {
     return new Mcp(client, client.getServerVersion()?.name ?? "");
   }
 
-  async tools(): Promise<{ name: string; description: string }[]> {
+  async tools(): Promise<
+    { name: string; description: string; inputSchema: unknown }[]
+  > {
     const { tools } = await this.#client.listTools();
     return tools.map((t) => ({
       name: t.name,
       description: t.description ?? "",
+      inputSchema: t.inputSchema,
     }));
   }
 

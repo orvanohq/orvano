@@ -19594,7 +19594,7 @@
         "x-mcp": {
           "tool": "apply_migration",
           "title": "Apply a migration",
-          "description": "Apply a planned migration by its id (mig_...) from plan_migration or set_table_permissions. It runs in one transaction and answers the applied migration. A plan that drops data (destructive, send its confirm names) or changes permission rules without the admin scope does not run: the answer is the migration, still planned, with pending_approval {id, status, expires_at}, and a person approves or rejects it in the console. Send reason (up to 500 characters) to tell that person why. Poll with list_pending_approvals until it is approved (the change ran), rejected (read the note) or voided (plan again). A plan made before another migration applied is stale: plan it again. After applying, call describe_schema to see the result.",
+          "description": "Apply a planned migration: send database and migration_id, the id (mig_...) that plan_migration or set_table_permissions answered. It runs in one transaction and answers the applied migration. A plan that drops data (destructive, send its confirm names) or changes permission rules without the admin scope does not run: the answer is the migration, still planned, with pending_approval {id, status, expires_at}, and a person approves or rejects it in the console. Send reason (up to 500 characters) to tell that person why. Poll with list_pending_approvals until it is approved (the change ran), rejected (read the note) or voided (plan again). A plan made before another migration applied is stale: plan it again. After applying, call describe_schema to see the result.",
           "read_only": false,
           "destructive": true,
           "idempotent": false
