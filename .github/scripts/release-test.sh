@@ -1583,9 +1583,7 @@ if [[ "$(cat "$texts/.github/docs-version")" == *-alpha.* ]]; then
   cp "$work/out/v0.3.0-beta.1/install.sh" "$work/get"
   out="$(switch 0.3.0-beta.1)" && ok || bad "the switch: $out"
   expect_eq "the recorded version" "0.3.0-beta.1" "$(cat "$texts/.github/docs-version")"
-  grep -rqF "0.3.0-alpha.3" "$texts/website/src" "$texts/skills" "$texts/README.md" && bad "a page still names the alpha" || ok
-  grep -q "data-not-live" "$texts/website/src/pages/index.astro" && bad "the landing page still says the command does not work" || ok
-  grep -q 'Until `get.orvano.dev` is live' "$texts/website/src/content/docs/docs/start/install.mdx" && bad "the install page still says it is not live" || ok
+  grep -rqF "$(cat "$root/.github/docs-version")" "$texts/website/src" "$texts/skills" "$texts/README.md" && bad "a page still names the alpha" || ok
   switch --check >/dev/null && ok || bad "--check after the switch"
   # A second run changes nothing, and the next version goes through the same script.
   before="$(texts_sum)"

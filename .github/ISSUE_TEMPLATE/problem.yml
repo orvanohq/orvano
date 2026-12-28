@@ -18,7 +18,7 @@ body:
     attributes:
       label: Orvano version
       description: Instance settings, Updates shows it, and so does `sudo orvano server status`.
-      placeholder: 0.3.0-alpha.3
+      placeholder: 0.3.0-alpha.4
     validations:
       required: true
   - type: dropdown

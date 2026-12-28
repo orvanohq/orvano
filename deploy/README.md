@@ -24,7 +24,7 @@ On a fresh Ubuntu 24.04 or Debian 12 server, one command installs Docker, the CL
 curl -fsSL https://get.orvano.dev | sudo sh
 ```
 
-Until `get.orvano.dev` is live, use the release's own copy, `https://github.com/orvanohq/orvano/releases/download/v<version>/install.sh`. The [install docs](https://orvano.dev/docs/start/install/) cover the questions it asks, the flags for an unattended install, running it again and backups; [Coolify and Dokploy](https://orvano.dev/docs/start/coolify-and-dokploy/) covers a server where a platform owns ports 80 and 443. To test the script itself, run `deploy/install-test.sh ubuntu` (needs Docker, bash and jq; it removes everything it makes).
+For one exact version, use that release's own copy, `https://github.com/orvanohq/orvano/releases/download/v<version>/install.sh`. The [install docs](https://orvano.dev/docs/start/install/) cover the questions it asks, the flags for an unattended install, running it again and backups; [Coolify and Dokploy](https://orvano.dev/docs/start/coolify-and-dokploy/) covers a server where a platform owns ports 80 and 443. To test the script itself, run `deploy/install-test.sh ubuntu` (needs Docker, bash and jq; it removes everything it makes).
 
 The rest of this page is the same stack by hand, from a clone of the repo.
 
@@ -102,7 +102,7 @@ All of them live in `deploy/.env`, which git ignores. The ones you are most like
 |---|---|---|
 | `POSTGRES_PASSWORD` | yes | The password of the bundled Postgres. Letters and digits only, because it goes inside a connection string |
 | `ORVANO_EXECUTOR_TOKEN` | yes | The secret `orvano` and the executor share, 32 characters or more: `openssl rand -base64 32` |
-| `ORVANO_VERSION` | yes | The image tag to run, such as `0.3.0-alpha.3`. `.env.example` in a clone carries `0.3.0-dev` (an image you build yourself); the release bundle carries its own version |
+| `ORVANO_VERSION` | yes | The image tag to run, such as `0.3.0-alpha.4`. `.env.example` in a clone carries `0.3.0-dev` (an image you build yourself); the release bundle carries its own version |
 | `ORVANO_DOMAIN` | no | The domain Caddy serves. Default `localhost` |
 | `ORVANO_MASTER_KEY` | yes, or the file | The master key: base64 of 32 random bytes, from `openssl rand -base64 32` |
 | `ORVANO_MASTER_KEY_FILE` | instead of the key | A path inside the container to a file holding the key, such as a Compose secret |

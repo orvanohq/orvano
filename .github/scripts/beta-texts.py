@@ -52,30 +52,12 @@ PAST = {(DOCS + "operate/compatibility.mdx", "## Breaking changes")}
 # Turns once, from the alpha to the beta: (file, the text before, the text after).
 TURNS = [
     ("README.md",
-     "> **Orvano is in alpha.** Alpha releases are out, and the newest one is older than the code and the docs here ([Known gaps](website/src/content/docs/docs/start/known-gaps.mdx)). Any release may change the API, the settings and the data format, and there is no upgrade path from an alpha. The project reviewed itself against a written [threat model](docs/security/threat-model.md); nobody outside it has tested Orvano yet. Please don't run it with data you care about. A public beta comes next.",
+     "> **Orvano is in alpha.** You can [install it](website/src/content/docs/docs/start/install.mdx) and try it. Any release may change the API, the settings and the data format, there is no upgrade path from an alpha, and [Known gaps](website/src/content/docs/docs/start/known-gaps.mdx) lists what is missing. The project reviewed itself against a written [threat model](docs/security/threat-model.md); nobody outside it has tested Orvano yet. Please don't run it with data you care about. A public beta comes next.",
      "> **Orvano is in public beta.** You can [install it](website/src/content/docs/docs/start/install.mdx) and try it. Any beta may change the API and the settings, and [Known gaps](website/src/content/docs/docs/start/known-gaps.mdx) lists what is missing. Your data moves along with every [upgrade](website/src/content/docs/docs/operate/upgrades.mdx) from one beta to the next. The project reviewed itself against a written [threat model](docs/security/threat-model.md); nobody outside it has tested Orvano yet, so keep a backup and don't run anything you can't afford to lose."),
     ("CONTRIBUTING.md", "Orvano is in **alpha**:", "Orvano is in **public beta**:"),
     ("SECURITY.md", "Orvano is in **alpha**, before its first stable release.", "Orvano is in **public beta**, before its first stable release."),
-    ("website/src/pages/index.astro", '<span class="dot" aria-hidden="true"></span>Pre alpha\n', '<span class="dot" aria-hidden="true"></span>Public beta\n'),
+    ("website/src/pages/index.astro", '<span class="dot" aria-hidden="true"></span>Alpha\n', '<span class="dot" aria-hidden="true"></span>Public beta\n'),
     ("website/src/pages/index.astro", "            The public beta is not out yet.\n", "            Ready to try. A release may still change the API.\n"),
-    ("website/src/pages/index.astro",
-     """            <div class="notice" role="note" data-not-live>
-              <strong>This command does not work yet.</strong> The release it
-              installs has not shipped. Until then,{" "}
-              <a href={`${github}#try-it-from-source`}>
-                run Orvano from source
-              </a>
-              .
-            </div>
-""", ""),
-    (DOCS + "start/install.mdx",
-     "Until `get.orvano.dev` is live, download the script from the release you want instead. The releases so far, up to `0.3.0-alpha.3`, do not carry it, so [install one of those by hand](/docs/start/install-a-release/). From the next release on, each carries its own copy, set to that version:",
-     "That installs the newest release. To install one exact version, download the script from that release instead. Each carries its own copy, set to that version:"),
-    (DOCS + "operate/compatibility.mdx",
-     "These docs describe the next release. `@orvano/cli`, `Orvano.Sdk` and the images `orvano-caddy` and `orvano-runtime-*` come out with it for the first time.\n\n", ""),
-    (DOCS + "start/known-gaps.mdx",
-     "## The newest release is older than these docs\n\nThese docs describe the next release. The newest one you can install today, `0.3.0-alpha.3`, has projects, sign in, members, keys, the database, the SDKs for TypeScript, Dart, Flutter and Next.js, the first MCP tools and the first commands of the CLI. It does not have storage, realtime, functions, sites, webhooks, topic emails, logs, approvals, backups, deploys from GitHub, several databases, the C# SDK, `orvano server` or the install script. They all come with the next release.\n\n## In the version these docs describe\n",
-     "## In this version\n"),
     (DOCS + "operate/upgrades.mdx",
      "Until the first beta, Orvano may still rebuild a database schema's first migration instead of adding a new one. An upgrade between two alpha versions across such a change is refused",
      "From the first beta on, every schema change adds a migration, and every upgrade from a beta or later runs in place. The alpha versions before it did not promise that: an upgrade that starts from one can be refused"),

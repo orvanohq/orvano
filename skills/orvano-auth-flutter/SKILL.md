@@ -17,10 +17,10 @@ The `orvano_flutter` package wraps the `orvano` Dart SDK for a Flutter app on iO
 
 ## Before you write code
 
-1. Add the package at the server's release, and always name the version: pub.dev also holds an old `0.2.0` from before the first release, which a plain `flutter pub add orvano_flutter` picks. Replace `0.3.0-alpha.3` with the release (`orvano --version` prints the CLI's):
+1. Add the package at the server's release, and always name the version: pub.dev also holds an old `0.2.0` from before the first release, which a plain `flutter pub add orvano_flutter` picks. Replace `0.3.0-alpha.4` with the release (`orvano --version` prints the CLI's):
 
 ```bash
-flutter pub add "orvano_flutter:0.3.0-alpha.3"
+flutter pub add "orvano_flutter:0.3.0-alpha.4"
 ```
 
 Add only `orvano_flutter`: it exports everything `package:orvano/orvano.dart` does and never the server library, since an app holds no key.
