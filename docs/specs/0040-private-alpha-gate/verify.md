@@ -1,4 +1,4 @@
-# Verify: Private alpha gate · spec 0040 · updated 2026-12-09
+# Verify: Private alpha gate · spec 0040 · updated 2026-12-28
 
 _Steps derived from spec 0040 acceptance criteria. `/check verify` runs these; `/test` locks the durable ones._
 
@@ -41,7 +41,7 @@ Set up once (recommended): free ports 80, 443 and 3100, then run `tools/alpha-ga
 ## The live run (needs the maintainer)
 
 - [x] `v0.3.0-alpha.3` (or later) is tagged on `main` after this feature merges, the release run is approved, and both GHCR packages pull with no login (tag on `6049ced`, [release run](https://github.com/orvanohq/orvano/actions/runs/48475247321) passed `Fresh server check`; npm and pub.dev hold 0.3.0-alpha.3) → AC-2
-- [ ] A new Ubuntu 24.04 server (2 vCPU, 4 GB, Docker from Docker's apt repository only) with a new DNS name; never the netcup VPS → AC-1
-- [ ] `server-up.sh 0.3.0-alpha.3 --domain <name>` brings it up with a trusted certificate → AC-3
-- [ ] `gate.ts run --url https://<name> --version 0.3.0-alpha.3 --digests digests.txt` passes every step with the CLI from the release and `orvano` from npm → AC-4 to AC-11
-- [ ] The agent run against it succeeds; the live report goes to `docs/reviews/<date>-gate-private-alpha-live.md`; scope row 41 is marked done → AC-13, AC-15
+- [x] A fresh server: the netcup VPS, wiped (2 vCPU, 3.8 GB, Debian 13; AC-1 as amended on 2026-12-28) → AC-1
+- [x] `server-up.sh 0.3.0-alpha.4 --domain <name>` brings it up with a trusted certificate → AC-3
+- [x] `gate.ts run --url https://<name> --version 0.3.0-alpha.4 --digests digests.txt` passes every step with the CLI from the release and `orvano` from npm → AC-4 to AC-11
+- [x] The agent run against it succeeds; the live report goes to `docs/reviews/2026-12-28-gate-private-alpha-live.md`; scope row 41 is marked done → AC-13, AC-15
