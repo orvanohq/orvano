@@ -221,27 +221,14 @@ test.describe("AC-2 and AC-5: what it says is true", () => {
     expect(storage).toContain("in an S3 compatible bucket instead");
   });
 
-  // Two states and nothing between them (spec 0102, AC-17): .github/scripts/beta-texts.py turns both pages at once.
-  test("says whether the beta is out, and so does the install page", async ({
-    page,
-  }) => {
+  // .github/scripts/beta-texts.py turns this with the first beta (spec 0102, AC-17).
+  test("says whether the beta is out", async ({ page }) => {
     await page.goto("/");
-    const note = page.locator("#install [data-not-live]");
-    const install = docsWords("start/install");
-    const notLive = "Until get.orvano.dev is live";
-    if (/-alpha\./.test(namedRelease)) {
-      await expect(page.locator(".status")).toHaveText(
-        /Pre alpha\s+The public beta is not out yet\./,
-      );
-      await expect(note).toContainText("This command does not work yet.");
-      expect(install).toContain(notLive);
-    } else {
-      await expect(page.locator(".status")).toHaveText(
-        /Public beta\s+Ready to try\. A release may still change the API\./,
-      );
-      await expect(note).toHaveCount(0);
-      expect(install).not.toContain(notLive);
-    }
+    await expect(page.locator(".status")).toHaveText(
+      /-alpha\./.test(namedRelease)
+        ? /Alpha\s+The public beta is not out yet\./
+        : /Public beta\s+Ready to try\. A release may still change the API\./,
+    );
   });
 });
 
@@ -328,18 +315,6 @@ test.describe("AC-3, AC-4 and AC-7: commands match the docs", () => {
         parts.join(" + "),
       ).toHaveLength(1);
     }
-  });
-
-  test("both pages agree on whether the install command is live", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    const docsSayNotLive = docsPage("start/install").includes(
-      "Until `get.orvano.dev` is live",
-    );
-    await expect(page.locator("[data-not-live]")).toHaveCount(
-      docsSayNotLive ? 1 : 0,
-    );
   });
 });
 

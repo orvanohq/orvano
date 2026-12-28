@@ -166,7 +166,7 @@ Publish a version made only for this, `0.0.0-bootstrap.1`, never the one you are
 7. Read `Gate app` (spec 0102). It starts after `Publish`: it installs the release on a runner the way a user does, then runs the whole gate against it, with the todo app from npm, an agent's change over MCP and a Flutter app from pub.dev. Its report is the artifact `alpha-gate-<version>`. If it is red, the release is out and cannot be taken back: do not point `get.orvano.dev` at it and do not switch the texts, and fix forward (*After a bad release*). It runs on `http://localhost`, so for the first release of a kind also do the live run on a fresh server with a domain (`tools/alpha-gate/README.md`, spec 0040). Add what either finds to [Known gaps](website/src/content/docs/docs/start/known-gaps.mdx).
 
 8. Until the first stable release, point `get.orvano.dev` at this release's `install.sh` (one time setup step 14), then check it: `curl -fsSL https://get.orvano.dev | grep '^ORVANO_INSTALL_VERSION='` prints this version.
-9. From the first beta on, switch the texts to this version (*The first public beta*, step 8).
+9. From the first beta on, switch the texts to this version (*The first public beta*, step 9), then publish the docs site again (step 10).
 
 Push one tag at a time, and wait for its run to finish. GitHub keeps only one waiting run per concurrency group, so a third tag pushed while one runs and one waits replaces the waiting one.
 
@@ -187,31 +187,36 @@ Everything the repo needs is in place (spec [0102](docs/specs/0102-public-beta/i
 
 The recommended version is **`v0.3.0-beta.1`**, after one rehearsal as **`v0.3.0-alpha.4`**. The rehearsal is worth its time: the signing, the CLI channels, C#, the install script and the gate have never run on a real tag, and a version number cannot be used twice. From the first beta tag on every shipped migration is frozen, so a schema mistake the rehearsal finds is still cheap to fix.
 
-1. **Finish the one time setup.** Done on 2026-12-27, except `get.orvano.dev` (step 6 below). The model key, the NuGet policy, the npm trusted publishers and the winget token are first used by steps 2 and 3 below, so a mistake in one of them shows there.
-   - *Check*: `.github/scripts/release-ready.sh all` says `ready`. Its lines that start with `later:` belong to steps 3 and 6.
+1. **Finish the one time setup.** Done on 2026-12-27, except `get.orvano.dev` (step 4 below). The model key, the NuGet policy, the npm trusted publishers and the winget token are first used by steps 2 and 3 below, so a mistake in one of them shows there.
+   - *Check*: `.github/scripts/release-ready.sh all` says `ready`. Its lines that start with `later:` belong to steps 3 and 4.
 2. **Run `Skills eval`** on `main`'s tip and wait for it (*Cut a release*, step 2). Merge nothing until the tag is pushed, since the tag must be on that commit.
    - *Check*: the run is green and its summary has a row for every skill and the build gate.
 3. **Rehearse with `v0.3.0-alpha.4`** (*Cut a release*, steps 3 to 7). While the run waits at `Publish`, set the new image packages public: `orvano-caddy`, `orvano-runtime-node22`, `orvano-runtime-dart3` and `orvano-runtime-dotnet10`, each linked to this repository with write access.
-   - *Check*: `Publish`, `Fresh server check` and `Gate app` are green, and `release-ready.sh all` has no line about an image.
-4. **Do the live run, then install it like a user**, one after the other on one fresh server with a domain. The gate claims the server itself, so it cannot run on one the install script set up.
+   - *Check*: `Publish`, `Fresh server check` and `Gate app` are green, and `release-ready.sh all` has no line about an image. Done on 2026-12-28. The four packages were public already; winget refused the package, because its page on `orvano.dev` did not exist (step 4).
+4. **Publish the docs site**, before the beta tag. The CLI's packages link to `https://orvano.dev/docs/cli/quickstart/`, and winget refuses a package whose page does not answer. No workflow publishes the site yet, so do it by hand, in this order:
+   1. Point `get.orvano.dev` at `v0.3.0-alpha.4`'s `install.sh` (one time setup, step 14). The landing page's install command uses it.
+   2. Build the site from `main` and publish `website/dist` to the Cloudflare project that serves `orvano.dev`.
+   3. Have winget check its pull request again: closing and reopening it should start its checks.
+   - *Check*: `curl -fsSL https://get.orvano.dev | grep '^ORVANO_INSTALL_VERSION='` prints `0.3.0-alpha.4`, `https://orvano.dev/docs/cli/quickstart/` opens, and the winget pull request loses its `URL-Validation-Error` label.
+5. **Do the live run, then install it like a user**, one after the other on one fresh server with a domain. The gate claims the server itself, so it cannot run on one the install script set up.
    - First the gate, as [its README](tools/alpha-gate/README.md) says, with `server-up.sh`. Copy the report, then run `bash server-up.sh --reset`.
-   - Then the release's own install script, on the same server: `curl -fsSL https://github.com/orvanohq/orvano/releases/download/v0.3.0-alpha.4/install.sh | sudo sh`. Try `sudo orvano server status` and `sudo orvano server backup`, and open the Flutter sample (`examples/flutter`) against it on a real phone; no machine does that for you. Keep this server for step 5.
+   - Then the release's own install script, on the same server: `curl -fsSL https://github.com/orvanohq/orvano/releases/download/v0.3.0-alpha.4/install.sh | sudo sh`. Try `sudo orvano server status` and `sudo orvano server backup`, and open the Flutter sample (`examples/flutter`) against it on a real phone; no machine does that for you. Keep this server for step 6.
    - *Check*: the report says passed, and `server status` says every service is healthy. Commit it as the README says; that closes feature 41.
    - Something is wrong: fix it on `main` and rehearse again with the next alpha.
-5. **Tag `v0.3.0-beta.1`** the same way, with a new `Skills eval` run on the commit you tag. Once it is out, upgrade the server of step 4, the CLI first: `curl -fsSL https://github.com/orvanohq/orvano/releases/download/v0.3.0-beta.1/install.sh | sudo sh -s -- --no-init`, then `sudo orvano server upgrade`. It works if no baseline changed since the alpha; if one did, it refuses and changes nothing.
+6. **Tag `v0.3.0-beta.1`** the same way, with a new `Skills eval` run on the commit you tag. Once it is out, upgrade the server of step 5, the CLI first: `curl -fsSL https://github.com/orvanohq/orvano/releases/download/v0.3.0-beta.1/install.sh | sudo sh -s -- --no-init`, then `sudo orvano server upgrade`. It works if no baseline changed since the alpha; if one did, it refuses and changes nothing.
    - *Check*: the three jobs are green, the release page shows the notes' opening and ten assets, and `sudo orvano server status` says `0.3.0-beta.1`.
-6. **Point `get.orvano.dev`** at the release's `install.sh` (one time setup, step 14).
+7. **Point `get.orvano.dev`** at the release's `install.sh` (one time setup, step 14).
    - *Check*: `curl -fsSL https://get.orvano.dev | grep '^ORVANO_INSTALL_VERSION='` prints `0.3.0-beta.1`.
-7. **Move npm's `latest`** for the SDK, which still names an old alpha, so that a plain `npm install orvano` is not a trap: `npm dist-tag add orvano@0.3.0-beta.1 latest`. Do it again after each beta. pub.dev has no such tag, so its pages keep telling people to name the version.
+8. **Move npm's `latest`** for the SDK, which still names an old alpha, so that a plain `npm install orvano` is not a trap: `npm dist-tag add orvano@0.3.0-beta.1 latest`. Do it again after each beta. pub.dev has no such tag, so its pages keep telling people to name the version.
    - *Check*: `npm view orvano dist-tags`.
-8. **Switch the texts.** On a branch, run `.github/scripts/beta-texts.py 0.3.0-beta.1`. It refuses unless the release is out and `get.orvano.dev` serves it. It changes the landing page, the install page, the README, `CONTRIBUTING.md`, `SECURITY.md`, the SDK pages and the skills together. Read `git diff`, open a pull request and merge it.
+9. **Switch the texts.** On a branch, run `.github/scripts/beta-texts.py 0.3.0-beta.1`. It refuses unless the release is out and `get.orvano.dev` serves it. It changes the landing page, the install page, the README, `CONTRIBUTING.md`, `SECURITY.md`, the SDK pages and the skills together. Read `git diff`, open a pull request and merge it.
    - *Check*: CI is green; `beta-texts.py --check` says every text names `0.3.0-beta.1`.
-9. **Publish the docs site.** No workflow does that yet, and the site that is up is an old build. Until it is replaced, `orvano.dev` says the wrong thing, so do not announce before this is done.
+10. **Publish the docs site again**, the way step 4 does, now that its texts say beta. Until then `orvano.dev` still says alpha, so do not announce before this is done.
    - *Check*: the landing page says *Public beta*, and `https://orvano.dev/docs/start/feedback/` opens.
-10. **Try it as a stranger**: a new server, only the landing page's command, then `/docs/start/first-app/`. Then say it is out.
+11. **Try it as a stranger**: a new server, only the landing page's command, then `/docs/start/first-app/`. Then say it is out.
     - *Check*: [the issue chooser](https://github.com/orvanohq/orvano/issues/new/choose) shows two forms and two links and no blank issue.
 
-**A later beta** needs steps 2, 5, 6, 7 and 8, and an entry in [Breaking changes](website/src/content/docs/docs/operate/compatibility.mdx#breaking-changes) for everything it breaks, written in the pull request that breaks it. Put the same list at the top of the release notes.
+**A later beta** needs steps 2, 6, 7, 8, 9 and 10, and an entry in [Breaking changes](website/src/content/docs/docs/operate/compatibility.mdx#breaking-changes) for everything it breaks, written in the pull request that breaks it. Put the same list at the top of the release notes.
 
 **The first stable release** needs texts of its own: `beta-texts.py` refuses it on purpose.
 

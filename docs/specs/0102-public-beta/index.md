@@ -128,7 +128,7 @@ There is no switch to skip the check. When an EF Core or Npgsql update writes th
 3. computes every new file in memory, and stops with the file and text named if anything is missing;
 4. writes them all, then `.github/docs-version`.
 
-`--check` compares the files with `.github/docs-version` and runs in `release-test.sh`, and `ci-changes.sh` runs that job when a page, a skill or one of the listed files changes. It fails on a release number outside the lists and, once the switch was made, on "in alpha" and "pre alpha". `landing.spec.ts` accepts exactly two states: both pages say the install command is not live yet, or neither does.
+`--check` compares the files with `.github/docs-version` and runs in `release-test.sh`, and `ci-changes.sh` runs that job when a page, a skill or one of the listed files changes. It fails on a release number outside the lists and, once the switch was made, on "in alpha" and "pre alpha". `landing.spec.ts` accepts exactly two states of the landing page's status: alpha, or public beta. (Changed on 2026-12-28: the rehearsal `0.3.0-alpha.4` carries everything the docs describe, so the notes that the install command is not live and that the release is older than the docs went with it, not with the beta.)
 
 **Value sourcing**:
 
@@ -204,7 +204,7 @@ Tracer Bullet: first the path a stranger takes, end to end and proven, then the 
 - A schema mistake that ships in a beta is corrected by another migration, never by a clean rewrite.
 - A tag's run takes about 15 minutes longer, and a dry run builds the three images once more.
 - The gate runs after `Publish`, so a broken beta can be public for some minutes. Running it before would test images nobody can pull yet, which the smoke test already does.
-- The docs inside the first beta's own image (the MCP docs tools) still say the install command is not live, because the texts change only after the release is out. The next beta carries them.
+- The docs inside the first beta's own image (the MCP docs tools) still name `0.3.0-alpha.4`, because the texts change only after the release is out. The next beta carries them.
 - Issues only: a question sits beside the bugs. Discussions can be turned on later.
 
 **Neutral**:
@@ -212,7 +212,7 @@ Tracer Bullet: first the path a stranger takes, end to end and proven, then the 
 
 ## Follow-up
 
-- [ ] Deploy `website/` to `orvano.dev` (feature 90, the maintainer's later piece). The beta's links work without it, because they go to GitHub.
+- [ ] Deploy `website/` to `orvano.dev` (feature 90, the maintainer's later piece). The release notes' links work without it, because they go to GitHub. The CLI's packages link to the site, and winget refused `0.3.0-alpha.4` because that page did not exist, so the site is published by hand before the beta tag (`RELEASING.md`, *The first public beta*, step 4).
 - [ ] A breaking change check on `contract/` against the last release (feature 101).
 - [ ] Field descriptions in the API reference.
 - [ ] Code signing for the CLI on macOS and Windows (needs paid certificates).

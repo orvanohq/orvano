@@ -114,7 +114,7 @@ const image = new URL(socialCard.path, Astro.site).href;
         <div class="hero-text">
           <p class="status">
             <span class="badge waiting">
-              <span class="dot" aria-hidden="true"></span>Pre alpha
+              <span class="dot" aria-hidden="true"></span>Alpha
             </span>{" "}
             The public beta is not out yet.
           </p>
@@ -229,14 +229,6 @@ const image = new URL(socialCard.path, Astro.site).href;
             </p>
           </div>
           <div class="stack">
-            <div class="notice" role="note" data-not-live>
-              <strong>This command does not work yet.</strong> The release it
-              installs has not shipped. Until then,{" "}
-              <a href={`${github}#try-it-from-source`}>
-                run Orvano from source
-              </a>
-              .
-            </div>
             <Command
               name="Install command"
               target="Terminal"

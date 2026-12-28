@@ -564,23 +564,6 @@ h3 {
   overflow-wrap: anywhere;
 }
 
-.notice {
-  padding: var(--space-3) var(--space-4);
-  background: var(--warning-subtle);
-  border-radius: var(--radius-md);
-  color: var(--ink);
-  font-size: var(--text-body);
-  line-height: var(--text-body--line-height);
-}
-
-.notice strong {
-  font-weight: 600;
-}
-
-.notice a {
-  color: var(--ink);
-}
-
 .needs {
   display: grid;
   border-top: 1px solid var(--border);
