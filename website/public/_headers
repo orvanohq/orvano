@@ -1,0 +1,6 @@
+# Cloudflare sends these with every page of orvano.dev. It reads this file at upload and never serves it.
+/*
+  Content-Security-Policy: base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
