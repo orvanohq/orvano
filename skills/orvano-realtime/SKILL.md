@@ -30,7 +30,21 @@ Use `orvano-permissions` for the table and bucket read rules that decide which e
 
 A `db.<database>.<table>` filter is an object of 1 to 8 columns, each compared for equality, all of which must hold. It only narrows what the rules already let the user see. A filter on any other channel, or a bad channel name, throws at once and sends nothing. A table that does not exist and a table closed to the user answer the same: `realtime.channel_not_found`.
 
-Row events: db.row.created carries the row, db.row.updated the row and `changed` (the columns that changed), db.row.deleted only the row's `id`, and db.row.left tells a subscriber that a row moved to an owner they cannot read. An event over 64 KiB comes with only the `id` and `truncated` true: read the row with the Rows API. A row deleted or cleared by a relation's `on_delete` writes no event.
+The row of a row event is inside its `data`, under `row`. It is `event.data.row`, never `event.data` itself:
+
+```json
+{
+  "id": "evt_01jf8k2m4q0000000000000000",
+  "type": "db.row.created",
+  "topic": "db.default.notes.created",
+  "data": {
+    "table": "notes",
+    "row": { "id": "0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b", "title": "Buy milk" }
+  }
+}
+```
+
+`row` holds every column on db.row.created and db.row.updated, which adds `changed` (the columns that changed) beside it. It holds only the `id` on db.row.deleted, on db.row.left (the row moved to an owner this subscriber cannot read) and on an event over 64 KiB, which has `truncated` true: read that row with the Rows API. A file event has the file under `file` the same way, but a deleted file only `file_id`, `bucket` and `bucket_id`. A row deleted or cleared by a relation's `on_delete` writes no event.
 
 A room name is 1 to 8 segments joined by dots, each 1 to 64 letters, digits, `_` or `-`, at most 128 characters, such as `doc.42` or `lobby`. Rooms belong to one project and live only in the server's memory.
 
@@ -70,9 +84,11 @@ const notes = client.realtime.channel("db.default.notes", {
   filter: { done: false },
 });
 
-// Callbacks: each `on` answers a function that removes the listener.
+// Callbacks: each `on` answers a function that removes the listener. A row event's data is { table, row }: the row
+// is event.data.row, not event.data. A deleted row holds only its id.
 notes.on("event", (event) => {
-  console.log(`${event.type} ${event.id}`, event.data);
+  const { row } = event.data as { row: { id: string; title?: string } };
+  console.log(`${event.type} ${row.id} ${row.title ?? ""}`);
 });
 // After a drop the client resumes; when the server could not replay what was missed, fetch the list again.
 notes.on("resync", (reason) => {
@@ -292,6 +308,7 @@ For the wire protocol, read `get_doc realtime/index`; for resume details, `get_d
 
 ## Common mistakes
 
+- Reading the row from `event.data`. The row is `event.data.row`. In TypeScript `data` is `unknown`, so a cast to the row's type builds without an error, and the screen then shows an empty item or nothing.
 - Fetching before the channel is `subscribed`, or never fetching again on `resync`. Rows written in between, or while the connection was gone, are then missing from the screen.
 - Not closing channels. Close each channel when its screen goes away (`close` in TypeScript, `dispose` in Flutter), use the React hooks, or dispose the client; otherwise subscriptions pile up toward the 100 per connection.
 - Expecting events for a table whose read rules exclude the user, or opening the rules wider just to get events. Events follow the read rules; fix the rules for the screen's real audience.

@@ -28,9 +28,11 @@ const notes = client.realtime.channel("db.default.notes", {
   filter: { done: false },
 });
 
-// Callbacks: each `on` answers a function that removes the listener.
+// Callbacks: each `on` answers a function that removes the listener. A row event's data is { table, row }: the row
+// is event.data.row, not event.data. A deleted row holds only its id.
 notes.on("event", (event) => {
-  console.log(`${event.type} ${event.id}`, event.data);
+  const { row } = event.data as { row: { id: string; title?: string } };
+  console.log(`${event.type} ${row.id} ${row.title ?? ""}`);
 });
 // After a drop the client resumes; when the server could not replay what was missed, fetch the list again.
 notes.on("resync", (reason) => {
