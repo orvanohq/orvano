@@ -285,7 +285,7 @@ Tracer Bullet: one scenario end to end through runner, agent, checks, results an
 - [x] Feature 80: add `scenarios/reference-app/` (`skill: null`) and run it with `--only reference-app`. Done in [spec 0086](../0086-agent-build-gate/index.md), as a gate scenario that runs in every full run.
 - [ ] An executor for the test server (or a Compose backend) so the functions scenario can deploy and call its function; enroll it with the v1.0 gate work, when site and function deploys join the agent build test.
 - [ ] Keep the model key out of the agent's process: a runner side forwarding proxy (`ANTHROPIC_BASE_URL`) that adds the key.
-- [ ] `orvano-functions`: its `orvano.json` sample has no `"version": 1`, which the schema requires; found while writing the functions scenario's golden solution.
-- [ ] `orvano-realtime`: show that a row event's `data` is `{ table, row }`, so an app reads `event.data.row`.
+- [x] `orvano-functions`: its `orvano.json` sample has no `"version": 1`, which the schema requires; found while writing the functions scenario's golden solution. Fixed 2026-12-28.
+- [x] `orvano-realtime`: show that a row event's `data` is `{ table, row }`, so an app reads `event.data.row`. Fixed 2026-12-28, after the first full run in CI failed `realtime` twice at `live_update`.
 - [ ] Skill lift: the first real runs passed `quickstart` in about 10 turns, and also built the same working app with the skill removed (failing only `skill_used`). A scenario whose task the agent finishes without its skill does not show the skill helps. Add a "without the skill" baseline run per scenario, and harden tasks where it passes, so each scenario needs what only its skill says.
 - [ ] Discovery: a scenario variant whose prompt does not name the skill, to test that its description brings the agent to it.

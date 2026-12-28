@@ -222,6 +222,7 @@ Set the rule in `orvano.json` and apply it with a person's login, or ask the per
 
 ```json
 {
+  "version": 1,
   "functions": {
     "hello": {
       "runtime": "node22",
