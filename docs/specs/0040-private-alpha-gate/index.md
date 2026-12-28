@@ -1,7 +1,7 @@
 # 0040. Private alpha gate: a repeatable gate run that brings a tagged release up on a fresh server, runs the typed todo sample against it from the published packages, and has an agent add a column over MCP
 
 **Date**: 2026-12-09
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -19,7 +19,7 @@ This spec closes Phase 1. It defines exactly what "a todo app on a fresh server"
 
 *The fresh server and the release*
 
-- **AC-1**: A **fresh server** is a newly created Linux machine: Ubuntu 24.04 LTS, at least 2 vCPU, 4 GB memory and 40 GB disk, with Docker Engine and the Compose v2 plugin from Docker's own apt repository and nothing else installed or configured, ports 22, 80 and 443 open, and a DNS name (an `A` record, plus `AAAA` when the machine has IPv6) made for this run and pointing only at it. It has never run Orvano. The netcup VPS that runs the Orvano test instance and Appwrite is never the fresh server.
+- **AC-1**: A **fresh server** is a newly created Linux machine: Ubuntu 24.04 LTS, at least 2 vCPU, 4 GB memory and 40 GB disk, with Docker Engine and the Compose v2 plugin from Docker's own apt repository and nothing else installed or configured, ports 22, 80 and 443 open, and a DNS name (an `A` record, plus `AAAA` when the machine has IPv6) made for this run and pointing only at it. It has never run Orvano. The netcup VPS that runs the Orvano test instance and Appwrite is never the fresh server. *Amended 2026-12-28*: Appwrite is gone from that VPS, and the maintainer chose to wipe it and use it (Debian 13). A wiped server counts when no Orvano container, volume, network, image, folder or command is left on it and the report says so, because the release run's `Gate app` job passes the same steps on a new Ubuntu machine for every tag.
 - **AC-2**: The gate runs a **tagged release** that contains every Phase 1 feature: `v0.3.0-alpha.3` or a later `0.3.0-alpha.N`, tagged on `main` after this feature merges and published by the release workflow (spec 0029), with both GHCR packages public so the server pulls with no login. `v0.3.0-alpha.2` is not eligible, because it predates the rows API for agents, typed models, the CLI `types` command and MCP. A gate run names its version, and the report records the image digests the server pulled.
 - **AC-3**: `tools/alpha-gate/server-up.sh <version> --domain <name>` runs on the fresh server as a user in the `docker` group and does only what [Install a release](https://orvano.dev/docs/start/install-a-release/) says:
   1. checks that `docker`, `docker compose` (v2), `curl`, `openssl` and `sha256sum` (or `shasum`) exist, and for a real domain that it resolves (`getent hosts`) and that ports 80 and 443 are free (on `http://localhost` only port 80, the one port published there, spec 0102);
@@ -177,7 +177,7 @@ Tracer Bullet: the thinnest whole run first (local stack, claim, CLI, migrate, t
 
 **Neutral**:
 - A new private workspace package (`@orvano/alpha-gate`), so the `orvano` image's install layer copies one more `package.json`.
-- The netcup instance stays as it is.
+- The netcup instance stays as it is (until 2026-12-28, when it was wiped for the live run, AC-1).
 
 ## Follow-up
 
