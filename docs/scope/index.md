@@ -126,6 +126,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 103 | Console on Vite | M9 | done |
 | 104 | Multiple databases | M9 | done |
 | 105 | Security follow-ups | M10 | done |
+| 106 | Cloudflare deploys | M11 | in-progress |
 
 ## Areas
 
@@ -146,7 +147,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 6 of 6 done
 - [Console](console.md): features 5, 103, 86 to 89 · 6 of 6 done
 - [Docs](docs.md): features 6, 90, 91, 92 · 3 of 4 done
-- [Operations & release](operations.md): features 40, 41, 93 to 101, 105 · 9 of 12 done
+- [Operations & release](operations.md): features 40, 41, 93 to 101, 105, 106 · 9 of 13 done
 
 ## Planning notes
 

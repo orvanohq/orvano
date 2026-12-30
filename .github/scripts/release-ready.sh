@@ -68,6 +68,27 @@ check_admin() {
   else
     miss "there is no skills-eval environment, so no tag can pass Check the tag: RELEASING.md, one time setup, step 13"
   fi
+  check_cloudflare website branch:main CLOUDFLARE_ACCOUNT_ID 16 "the docs site" "$environments"
+  check_cloudflare install-link 'tag:v*' CLOUDFLARE_ZONE_ID 14 "get.orvano.dev" "$environments"
+}
+
+# The two Cloudflare environments (spec 0103). A release works without them, so what is missing is only said. One that
+# is open to more than its one branch or tag is a miss: anyone who can push a branch could read its token.
+check_cloudflare() { # environment, the only branch or tag it may allow, its ID secret, setup step, what it moves, environments
+  local allowed secrets name
+  if ! grep -qx "$1" <<<"$6"; then
+    echo "later: there is no $1 environment, so $5 is updated by hand (RELEASING.md, one time setup, step $4)."
+    return
+  fi
+  allowed="$(gh api "repos/$repo/environments/$1" --jq '.deployment_branch_policy.custom_branch_policies // false')" &&
+    [[ "$allowed" == true ]] &&
+    allowed="$(gh api "repos/$repo/environments/$1/deployment-branch-policies" --jq '.branch_policies[] | .type + ":" + .name')" ||
+    allowed=""
+  [[ "$allowed" == "$2" ]] || miss "the $1 environment must allow ${2/:/ } and nothing else, and it allows ${allowed:-every branch and tag}: RELEASING.md, one time setup, step $4"
+  secrets="$(gh secret list --repo "$repo" --env "$1" --json name --jq '.[].name')" || { miss "gh could not list the names of the $1 environment's secrets"; return; }
+  for name in CLOUDFLARE_API_TOKEN "$3"; do
+    grep -qx "$name" <<<"$secrets" || echo "later: the $1 environment has no secret $name, so $5 is updated by hand (RELEASING.md, one time setup, step $4)."
+  done
 }
 
 # Not a miss: these are done during or after the release.
@@ -79,7 +100,7 @@ later_notes() {
     [[ "$code" == 200 ]] || echo "later: ghcr.io/orvanohq/$image is not public yet ($code). It is made while the images build; set it public while the run waits at Publish (RELEASING.md, one time setup, step 3)."
   done
   code="$(status_of https://get.orvano.dev)"
-  [[ "$code" == 200 ]] || echo "later: get.orvano.dev does not answer an install script ($code). Point it at the release once it is out (RELEASING.md, one time setup, step 14)."
+  [[ "$code" == 200 ]] || echo "later: get.orvano.dev does not answer an install script ($code). Install link points it at the release once it is out, or you do (RELEASING.md, one time setup, step 14)."
 }
 
 case "${1:-}" in

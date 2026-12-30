@@ -3,8 +3,10 @@
 # "release" environment for a reviewer. After approval it promotes the images to their version tags and signs their
 # digests, publishes npm (with provenance), pub.dev and NuGet through OIDC, attests the release files and creates the
 # GitHub Release, updates the CLI's Homebrew tap and Scoop bucket and opens its winget pull request (spec 0077, with
-# the only two stored secrets, both in the "release" environment), checks that a fresh server can verify, pull
-# and run it, and runs the whole alpha gate against it (spec 0102). Spec 0096: each image carries an SBOM and provenance, and signing and attesting need no stored secret.
+# the two secrets of the "release" environment), checks that a fresh server can verify, pull and run it, and runs the
+# whole alpha gate against it (spec 0102). When all of that passed it points get.orvano.dev at the release's install
+# script (spec 0103, with the two secrets of the "install-link" environment). No other secret is stored. Spec 0096: each
+# image carries an SBOM and provenance, and signing and attesting need no stored secret.
 #
 # A manual run (version input) and a pull request that changes the release files are dry runs: the same builds and
 # publish dry runs with nothing pushed or published (the images go only to a registry on the runner, signed there with
@@ -25,6 +27,8 @@ on:
     paths:
       - .github/workflows/release.yml
       - .github/scripts/release-*
+      - .github/scripts/install-link.py
+      - .github/scripts/cloudflare_api.py
       - cli/npm/**
       - templates/**
       - tools/alpha-gate/**
@@ -1055,6 +1059,36 @@ jobs:
         run: |
           sudo ss -ltnp || true
           docker compose -p orvano-gate logs --no-color --tail 300 || true
+
+  # The install command follows the release only now, when a fresh server and the gate have shown that it works. Only for
+  # a version that moves the CLI channels, never to a lower one, and never in a dry run (its needs are skipped there too).
+  # The job installs nothing and runs only the tag's own scripts. RELEASING.md, one time setup, step 14.
+  install-link:
+    name: Install link
+    needs: [prepare, publish, fresh-server, alpha-gate]
+    if: ${{ needs.prepare.outputs.dry_run == 'false' && needs.prepare.outputs.cli_channels == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: install-link
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The only step that reads the two Cloudflare values.
+      - name: Point get.orvano.dev at this release
+        id: move
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          INSTALL_LINK_SKIP: ${{ vars.INSTALL_LINK_SKIP }}
+        run: .github/scripts/install-link.py move "$VERSION"
+      - name: Check what get.orvano.dev serves
+        if: ${{ steps.move.outputs.state == 'moved' || steps.move.outputs.state == 'current' }}
+        run: .github/scripts/install-link.py check "$VERSION"
 
   # The same gate before a release, on images, a CLI and packages built from this checkout.
   alpha-gate-dry-run:
