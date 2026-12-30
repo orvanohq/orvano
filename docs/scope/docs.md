@@ -18,7 +18,7 @@ Spec [0004](../specs/0004-docs-site-skeleton/index.md) · code in `website/`, `.
 
 ## M9 (Phase 3: Launch)
 
-### 90. Docs site complete · in-progress
+### 90. Docs site complete · done
 The full public docs: structure, search and a generated API reference.
 **Done when:** the docs cover every v1 feature in a clear structure; search works; the API reference is generated from the contract; the site is live at `orvano.dev/docs`.
 Spec [0099](../specs/0099-docs-site-complete/index.md) · code in `website/`, `tools/Orvano.SdkGen/Reference/`
@@ -29,7 +29,7 @@ Spec [0099](../specs/0099-docs-site-complete/index.md) · code in `website/`, `t
   - [x] Search and link tests, inside the docs and from the code that links to them (AC-13 to AC-15, AC-24, AC-25)
   - [x] Content: every wrong, stale and thin page, first app, settings, and lists compared with the code (AC-16 to AC-23)
 - [x] Verify it: `/check verify docs site complete`
-- [ ] Live at `orvano.dev/docs`: left open on purpose. No workflow deploys `website/` yet, because it needs a Cloudflare token only the maintainer can create, so the deploy is its own later piece
+- [x] Live at `orvano.dev/docs`: published by hand on 2026-12-28 and 2026-12-30; a workflow publishes it from feature 106 (spec [0103](../specs/0103-cloudflare-deploys/index.md)) on
 
 ### 91. Machine readable docs · done
 Docs an agent can read whole and trust.

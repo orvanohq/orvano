@@ -1,7 +1,7 @@
 # 0099. Docs site complete: a regrouped sidebar, an API reference generated from the contract, tested search and links, and every v1 feature on a page that is true
 
 **Date**: 2026-12-22
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -220,6 +220,6 @@ Tracer Bullet: one generated page through every layer first, then the rest.
 
 ## Follow-up
 
-- [ ] Put the site live at `orvano.dev/docs`: a deploy workflow, which needs a Cloudflare token only the maintainer can create. It also serves `.md` as `text/markdown; charset=utf-8` and `.txt` as `text/plain; charset=utf-8` (spec 0085).
+- [x] Put the site live at `orvano.dev/docs`: published by hand on 2026-12-28 and again on 2026-12-30, and by a workflow from spec [0103](../0103-cloudflare-deploys/index.md) on, which needs a Cloudflare token only the maintainer can create. The workflow also serves `.md` as `text/markdown; charset=utf-8` and `.txt` as `text/plain; charset=utf-8` (spec 0085).
 - [ ] Export field descriptions into the contract from the XML docs of `Orvano.Wire`, so the reference, the SDKs and MCP input schemas carry them. It changes every generated file, so it is its own change.
 - [ ] `orvano server` runs Compose with its own files only, so a `compose.override.yaml` is ignored. Decide whether to support one. The docs say what works today.

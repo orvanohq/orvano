@@ -141,7 +141,7 @@ Titles and descriptions go into the index as written in front matter (one line e
 
 **Security model**: public, static, read only files built from the public docs; they hold nothing a page does not. No secret, token or instance address is read at build time (examples use `https://orvano.example.com`). The plugin runs only at build time.
 
-**Configuration required**: none. Serving `.md` as `text/markdown; charset=utf-8` and `.txt` as `text/plain; charset=utf-8` on the live host is part of the docs deploy (feature 90, *Follow-up*).
+**Configuration required**: none. Serving `.md` as `text/markdown; charset=utf-8` and `.txt` as `text/plain; charset=utf-8` on the live host is part of the docs deploy (spec [0103](../0103-cloudflare-deploys/index.md), AC-5).
 
 **Critical test scenarios**:
 
@@ -188,7 +188,7 @@ Tracer Bullet: the thinnest end to end thread first (one plugin build, one page 
 
 ## Follow-up
 
-- [ ] The docs deploy (put off by feature 90, spec 0099, until its Cloudflare token exists): serve `.md` as `text/markdown; charset=utf-8` and `.txt` as `text/plain; charset=utf-8` on the live host, and confirm `https://orvano.dev/llms.txt` after the first deploy.
+- [x] The docs deploy (built by spec [0103](../0103-cloudflare-deploys/index.md), AC-5 and AC-6, which also checks it live after every deploy): serve `.md` as `text/markdown; charset=utf-8` and `.txt` as `text/plain; charset=utf-8` on the live host, and confirm `https://orvano.dev/llms.txt` after the first deploy.
 - [x] A visible "View as Markdown" link on each page: spec 0099, AC-4.
 - [ ] When `starlight-llms-txt` ships per page Markdown itself (its issue 28), drop the route's deep import in favour of it.
 - [ ] Report the doubled empty code lines to `starlight-llms-txt` with the patch as the fix, and drop `patches/starlight-llms-txt@0.12.0.patch` once a release carries it.

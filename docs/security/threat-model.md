@@ -286,6 +286,9 @@ What crosses: source to images, archives and packages, and those to self hosters
 |---|---|---|---|
 | T | A poisoned image or archive | keyless signatures on promoted digests, attestations, SBOM, digest pinned bases (spec 0096) | `.github/scripts/release-test.sh` |
 | E | A pull request reads release secrets | only `Publish` reads the `release` secrets, after approval; untrusted pull requests run no secret job (spec 0029) | `release-check` (`actionlint`), `release-test.sh` |
+| T | A leaked token changes `orvano.dev` | the environment `website`, only for `main`: a token for the one Worker, which cannot touch a domain, route, DNS record or redirect; one step reads it, in a job that installs no package; it goes only to Cloudflare's API (spec 0103) | `cloudflare-test.sh` |
+| T | A leaked token sends the install command to another script | the environment `install-link`, only for `v*` tags, which only admins create: a token for the redirects of `orvano.dev` alone, read by one step after the release's own checks; the job changes only the version in one rule, never downwards, and checks the script's checksum before and after (spec 0103) | `cloudflare-test.sh`, `release-ready.sh` |
+| E | A red commit, a fork or a pull request publishes the site | `Website` takes only a commit of `main` with a green push run of CI, and never checks out what the event names (spec 0103) | `cloudflare-test.sh` |
 | T | An unsigned or unreviewed commit | DCO check, Dependabot exception only for verified bot commits | `check-dco-test.sh` |
 | T | A dependency carries a published advisory | dependency audits at review and release, weekly updates (spec 0096) (SR-24, fixed) | `release-test.sh` |
 
