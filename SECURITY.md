@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Orvano is in **alpha**, before its first stable release. Security fixes land on `main` and ship in the next prerelease tag; older prereleases get no backports. Run the newest prerelease, and upgrade when a new one is out.
+Orvano is in **public beta**, before its first stable release. Security fixes land on `main` and ship in the next prerelease tag; older prereleases get no backports. Run the newest prerelease, and upgrade when a new one is out.
 
 | Version | Supported |
 | --- | --- |

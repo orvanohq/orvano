@@ -108,6 +108,6 @@ It reports the version `.env` pins and the CLI's own version (and suggests an up
 
 ## Before v1.0
 
-Until the first beta, Orvano may still rebuild a database schema's first migration instead of adding a new one. An upgrade between two alpha versions across such a change is refused with `cli.upgrade_baseline_changed` and nothing changed. The way across is a fresh install of the new version: back up your data the way your app needs, install the new version on a new folder or server, and move your data over. From the first beta on, every schema change adds a migration, and every upgrade from a beta or later runs in place.
+From the first beta on, every schema change adds a migration, and every upgrade from a beta or later runs in place. The alpha versions before it did not promise that: an upgrade that starts from one can be refused with `cli.upgrade_baseline_changed` and nothing changed. The way across is a fresh install of the new version: back up your data the way your app needs, install the new version on a new folder or server, and move your data over.
 
 The first version that `orvano server upgrade` can start from is the first release that includes it; a server installed before that moves to it by a fresh install.

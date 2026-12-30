@@ -1,6 +1,6 @@
 # Contributing to Orvano
 
-Thanks for taking an interest. Orvano is in **alpha**: the design is settled and most of v1 is built, but things still move fast. Small, focused pull requests are the easiest to review.
+Thanks for taking an interest. Orvano is in **public beta**: the design is settled and most of v1 is built, but things still move fast. Small, focused pull requests are the easiest to review.
 
 ## Before you start
 
