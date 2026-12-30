@@ -182,8 +182,8 @@ Spec [0103](../specs/0103-cloudflare-deploys/index.md) · code in `.github/workf
   - [x] The site goes out: pick the commit, deploy, check from the outside (AC-1 to AC-6)
   - [x] The link moves after a release's checks (AC-7 to AC-11)
   - [x] Tokens, tests, the runbook and the threat model (AC-12 to AC-17)
-- [ ] Verify it: `/check verify cloudflare deploys`
-- [ ] Test it: `/test cloudflare deploys`
+- [x] Verify it: `/check verify cloudflare deploys`, everything that can run without the tokens; the open boxes in [verify.md](../specs/0103-cloudflare-deploys/verify.md) need them
+- [x] Test it: `/test cloudflare deploys` (`.github/scripts/cloudflare-test.sh`)
 - [ ] Turn it on (the maintainer): the two tokens, environments and secrets of `RELEASING.md`, then the merge
 
 ### 101. Gate: v1.0 release · needs a decision

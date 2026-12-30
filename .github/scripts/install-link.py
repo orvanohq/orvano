@@ -4,13 +4,14 @@
     install-link.py move <version>    changes the one redirect rule, only ever to a higher version
     install-link.py check <version>   what get.orvano.dev serves is that release's script; needs no token
 
-move reads CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID, and INSTALL_LINK_SKIP: a version it must not move to, set by
-the maintainer after a bad release. It writes the output state: moved, current, newer, skipped or not_set_up.
+move reads CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID, and INSTALL_LINK_SKIP: the versions it must not move to, with
+spaces or commas between them, set by the maintainer after a bad release. It writes the output state: moved, current, newer, skipped or not_set_up.
 Tests: .github/scripts/cloudflare-test.sh.
 """
 
 import copy
 import hashlib
+import http.client
 import os
 import re
 import subprocess
@@ -61,7 +62,7 @@ def released(version, name):
     for attempt in range(5):
         try:
             return get(url)
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             problem = error
             pause(2**attempt)
     return stop(f"could not download {name} of {version}: {problem}")
@@ -86,7 +87,7 @@ def plain(ruleset):
 
 
 def move(version):
-    if version == os.environ.get("INSTALL_LINK_SKIP", "").strip().removeprefix("v"):
+    if version in [name.removeprefix("v") for name in re.split(r"[\s,]+", os.environ.get("INSTALL_LINK_SKIP", ""))]:
         text = f"INSTALL_LINK_SKIP names {version}, so {HOST} was left alone."
         print(f"::notice title=Install link::{text}")
         summary(text)
@@ -141,7 +142,7 @@ def check(version):
     while True:
         try:
             wrong = problem_with(get(url), version, sums)
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             wrong = f"no script ({error})"
         if not wrong:
             summary(f"{HOST} serves the install script of {version}, with the checksum of the release.")

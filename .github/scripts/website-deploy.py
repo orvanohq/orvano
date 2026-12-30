@@ -13,6 +13,7 @@ Tests: .github/scripts/cloudflare-test.sh.
 import base64
 import concurrent.futures
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -269,7 +270,7 @@ def check(folder):
         url, (kind, *arguments) = item
         try:
             return url, kind(url, *arguments)
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             return url, f"gives no answer ({type(error).__name__})"
 
     until = time.monotonic() + WAIT * float(os.environ.get("CLOUDFLARE_TEST_PAUSE", "1"))
