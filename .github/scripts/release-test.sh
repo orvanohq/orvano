@@ -511,7 +511,8 @@ mkdir -p "$fakebin"
 cat >"$fakebin/gh" <<'FAKE'
 #!/usr/bin/env bash
 # A fake `gh api` over a state folder: files/<owner>/<repo>/<path> are repo files, repos/<owner>__<repo>.json repo
-# answers, pulls.json the open pull requests, fail lines "METHOD path" answer 500, ref_exists makes POST refs 422.
+# answers, pulls.json the open pull requests, fail lines "METHOD path" answer 500, ref_exists makes POST refs 422,
+# ref_missing 404.
 set -euo pipefail
 s="$FAKE_GH_STATE"
 [[ "$1" == api ]] || { echo "fake gh: only api" >&2; exit 2; }
@@ -555,6 +556,7 @@ case "$method $path" in
   "POST repos/"*"/git/commits") echo '{"sha":"4444444444444444444444444444444444444444"}' ;;
   "POST repos/"*"/git/refs")
     if [[ -f "$s/ref_exists" ]]; then echo "gh: Reference already exists (HTTP 422)" >&2; exit 1; fi
+    if [[ -f "$s/ref_missing" ]]; then notfound; fi
     echo '{}' ;;
   "PATCH repos/"*"/git/refs/heads/"*) echo '{}' ;;
   "POST repos/"*"/pulls") echo '{"html_url":"https://github.com/microsoft/winget-pkgs/pull/9"}' ;;
@@ -680,6 +682,12 @@ expect_eq "winget new version title" "New version: Orvano.CLI version $cv" \
 expect_eq "winget moves a left branch" "4444444444444444444444444444444444444444 true" \
   "$(jq -r 'select(.method == "PATCH") | .body | fromjson | "\(.sha) \(.force)"' "$state/log")"
 expect_eq "winget patch path" "PATCH repos/orvano-bot/winget-pkgs/git/refs/heads/orvano-cli-$cv" "$(calls | grep '^PATCH')"
+# A fork behind upstream's workflow files: GitHub answers 404, and the message says to sync the fork.
+reset_gh
+echo '{"default_branch":"master"}' >"$state/repos/microsoft__winget-pkgs.json"
+touch "$state/ref_missing"
+refuse "winget with a fork that is behind" "sync it on GitHub, then rerun the job. See RELEASING.md, Cut a release, step 3." push winget
+[[ "$(calls)" != *PATCH* && "$(calls)" != *"POST repos/microsoft/winget-pkgs/pulls"* ]] && ok || bad "winget went on without its branch"
 reset_gh
 mkdir -p "$up/$cv"
 out="$(push winget)" && ok || bad "winget existing version: $out"
@@ -1080,6 +1088,12 @@ case "$1" in
     ;;
   verify)
     [[ -n "${FAKE_COSIGN_VERIFY_FAIL:-}" ]] && exit 1
+    # A registry that serves a new signature only after FAKE_COSIGN_LAG reads of it.
+    if [[ -f "$state/sigs/$(key "$ref")" ]]; then
+      reads="$(cat "$state/reads-$(key "$ref")" 2>/dev/null || echo 0)"
+      echo $((reads + 1)) >"$state/reads-$(key "$ref")"
+      if ((reads < ${FAKE_COSIGN_LAG:-0})); then echo "no valid bundles exist in registry" >&2; exit 1; fi
+    fi
     sig="$(cat "$state/sigs/$(key "$ref")" 2>/dev/null)" || { echo "no signatures found" >&2; exit 1; }
     if [[ "$args" == *" --key "* ]]; then [[ "$sig" == key ]]; exit; fi
     want=""
@@ -1126,6 +1140,7 @@ sc_index() {
   sc_tag "$ref" "$d"
 }
 sc_run() { PATH="$sc/bin:$PATH" FAKE_STATE="$sc/state" GITHUB_STEP_SUMMARY="$sc/summary" GITHUB_REPOSITORY=orvanohq/orvano \
+  RELEASE_SIGN_RETRY_SECONDS=0 \
   FAKE_COSIGN_IDENTITY="${FAKE_COSIGN_IDENTITY:-https://github.com/orvanohq/orvano/.github/workflows/release.yml@refs/tags/v0.3.0}" \
   "$images_sh" "$@" 2>&1; }
 csha=0123456789abcdef0123456789abcdef01234567
@@ -1200,6 +1215,16 @@ out="$(sc_run sign 0.3.0)" && ok || bad "a second sign failed: $out"
 expect_eq "a second sign skips" 6 "$(grep -c 'already signed, skipped' <<<"$out")"
 expect_eq "a second sign signs nothing" 6 "$(grep -c '^cosign sign' "$sc/state/log")"
 out="$(sc_run verify 0.3.0)" && ok || bad "verify failed: $out"
+# A registry that is slow to serve a new signature: sign asks again, up to six times, and never signs twice.
+sc_reset
+sc_index "$g/orvano:0.3.0"
+out="$(RELEASE_IMAGES=orvano FAKE_COSIGN_LAG=5 sc_run sign 0.3.0)" && ok || bad "sign gave up on a slow registry: $out"
+expect_eq "a slow registry is asked again" 5 "$(grep -c 'does not serve a valid signature yet' <<<"$out")"
+expect_eq "a slow registry gets one signature" 1 "$(grep -c '^cosign sign' "$sc/state/log")"
+sc_reset
+sc_index "$g/orvano:0.3.0"
+out="$(RELEASE_IMAGES=orvano FAKE_COSIGN_LAG=6 sc_run sign 0.3.0)" && bad "sign should give up after six tries" || ok
+[[ "$out" == *"no valid bundles exist in registry"*"does not verify after signing"* ]] && ok || bad "sign hid the last error: $out"
 # A signature from another tag's identity does not verify this version.
 sc_reset
 for image in $("$images_sh" list); do sc_index "$g/$image:0.3.0"; done
