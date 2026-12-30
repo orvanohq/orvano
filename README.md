@@ -3,7 +3,7 @@
 **The AI native backend you host yourself.** Auth, database, storage, realtime, functions, webhooks, sites and email on .NET 10 and PostgreSQL, built for app developers and for the coding agents that build with them.
 
 > [!WARNING]
-> **Orvano is in alpha.** You can [install it](website/src/content/docs/docs/start/install.mdx) and try it. Any release may change the API, the settings and the data format, there is no upgrade path from an alpha, and [Known gaps](website/src/content/docs/docs/start/known-gaps.mdx) lists what is missing. The project reviewed itself against a written [threat model](docs/security/threat-model.md); nobody outside it has tested Orvano yet. Please don't run it with data you care about. A public beta comes next.
+> **Orvano is in public beta.** You can [install it](website/src/content/docs/docs/start/install.mdx) and try it. Any beta may change the API and the settings, and [Known gaps](website/src/content/docs/docs/start/known-gaps.mdx) lists what is missing. Your data moves along with every [upgrade](website/src/content/docs/docs/operate/upgrades.mdx) from one beta to the next. The project reviewed itself against a written [threat model](docs/security/threat-model.md); nobody outside it has tested Orvano yet, so keep a backup and don't run anything you can't afford to lose.
 
 ## Where things are
 

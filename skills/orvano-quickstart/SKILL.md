@@ -31,12 +31,12 @@ orvano context
 
 ## SDK calls
 
-Install the SDK for the app's platform, at the version of the server's release (the server, the CLI and every SDK of a release share one number; `orvano --version` prints the CLI's). Replace `0.3.0-alpha.4` with that version:
+Install the SDK for the app's platform, at the version of the server's release (the server, the CLI and every SDK of a release share one number; `orvano --version` prints the CLI's). Replace `0.3.0-beta.1` with that version:
 
 ```bash
 npm install orvano@next
-flutter pub add "orvano_flutter:0.3.0-alpha.4"
-dart pub add "orvano:0.3.0-alpha.4"
+flutter pub add "orvano_flutter:0.3.0-beta.1"
+dart pub add "orvano:0.3.0-beta.1"
 dotnet add package Orvano.Sdk --prerelease
 ```
 
