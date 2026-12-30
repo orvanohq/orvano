@@ -805,7 +805,13 @@ jobs_reading() { # secret name: the jobs whose lines name it
 for secret in RELEASE_APP_PRIVATE_KEY WINGET_TOKEN; do
   expect_eq "only publish reads $secret" "publish" "$(jobs_reading "$secret")"
 done
-expect_eq "the secrets the workflow reads" "secrets.RELEASE_APP_PRIVATE_KEY
+# The two of Cloudflare belong to Install link (spec 0103, AC-13), which cloudflare-test.sh looks at closely.
+for secret in CLOUDFLARE_API_TOKEN CLOUDFLARE_ZONE_ID; do
+  expect_eq "only install-link reads $secret" "install-link" "$(jobs_reading "$secret")"
+done
+expect_eq "the secrets the workflow reads" "secrets.CLOUDFLARE_API_TOKEN
+secrets.CLOUDFLARE_ZONE_ID
+secrets.RELEASE_APP_PRIVATE_KEY
 secrets.WINGET_TOKEN" "$(grep -o 'secrets\.[A-Za-z_]*' "$workflow" | sort -u)"
 job_block() { awk -v job="  $1:" '$0 == job { on = 1; print; next } on && /^  [a-z][a-z0-9-]*:$/ { exit } on' "$workflow"; }
 grep -qx '    environment: release' < <(job_block publish) && ok || bad "publish is not behind the release environment"
@@ -1344,7 +1350,12 @@ cat >"$rd/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
 case "$*" in
   "variable list"*) printf '%s\n' ${READY_VARIABLES:-} ;;
-  *"/environments"*) printf '%s\n' ${READY_ENVIRONMENTS:-} ;;
+  *"/environments/website/deployment-branch-policies "*) printf '%s\n' ${READY_WEBSITE_REFS-branch:main} ;;
+  *"/environments/install-link/deployment-branch-policies "*) printf '%s\n' ${READY_LINK_REFS-'tag:v*'} ;;
+  *"/environments/website "* | *"/environments/install-link "*) echo "${READY_CUSTOM_REFS:-true}" ;;
+  *"/environments "*) printf '%s\n' ${READY_ENVIRONMENTS:-} ;;
+  *"--env website "*) printf '%s\n' ${READY_WEBSITE_SECRETS:-} ;;
+  *"--env install-link "*) printf '%s\n' ${READY_LINK_SECRETS:-} ;;
   *"--env release "*) printf '%s\n' ${READY_RELEASE_SECRETS:-} ;;
   *"--env skills-eval "*) printf '%s\n' ${READY_EVAL_SECRETS:-} ;;
   *) echo "fake gh: no answer for $*" >&2; exit 2 ;;
@@ -1378,6 +1389,17 @@ grep -q '^later: ghcr.io/orvanohq/orvano-caddy' <<<"$out" && grep -q '^later: ge
 ready_refuses "no eval environment" "one time setup, step 13" all "${ready_all[@]}" READY_ENVIRONMENTS=release
 ready_refuses "no eval key" "ANTHROPIC_API_KEY" all "${ready_all[@]}" READY_EVAL_SECRETS=
 ready_refuses "no winget token" "no secret WINGET_TOKEN" all "${ready_all[@]}" READY_RELEASE_SECRETS=RELEASE_APP_PRIVATE_KEY
+# The two Cloudflare environments (spec 0103, AC-15): missing is said, open to other branches or tags is refused.
+expect_eq "no Cloudflare environments yet" "later: there is no website environment, so the docs site is updated by hand (RELEASING.md, one time setup, step 16).
+later: there is no install-link environment, so get.orvano.dev is updated by hand (RELEASING.md, one time setup, step 14)." "$(grep environment <<<"$out")"
+ready_cloudflare=("${ready_all[@]}" READY_ENVIRONMENTS="release skills-eval website install-link"
+  READY_WEBSITE_SECRETS="CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID" READY_LINK_SECRETS="CLOUDFLARE_API_TOKEN CLOUDFLARE_ZONE_ID")
+expect_eq "the Cloudflare environments are right" "ready: every package and setting a release needs is there." "$(ready all "${ready_cloudflare[@]}")"
+out="$(ready all "${ready_cloudflare[@]}" READY_LINK_SECRETS=CLOUDFLARE_API_TOKEN)" && ok || bad "a missing Cloudflare secret should not refuse: $out"
+grep -q '^later: the install-link environment has no secret CLOUDFLARE_ZONE_ID' <<<"$out" && ok || bad "release-ready does not say the missing secret: $out"
+ready_refuses "a site environment open to every ref" "it allows every branch and tag" all "${ready_cloudflare[@]}" READY_CUSTOM_REFS=false
+ready_refuses "a site environment open to another branch" "the website environment must allow branch main and nothing else" all "${ready_cloudflare[@]}" READY_WEBSITE_REFS="branch:main branch:next"
+ready_refuses "a link environment open to a branch" "the install-link environment must allow tag v* and nothing else" all "${ready_cloudflare[@]}" READY_LINK_REFS=branch:main
 ready_refuses "variables only in the caller's shell" "NUGET_USER is not set" all "${ready_all[@]}" READY_VARIABLES="RELEASE_APP_CLIENT_ID=a"
 ready_step="$(job_block prepare)"
 grep -qF 'release-ready.sh "$MODE"' <<<"$ready_step" && ok || bad "prepare does not run release-ready.sh"

@@ -942,6 +942,9 @@ jobs:
           rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
       - name: Test the release scripts
         run: .github/scripts/release-test.sh
+      # The website deploy and the install link (spec 0103), against a local server that plays Cloudflare.
+      - name: Test the Cloudflare deploys
+        run: .github/scripts/cloudflare-test.sh
       # The DCO check's rule and its Dependabot exception (spec 0096, AC-12).
       - name: Test the DCO check
         run: .github/scripts/check-dco-test.sh
