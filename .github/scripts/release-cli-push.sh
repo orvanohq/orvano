@@ -174,7 +174,12 @@ winget() {
     fail "could not write the commit to $owner/winget-pkgs: $(api_error)"
 
   jq -n --arg ref "refs/heads/$branch" --arg sha "$commit" '{ ref: $ref, sha: $sha }' >"$work/body.json"
-  if ! api -X POST "repos/$owner/winget-pkgs/git/refs" --input "$work/body.json" >/dev/null; then
+  status=0
+  api -X POST "repos/$owner/winget-pkgs/git/refs" --input "$work/body.json" >/dev/null || status=$?
+  if ((status == 4)); then
+    # GitHub answers 404 when the branch would bring workflow files the fork lacks: the token has no workflow scope.
+    fail "could not create $branch on $owner/winget-pkgs: $(api_error). The fork is probably behind $WINGET_UPSTREAM: sync it on GitHub, then rerun the job. See RELEASING.md, Cut a release, step 3."
+  elif ((status != 0)); then
     grep -q 'HTTP 422' "$work/err" || fail "could not create $branch on $owner/winget-pkgs: $(api_error)"
     # A failed run left the branch: point it at the new commit.
     jq -n --arg sha "$commit" '{ sha: $sha, force: true }' >"$work/body.json"

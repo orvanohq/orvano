@@ -112,6 +112,18 @@ verify_ref() { # repo@digest, version
   fi
 }
 
+# A registry can take a few seconds to serve a signature it just accepted (GHCR did on v0.3.0-beta.1), so a fresh one
+# is checked up to six times, RELEASE_SIGN_RETRY_SECONDS (default 10) apart. Only the last try shows cosign's error.
+verify_signed() { # repo@digest, version
+  local try
+  for try in 1 2 3 4 5; do
+    if verify_ref "$1" "$2" 2>/dev/null; then return 0; fi
+    echo "$1: the registry does not serve a valid signature yet (try $try of 6)"
+    sleep "${RELEASE_SIGN_RETRY_SECONDS:-10}"
+  done
+  verify_ref "$1" "$2"
+}
+
 sign() {
   local version="$1" image repo digest ref
   if [[ -n "${RELEASE_SIGN_KEY:-}" || -n "${RELEASE_SIGN_PUB:-}" ]]; then
@@ -130,7 +142,7 @@ sign() {
     else
       cosign sign --yes "$ref"
     fi
-    verify_ref "$ref" "$version" || fail "$ref does not verify after signing"
+    verify_signed "$ref" "$version" || fail "$ref does not verify after signing"
     summary "$ref signed"
   done
 }
