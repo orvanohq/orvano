@@ -110,7 +110,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 87 | Unified logs page | M9 | done |
 | 88 | Command palette | M9 | done |
 | 89 | Console completeness pass | M9 | done |
-| 90 | Docs site complete | M9 | in-progress |
+| 90 | Docs site complete | M9 | done |
 | 91 | Machine readable docs | M9 | done |
 | 92 | Landing page | M9 | done |
 | 93 | Install script & server init | M10 | done |
@@ -146,7 +146,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 6 of 6 done
 - [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 6 of 6 done
 - [Console](console.md): features 5, 103, 86 to 89 · 6 of 6 done
-- [Docs](docs.md): features 6, 90, 91, 92 · 3 of 4 done
+- [Docs](docs.md): features 6, 90, 91, 92 · 4 of 4 done
 - [Operations & release](operations.md): features 40, 41, 93 to 101, 105, 106 · 9 of 13 done
 
 ## Planning notes

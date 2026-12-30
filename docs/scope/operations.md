@@ -171,17 +171,17 @@ Spec [0102](../specs/0102-public-beta/index.md) · code in `.github/scripts/rele
   - [x] Feedback and versions: the forms, the links, the compatibility page, the known gaps (AC-1 to AC-4, AC-13)
   - [x] The texts, the switch script and the beta runbook (AC-16 to AC-18)
 - [x] Verify it: `/check verify public beta`, everything that can run before a merge; the open boxes in [verify.md](../specs/0102-public-beta/verify.md) need GitHub or a tag
-- [ ] Release it (the maintainer, `RELEASING.md`, *The first public beta*): the rehearsal `v0.3.0-alpha.4` (out on 2026-12-28), the docs site with `get.orvano.dev`, the gate on a fresh server, `v0.3.0-beta.1` (out on 2026-12-30), the text switch, the docs site again
+- [ ] Release it (the maintainer, `RELEASING.md`, *The first public beta*): the rehearsal `v0.3.0-alpha.4` (out on 2026-12-28), the docs site with `get.orvano.dev`, the gate on a fresh server, `v0.3.0-beta.1` (out on 2026-12-30), the text switch and the docs site again (both done on 2026-12-30); trying it as a stranger and saying it is out are left
 
 ### 106. Cloudflare deploys · in-progress · Beta
 The docs site and the install link follow `main` and each release without a step in the Cloudflare dashboard.
 **Done when:** a merge to `main` with green CI publishes `orvano.dev`; a release that passed its checks moves `get.orvano.dev`; each uses its own narrow token, which only the maintainer creates; both are checked from the outside afterwards.
 Spec [0103](../specs/0103-cloudflare-deploys/index.md) · code in `.github/workflows/website.yml`, `.github/workflows/release.yml`, `.github/scripts/website-deploy.py`, `.github/scripts/install-link.py`
 - [x] Design it (spec): `/architect cloudflare deploys`
-- [ ] Build it: `/develop cloudflare deploys`
-  - [ ] The site goes out: pick the commit, deploy, check from the outside (AC-1 to AC-6)
-  - [ ] The link moves after a release's checks (AC-7 to AC-11)
-  - [ ] Tokens, tests, the runbook and the threat model (AC-12 to AC-17)
+- [x] Build it: `/develop cloudflare deploys`
+  - [x] The site goes out: pick the commit, deploy, check from the outside (AC-1 to AC-6)
+  - [x] The link moves after a release's checks (AC-7 to AC-11)
+  - [x] Tokens, tests, the runbook and the threat model (AC-12 to AC-17)
 - [ ] Verify it: `/check verify cloudflare deploys`
 - [ ] Test it: `/test cloudflare deploys`
 - [ ] Turn it on (the maintainer): the two tokens, environments and secrets of `RELEASING.md`, then the merge

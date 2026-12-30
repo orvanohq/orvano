@@ -142,7 +142,7 @@ One implementation of the install lives in the C# CLI (tested with the CLI's fak
 
 ### Hosting
 
-`get.orvano.dev` is a plain HTTPS redirect you set up once (Orvano's code never touches DNS). Until the first stable release it points at the newest prerelease's asset, `https://github.com/orvanohq/orvano/releases/download/v<version>/install.sh`, and `RELEASING.md` adds that update to *Cut a release*; from the first stable release on it points at `https://github.com/orvanohq/orvano/releases/latest/download/install.sh` once and never changes. Until the redirect exists, the docs give the GitHub release address.
+`get.orvano.dev` is a plain HTTPS redirect you set up once (Orvano's code never touches DNS). It points at one exact release's asset, `https://github.com/orvanohq/orvano/releases/download/v<version>/install.sh`, and the release job `Install link` moves it once the release passed its own checks (spec [0103](../0103-cloudflare-deploys/index.md), which replaced the plan to point it at `releases/latest` from the first stable release on). Until the redirect exists, the docs give the GitHub release address.
 
 ### Value sourcing
 
@@ -232,7 +232,7 @@ Tracer Bullet: first a thin thread through every layer (script, CLI, Compose, a 
 **Negative / tradeoffs**:
 - The admin password is typed into a terminal over SSH instead of a browser; it never leaves the machine but it is one more place it is typed.
 - Checksums from the same release prove integrity, not who built it, until feature 98.
-- `get.orvano.dev` needs a hand update per release until the first stable release.
+- `get.orvano.dev` needs an update per release. It was done by hand at first, and by the release from spec 0103 on.
 - The platform shape (Coolify, Dokploy) loses sites on the wildcard and custom domains.
 - Rootless Docker, `userns-remap` and Docker Desktop for Linux are refused or fall back to the browser claim.
 
@@ -246,7 +246,7 @@ Tracer Bullet: first a thin thread through every layer (script, CLI, Compose, a 
 - [ ] Feature 95: `orvano server upgrade` replaces `compose.yaml` and `Caddyfile` from the new CLI and pins `ORVANO_VERSION`.
 - [ ] Feature 94: the console setup check reads DNS, HTTPS and SMTP for real; `server init`'s checks stay first aid.
 - [ ] A platform shape that keeps sites and custom domains behind another proxy (Caddy behind TCP passthrough), if people ask.
-- [ ] You (once): point `get.orvano.dev` at the release asset (*Hosting*).
+- [x] You (once): point `get.orvano.dev` at the release asset (*Hosting*). Done on 2026-12-28.
 - [ ] You (once, before the release that ships this): make the `ghcr.io/orvanohq/orvano`, `orvano-executor`, `orvano-caddy` and `orvano-runtime-*` packages public, or `server init` stops at the pull with `cli.server_images_unavailable`.
 
 ## Rationale
