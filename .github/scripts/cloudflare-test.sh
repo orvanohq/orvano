@@ -169,6 +169,23 @@ expect_eq "changed headers of the same commit" "deployed" "$state_out"
 expect_has "nothing to upload" "0 of them new" "$out"
 check_site && ok || bad "the live site with new headers: $out"
 
+# A new content type and a new routing setting are a new build too: a copy of the scripts with one line changed.
+changed_script() { # name, sed expression, files to upload
+  local scripts="$work/scripts"
+  mkdir -p "$scripts" && cp "$real_scripts/cloudflare_api.py" "$scripts/"
+  sed "$2" "$real_scripts/website-deploy.py" >"$scripts/website-deploy.py" && chmod +x "$scripts/website-deploy.py"
+  cmp -s "$real_scripts/website-deploy.py" "$scripts/website-deploy.py" && bad "$1: the script did not change" || ok
+  reset
+  scripts="$real_scripts" deploy "$c5" || bad "$1, the deploy before: $out"
+  deploy "$c5" && ok || bad "$1: $out"
+  expect_eq "$1" "deployed" "$state_out"
+  expect_has "$1, what goes up" "$3 of them new" "$out"
+}
+real_scripts="$scripts"
+changed_script "a new content type" 's#"text/plain; charset=utf-8"#"text/plain; charset=utf-16"#' 1
+expect_eq "Cloudflare serves the new type" "text/plain; charset=utf-16" "$(type_at /llms.txt)"
+changed_script "a new routing setting" 's/"404-page"/"none"/' 0
+
 # Records that cannot be ordered: only main's tip goes on.
 unordered() { # name, jq filter
   echo '<h1>before</h1>' >"$site/index.html"
@@ -267,6 +284,8 @@ done
 reset
 INSTALL_LINK_SKIP=v0.3.0-beta.10 move 0.3.0-beta.10 && ok || bad "a withdrawn version: $out"
 expect_eq "a withdrawn version" "skipped 0" "$state_out $(writes)"
+INSTALL_LINK_SKIP="0.3.0-beta.9, 0.3.0-beta.10" move 0.3.0-beta.10 && ok || bad "one of two withdrawn versions: $out"
+expect_eq "one of two withdrawn versions" "skipped 0" "$state_out $(writes)"
 INSTALL_LINK_SKIP=0.3.0-beta.10 move 0.3.0 && ok || bad "the version after a withdrawn one: $out"
 expect_eq "the version after a withdrawn one" "moved" "$state_out"
 
@@ -336,6 +355,8 @@ for name in deploy move; do
 done
 reset
 token="$link_token" deploy "$c5" && bad "the link's token should not publish the site" || ok
+expect_has "a token without the permission" "HTTP 403" "$out"
+expect_has "a token without the permission is refused" "Cloudflare refused the token" "$out"
 token="$website_token" move 0.3.0-beta.10 && bad "the site's token should not move the link" || ok
 for other in https://example.com http://127.0.0.1:1@example.com/ http://127.0.0.1.example.com:80/; do
   CLOUDFLARE_TEST_API="$other" deploy "$c5" && bad "the token should not go to $other" || ok
@@ -360,7 +381,8 @@ grep -q 'cache: pnpm\|actions/cache' "$website" && bad "the site is built from a
 expect_eq "website.yml uses nothing else of the event" "" "$(grep 'github\.event\.workflow_run\.' "$website" |
   grep -vE 'workflow_run\.(event|conclusion|head_branch|head_repository\.full_name) == |STARTED_BY: ')"
 grep -q ': write' "$website" && bad "website.yml may write" || ok
-expect_eq "the checkouts take main" 2 "$(grep -A3 'actions/checkout@' "$website" | grep -c '          ref: main$')"
+expect_eq "the checkouts take main, then the commit whose CI passed" "ref: main ref: \${{ needs.build.outputs.commit }}" \
+  "$(sed -n 's/^          \(ref: .*\)/\1/p' "$website" | paste -sd' ' -)"
 
 grep -qx '    needs: \[prepare, publish, fresh-server, alpha-gate\]' <<<"$link" && ok || bad "the link does not wait for the three checks"
 grep -qxF "    if: \${{ needs.prepare.outputs.dry_run == 'false' && needs.prepare.outputs.cli_channels == 'true' }}" <<<"$link" && ok || bad "the link may move in a dry run"
@@ -380,7 +402,7 @@ expect_has "the link is checked only when it should match" "if: \${{ steps.move.
 expect_eq "no other workflow reads a Cloudflare secret" "release.yml website.yml" \
   "$(cd "$root/.github/workflows" && grep -l 'secrets\.CLOUDFLARE' ./*.yml | sed 's#^\./##' | paste -sd' ' -)"
 expect_eq "the scripts use Python's own modules only" "" "$(grep -hE '^(import|from) ' "$scripts"/{cloudflare_api,website-deploy,install-link}.py |
-  grep -vE '^import (base64|concurrent\.futures|copy|hashlib|json|os|re|subprocess|sys|time|urllib\.(error|parse|request)|uuid)$|^from cloudflare_api import ')"
+  grep -vE '^import (base64|concurrent\.futures|copy|hashlib|http\.client|json|os|re|subprocess|sys|time|urllib\.(error|parse|request)|uuid)$|^from cloudflare_api import ')"
 
 printf '%d passed, %d failed\n' "$passed" "$failed"
 ((failed == 0))

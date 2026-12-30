@@ -1,7 +1,7 @@
 # 0103. Cloudflare deploys: GitHub Actions publishes the docs site and moves the install link
 
 **Date**: 2026-12-30
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -28,7 +28,7 @@ Two steps were done by hand in the Cloudflare dashboard: uploading the docs site
 - **AC-7**: The job `Install link` of `release.yml` runs only on a tag, only when `Publish`, `Fresh server check` and `Gate app` all passed, and only for a version that moves the CLI channels (spec 0077: the highest prerelease until the first stable release, then the highest stable one). A dry run never runs it.
 - **AC-8**: Before it changes anything it downloads the release's `install.sh` and `SHA256SUMS` and checks the checksum and the version stamp.
 - **AC-9**: It changes only the target of the one redirect rule for `get.orvano.dev`. It stops with nothing changed when there is not exactly one such rule, or when the rule points at something else than a release's `install.sh`. It also stops when that rule is switched off. Afterwards it compares the whole ruleset with the one before, without the `version` and `last_updated` that Cloudflare raises itself, and fails when anything else differs.
-- **AC-10**: It never moves the link to a lower version. A rerun for the version the link already names changes nothing and still checks it. A version the maintainer names in the variable `INSTALL_LINK_SKIP` of the environment `install-link` is never moved to, so a rerun cannot undo a link that was pointed back by hand.
+- **AC-10**: It never moves the link to a lower version. A rerun for the version the link already names changes nothing and still checks it. A version the maintainer names in the variable `INSTALL_LINK_SKIP` of the environment `install-link` (one or more, with spaces or commas between them) is never moved to, so a rerun cannot undo a link that was pointed back by hand.
 - **AC-11**: Then a step with no token checks that `https://get.orvano.dev` serves `ORVANO_INSTALL_VERSION="<version>"` with the checksum from the release's `SHA256SUMS`, asking again for up to three minutes.
 
 *Tokens*
@@ -71,7 +71,7 @@ The concurrency group is on the whole workflow, so the two jobs of two runs neve
 
 1. `build` checks out `main` with its history. `website-source.sh` asks GitHub for the last 100 successful push runs of `ci.yml` on `main`, adds the commit of the CI run that started it (GitHub's list can be a moment behind), and prints the newest of these commits that is on `main`. Because every run picks the newest one, it does not matter which waiting run GitHub drops. No such commit fails the run.
 2. It checks out that commit, installs with the frozen lockfile, builds with `pnpm --filter @orvano/website build` and uploads `website/dist` as the artifact `website`. The commit is the job's output. It uses no dependency cache.
-3. `deploy` checks out the workflow's own commit (for the scripts and the history), downloads the artifact outside the checkout and runs `website-deploy.py deploy`. Its output `state` decides whether `check` runs.
+3. `deploy` checks out that same commit with `main`'s history, so the scripts that get the token passed CI too. It downloads the artifact outside the checkout and runs `website-deploy.py deploy`. Its output `state` decides whether `check` runs.
 
 `deploy` asks Cloudflare for the active deployment, reads the message of its version and decides:
 
@@ -137,7 +137,7 @@ The job checks out the tag, only for the scripts. `install-link.py move <version
 | Move the link | the version | the tag, through `prepare` |
 | Move the link | whether this version moves it | `prepare`'s `cli_channels` |
 | Move the link | the version there now | the rule's own target |
-| Move the link | the version never to move to | the environment variable `INSTALL_LINK_SKIP` |
+| Move the link | the versions never to move to | the environment variable `INSTALL_LINK_SKIP` |
 | Check the link | the checksum | the release's `SHA256SUMS` on GitHub |
 | Both | token and ID | the environment's secrets `CLOUDFLARE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID` or `CLOUDFLARE_ZONE_ID` |
 
@@ -192,7 +192,8 @@ Tracer Bullet: the site end to end first, then the link, then the words around t
 
 **Negative**:
 - The scripts speak to Cloudflare's API directly, so a change of that API is ours to follow. The way by hand stays as the fallback.
-- The first real run happens after the maintainer adds the tokens. Until then only the local server has proved the calls, not Cloudflare.
+- The first real run happens after the maintainer adds the tokens. Until then only the local server has proved the calls, not Cloudflare. One point is open until then: Cloudflare's permissions page says *Editor* of one Worker may deploy it, also with a token, while its API reference lists only wider roles for the call that registers the files. If the token is refused there, `RELEASING.md` says what to do.
+- A newer commit with the same build does not renew the record (`unchanged` sends nothing). If that newest commit then loses its green CI run, for example while it is run again, a commit between the two could be published until the next run. Accepted: it is rare, that commit passed CI too, and the next run puts it right.
 - A rollback in the Cloudflare dashboard lasts until the next run. To keep it, revert the change on `main` too.
 - Docs on `main` go live before the release that carries what they describe, as they already do on GitHub.
 - A site uploaded by hand has no charset on its text files.

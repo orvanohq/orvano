@@ -67,6 +67,10 @@ Cloudflare's permissions changed in 2026. A token can now be limited to one Work
 
 For redirects there is no such narrow scope. The permission covers all single redirects of the domain. The script therefore sends one rule and compares the rest afterwards, and the token sits behind the tag rule that already protects releases.
 
+## The cross check
+
+Another model read the draft before anything was built and found twelve points. Eleven changed the spec: when the live check runs, which values of a ruleset Cloudflare raises itself, a switched off rule, the user agent, a rerun that undoes a link pointed back by hand (`INSTALL_LINK_SKIP`), how files map to addresses, GitHub's run list being a moment behind, how the digest is made, the exact calls and why a patch from the newest version is safe, the facts about the workflow, environments GitHub makes by itself, and the texts and tests that said no other job reads a secret. One was wrong: Cloudflare allows 1000 bytes for a version's message, not 100, so the record fits.
+
 ## What was checked
 
 On 2026-12-30, from the outside and without any credential:

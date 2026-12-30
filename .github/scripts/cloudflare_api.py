@@ -4,6 +4,7 @@ The token goes only to https://api.cloudflare.com, never follows a redirect, and
 text. Python's standard library only, so the jobs that hold a token install nothing.
 """
 
+import http.client
 import json
 import os
 import re
@@ -95,7 +96,7 @@ class Cloudflare:
                     status, raw = response.status, response.read()
             except urllib.error.HTTPError as error:
                 status, raw = error.code, error.read()
-            except OSError as error:
+            except (OSError, http.client.HTTPException) as error:
                 problem = f"no answer ({type(error).__name__})"
                 continue
             try:
