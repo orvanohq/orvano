@@ -1,3 +1,4 @@
+using System.Globalization;
 using Orvano.Cli.Core;
 
 namespace Orvano.Cli.Commands.Db;
@@ -9,7 +10,8 @@ namespace Orvano.Cli.Commands.Db;
 /// <param name="context">The run, for <c>--url</c> and <c>--project</c>.</param>
 /// <param name="command">The command, such as <c>orvano db migrate up</c>.</param>
 /// <param name="flags">Its own flags in the order they show, each with its value or <see langword="null"/>.</param>
-internal sealed class Rerun(CliContext context, string command, IEnumerable<(string Flag, string? Value)> flags)
+/// <param name="first">What to run before it, as the start of the sentence, or nothing.</param>
+internal sealed class Rerun(CliContext context, string command, IEnumerable<(string Flag, string? Value)> flags, string first = "")
 {
     private readonly List<(string Flag, string? Value)> _flags = [.. flags];
 
@@ -19,8 +21,8 @@ internal sealed class Rerun(CliContext context, string command, IEnumerable<(str
     /// <summary>The whole command, with <c>--confirm</c> for each name.</summary>
     public string With(IEnumerable<string> names)
     {
-        var parts = new List<string> { Command };
-        void Add(string flag, string? value) => parts.Add(value is null ? flag : $"{flag} {Quote(value)}");
+        var parts = new List<string> { first + Command };
+        void Add(string flag, string? value) => parts.Add(value is null ? flag : $"{flag} {Quote(value, OperatingSystem.IsWindows())}");
         if (context.UrlFlag is { Length: > 0 } url)
         {
             Add("--url", url);
@@ -40,12 +42,18 @@ internal sealed class Rerun(CliContext context, string command, IEnumerable<(str
         return string.Join(' ', parts);
     }
 
-    private static string Quote(string value)
+    /// <summary>
+    /// The value as one word of a shell. Single quotes on Unix. On Windows double quotes, the one pair both PowerShell
+    /// and cmd.exe know, with every character either of them still acts on inside a pair spelled out as
+    /// <c>\uXXXX</c>, like a character nobody can see: no name or project holds one, and nothing in a file may run.
+    /// </summary>
+    internal static string Quote(string value, bool windows)
     {
-        // Nothing invisible reaches the terminal; such a value fits no table or project anyway.
-        var shown = string.Concat(value.EnumerateRunes().Select(MigrationChanges.Escape));
-        return shown.Length > 0 && shown.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' or '/' or ':' or '@' or ',' or '+')
-            ? shown
+        var shown = string.Concat(value.EnumerateRunes().Select(r => windows && r.Value is ('"' or '$' or '`' or '%' or '!' or (>= 0x201C and <= 0x201E))
+            ? string.Create(CultureInfo.InvariantCulture, $"\\u{r.Value:X4}")
+            : MigrationChanges.Escape(r)));
+        return shown.Length > 0 && shown.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' or '/' or ':' or '@' or ',' or '+') ? shown
+            : windows ? $"\"{shown}{(shown.EndsWith('\\') ? "\\" : "")}\""
             : $"'{shown.Replace("'", "'\\''", StringComparison.Ordinal)}'";
     }
 }

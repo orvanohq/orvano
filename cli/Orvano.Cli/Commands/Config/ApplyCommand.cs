@@ -56,7 +56,7 @@ internal static class ApplyCommand
 
         if (ConfigPlanner.RefusalError(plan) is { } refused)
         {
-            PrintPlan(context, plan);
+            PrintPlan(context, plan, asks: false);
             throw refused;
         }
 
@@ -92,7 +92,7 @@ internal static class ApplyCommand
 
                 if (plan.ConfirmNames.Count > 0)
                 {
-                    output.WriteLine($"A real run needs these confirmed: {string.Join(", ", plan.ConfirmNames)}.");
+                    output.WriteLine($"A real run needs these confirmed: {string.Join(", ", plan.ConfirmNames.Select(MigrationChanges.Printable))}.");
                 }
 
                 output.WriteLine("Dry run: nothing was changed.");
@@ -111,16 +111,16 @@ internal static class ApplyCommand
         }
 
         var yes = parse.GetValue(Yes);
-        var rerun = RerunOf(context, parse, reason);
-        PrintPlan(context, plan);
+        var rerun = RerunOf(context, parse, reason, midRun: false);
         var confirmed = (parse.GetValue(Confirm) ?? []).ToHashSet(StringComparer.Ordinal);
+        PrintPlan(context, plan, asks: context.Interactive && (!yes || plan.ConfirmNames.Any(n => !confirmed.Contains(n))));
         Confirmations(context, plan, confirmed, yes, rerun);
         foreach (var name in plan.AutoConfirmed)
         {
             confirmed.Add(name);
         }
 
-        var outcome = await RunChangesAsync(context, plan, confirmed, reason, rerun, cancellationToken).ConfigureAwait(false);
+        var outcome = await RunChangesAsync(context, plan, confirmed, reason, RerunOf(context, parse, reason, midRun: true), cancellationToken).ConfigureAwait(false);
         Finish(context, plan, outcome);
     }
 
@@ -140,11 +140,19 @@ internal static class ApplyCommand
         }
     }
 
-    private static void PrintPlan(CliContext context, ConfigPlan plan)
+    // On stderr. With --json only when a question follows, since the person who answers needs to read it (spec 0104, AC-2).
+    private static void PrintPlan(CliContext context, ConfigPlan plan, bool asks)
     {
         foreach (var line in plan.TextLines())
         {
-            context.Output.Notice(line);
+            if (asks)
+            {
+                context.Output.Prompt(line + "\n");
+            }
+            else
+            {
+                context.Output.Notice(line);
+            }
         }
     }
 
@@ -168,7 +176,8 @@ internal static class ApplyCommand
     }
 
     // The command again with the flags of this run (spec 0104, AC-3), always with --yes: the plan was read by then.
-    private static Rerun RerunOf(CliContext context, ParseResult parse, string? reason)
+    // Once something ran, a saved plan no longer fits the project, so the way on is a look at a new one.
+    private static Rerun RerunOf(CliContext context, ParseResult parse, string? reason, bool midRun)
     {
         var flags = new List<(string, string?)>();
         if (parse.GetValue(PlanCommand.SetSecrets))
@@ -181,7 +190,8 @@ internal static class ApplyCommand
             flags.Add(("--deploy", null));
         }
 
-        if (parse.GetValue(PlanFile) is { } file)
+        var saved = parse.GetValue(PlanFile);
+        if (saved is { } file && !midRun)
         {
             flags.Add(("--plan", file));
         }
@@ -192,7 +202,7 @@ internal static class ApplyCommand
         }
 
         flags.Add(("--yes", null));
-        return new Rerun(context, Command, flags);
+        return new Rerun(context, Command, flags, saved is not null && midRun ? "orvano plan to see what is left, then " : "");
     }
 
     private sealed class Outcome
