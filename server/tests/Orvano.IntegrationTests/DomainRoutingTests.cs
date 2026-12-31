@@ -17,6 +17,7 @@ public sealed class DomainRoutingTests(PostgresFixture postgres) : IClassFixture
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Theory]
+    [InlineData("/")] // No redirect to the console either (spec 0104, AC-9).
     [InlineData("/v1/projects")]
     [InlineData("/v1/domains")]
     [InlineData("/console/")]
@@ -42,6 +43,7 @@ public sealed class DomainRoutingTests(PostgresFixture postgres) : IClassFixture
             var request = OnDomain(HttpMethod.Get, domain, path, marker);
             request.Headers.Add("Cookie", $"{CookieName}={admin.Cookie}");
             request.Headers.Add("Orvano-Project", project);
+            request.Headers.Add("Accept", "text/html");
             using var response = await client.SendAsync(request, Cancel);
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
             Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -15,6 +17,14 @@ internal sealed partial class MigrationRunner(IServiceProvider services, Databas
         foreach (var registration in registry.Registrations)
         {
             await using var context = registration.CreateForMigration(services, ownerConnection);
+
+            // EF Core reads the history table before it makes it, which on an empty database is an Error line here and
+            // an ERROR in Postgres for every schema (spec 0104, AC-10). So it is made first, by EF Core itself.
+            if (!await MigrationPath.HasHistoryAsync(registration.Schema, ownerConnection, cancellationToken).ConfigureAwait(false))
+            {
+                await context.GetService<IHistoryRepository>().CreateIfNotExistsAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             await context.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
             LogMigrated(logger, registration.Schema);
         }

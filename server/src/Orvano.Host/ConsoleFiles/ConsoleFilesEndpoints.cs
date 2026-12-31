@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+using Microsoft.Net.Http.Headers;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Wire.Errors;
 
@@ -7,7 +9,8 @@ namespace Orvano.Host.ConsoleFiles;
 /// <summary>
 /// Serves the console's static export at <c>/console</c> (spec 0003, "Host: serving /console").
 /// The cases and their order follow the spec's HTTP surface table, which the console's test server
-/// (<c>console/scripts/serve-export.mjs</c>) mirrors. Nothing outside <c>/console</c> changes.
+/// (<c>console/scripts/serve-export.mjs</c>) mirrors. Outside <c>/console</c> only a browser on the plain address sees
+/// a change: it is sent to the console (spec 0104, AC-8).
 /// </summary>
 internal static partial class ConsoleFilesEndpoints
 {
@@ -40,6 +43,7 @@ internal static partial class ConsoleFilesEndpoints
         }
 
         var policy = ContentSecurityPolicy(app.Configuration["GitHub:WebUrl"]);
+        app.Use(SendBrowserToConsoleAsync);
         app.Map(PathPrefix, branch =>
         {
             branch.Use((context, next) => AddHeadersAsync(context, next, policy));
@@ -74,6 +78,32 @@ internal static partial class ConsoleFilesEndpoints
             : "https://github.com";
         return $"frame-ancestors 'none'; form-action 'self' {web}";
     }
+
+    /// <summary>
+    /// A person who opens the server's plain address lands on the console (spec 0104, AC-8); a client that does not
+    /// ask for HTML gets the API's answer as before. The site, custom domain and function domain hosts never get here:
+    /// their branches of the shared pipeline end before this.
+    /// </summary>
+    private static Task SendBrowserToConsoleAsync(HttpContext context, Func<Task> next)
+    {
+        var request = context.Request;
+        if (request.Path != "/" || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) || !NamesHtml(request.Headers.Accept))
+        {
+            return next();
+        }
+
+        var response = context.Response;
+        response.StatusCode = StatusCodes.Status302Found;
+        response.Headers.Location = $"{request.PathBase}{PathPrefix}/";
+        response.Headers.CacheControl = "no-store";
+        response.Headers.Vary = "Accept";
+        return Task.CompletedTask;
+    }
+
+    // text/html by name: */* is what curl and the SDKs send, so a wildcard keeps the API's answer.
+    private static bool NamesHtml(StringValues accept) =>
+        MediaTypeHeaderValue.TryParseList(accept, out var types)
+        && types.Any(type => type.MediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase) && type.Quality is not 0);
 
     // Registered first, so redirects and errors carry the headers too.
     private static Task AddHeadersAsync(HttpContext context, Func<Task> next, string policy)
