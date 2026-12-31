@@ -12,8 +12,14 @@ The examples use `https://orvano.example.com`. Put your own server's address in 
 ## Before you start
 
 - **A server.** [Install one](/docs/start/install/), or run one on your own machine with [`orvano dev`](/docs/cli/local-dev/).
-- **The command line tool**, `orvano`, on your machine: see the [CLI quickstart](/docs/cli/quickstart/#install-it).
 - **Node 26**, which runs TypeScript files as they are.
+- **The command line tool**, `orvano`, on your machine. On a Mac, install it with Homebrew:
+
+```bash
+brew install orvanohq/tap/orvano
+```
+
+On Linux or Windows, or without Homebrew, run `npm install --global @orvano/cli`, or pick [another way](/docs/cli/quickstart/#install-it). Every one installs the same program.
 
 Make a folder and install the TypeScript SDK in it:
 
@@ -25,17 +31,33 @@ npm install orvano@next
 
 ## 1. Create a project
 
-Sign in, then create a project. A project is one app's backend: its own users, tables, files and keys.
+Sign in first:
 
 ```bash
 orvano login --url https://orvano.example.com
+```
+
+A person has to approve this. The command prints an address and a short code and opens the address in your browser. Sign in to the console there, type the code and choose **Approve**. The command waits for you, up to ten minutes, and then says who you are signed in as.
+
+Then create a project. A project is one app's backend: its own users, tables, files and keys.
+
+```bash
 orvano projects create --name my-first-app
 orvano link --project my-first-app
 ```
 
 `link` remembers the project for this folder, so the next commands need no flags. `orvano whoami` shows the server and the project's ID, which starts with `prj_`. You need both later.
 
+### If a coding agent runs these commands
+
+Your agent can follow this whole guide, but it needs you twice, and it should know this before it starts:
+
+- **To sign in.** The agent runs `orvano login` in the background, shows you the address and the code it prints, and waits. Once you approve, the command ends by itself. If ten minutes pass first, the agent runs it again and shows you the new code.
+- **To change your tables.** The agent runs `orvano db migrate up --dry-run`, shows you what will change, and adds `--yes` to apply it only after you agree. A command that an agent runs has no terminal in which to ask you.
+
 ## 2. Create a table
+
+Every project starts with one database, called `default`, and the `db` commands use it unless you name another with `--database`. This guide needs only that one; a project can have [several databases](/docs/database/databases/).
 
 Tables change through migration files, which you keep with your code. Make one:
 
@@ -47,25 +69,35 @@ It writes an empty file into `orvano/migrations/`. Put this in it:
 
 <Sample file="cli/first-app/20261222120000_add_notes.json" />
 
-The first three steps create a `notes` table with a title and a `done` box. You do not add an ID, a time or an owner: Orvano gives every row those. The last step sets the table's [rules](/docs/database/permissions/). `owner` means the user who created the row, so each user can create notes, and only read, change and delete their own. Without rules, a table is closed to everyone but your own server.
+The first three steps create a `notes` table with a title and a `done` box. You do not add an ID, a time or an owner: Orvano gives every row those. The last step sets the table's [rules](/docs/database/permissions/). `owner` means the user who created the row, so each user can create notes, and only read, change and delete their own.
 
-Apply it. The command shows what it will do and asks first:
+If you leave the rules out, the table is closed: only a server key and your project's members reach it. Your app's users and visitors then get `404` `db.table_not_found`, as if the table did not exist. So when your app cannot find a table that you can see in the console, look at its rules first.
+
+See what the file will do. This changes nothing:
+
+```bash
+orvano db migrate up --dry-run
+```
+
+Then apply it. In your terminal the command asks first, and you answer `y`:
 
 ```bash
 orvano db migrate up
 ```
 
+A script, a CI job or a coding agent has nobody to answer, so it adds `--yes`.
+
 ## 3. Generate the types
 
-This writes a TypeScript file that knows your tables, so a misspelled column does not compile:
+This writes a TypeScript file that knows your tables and their columns:
 
 ```bash
 orvano types --lang ts --out orvano-types.ts
 ```
 
-Run it again after every migration.
+Run it again after every migration. Your editor then completes the column names, and the type check in step 5 finds a misspelled one.
 
-## 4. Write the app
+## 4. Write and run the app
 
 Save this as `first-app.ts`:
 
@@ -85,6 +117,26 @@ Another user sees 0 notes
 ```
 
 The program holds no key and no password of yours. The address and the project ID are not secrets: they are what any app you publish carries. What protects the note is the rule on the table, which the database itself checks on every call. A visitor who never signed in does not even learn that the table exists: with no rule for guests, their call answers `404` `db.table_not_found`.
+
+## 5. Check the types
+
+Node runs a TypeScript file without checking its types: it drops them, so a misspelled column reaches the server and fails there. TypeScript's own compiler finds the mistake before you run anything. Install it, with the types of Node itself:
+
+```bash
+npm install --save-dev typescript @types/node
+```
+
+Save this as `tsconfig.json`:
+
+<Sample file="typescript/first-app/tsconfig.json" />
+
+Then check the program:
+
+```bash
+npx tsc
+```
+
+It prints nothing when everything fits. To see it work, change `title: "Buy milk"` to `titel: "Buy milk"` in `first-app.ts` and run it again: it stops at that line and says that `titel` does not exist. Run the check after every change, and in CI.
 
 ## See it in the console
 

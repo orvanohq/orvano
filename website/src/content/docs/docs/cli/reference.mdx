@@ -16,12 +16,12 @@ This page is the full reference for the `orvano` command line tool. Start with t
 | `orvano link`                                       | Links the folder to a project by writing `.orvano/link.json`.                                                                                                                                                                                                                       |
 | `orvano db migrate new <name>`                      | Writes an empty migration file. Calls no server.                                                                                                                                                                                                                                    |
 | `orvano db migrate status`                          | Lists each migration file as applied or pending, and applied migrations with no file.                                                                                                                                                                                               |
-| `orvano db migrate up`                              | Checks, then plans and applies every pending file in name order.                                                                                                                                                                                                                    |
+| `orvano db migrate up`                              | Checks every pending file, shows what will change, asks, then plans and applies each in name order; `--yes`, `--confirm <name>`, `--reason`.                                                                                                                                        |
 | `orvano db pull`                                    | Writes each applied migration no file matches into `orvano/migrations/`, keeping its description.                                                                                                                                                                                   |
 | `orvano db backup`                                  | Backs up the project's rows now and waits until the backup ends; `--no-wait`. See [Backups and restore](/docs/operate/backups/).                                                                                                                                                    |
 | `orvano db restore <backup>`                        | Replaces every row of the project's tables with a backup's, after showing the tables and asking for the project's name; a backup of the current rows is taken first. Admins only, never an agent token; `--yes`, `--no-wait`.                                                       |
 | `orvano plan`                                       | Shows what `apply` would change to make the project match [`orvano.json`](/docs/cli/config-as-code/) and your migrations; `--check`, `--out <file>`.                                                                                                                                |
-| `orvano apply`                                      | Makes those changes in order, after a dry run check of each; `--yes`, `--confirm <name>`, `--reason`, `--plan <file>`, `--deploy`, `--set-secrets`.                                                                                                                                 |
+| `orvano apply`                                      | Shows those changes, asks, and makes them in order, after a dry run check of each; `--yes`, `--confirm <name>`, `--reason`, `--plan <file>`, `--deploy`, `--set-secrets`.                                                                                                           |
 | `orvano pull`                                       | Writes the project's setup into `orvano.json` and its applied migrations into files; `--force` replaces the file.                                                                                                                                                                   |
 | `orvano db rows list <table>`                       | Lists [rows](/docs/database/rows/) as a project member: `--filter`, `--sort`, `--select`, `--limit`, `--cursor`, `--all`.                                                                                                                                                           |
 | `orvano db rows get <table> <row_id>`               | Shows one row; `--select` shapes it.                                                                                                                                                                                                                                                |
@@ -95,7 +95,7 @@ This page is the full reference for the `orvano` command line tool. Start with t
 | `orvano mcp`                                        | Serves the project's MCP tools, resources and prompts to your editor over stdio, signed in with your CLI login. See [Local MCP server](/docs/start/local-mcp/).                                                                                                                     |
 | Every other command                                 | Generated from the API contract, one per management operation: the [command list](/docs/cli/commands/) has each one with its flags.                                                                                                                                                 |
 
-`login` also takes `--name <name>` (what the console shows, default `orvano CLI on <host name>`), `--no-browser`, and `--print-token` (print the new token instead of saving it). `db migrate up` takes `--confirm <name>`, repeated for each drop, `--yes` to skip the question before applying, and `--reason <text>` (at most 500 characters), sent with every apply, which a person reads when an agent's apply waits for approval. `agent-tokens create` takes `--name <name>` and `--scope <scope>` (repeat it for each scope; both are asked for at a terminal), `--expires-in <duration>` as minutes, hours or days such as `30m`, `8h` or `7d` (default `8h`), and `--dry-run-only`. The token prints alone on stdout and the line "Shown once." on stderr. `types` needs `--lang` (`ts`, `dart` or `cs`); without `--out` it prints the file to stdout (with `--json`, the whole answer: `lang`, `schema_version`, `file_name`, `content`), and with `--out` it writes the file in one step and prints `Wrote <path> (schema version <n>).`, never touching the file on `--dry-run`.
+`login` also takes `--name <name>` (what the console shows, default `orvano CLI on <host name>`), `--no-browser`, and `--print-token` (print the new token instead of saving it). `db migrate up` takes `--confirm <name>`, repeated for each drop, `--yes` to apply without the question (needed when the CLI cannot ask), and `--reason <text>` (at most 500 characters), sent with every apply, which a person reads when an agent's apply waits for approval. `agent-tokens create` takes `--name <name>` and `--scope <scope>` (repeat it for each scope; both are asked for at a terminal), `--expires-in <duration>` as minutes, hours or days such as `30m`, `8h` or `7d` (default `8h`), and `--dry-run-only`. The token prints alone on stdout and the line "Shown once." on stderr. `types` needs `--lang` (`ts`, `dart` or `cs`); without `--out` it prints the file to stdout (with `--json`, the whole answer: `lang`, `schema_version`, `file_name`, `content`), and with `--out` it writes the file in one step and prints `Wrote <path> (schema version <n>).`, never touching the file on `--dry-run`.
 
 `functions create` runs the server call first and then writes the starter with no file overwritten, into an empty or new folder; `--no-template` writes nothing. `functions build` leaves out `.git`, `.orvano` and the runtime's own outputs (`node_modules`; `.dart_tool` and `build`; `bin` and `obj`) at any depth and skips symbolic links with a warning on stderr. It prints the log as it comes, `system` lines starting `orvano: `, and exits `1` with `cli.build_failed` when the build failed or was canceled; `--json` prints the final build instead of the log. `--dry-run` checks and lists the files it would upload, and the server checks the archive, but nothing is built. An agent token with the `functions` scopes works for every `functions` command but `deployments delete`; its `delete` asks for a person's approval and exits `10`.
 
@@ -143,7 +143,7 @@ An [agent token](/docs/start/agent-tokens/) (`ora_…`) works in `ORVANO_TOKEN` 
 
 ## Non interactive mode
 
-The CLI is non interactive with `--no-input`, with `CI` set, or when stdin is not a terminal. It then never prompts and never opens a browser, and a command that needs an answer exits `2` with `cli.input_required`, whose hint names the flag to pass. `--json` alone keeps prompts, on stderr.
+The CLI is non interactive with `--no-input`, with `CI` set, or when stdin is not a terminal. It then never prompts and never opens a browser, and a command that needs an answer exits `2` with `cli.input_required`, whose hint names the flag to pass. A command that would ask you to go on needs `--yes` instead, or it exits `8` and changes nothing. `--json` alone keeps prompts, on stderr.
 
 ## Output
 
@@ -158,26 +158,26 @@ Request: req_01jf8k2m4q0000000000000000
 
 With `--json`, stdout holds exactly one JSON document on success and nothing on failure:
 
-| Command                                        | Result                                                                                                                                         |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `login`                                        | `url`, `account`, `organization`, `role`, `access`, `session`, `saved`, `sessions_ended`, and `token` with `--print-token`                     |
-| `logout`                                       | `url`, `revoked`, `removed`                                                                                                                    |
-| `whoami`                                       | `url`, `credential` (`stored` or `env`), `account`, `organization`, `role`, `access`, `session`, `project`                                     |
-| `link`                                         | `url`, `project` (`id`, `name`), `path`                                                                                                        |
-| `db migrate new`                               | `path`, `name`                                                                                                                                 |
-| `db migrate status`                            | `project`, `schema_version`, `pending`, `migrations` (`file`, `state`, `out_of_order`, `migration_id`, `version`, `applied_at`), `remote_only` |
-| `db migrate up`                                | `project`, `applied` (`file`, `migration_id`, `version`, `warnings`, `out_of_order`), `schema_version`                                         |
-| `db migrate up --dry-run`                      | `dry_run`, `project`, `pending`, `sql`, `warnings` (`file`, `operation`, ...), `confirm`                                                       |
-| `db rows list`, `db rows insert` of an array   | `data` (the rows), `next_cursor` (`null` after the last page, and always with `--all`)                                                         |
-| `db rows get`, `insert` of an object, `update` | `row`                                                                                                                                          |
-| `db rows count`                                | `count`                                                                                                                                        |
-| `db rows delete`                               | `{}`                                                                                                                                           |
-| Every generated command                        | The server's answer unchanged; `{"status": 204}` when it answers no content                                                                    |
-| `storage ls`                                   | The buckets' page, or `project`, `bucket`, `prefix`, `data`, `next_cursor`                                                                     |
-| `storage cp` (upload), `storage rm`            | `project`, `bucket`, `files` (the stored files), or `project`, `deleted` (`bucket`, `id`, `name`)                                              |
-| `storage cp` (download), `storage sign`        | `project`, `bucket`, `file`, `path`, or `project`, `bucket`, `file_id`, `url`, `expires_at`                                                    |
-| `logs`                                         | `project`, `data` (oldest first), `more`; with `--follow`, one entry per line (JSON Lines)                                                     |
-| `context`                                      | `url`, `project`, `tables`, `buckets`, `functions`, `auth`; a section you may not read is `null`                                               |
+| Command                                        | Result                                                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `login`                                        | `url`, `account`, `organization`, `role`, `access`, `session`, `saved`, `sessions_ended`, and `token` with `--print-token`                              |
+| `logout`                                       | `url`, `revoked`, `removed`                                                                                                                             |
+| `whoami`                                       | `url`, `credential` (`stored` or `env`), `account`, `organization`, `role`, `access`, `session`, `project`                                              |
+| `link`                                         | `url`, `project` (`id`, `name`), `path`                                                                                                                 |
+| `db migrate new`                               | `path`, `name`                                                                                                                                          |
+| `db migrate status`                            | `project`, `schema_version`, `pending`, `migrations` (`file`, `state`, `out_of_order`, `migration_id`, `version`, `applied_at`), `remote_only`          |
+| `db migrate up`                                | `project`, `applied` (`file`, `migration_id`, `version`, `warnings`, `out_of_order`), `schema_version`, `closed_tables`                                 |
+| `db migrate up --dry-run`                      | `dry_run`, `project`, `database`, `pending` (`file`, `operations`, `changes`), `sql`, `warnings` (`file`, `operation`, ...), `confirm`, `closed_tables` |
+| `db rows list`, `db rows insert` of an array   | `data` (the rows), `next_cursor` (`null` after the last page, and always with `--all`)                                                                  |
+| `db rows get`, `insert` of an object, `update` | `row`                                                                                                                                                   |
+| `db rows count`                                | `count`                                                                                                                                                 |
+| `db rows delete`                               | `{}`                                                                                                                                                    |
+| Every generated command                        | The server's answer unchanged; `{"status": 204}` when it answers no content                                                                             |
+| `storage ls`                                   | The buckets' page, or `project`, `bucket`, `prefix`, `data`, `next_cursor`                                                                              |
+| `storage cp` (upload), `storage rm`            | `project`, `bucket`, `files` (the stored files), or `project`, `deleted` (`bucket`, `id`, `name`)                                                       |
+| `storage cp` (download), `storage sign`        | `project`, `bucket`, `file`, `path`, or `project`, `bucket`, `file_id`, `url`, `expires_at`                                                             |
+| `logs`                                         | `project`, `data` (oldest first), `more`; with `--follow`, one entry per line (JSON Lines)                                                              |
+| `context`                                      | `url`, `project`, `tables`, `buckets`, `functions`, `auth`; a section you may not read is `null`                                                        |
 
 A dry run's result also carries `"dry_run": true`. During `login` the code prompt is one JSON line on stderr: `user_code`, `verification_url`, `expires_at`, `browser_opened`. An error is one JSON object on stderr:
 
@@ -199,26 +199,28 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 
 `status`, `request_id` and `docs_url` are `null` for the CLI's own errors. An error from the server keeps its own `code`, `title`, `status`, `hint`, field `errors` and `request_id`. A `cli.approval_pending` error also carries `approval` (`id`, `status`, `expires_at`); from `db migrate up` it carries `applied` (the files applied before it, as in the result) and `pending` too: the waiting file's `file`, `migration_id` and `pending_approval`.
 
+A `cli.confirmation_required` error from `db migrate up` or `apply` carries `plan`: the document `db migrate up --dry-run --json` or `orvano plan --json` prints, so a script or an agent can show it. In `pending`, `changes` holds one `sign` (`+`, `~` or `-`) and one `text` per operation, in plain words, and `closed_tables` names the new tables with no rules, which your app's users cannot see. The first beta has none of `plan`, `database`, `changes` and `closed_tables`.
+
 `logs --follow --json` is the one exception to one document on stdout: it writes one JSON entry per line until you stop it.
 
 ## Dry runs
 
-| Command                                                           | With `--dry-run`                                                                            |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `login`                                                           | Checks the server is set up (and a given `--token`); starts and saves nothing               |
-| `logout`                                                          | Sends the sign out as a dry run and keeps the token; `--local` reports what it would remove |
-| `link`                                                            | Checks the project and writes nothing                                                       |
-| `db migrate new`                                                  | Prints the path it would write                                                              |
-| `db migrate up`                                                   | Runs only the check and prints its SQL, warnings and the names to confirm                   |
-| `db rows insert`, `update`, `delete`                              | Sends the change as a dry run and prints what the server would answer                       |
-| `db backup`, `db restore`                                         | Sends the request as a dry run; `db restore` prints the tables whose rows it would replace  |
-| `server backup`, `server restore`                                 | Prints the `docker` commands and steps; `server restore` verifies the backup first          |
-| `server upgrade`, `server rollback`                               | Checks everything that could block it and prints the steps                                  |
-| `skills install`, `skills update`                                 | Prints the files it would write, replace or remove                                          |
-| A generated change                                                | Sends it with `Orvano-Dry-Run: true` and prints what the server would answer                |
-| `storage cp`, `storage rm`                                        | Upload and delete are checked by the server and change nothing; a download writes nothing   |
-| `whoami`, `db migrate status`, `db rows list`, `get`, `count`     | Change nothing anyway                                                                       |
-| `storage ls`, `storage sign`, `logs`, `context`, `server backups` | Change nothing anyway                                                                       |
+| Command                                                           | With `--dry-run`                                                                             |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `login`                                                           | Checks the server is set up (and a given `--token`); starts and saves nothing                |
+| `logout`                                                          | Sends the sign out as a dry run and keeps the token; `--local` reports what it would remove  |
+| `link`                                                            | Checks the project and writes nothing                                                        |
+| `db migrate new`                                                  | Prints the path it would write                                                               |
+| `db migrate up`                                                   | Runs only the check and prints what would change, its SQL, warnings and the names to confirm |
+| `db rows insert`, `update`, `delete`                              | Sends the change as a dry run and prints what the server would answer                        |
+| `db backup`, `db restore`                                         | Sends the request as a dry run; `db restore` prints the tables whose rows it would replace   |
+| `server backup`, `server restore`                                 | Prints the `docker` commands and steps; `server restore` verifies the backup first           |
+| `server upgrade`, `server rollback`                               | Checks everything that could block it and prints the steps                                   |
+| `skills install`, `skills update`                                 | Prints the files it would write, replace or remove                                           |
+| A generated change                                                | Sends it with `Orvano-Dry-Run: true` and prints what the server would answer                 |
+| `storage cp`, `storage rm`                                        | Upload and delete are checked by the server and change nothing; a download writes nothing    |
+| `whoami`, `db migrate status`, `db rows list`, `get`, `count`     | Change nothing anyway                                                                        |
+| `storage ls`, `storage sign`, `logs`, `context`, `server backups` | Change nothing anyway                                                                        |
 
 ## Exit codes
 
@@ -232,7 +234,7 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 | `5`   | Not found: any `404`, or no project with that name or ID                                                                                                                                               |
 | `6`   | Invalid: `400` or `422`                                                                                                                                                                                |
 | `7`   | Conflict: `409`, including `db.apply_in_progress` after its retries                                                                                                                                    |
-| `8`   | Confirmation required: a drop not named with `--confirm`, or a delete or restore without `--yes` when nobody can answer                                                                                |
+| `8`   | Confirmation required: a drop not named with `--confirm`, or a migration, apply, delete or restore without `--yes` when nobody can answer                                                              |
 | `9`   | Unavailable: no connection, a timeout, `429`, `502`, `503` or `504`, after retries                                                                                                                     |
 | `10`  | Approval pending: an agent token's apply, or its bucket or function delete, waits for a person to approve it in the console                                                                            |
 | `130` | Interrupted, or you answered no                                                                                                                                                                        |
@@ -259,7 +261,7 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 | `cli.project_ambiguous`          | 2    | Pass the project's `prj_` ID instead of its name                                                                    |
 | `cli.migration_file_invalid`     | 2    | Name files `<yyyyMMddHHmmss>_<name>.json` holding `{"operations": [...]}`, at most 500                              |
 | `cli.migration_exists`           | 2    | Pick another name, or wait a second                                                                                 |
-| `cli.confirmation_required`      | 8    | Pass `--yes`, or for a migration run the printed command, which names each drop                                     |
+| `cli.confirmation_required`      | 8    | Pass `--yes`; for `db migrate up` and `apply`, run the printed command, which has every flag you need               |
 | `cli.approval_pending`           | 10   | Ask a person to approve the `apr_` ID in the console (then run `db migrate up` again)                               |
 | `cli.file_not_found`             | 5    | Check the bucket and the name with `orvano storage ls`, or the path the message names                               |
 | `cli.file_ambiguous`             | 2    | Name the file by its `fil_` ID, which the message lists                                                             |

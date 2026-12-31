@@ -76,7 +76,7 @@ orvano apply
 
 Apply works out the plan again, shows it, and asks "Apply these changes to blog? [y/N]". It then makes each change in order and prints its progress on stderr. A delete asks you to type its name first: `bucket:<name>` for a bucket and its files, `function:<name>` for a function with its builds and triggers, `topic:<key>` for a topic with its subscriptions, `oauth:<provider>` for a sign in provider, and each dropped table or column, as `orvano db migrate up` does.
 
-In a script or CI, pass `--yes`, and `--confirm <name>` for each name; a missing one exits `8` with `cli.confirmation_required`, and the hint is the exact command to run again. A plan with no delete applies without `--yes`.
+In a script, in CI or from a coding agent, pass `--yes`, and `--confirm <name>` for each name; a missing one exits `8` with `cli.confirmation_required`, changes nothing, and the hint is the exact command to run again. The first beta applied a plan with no delete without `--yes`, and [every later version](/docs/operate/compatibility/#breaking-changes) needs it.
 
 Apply stops at the first failure and says what was done and what was not. Run it again: it reads the project again, so it does the rest and repeats nothing.
 
@@ -134,7 +134,7 @@ A webhook address with a query or a password becomes an environment reference. A
 ```bash
 orvano pull
 orvano link --project myapp-prod
-GOOGLE_CLIENT_SECRET=... orvano apply
+GOOGLE_CLIENT_SECRET=... orvano apply --yes
 orvano secrets set STRIPE_KEY
 orvano plan --check
 ```

@@ -68,9 +68,11 @@ With the CLI, an agent token works anywhere a CLI login does, for the commands a
 export ORVANO_URL=https://orvano.example.com
 export ORVANO_TOKEN=ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef
 orvano whoami
-orvano db migrate status
-orvano db migrate up
+orvano db migrate up --dry-run
+orvano db migrate up --yes
 ```
+
+The dry run shows what would change, so the agent can show it to you first. `--yes` is needed because the CLI has nobody to ask.
 
 The CLI uses the token's own project, so `orvano link` and `--project` are optional. Naming another project exits `2` with `cli.project_mismatch`.
 

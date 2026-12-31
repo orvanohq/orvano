@@ -118,7 +118,7 @@ orvano db migrate status
 orvano db migrate up
 ```
 
-`status` lists each file as applied or pending. `up` checks every pending file against the project first, shows what it will do, asks before applying, and then plans and applies each file in order. It stops at the first failure; the files before it stay applied, and the next `up` carries on from there. Add `--dry-run` to see the SQL and warnings without applying anything.
+`status` lists each file as applied or pending. `up` checks every pending file against the project first, shows what it will do, asks before applying, and then plans and applies each file in order. A script or a coding agent cannot be asked, so it runs `up --dry-run` first and then `up --yes`. It stops at the first failure; the files before it stay applied, and the next `up` carries on from there. Add `--dry-run` to see the SQL and warnings without applying anything.
 
 A migration that drops a table or column deletes data, so `up` needs you to name each drop:
 
@@ -126,7 +126,7 @@ A migration that drops a table or column deletes data, so `up` needs you to name
 orvano db migrate up --confirm old_posts --confirm users.nickname
 ```
 
-When a name is missing, `up` stops before applying anything (exit code `8`) and prints the exact command to run.
+In a terminal, `up` asks for a name you left out. Anywhere else it stops before applying anything (exit code `8`) and prints the exact command to run.
 
 ## Use it in CI
 
@@ -139,10 +139,10 @@ orvano login --url https://orvano.example.com --print-token --name "ci deploy"
 The CLI prints the token instead of saving it. Store it as a CI secret named `ORVANO_TOKEN`, and set `ORVANO_URL` and `ORVANO_PROJECT` beside it:
 
 ```bash
-orvano db migrate up --confirm old_posts
+orvano db migrate up --yes --confirm old_posts
 ```
 
-With `CI` set, the CLI never prompts. A CI token is a CLI login like any other: it carries your role, so treat it like your console password, give it its own `--name` so you can recognize it, and expect to replace it within 90 days. The CLI refuses to send `ORVANO_TOKEN` to an address it read only from a repository's `.orvano/link.json`, so a cloned repository cannot point your secret at another server.
+With `CI` set, the CLI never prompts, so `--yes` is your answer to the question it would ask. The first beta applied without it, and [every later version](/docs/operate/compatibility/#breaking-changes) stops and applies nothing. A CI token is a CLI login like any other: it carries your role, so treat it like your console password, give it its own `--name` so you can recognize it, and expect to replace it within 90 days. The CLI refuses to send `ORVANO_TOKEN` to an address it read only from a repository's `.orvano/link.json`, so a cloned repository cannot point your secret at another server.
 
 When the job only adds tables and columns, you can give it an [agent token](/docs/start/agent-tokens/) instead. It is bound to one project, holds only the scopes you pick and ends on a date you choose, so a leaked secret reaches far less than your own login:
 

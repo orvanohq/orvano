@@ -83,8 +83,10 @@ With the CLI, put the `set_rules` operation in a migration file and apply it lik
 ```bash
 orvano db migrate new open_posts
 orvano db migrate up --dry-run
-orvano db migrate up
+orvano db migrate up --yes
 ```
+
+Show the person what the dry run prints, who may read and write each table above all, and add `--yes` only once they agree. The CLI cannot ask when you run it.
 
 `orvano db tables plan-rules` plans the same change from flags, and the plan then waits on the console's Migrations page for a developer or admin to apply:
 

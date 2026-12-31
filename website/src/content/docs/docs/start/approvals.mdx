@@ -61,7 +61,7 @@ The agent then reads its approval with `GET /v1/approvals/{approval_id}`, or lis
 
 <Sample file="typescript/approvals.ts" />
 
-Through [MCP](/docs/start/mcp/), `apply_migration` returns the same `pending_approval` as a normal result, and the tool `list_pending_approvals` lists the agent's approvals (`status: "all"` shows the outcomes too). With the [CLI](/docs/cli/reference/), `orvano db migrate up` stops at that file and exits `10` with `cli.approval_pending`; pass `--reason` to send a reason.
+Through [MCP](/docs/start/mcp/), `apply_migration` returns the same `pending_approval` as a normal result, and the tool `list_pending_approvals` lists the agent's approvals (`status: "all"` shows the outcomes too). With the [CLI](/docs/cli/reference/), `orvano db migrate up --yes` stops at that file and exits `10` with `cli.approval_pending`; pass `--reason` to send a reason.
 
 ## Approve or reject in the console
 
