@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Orvano.Cli.Core;
@@ -116,7 +117,8 @@ internal sealed record ErrorBody(
     string? DocsUrl,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AppliedFile>? Applied = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PendingFileApproval? Pending = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PendingApproval? Approval = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PendingApproval? Approval = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonNode? Plan = null);
 
 internal sealed record ErrorOutput(ErrorBody Error, int ExitCode);
 
@@ -602,13 +604,27 @@ internal sealed record MigrateNewResult(
 
 internal sealed record AppliedFile(string File, string MigrationId, long? Version, IReadOnlyList<MigrationWarning> Warnings, bool OutOfOrder);
 
-internal sealed record MigrateUpResult(ProjectRef Project, IReadOnlyList<AppliedFile> Applied, long SchemaVersion);
+/// <summary><c>orvano db migrate up</c>'s result; <c>closed_tables</c> are the ones it made that no app user can see (spec 0104, AC-7).</summary>
+internal sealed record MigrateUpResult(ProjectRef Project, IReadOnlyList<AppliedFile> Applied, long SchemaVersion, IReadOnlyList<string> ClosedTables);
 
-internal sealed record PendingFile(string File, int Operations);
+/// <summary>A file that is not applied yet, with one line per operation (spec 0104, AC-6).</summary>
+internal sealed record PendingFile(string File, int Operations, IReadOnlyList<ChangeLine> Changes);
+
+/// <summary>What one operation does, in plain words; <c>sign</c> is <c>+</c>, <c>~</c> or <c>-</c> (spec 0104, AC-4).</summary>
+internal sealed record ChangeLine(string Sign, string Text);
 
 internal sealed record FileWarning(string File, int Operation, string Kind, string Target, string Message);
 
-internal sealed record MigrateUpCheckResult(bool DryRun, ProjectRef Project, IReadOnlyList<PendingFile> Pending, IReadOnlyList<string> Sql, IReadOnlyList<FileWarning> Warnings, IReadOnlyList<string> Confirm);
+/// <summary>What <c>orvano db migrate up</c> would do: the dry run's document, and <c>error.plan</c> of a run nobody confirmed (spec 0104, AC-6).</summary>
+internal sealed record MigrateUpCheckResult(
+    bool DryRun,
+    ProjectRef Project,
+    string Database,
+    IReadOnlyList<PendingFile> Pending,
+    IReadOnlyList<string> Sql,
+    IReadOnlyList<FileWarning> Warnings,
+    IReadOnlyList<string> Confirm,
+    IReadOnlyList<string> ClosedTables);
 
 internal sealed record FileStatus(string File, string State, bool OutOfOrder, string? MigrationId, long? Version, DateTimeOffset? AppliedAt);
 
@@ -684,6 +700,7 @@ internal sealed record SkillFileJson(string Path, string? Skill, string Action, 
 [JsonSerializable(typeof(MigrateUpCheckResult))]
 [JsonSerializable(typeof(MigrateStatusResult))]
 [JsonSerializable(typeof(JsonElement))]
+[JsonSerializable(typeof(JsonNode))]
 [JsonSerializable(typeof(RowPage))]
 [JsonSerializable(typeof(RowCount))]
 [JsonSerializable(typeof(RowBulkRequest))]

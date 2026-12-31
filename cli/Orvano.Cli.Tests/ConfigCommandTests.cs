@@ -130,7 +130,7 @@ public sealed class ConfigCommandTests : IDisposable
                 : Json(201, Bucket(name));
         });
 
-        Assert.Equal(7, await _cli.RunAsync("apply"));
+        Assert.Equal(7, await _cli.RunAsync("apply", "--yes"));
         Assert.Contains("storage.bucket_exists", _cli.Error, StringComparison.Ordinal);
         Assert.Contains("Done before this failure: create storage.buckets a, create storage.buckets b.", _cli.Error, StringComparison.Ordinal);
         Assert.Contains("Not done: create storage.buckets c.", _cli.Error, StringComparison.Ordinal);
@@ -140,7 +140,7 @@ public sealed class ConfigCommandTests : IDisposable
         _cli.Api.On(HttpMethod.Get, Buckets, 200, Page(Bucket("a"), Bucket("b")));
         _cli.Api.On(HttpMethod.Post, "/v1/storage/buckets", s =>
             s.Header("Orvano-Dry-Run") is not null ? Json(200, Answers.DryRun(Bucket("c"))) : Json(201, Bucket("c")));
-        Assert.Equal(0, await _cli.RunAsync("apply"));
+        Assert.Equal(0, await _cli.RunAsync("apply", "--yes"));
         var created = Assert.Single(Changes());
         Assert.Equal("c", created.Json!["name"]!.GetValue<string>());
     }
@@ -231,7 +231,7 @@ public sealed class ConfigCommandTests : IDisposable
         var saved = Path.Combine(_cli.Work, "plan.json");
         Assert.Equal(0, await _cli.RunAsync("plan", "--out", saved, "--json"));
         var planText = _cli.Out + _cli.Error + System.IO.File.ReadAllText(saved);
-        Assert.Equal(0, await _cli.RunAsync("apply", "--json"));
+        Assert.Equal(0, await _cli.RunAsync("apply", "--yes", "--json"));
         var sent = _cli.Api.To(HttpMethod.Patch, "/v1/oauth_providers/google");
         Assert.All(sent, s => Assert.Equal(GoogleSecret, s.Json!["client_secret"]!.GetValue<string>()));
         Assert.DoesNotContain(GoogleSecret, planText + _cli.Out + _cli.Error, StringComparison.Ordinal);
@@ -282,7 +282,7 @@ public sealed class ConfigCommandTests : IDisposable
         _cli.Api.On(HttpMethod.Get, "/v1/db/default/migrations?status=applied&limit=200", 200,
             Answers.Page(Answers.Migration("mig_01jf8k2m4q0000000000000001", "applied", "Add tags from the console!", version: 1)));
 
-        Assert.Equal(7, await _cli.RunAsync("apply", "--json"));
+        Assert.Equal(7, await _cli.RunAsync("apply", "--yes", "--json"));
         Assert.Equal("cli.migrations_not_in_files", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
 
         Assert.Equal(0, await _cli.RunAsync("db", "pull", "--json"));

@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Text.Json;
 using Orvano.Cli.Core;
 
 namespace Orvano.Cli.Commands.Db;
@@ -15,7 +16,7 @@ internal static class MigrateUpCommand
         AllowMultipleArgumentsPerToken = false,
     };
 
-    private static readonly Option<bool> Yes = new("--yes") { Description = "Apply without asking first." };
+    private static readonly Option<bool> Yes = new("--yes") { Description = "Apply without asking first. Needed when the CLI cannot ask, as in a script or a coding agent." };
 
     /// <summary>Spec 0061, AC-20: why, sent on every apply; a person reads it when an agent's apply waits for approval.</summary>
     private static readonly Option<string> Reason = new("--reason")
@@ -56,11 +57,11 @@ internal static class MigrateUpCommand
             var version = await DbCommands.SchemaVersionAsync(api, project, database, cancellationToken).ConfigureAwait(false);
             if (context.DryRun)
             {
-                PrintCheck(context, new MigrateUpCheckResult(true, project, [], [], [], []));
+                PrintCheck(context, new MigrateUpCheckResult(true, project, database, [], [], [], [], []));
             }
             else
             {
-                PrintApplied(context, new MigrateUpResult(project, [], version));
+                PrintApplied(context, new MigrateUpResult(project, [], version, []));
             }
 
             return;
@@ -73,27 +74,41 @@ internal static class MigrateUpCommand
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToList();
+        check = check with { Confirm = needed };
 
         if (context.DryRun)
         {
-            PrintCheck(context, check with { Confirm = needed });
+            PrintCheck(context, check);
             return;
         }
 
+        // Spec 0104, AC-2 and AC-4: what will change comes before every question, and before every run.
+        var yes = parse.GetValue(Yes);
+        var reason = MigrationRunner.CheckReason(parse.GetValue(Reason));
         var confirmed = (parse.GetValue(Confirm) ?? []).ToHashSet(StringComparer.Ordinal);
-        MigrationRunner.AskForMissing(context, needed, confirmed);
-
-        if (context.Interactive && !parse.GetValue(Yes))
+        PrintPlan(context, check, asks: context.Interactive && (!yes || needed.Any(n => !confirmed.Contains(n))));
+        var rerun = new Rerun(context, "orvano db migrate up",
+        [
+            .. parse.GetResult(DbCommands.Database) is { Implicit: false } ? [("--database", database)] : Array.Empty<(string, string?)>(),
+            .. reason is null ? Array.Empty<(string, string?)>() : [("--reason", reason)],
+            .. yes || !context.Interactive ? [("--yes", null)] : Array.Empty<(string, string?)>(),
+        ]);
+        var missing = MigrationRunner.AskForMissing(context, "These migrations drop data", needed, confirmed);
+        if (missing.Count > 0 || (!yes && !context.Interactive))
         {
-            Summarize(context, check);
-            var answer = context.Ask("Apply these migrations? [y/N] ")?.Trim();
-            if (!string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase) && !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
-            {
-                throw CliErrors.Interrupted().As("cli.interrupted", "Stopped: nothing was applied.", null, ExitCodes.Interrupted);
-            }
+            throw CliErrors.ConfirmationRequired(
+                missing.Count > 0
+                    ? MigrationChanges.NeedsNames(missing)
+                    : $"Nothing was applied: the CLI cannot ask here, so applying {Count(check.Pending.Count, "migration file")} to {check.Project.Name ?? check.Project.Id} needs --yes.",
+                rerun.With(needed),
+                JsonSerializer.SerializeToNode(check with { DryRun = false }, CliJsonContext.Default.MigrateUpCheckResult));
         }
 
-        var reason = MigrationRunner.CheckReason(parse.GetValue(Reason));
+        if (!yes && !MigrationRunner.AskYes(context, "Apply these migrations? [y/N] "))
+        {
+            throw CliErrors.Interrupted().As("cli.interrupted", "Stopped: nothing was applied.", null, ExitCodes.Interrupted);
+        }
+
         var done = new List<AppliedFile>();
         foreach (var file in pending)
         {
@@ -106,13 +121,13 @@ internal static class MigrateUpCommand
             context.Output.Notice($"Applying {file.File.File}...");
             try
             {
-                var (ran, waits) = await MigrationRunner.ApplyAsync(context, api, project, database, file, confirmed, reason, cancellationToken).ConfigureAwait(false);
+                var (ran, waits) = await MigrationRunner.ApplyAsync(context, api, project, database, file, confirmed, reason, rerun, cancellationToken).ConfigureAwait(false);
                 if (waits is not null)
                 {
                     // Spec 0061, AC-20: the plan stays planned for a person; nothing after it may run first.
                     context.Output.Notice($"pending_approval: {waits.PendingApproval.Id}");
                     context.Output.Notice("A person must approve this in the console (AI, Approvals). Files after it were not applied.");
-                    throw CliErrors.ApprovalPending([.. done], waits);
+                    throw CliErrors.ApprovalPending([.. done], waits, rerun.Command);
                 }
 
                 done.Add(ran!);
@@ -126,20 +141,64 @@ internal static class MigrateUpCommand
         }
 
         var schemaVersion = await DbCommands.SchemaVersionAsync(api, project, database, cancellationToken).ConfigureAwait(false);
-        PrintApplied(context, new MigrateUpResult(project, done, schemaVersion));
+        PrintApplied(context, new MigrateUpResult(project, done, schemaVersion, MigrationChanges.ClosedTables(pending.SelectMany(f => f.File.Operations))));
     }
 
-    private static void Summarize(CliContext context, MigrateUpCheckResult check)
+    private static string Count(int count, string what) => $"{count} {what}{(count == 1 ? "" : "s")}";
+
+    // On stderr. With --json only when a question follows, since the person who answers needs to read it.
+    private static void PrintPlan(CliContext context, MigrateUpCheckResult check, bool asks)
     {
-        var lines = new List<string> { $"Ready to apply {check.Pending.Count} migration file{(check.Pending.Count == 1 ? "" : "s")} to {check.Project.Name ?? check.Project.Id}:" };
-        lines.AddRange(check.Pending.Select(p => $"  {p.File} ({p.Operations} operation{(p.Operations == 1 ? "" : "s")})"));
-        if (check.Sql.Count > 0)
+        void Write(string line)
         {
-            lines.Add($"{check.Sql.Count} SQL statement{(check.Sql.Count == 1 ? "" : "s")}. Run with --dry-run to see them.");
+            if (asks)
+            {
+                context.Output.Prompt(line + "\n");
+            }
+            else
+            {
+                context.Output.Notice(line);
+            }
         }
 
-        lines.AddRange(check.Warnings.Select(w => $"  Warning: {w.File}, operation {w.Operation}: {w.Message}"));
-        context.Output.Prompt(string.Join('\n', lines) + "\n");
+        Write($"Ready to apply {Count(check.Pending.Count, "migration file")} to {check.Project.Name ?? check.Project.Id}, database {check.Database}:");
+        foreach (var line in PlanLines(check))
+        {
+            Write(line);
+        }
+
+        if (check.Sql.Count > 0)
+        {
+            Write($"Run with --dry-run to see the {Count(check.Sql.Count, "SQL statement")}.");
+        }
+    }
+
+    // The files with their changes, the server's warnings, the tables nobody can see and the names that delete data.
+    private static IEnumerable<string> PlanLines(MigrateUpCheckResult check)
+    {
+        foreach (var file in check.Pending)
+        {
+            yield return $"  {file.File}";
+            foreach (var change in file.Changes)
+            {
+                yield return $"    {change.Sign} {change.Text}";
+            }
+        }
+
+        foreach (var warning in check.Warnings)
+        {
+            yield return $"Warning: {warning.File}, operation {warning.Operation}: {MigrationChanges.Clean(warning.Message)}";
+        }
+
+        if (MigrationChanges.ClosedText(check.ClosedTables) is { } closed)
+        {
+            yield return $"Note: {closed}";
+        }
+
+        if (check.Confirm.Count > 0)
+        {
+            yield return $"Deletes data: {string.Join(", ", check.Confirm.Select(MigrationChanges.Printable))}. Confirm each with --confirm <name>.";
+        }
     }
 
     private static void PrintCheck(CliContext context, MigrateUpCheckResult check) =>
@@ -151,10 +210,10 @@ internal static class MigrateUpCommand
                 return;
             }
 
-            text.WriteLine($"Dry run: {check.Pending.Count} pending file{(check.Pending.Count == 1 ? "" : "s")} for {check.Project.Name ?? check.Project.Id}. Nothing was applied.");
-            foreach (var file in check.Pending)
+            text.WriteLine($"Dry run: {Count(check.Pending.Count, "pending file")} for {check.Project.Name ?? check.Project.Id}, database {check.Database}. Nothing was applied.");
+            foreach (var line in PlanLines(check))
             {
-                text.WriteLine($"  {file.File} ({file.Operations} operation{(file.Operations == 1 ? "" : "s")})");
+                text.WriteLine(line);
             }
 
             if (check.Sql.Count > 0)
@@ -162,7 +221,7 @@ internal static class MigrateUpCommand
                 text.WriteLine("SQL:");
                 foreach (var statement in check.Sql)
                 {
-                    text.WriteLine($"  {statement};");
+                    text.WriteLine($"  {MigrationChanges.Clean(statement)};");
                 }
             }
             else
@@ -170,14 +229,9 @@ internal static class MigrateUpCommand
                 text.WriteLine($"The pending files hold more than {MigrationFiles.MaxOperations} operations together, so each is checked when it is planned.");
             }
 
-            foreach (var warning in check.Warnings)
+            if (!context.Interactive)
             {
-                text.WriteLine($"Warning: {warning.File}, operation {warning.Operation}: {warning.Message}");
-            }
-
-            if (check.Confirm.Count > 0)
-            {
-                text.WriteLine($"Needs confirmation: {string.Join(", ", check.Confirm)}. Pass --confirm <name> for each.");
+                text.WriteLine("A real run needs --yes here, since the CLI cannot ask.");
             }
         });
 
@@ -200,5 +254,9 @@ internal static class MigrateUpCommand
             }
 
             text.WriteLine($"Schema version {result.SchemaVersion}.");
+            if (MigrationChanges.ClosedText(result.ClosedTables) is { } closed)
+            {
+                text.WriteLine($"Note: {closed}");
+            }
         });
 }

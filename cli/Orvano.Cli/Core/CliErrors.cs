@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 namespace Orvano.Cli.Core;
 
 /// <summary>The fixed exit codes (spec 0031, AC-8). Scripts rely on them, so they never change.</summary>
@@ -85,6 +86,9 @@ internal sealed class CliException(
     /// <summary>Spec 0070, AC-12: the approval an agent's delete waits for, for <c>--json</c>.</summary>
     public PendingApproval? PendingApproval { get; init; }
 
+    /// <summary>Spec 0104, AC-6: the plan nobody confirmed, for <c>--json</c>.</summary>
+    public JsonNode? Plan { get; init; }
+
     /// <summary>Whether this is a problem the API answered with, rather than one of the CLI's own.</summary>
     public bool FromApi => Status is not null;
 
@@ -156,14 +160,15 @@ internal static class CliErrors
     public static CliException MigrationExists(string path) =>
         new("cli.migration_exists", $"{path} already exists.", "Pick another name, or wait a second and run the command again.", ExitCodes.Usage);
 
-    public static CliException ConfirmationRequired(IReadOnlyList<string> names, string command) =>
-        new("cli.confirmation_required", $"These migrations drop data, so they need your confirmation: {string.Join(", ", names)}.", $"Run {command}", ExitCodes.ConfirmationRequired);
+    /// <summary>Spec 0104, AC-1 to AC-3: nobody said yes. <paramref name="command"/> is the exact command that does.</summary>
+    public static CliException ConfirmationRequired(string detail, string command, JsonNode? plan = null) =>
+        new("cli.confirmation_required", detail, $"Run {command}", ExitCodes.ConfirmationRequired) { Plan = plan };
 
     /// <summary>Spec 0061, AC-20: an agent token's apply waits for a person; nothing after the file ran.</summary>
-    public static CliException ApprovalPending(IReadOnlyList<AppliedFile> applied, PendingFileApproval pending) =>
+    public static CliException ApprovalPending(IReadOnlyList<AppliedFile> applied, PendingFileApproval pending, string command) =>
         new("cli.approval_pending",
             $"{pending.File} waits for a person's approval ({pending.PendingApproval.Id}).",
-            $"Ask a person to approve {pending.PendingApproval.Id} in the console, then run orvano db migrate up again.",
+            $"Ask a person to approve {pending.PendingApproval.Id} in the console, then run {command} again.",
             ExitCodes.ApprovalPending)
         {
             Approval = (applied, pending),
@@ -400,10 +405,6 @@ internal static class CliErrors
     public static CliException ApprovalsPending(int approvals) =>
         new("cli.approval_pending", $"{approvals} change{(approvals == 1 ? "" : "s")} of this plan wait{(approvals == 1 ? "s" : "")} for a person's approval.",
             "A person approves or rejects them in the console under Approvals; then run orvano apply again.", ExitCodes.ApprovalPending);
-
-    /// <summary>AC-14: names to confirm, or <c>--yes</c>, missing in a run that cannot ask.</summary>
-    public static CliException ApplyConfirmation(string detail, string command) =>
-        new("cli.confirmation_required", detail, $"Run {command}", ExitCodes.ConfirmationRequired);
 
     /// <summary>Spec 0079, AC-9: files a template would write already exist with other content.</summary>
     public static CliException TemplateConflicts(IReadOnlyList<string> paths)

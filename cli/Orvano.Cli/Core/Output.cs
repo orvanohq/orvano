@@ -2,6 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
+using Orvano.Cli.Commands.Db;
 
 namespace Orvano.Cli.Core;
 
@@ -75,26 +76,29 @@ internal sealed class Output(CliHost host, bool json)
         host.Error.Flush();
     }
 
+    /// <summary>A text that may repeat what a file or the server holds, with nothing in it that moves the cursor or hides (spec 0104, AC-5).</summary>
+    private static string Clean(string text) => string.Join('\n', text.Split('\n').Select(MigrationChanges.Clean));
+
     /// <summary>The error, on stderr: the JSON error object, or the text form of spec 0031, "Output".</summary>
     public void Error(CliException error)
     {
         if (Json)
         {
             var body = new ErrorBody(error.Code, error.Title, error.Status, error.Detail, error.Hint, error.Errors, error.RequestId, error.DocsUrl,
-                error.Approval?.Applied, error.Approval?.Pending, error.PendingApproval);
+                error.Approval?.Applied, error.Approval?.Pending, error.PendingApproval, error.Plan);
             host.Error.WriteLine(JsonSerializer.Serialize(new ErrorOutput(body, error.ExitCode), CliJsonContext.Default.ErrorOutput));
         }
         else
         {
-            host.Error.WriteLine($"Error: {error.Detail} ({error.Code})");
+            host.Error.WriteLine($"Error: {Clean(error.Detail)} ({error.Code})");
             foreach (var field in error.Errors)
             {
-                host.Error.WriteLine($"  {field.Field}: {field.Code}{(string.IsNullOrEmpty(field.Detail) ? "" : $" ({field.Detail})")}");
+                host.Error.WriteLine($"  {Clean(field.Field)}: {field.Code}{(string.IsNullOrEmpty(field.Detail) ? "" : $" ({Clean(field.Detail)})")}");
             }
 
             if (!string.IsNullOrWhiteSpace(error.Hint))
             {
-                host.Error.WriteLine($"Hint: {error.Hint}");
+                host.Error.WriteLine($"Hint: {Clean(error.Hint)}");
             }
 
             if (error.RequestId is not null)
