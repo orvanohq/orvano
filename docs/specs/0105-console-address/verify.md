@@ -1,6 +1,8 @@
 # Verify: Console address · spec 0105
 
-Four runs back these steps.
+Four runs back these steps. A box that is still open names who can close it.
+
+Verified 2026-12-31, on one machine (arm64); CI repeats all of it on amd64, with Firefox and WebKit, and the install test on Ubuntu too.
 
 - **C** (Compose): `deploy/smoke-test.sh`, the images of this change behind the shipped Caddyfile, over HTTPS. One server runs with `localhost` alone, then with `console.localhost` added for its console, then without it again.
 - **I** (install): `deploy/install-test.sh`, the real `orvano server init` on a fresh server container, with the same change made on the running server.
@@ -11,14 +13,14 @@ Four runs back these steps.
 
 - [x] A bad address, the API address's own host, another scheme and a sites name each stop the start and name the settings → AC-1, AC-3 (T)
 - [x] Without the setting one host serves everything, and every earlier test of sign in, OAuth, links and domains passes unchanged → AC-2 (T)
-- [ ] One domain through Caddy, before the setting and after it is taken out → AC-2, AC-19 (C)
+- [x] One domain through Caddy, before the setting and after it is taken out → AC-2, AC-19 (C)
 
 ## What each host answers
 
 - [x] The console host refuses the client and server API, file links, `/fn`, `/mcp`, OAuth metadata, the webhook and `/healthz` with `404` `route.not_found` that names the API address → AC-4 (T)
 - [x] The list of routes that answer on the console host is compared with the served routes, so a new one is refused until it is marked → AC-4 (T)
 - [x] `/console/...` and `/` on the API host lead a browser to the console; the unsubscribe page stays, and leads back from the console host → AC-5 (T)
-- [ ] The same through Caddy, each host with its own certificate → AC-4, AC-5, AC-15 (C)
+- [x] The same through Caddy, each host with its own certificate → AC-4, AC-5, AC-15 (C)
 
 ## Signing in
 
@@ -27,7 +29,7 @@ Four runs back these steps.
 - [x] The cookie is `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`, with no domain; a change from the API address, from no origin or from another site is refused → AC-8 (T)
 - [x] `orvano login` starts and ends on the API address and is approved in the console → AC-9 (T)
 - [x] An AI client keeps the API address as issuer and resource; the consent page is on the console host → AC-10 (T)
-- [ ] Sign in, a refused sign in on the API host, a CLI login and the consent redirect through Caddy → AC-7 to AC-10 (C)
+- [x] Sign in, a refused sign in on the API host, a CLI login and the consent redirect through Caddy → AC-7 to AC-10 (C)
 
 ## Links
 
@@ -35,16 +37,16 @@ Four runs back these steps.
 - [x] Topic emails hold the API address, in the text and in `List-Unsubscribe` → AC-11 (T)
 - [x] GitHub returns to the console and pushes to the API address → AC-11 (T)
 - [x] Google and Apple callbacks, the MCP setup and the overview name the API address → AC-11, AC-13 (T)
-- [ ] The console's top bar and a function's page show the server's address, and a placeholder that cannot be copied while it is unknown → AC-13 (T)
+- [x] The console's top bar and a function's page show the server's address, and a placeholder that cannot be copied while it is unknown → AC-13 (T)
 
 ## Around it
 
 - [x] No project can add the console's host as a custom domain, and it counts as this server for outgoing requests → AC-12 (T)
 - [x] The setup check looks up and probes both hosts, the API's problem first → AC-14 (T)
 - [x] `--console-domain` on a new server, the refusals, the plan, the summary and `--json` → AC-16 (T)
-- [ ] On a running server: the setting, a rerun, sign in on the new address, and back again → AC-17 (I)
+- [x] On a running server: the setting, a rerun, sign in on the new address, and back again → AC-17 (I)
 - [x] A `compose.yaml` or `Caddyfile` that does not know the setting stops the rerun → AC-17 (T)
-- [ ] The docs page is in the Operate group with its sections, every page builds, and axe finds nothing → AC-18 (T)
+- [x] The docs page is in the Operate group with its sections, every page builds, and axe finds nothing → AC-18 (T)
 - [x] The contract, the SDKs and the migrations are unchanged (S)
 
 ## After the merge
