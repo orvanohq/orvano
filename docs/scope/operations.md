@@ -198,6 +198,18 @@ Spec [0104](../specs/0104-first-app-fixes/index.md) · code in `cli/Orvano.Cli/C
 - [ ] Verify it: `/check verify first app fixes`
 - [ ] Release it (the maintainer): the next beta, whose notes carry the *Breaking changes* entry
 
+### 108. Console address · in-progress · Beta
+An operator can give the console a host of its own, while the main address stays what apps call.
+**Done when:** one setting adds the console's address to a new or a running server and takes it out again, with no change to the API address; people sign in only on the console's; every link uses the address its reader needs; both layouts work through Caddy; the docs say how.
+Spec [0105](../specs/0105-console-address/index.md) · code in `server/src/Orvano.Infrastructure/Api/`, `server/src/Orvano.Host/ConsoleFiles/`, `cli/Orvano.Cli/Commands/Server/`, `deploy/`, `console/src/shell/`, `website/src/content/docs/docs/operate/console-address.mdx`
+- [x] Design it (spec): `/architect console address`
+- [x] Build it: `/develop console address`
+  - [x] The server: the setting, the two hosts, sign in and the links (AC-1 to AC-14)
+  - [x] Caddy, Compose and the installer (AC-15 to AC-17)
+  - [x] The console screens and the docs (AC-13, AC-18)
+- [ ] Verify it: `/check verify console address`
+- [ ] Release it (the maintainer): the next beta
+
 ### 101. Gate: v1.0 release · needs a decision
 The gate that closes Phase 3: the public self hosted release.
 **Done when:** the agent build test passes with a site deploy included; install, upgrade from the last beta, backup and restore pass on a fresh server; the docs cover every v1 feature; the 1.0.0 images and packages are published with release notes.

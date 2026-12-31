@@ -1,0 +1,111 @@
+---
+title: The console's own address
+description: Give the console a host of its own, such as console.example.com, while your apps keep calling api.example.com. How to set it up, add it to a running server and take it out again.
+---
+
+By default one address serves everything: your apps call it, and you open the console on it. You can give the console an address of its own, so people sign in at `https://console.example.com` while apps call `https://api.example.com`.
+
+It is optional, and you can add it later. Your apps never notice, because the API address stays the same. So if you are not sure yet, install on the address your apps should call for good, and add the console's when you want it.
+
+The examples use `api.example.com` and `console.example.com`. Put your own names in their place.
+
+## What each address serves
+
+| You open or call                                                         | `api.example.com` | `console.example.com`      |
+| ------------------------------------------------------------------------ | ----------------- | -------------------------- |
+| The console and signing in to it                                         | Sent to the other | Yes                        |
+| The API your apps, SDKs, API keys and agents call                        | Yes               | No (`404 route.not_found`) |
+| `/mcp`, functions, file links, Google and Apple callbacks, GitHub pushes | Yes               | No (`404 route.not_found`) |
+| The unsubscribe page your users open from an email                       | Yes               | Sent to the other          |
+| `orvano login` and every other CLI command                               | Yes               | No (`404 route.not_found`) |
+
+An old bookmark or link to a console page on `api.example.com` opens the same page on `console.example.com`. You sign in once more there, because a browser keeps the two addresses' sign ins apart.
+
+[Sites](/docs/sites/static-sites/) and [custom domains](/docs/sites/custom-domains/) work as before.
+
+### Which address a link uses
+
+- **The console address**: invitations, console password resets, the email about a webhook that was turned off, the page where you let an AI client in, and the way back from GitHub after you make the App.
+- **The API address**: file links, unsubscribe links, the callback address you give Google and Apple, the GitHub webhook, `/mcp`, function addresses, and the link `orvano login` shows (your browser is sent on to the console).
+
+Nothing you saved at Google, Apple, GitHub or in an AI client changes when you add or remove the console address. Every address the console shows for your apps, SDKs and AI clients is the API address.
+
+## On a new server
+
+Point both names at the server with an `A` record each (and an `AAAA` record if the server has IPv6), then pass the second one to `orvano server init`:
+
+```bash
+sudo orvano server init --domain api.example.com --console-domain console.example.com
+```
+
+Caddy gets a certificate for each. The summary shows both addresses.
+
+## Add it to a running server
+
+1. [Upgrade](/docs/operate/upgrades/) to a version that has this page's setting. `orvano server init` tells you when the server is too old for it.
+2. Add an `A` record for `console.example.com` that points at the server (and an `AAAA` record if the server has IPv6). Check it from your own machine before you go on, because Orvano sends people and their sign in links to this name:
+
+   ```bash
+   dig +short console.example.com
+   ```
+
+3. Set the name in `/opt/orvano/.env`, without `https://`. Leave `ORVANO_DOMAIN` as it is:
+
+   ```dotenv
+   ORVANO_CONSOLE_DOMAIN=console.example.com
+   ```
+
+4. Start the stack with it:
+
+   ```bash
+   sudo orvano server init
+   ```
+
+   This restarts Orvano and Caddy, which takes a few seconds. It checks the setting first and stops when it cannot work. Without the CLI, run `docker compose up -d` in the folder instead.
+
+5. Open `https://console.example.com/console/` and sign in. The [setup check](/docs/start/setup-check/) now covers both names.
+
+## Take it out again
+
+Empty the setting in `/opt/orvano/.env`, then run the command again:
+
+```dotenv
+ORVANO_CONSOLE_DOMAIN=
+```
+
+```bash
+sudo orvano server init
+```
+
+The console is back on `https://api.example.com/console/`. An invitation or password reset you sent in the meantime holds the console address, so send it again. Links your apps and users hold keep working.
+
+## If you cannot open the console
+
+A wrong name or a missing DNS record leaves the API working and the console out of reach. (A value that is no name at all, such as one with `https://` in it, stops Orvano from starting when you skip `orvano server init`; its log says why.) Nothing is lost: take the setting out as above, sign in on the main address, and try again once the record is right. `sudo orvano server init` also shows the DNS records it finds for both names.
+
+## Behind your own proxy
+
+With a proxy in front of Orvano (see [Coolify and Dokploy](/docs/start/coolify-and-dokploy/)), send both hosts to the `orvano` service, port `8080`, and pass the `Host` header on unchanged: Orvano tells the two addresses apart by it. Set `ORVANO_CONSOLE_DOMAIN` the same way. When people open the console at something other than `https://` and that name, for example on another port, set the whole address:
+
+```dotenv
+ORVANO_CONSOLE_URL=https://console.example.com:8443
+```
+
+Point your proxy's health check at the API address. `/healthz` does not answer on the console's.
+
+## What it protects
+
+The two addresses are two origins to a browser. A page on the API address, such as an answer from one of your functions, can no longer reach the console's pages or its sign in cookie.
+
+It does not hide the console. Both names lead to the same server and the same ports, so anyone who can reach one can reach the other. To limit who opens the console, add a rule for the console's host in your proxy or put it behind a VPN.
+
+## The rules for the name
+
+Orvano does not start, and says which setting is wrong, when the console address:
+
+- is the same host as `ORVANO_DOMAIN`
+- is the [sites](/docs/sites/static-sites/) domain or a name under it
+- is not `https` (`http` works only for `localhost` and other loopback names)
+- has a path after the host
+
+A project cannot add the console's name as a custom domain.

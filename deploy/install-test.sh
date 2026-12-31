@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The install test (spec 0089, AC-18): a fresh Ubuntu 24.04 or Debian 12 "server" in a privileged container capped at
 # 2 CPUs and 4 GB, where deploy/install.sh installs Docker Engine and the orvano CLI from a release served from disk,
-# then `orvano server init` starts the real stack, claims it and saves SMTP to a Mailpit inbox.
+# then `orvano server init` starts the real stack, claims it and saves SMTP to a Mailpit inbox. Last, the console gets
+# an address of its own and loses it again on that running server (spec 0105).
 #
 #   deploy/install-test.sh ubuntu      # or debian
 #
@@ -292,6 +293,36 @@ for secret in "$POSTGRES_PASSWORD" "$MASTER_KEY" "$EXECUTOR_TOKEN" "$SETUP_TOKEN
   done
 done
 pass "no secret found"
+
+step "The console gets an address of its own by one setting and a rerun, then loses it (spec 0105, AC-17)"
+# The status and the target of a request through Caddy: page <url>; and the admin's sign in: signs_in <origin>.
+page() { on_server "curl -sk -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Accept: text/html' --resolve console.localhost:443:127.0.0.1 $1"; }
+signs_in() {
+  on_server "curl -sk -o /dev/null -w '%{http_code}' --resolve console.localhost:443:127.0.0.1 -X POST $1/v1/account/sessions \
+    -H 'Content-Type: application/json' -H 'Origin: $1' --data @/root/sign-in.json"
+}
+rerun() {
+  on_server "orvano server init --no-input --json" >"$WORK/$1.json" 2>"$WORK/$1.err" || fail "the rerun failed: $(cat "$WORK/$1.err")"
+}
+# The flag alone changes nothing on a server that is set up: the setting in .env does.
+code=0
+on_server "orvano server init --console-domain console.localhost --no-input --json" >/dev/null 2>"$WORK/flag.err" || code=$?
+[[ "$code" == 7 ]] && grep -q 'cli.server_console_domain' "$WORK/flag.err" || fail "--console-domain on a set up server: exit $code: $(cat "$WORK/flag.err")"
+on_server "grep -q '^# ORVANO_CONSOLE_DOMAIN=' /opt/orvano/.env" || fail ".env does not name ORVANO_CONSOLE_DOMAIN"
+on_server "sed -i 's/^# ORVANO_CONSOLE_DOMAIN=.*/ORVANO_CONSOLE_DOMAIN=console.localhost/' /opt/orvano/.env"
+rerun split
+jq -e '.already_claimed == true and .domain == "localhost" and .console_domain == "console.localhost" and .url == "https://console.localhost/console/"' \
+  "$WORK/split.json" >/dev/null || fail "unexpected result with a console domain: $(cat "$WORK/split.json")"
+[[ "$(page https://localhost/console/)" == "302 https://console.localhost/console/" ]] || fail "the old address does not lead to the console: $(page https://localhost/console/)"
+[[ "$(page https://console.localhost/console/)" == "200 " ]] || fail "the console does not answer on its own address: $(page https://console.localhost/console/)"
+[[ "$(signs_in https://console.localhost)" == 201 ]] || fail "no sign in on the console's address"
+[[ "$(signs_in https://localhost)" == 404 ]] || fail "the API address still signs people in"
+on_server "sed -i 's/^ORVANO_CONSOLE_DOMAIN=.*/ORVANO_CONSOLE_DOMAIN=/' /opt/orvano/.env"
+rerun joined
+jq -e '.console_domain == null and .url == "https://localhost/console/"' "$WORK/joined.json" >/dev/null || fail "unexpected result without it: $(cat "$WORK/joined.json")"
+[[ "$(page https://localhost/console/)" == "200 " ]] || fail "the console is not back on the main address"
+[[ "$(signs_in https://localhost)" == 201 ]] || fail "no sign in on the main address after the console domain was taken out"
+pass "added, signed in there, taken out again"
 
 step "Within 2 CPUs and 4 GB"
 oom="$(on_server 'cat /sys/fs/cgroup/memory.events' | awk '$1 == "oom_kill" { print $2 }')"

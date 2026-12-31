@@ -153,6 +153,21 @@ public sealed class SetupHostCheckUnitTests
         Assert.Contains("could not reach 2001:db8::10 from inside the server; IPv6 is often off inside Docker.", partly.Detail, StringComparison.Ordinal);
     }
 
+    // covers: spec 0105, AC-14
+    [Fact]
+    public void Two_hosts_make_one_result_with_the_api_hosts_problem_first()
+    {
+        var good = HostSetupChecks.JudgeDomain(Host, 443, Found(V4), [R(V4, ProbeVerdict.Reached)], []);
+        var badApi = HostSetupChecks.JudgeDomain(Host, 443, Found(V4), [R(V4, ProbeVerdict.Other)], []);
+        var badConsole = HostSetupChecks.JudgeDomain("console.example.com", 443, Found(V4), [R(V4, ProbeVerdict.Other)], []);
+
+        Assert.Same(badApi, HostSetupChecks.Both(badApi, badConsole, "both"));
+        Assert.Same(badConsole, HostSetupChecks.Both(good, badConsole, "both"));
+        Assert.Contains("console.example.com", badConsole.Detail, StringComparison.Ordinal);
+        var passed = HostSetupChecks.Both(good, good, "both");
+        Assert.Equal((SetupCheckStatus.Passed, "reaches_this_server", "both"), (passed.Status, passed.Reason, passed.Detail));
+    }
+
     [Fact]
     public void A_loopback_or_other_answer_never_passes_even_beside_a_reached_address()
     {

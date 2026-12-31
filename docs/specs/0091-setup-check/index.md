@@ -3,6 +3,8 @@
 **Date**: 2026-12-15
 **Status**: Accepted
 
+> Amended 2026-12-31 by [spec 0105](../0105-console-address/index.md): with a console address set, the `domain` and `https` checks look up and probe both hosts, the API's first.
+
 ## Summary
 
 After you claim a fresh Orvano, the console takes you to a Setup check page that says, row by row, what works on this server and what still needs a fix: the domain, HTTPS, the function runner, the database (and its backups), the admin account, SMTP, wildcard DNS for sites and the optional GitHub App. Each module checks its own piece live when the page asks (a few seconds of server cache, nothing stored), and one admin only read, `GET /v1/setup/checks`, gathers them. The domain and HTTPS checks prove the name really reaches this server: Orvano looks the name up on the public resolvers it already uses for custom domains, then asks itself over HTTPS at each address for a one time value only it can answer. The page then stays one click away in Instance settings and the command palette, and the Projects page shows a small notice while a required check needs attention.

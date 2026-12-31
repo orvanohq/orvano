@@ -317,6 +317,26 @@ public sealed class ServerBackupCommandTests : IDisposable
         Assert.True(Directory.Exists(BackupPath));
     }
 
+    // covers: spec 0105, AC-16
+    [Theory]
+    [InlineData("Api__ConsoleUrl: ${ORVANO_CONSOLE_DOMAIN:-}", "https://console.example.com/console/")]
+    [InlineData("from before the setting", "https://orvano.example.com/console/")]
+    public async Task Restore_names_the_console_address_only_when_the_files_serve_it(string compose, string url)
+    {
+        File.AppendAllText(Path.Combine(Dir, ".env"), "ORVANO_CONSOLE_DOMAIN=console.example.com\n");
+        File.WriteAllText(Path.Combine(Dir, "compose.yaml"), compose);
+        Directory.CreateDirectory(BackupPath);
+        _cli.Docker.Containers = _cli.Docker.Running = true;
+        ScriptList();
+        ScriptVerify(Newest);
+        ScriptRestore(Newest, Safety);
+
+        var code = await RunAsync("server", "restore", "--yes", "--json");
+
+        Assert.True(code == 0, _cli.Error);
+        Assert.Equal(url, (string?)_cli.OutJson["url"]);
+    }
+
     [Fact]
     public async Task Restore_with_no_terminal_and_no_yes_exits_8_and_stops_nothing()
     {

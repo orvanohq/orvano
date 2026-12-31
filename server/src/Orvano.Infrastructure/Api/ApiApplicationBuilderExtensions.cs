@@ -86,6 +86,12 @@ public static class ApiApplicationBuilderExtensions
         {
             app.UseMiddleware<InProcessOperationCheck>();
         }
+        else
+        {
+            // Spec 0105: with a console address set, each host answers only its own routes. An in process call was let in
+            // by its outer request.
+            app.UseMiddleware<ConsoleHostMiddleware>();
+        }
 
         foreach (var stage in stages.Where(s => s.Stage == ApiStage.Cors))
         {

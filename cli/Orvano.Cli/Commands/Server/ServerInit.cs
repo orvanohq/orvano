@@ -59,6 +59,7 @@ internal static class ServerInit
 
         // The domain, and on a fresh install every answer, before anything is written (AC-8, AC-16).
         string? domain;
+        string? consoleDomain = flags.ConsoleDomain is { } consoleFlag ? ServerAnswers.NormalizeDomain(consoleFlag) : null;
         string version;
         ServerAdmin? admin = null;
         ServerSmtp? smtp = null;
@@ -73,10 +74,12 @@ internal static class ServerInit
             if (context.DryRun)
             {
                 domain = flags.Domain is { } given ? ServerAnswers.NormalizeDomain(given) : null;
+                CheckNewConsoleDomain(consoleDomain, domain);
             }
             else
             {
                 domain = answers.Domain();
+                CheckNewConsoleDomain(consoleDomain, domain);
                 admin = answers.Admin();
                 smtp = answers.Smtp(domain);
                 redactor.Add(smtp?.Password);
@@ -103,6 +106,8 @@ internal static class ServerInit
                 throw CliErrors.ServerAlreadyInitialized(folder.Dir, domain);
             }
 
+            consoleDomain = StoredConsoleDomain(folder, env, domain, consoleDomain);
+
             version = env.GetValueOrDefault(ServerEnv.Version) is { Length: > 0 } storedVersion ? storedVersion : tagFlag ?? host.Version;
             if (tagFlag is not null && tagFlag != version)
             {
@@ -113,17 +118,23 @@ internal static class ServerInit
         var stack = new ServerStack(context, folder, redactor);
         if (context.DryRun)
         {
-            PrintPlan(context, folder, stack, fresh, domain, version, warnings);
+            PrintPlan(context, folder, stack, fresh, domain, consoleDomain, version, warnings);
             return;
         }
 
         await ServerHttps.ShowDnsAsync(context, domain!, warnings, cancellationToken).ConfigureAwait(false);
+        if (consoleDomain is not null)
+        {
+            await ServerHttps.ShowDnsAsync(context, consoleDomain, warnings, cancellationToken).ConfigureAwait(false);
+        }
+
         var ipv6 = !fresh || await ServerIpv6.SupportedAsync(context, cancellationToken).ConfigureAwait(false);
-        WriteFiles(context, folder, fresh, domain!, version, ipv6, redactor, warnings, out var held);
+        WriteFiles(context, folder, fresh, domain!, consoleDomain, version, ipv6, redactor, warnings, out var held);
         using (held)
         {
             var stored = ReadEnv(folder);
             var setupToken = stored.GetValueOrDefault(ServerEnv.SetupToken);
+            var consoleUrl = $"{ServerEnv.ConsoleOrigin(stored) ?? $"https://{domain}"}/console/";
 
             // Before the start, so Compose never makes the backup folder itself as root (spec 0092, AC-23).
             var backups = BackupFolder.Resolve(folder, stored);
@@ -137,13 +148,13 @@ internal static class ServerInit
             context.Output.Notice("Every service is healthy.");
 
             var address = await stack.OrvanoAddressAsync(cancellationToken).ConfigureAwait(false)
-                ?? throw CliErrors.ServerUnreachable("orvano has no address on the Docker network edge that this command can read.", domain!, folder.Dir);
+                ?? throw CliErrors.ServerUnreachable("orvano has no address on the Docker network edge that this command can read.", consoleUrl, folder.Dir);
             var setup = new ServerSetup(context, address, redactor);
             if (!await setup.WaitReadyAsync(cancellationToken).ConfigureAwait(false))
             {
                 throw CliErrors.ServerUnreachable(
                     $"orvano did not answer at {setup.Url}/readyz within {ServerSetup.ReadyTimeout.TotalSeconds:0} seconds. Docker's networks may not be reachable from this shell (a remote DOCKER_HOST, or Docker Desktop).",
-                    domain!, folder.Dir);
+                    consoleUrl, folder.Dir);
             }
 
             var claimed = false;
@@ -170,20 +181,84 @@ internal static class ServerInit
                 {
                     var csrf = await setup.WaitForAdminAsync(folder.Dir, cancellationToken).ConfigureAwait(false);
                     smtpResult = smtp is null ? "skipped"
-                        : await setup.SmtpAsync(smtp, admin.Email, csrf, domain!, warnings, cancellationToken).ConfigureAwait(false);
+                        : await setup.SmtpAsync(smtp, admin.Email, csrf, consoleUrl, warnings, cancellationToken).ConfigureAwait(false);
                     await setup.SignOutAsync(csrf, warnings, cancellationToken).ConfigureAwait(false);
                 }
             }
 
-            var https = await ServerHttps.CheckAsync(host, domain!, cancellationToken).ConfigureAwait(false);
-            if (https == "pending")
+            var domainHttps = ServerHttps.CheckAsync(host, domain!, cancellationToken);
+            var consoleHttps = consoleDomain is null ? null : await ServerHttps.CheckAsync(host, consoleDomain, cancellationToken).ConfigureAwait(false);
+            var https = ServerHttps.Both(await domainHttps.ConfigureAwait(false), consoleHttps);
+            foreach (var name in new[] { await domainHttps.ConfigureAwait(false) == "pending" ? domain : null, consoleHttps == "pending" ? consoleDomain : null }.OfType<string>())
             {
-                warnings.Add($"HTTPS for {domain} is not ready yet. Point the domain's DNS at this server with ports 80 and 443 open; Caddy keeps trying. A domain whose AAAA record points elsewhere fails Let's Encrypt's check.");
+                warnings.Add($"HTTPS for {name} is not ready yet. Point the domain's DNS at this server with ports 80 and 443 open; Caddy keeps trying. A domain whose AAAA record points elsewhere fails Let's Encrypt's check.");
             }
 
-            var result = new ServerInitResult(folder.Dir, domain!, $"https://{domain}/console/", version, claimed, alreadyClaimed, smtpResult, https, [.. warnings]);
+            var result = new ServerInitResult(folder.Dir, domain!, consoleDomain, consoleUrl, version, claimed, alreadyClaimed, smtpResult, https, [.. warnings]);
             context.Output.Result(result, ServerJsonContext.Default.ServerInitResult, text => PrintSummary(text, result, admin?.Email));
         }
+    }
+
+    private static void CheckNewConsoleDomain(string? console, string? domain)
+    {
+        if (console is not null && domain is not null)
+        {
+            ServerAnswers.CheckConsoleDomain(console, domain, $"sites.{domain}");
+        }
+    }
+
+    /// <summary>
+    /// The console domain of a server that is set up (spec 0105, AC-17), from its <c>.env</c>, after the checks that keep a
+    /// restart from ending in a console nobody can open.
+    /// </summary>
+    private static string? StoredConsoleDomain(ServerFolder folder, Dictionary<string, string> env, string domain, string? flag)
+    {
+        var console = env.GetValueOrDefault(ServerEnv.ConsoleDomain) is { Length: > 0 } stored ? stored : null;
+        if (flag is not null && !string.Equals(flag, console, StringComparison.OrdinalIgnoreCase))
+        {
+            throw CliErrors.ServerConsoleDomain($"{folder.Dir} is already set up {(console is null ? "with the console on its main domain" : $"with the console on {console}")}.",
+                $"To change it, set {ServerEnv.ConsoleDomain}={flag} in {folder.EnvPath} and run orvano server init again without --console-domain.");
+        }
+
+        var url = env.GetValueOrDefault(ServerEnv.ConsoleUrl) is { Length: > 0 } storedUrl ? storedUrl : null;
+        var parsed = url is not null && Uri.TryCreate(url, UriKind.Absolute, out var parsedUrl) && parsedUrl.Scheme is "https" or "http" && parsedUrl.AbsolutePath == "/" ? parsedUrl : null;
+        if (url is not null && parsed is null)
+        {
+            throw CliErrors.ServerConsoleDomain($"{ServerEnv.ConsoleUrl}={url} in {folder.EnvPath} is not an address Orvano can start with.",
+                $"Write it as https:// and a host, such as {ServerEnv.ConsoleUrl}=https://console.example.com, with no path, or take it out.");
+        }
+
+        if (console is null)
+        {
+            return null;
+        }
+
+        // Orvano would not start with https://https://..., and the API goes down with it, so stop before the restart.
+        if (ServerAnswers.NormalizeDomain(console) is not { } name)
+        {
+            throw CliErrors.ServerConsoleDomain($"{ServerEnv.ConsoleDomain}={console} in {folder.EnvPath} is not a domain this server can serve.",
+                $"Write the name alone, with no https:// and no path, such as {ServerEnv.ConsoleDomain}=console.example.com, or leave it empty.");
+        }
+
+        console = name;
+        var sites = env.GetValueOrDefault(ServerEnv.SitesDomain) is { Length: > 0 } storedSites ? storedSites : $"sites.{domain}";
+        ServerAnswers.CheckConsoleDomain(console, domain, sites);
+        if (parsed is not null && !string.Equals(parsed.IdnHost, console, StringComparison.OrdinalIgnoreCase))
+        {
+            throw CliErrors.ServerConsoleDomain($"{ServerEnv.ConsoleUrl} and {ServerEnv.ConsoleDomain} in {folder.EnvPath} name different hosts.",
+                $"Take {ServerEnv.ConsoleUrl} out: Caddy serves {ServerEnv.ConsoleDomain}, and Orvano uses it too.");
+        }
+
+        foreach (var path in new[] { folder.ComposePath, folder.CaddyPath })
+        {
+            if (File.Exists(path) && !File.ReadAllText(path).Contains(ServerEnv.ConsoleDomain, StringComparison.Ordinal))
+            {
+                throw CliErrors.ServerConsoleDomain($"{path} does not know {ServerEnv.ConsoleDomain}, so the console would not answer on {console}.",
+                    "Upgrade first with sudo orvano server upgrade, then run orvano server init again. If you changed the file yourself, add the setting to it as the new version does.");
+            }
+        }
+
+        return console;
     }
 
     private static Dictionary<string, string> ReadEnv(ServerFolder folder)
@@ -202,7 +277,7 @@ internal static class ServerInit
     /// The folder, the lock and the files (AC-10, AC-16): <c>.env</c> once and first, then <c>compose.yaml</c> and
     /// <c>Caddyfile</c> on a fresh install or when one is missing.
     /// </summary>
-    private static void WriteFiles(CliContext context, ServerFolder folder, bool fresh, string domain, string version, bool ipv6, Redactor redactor,
+    private static void WriteFiles(CliContext context, ServerFolder folder, bool fresh, string domain, string? consoleDomain, string version, bool ipv6, Redactor redactor,
         List<string> warnings, out IDisposable held)
     {
         folder.EnsureFolder();
@@ -229,6 +304,11 @@ internal static class ServerInit
                 }
 
                 values[ServerEnv.Domain] = domain;
+                if (consoleDomain is not null)
+                {
+                    values[ServerEnv.ConsoleDomain] = consoleDomain;
+                }
+
                 values[ServerEnv.BackupPath] = Path.Combine(folder.Dir, ServerFolder.BackupsFolder);
                 if (!ipv6)
                 {
@@ -273,7 +353,7 @@ internal static class ServerInit
         }
     }
 
-    private static void PrintPlan(CliContext context, ServerFolder folder, ServerStack stack, bool fresh, string? domain, string version, List<string> warnings)
+    private static void PrintPlan(CliContext context, ServerFolder folder, ServerStack stack, bool fresh, string? domain, string? consoleDomain, string version, List<string> warnings)
     {
         static string Mode(UnixFileMode mode) => Convert.ToString((int)mode, 8).PadLeft(4, '0');
         string FileAction(string path) => fresh ? "create" : File.Exists(path) ? "keep" : "create";
@@ -301,10 +381,10 @@ internal static class ServerInit
             "save SMTP and send a test email to the admin, unless you skip SMTP",
             "sign the setup session out, then check HTTPS through Caddy",
         ];
-        var plan = new ServerPlanResult(true, folder.Dir, domain, version, files, generated, commands, steps, [.. warnings]);
+        var plan = new ServerPlanResult(true, folder.Dir, domain, consoleDomain, version, files, generated, commands, steps, [.. warnings]);
         context.Output.Result(plan, ServerJsonContext.Default.ServerPlanResult, text =>
         {
-            text.WriteLine($"Dry run: nothing was changed. orvano server init would set up {folder.Dir} for {domain ?? "the domain you give"}, version {version}.");
+            text.WriteLine($"Dry run: nothing was changed. orvano server init would set up {folder.Dir} for {domain ?? "the domain you give"}{(consoleDomain is null ? "" : $", with the console on {consoleDomain}")}, version {version}.");
             text.WriteLine("Files:");
             foreach (var file in files)
             {
@@ -339,6 +419,11 @@ internal static class ServerInit
     {
         text.WriteLine(result.AlreadyClaimed ? $"Orvano is running at {result.Url} (already set up)." : $"Orvano is running at {result.Url}");
         text.WriteLine($"  Folder:  {result.Dir}");
+        if (result.ConsoleDomain is not null)
+        {
+            text.WriteLine($"  API:     https://{result.Domain} (what your apps call)");
+        }
+
         text.WriteLine($"  Version: {result.Version}");
         text.WriteLine($"  SMTP:    {result.Smtp}");
         text.WriteLine($"  HTTPS:   {result.Https}");

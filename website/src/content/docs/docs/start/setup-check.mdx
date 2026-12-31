@@ -45,6 +45,8 @@ To prove the domain points here, Orvano connects from inside the server to its o
 
 To tell the two apart, open `https://orvano.example.com/console/` from another network, such as your phone without Wi Fi. If the console opens, the domain is fine and you can ignore the row. If it does not, the ports are closed or the record is wrong.
 
+When the console has [an address of its own](/docs/operate/console-address/), this row and the HTTPS row check both names. A problem with the main domain shows first, then one with the console's, and the text names the domain it is about.
+
 ## HTTPS
 
 Reads the certificate your server presents for the domain, the way a browser would, and checks that the system trusts it.

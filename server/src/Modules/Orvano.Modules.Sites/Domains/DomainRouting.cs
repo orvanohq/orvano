@@ -27,7 +27,7 @@ internal sealed class DomainRouting
 
         var domains = options.Value.Domains;
         var target = !string.IsNullOrWhiteSpace(domains.RoutingTarget) && DomainNames.TryNormalize(domains.RoutingTarget, true, out var name, out _) ? name : api;
-        Hosts = new InstanceHosts(api, addresses.Base?.Host, target);
+        Hosts = new InstanceHosts(api, ConsoleHost.ConsoleNameOf(publicUrl.Value), addresses.Base?.Host, target);
         var records = new List<RoutingRecord>();
         if (target is not null)
         {

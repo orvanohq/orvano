@@ -115,6 +115,31 @@ public sealed class SetupCheckTests(PostgresFixture postgres, MailpitFixture mai
         Assert.StartsWith(SetupProbe.PathPrefix, call.Path, StringComparison.Ordinal);
     }
 
+    // covers: spec 0105, AC-14
+    [Fact]
+    public async Task A_console_host_of_its_own_is_looked_up_and_probed_under_its_own_name()
+    {
+        const string ConsoleName = "console.orvano.test";
+        await using var s = await StartAsync(new Dictionary<string, string> { ["Api:ConsoleUrl"] = "https://" + ConsoleName });
+        s.Dns.PublishAddresses(Host, Here.ToString());
+        s.Probe.Route(Here);
+
+        var before = await ChecksAsync(s);
+        Assert.Equal(("attention", "no_records"), Of(before, "domain"));
+        Assert.StartsWith(ConsoleName + " has no A or AAAA record.", Check(before, "domain").GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(("attention", "waiting_for_domain"), Of(before, "https"));
+
+        s.Dns.PublishAddresses(ConsoleName, Here.ToString());
+        s.Probe.Calls.Clear();
+        await Task.Delay(TimeSpan.FromSeconds(5.2), Cancel);
+        var after = await ChecksAsync(s);
+        Assert.Equal(("passed", "reaches_this_server"), Of(after, "domain"));
+        Assert.Equal($"{Host} resolves to this server. {ConsoleName} resolves to this server.", Check(after, "domain").GetProperty("detail").GetString());
+        Assert.Equal(("passed", "trusted"), Of(after, "https"));
+        Assert.Contains(ConsoleName + ": Let's Encrypt certificate", Check(after, "https").GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal([ConsoleName, Host], s.Probe.Calls.Select(c => c.Target.Host).Order(StringComparer.Ordinal));
+    }
+
     // covers: AC-7, AC-10
     [Fact]
     public async Task Another_server_at_an_address_is_points_elsewhere_and_a_wildcard_away_from_here_offers_the_record()

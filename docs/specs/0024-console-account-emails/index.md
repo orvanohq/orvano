@@ -3,6 +3,8 @@
 **Date**: 2026-12-06
 **Status**: Accepted
 
+> Amended 2026-12-31 by [spec 0105](../0105-console-address/index.md): with a console address set, `PublicUrl.Console` builds every emailed link from `Api:ConsoleUrl` instead of `Api:PublicUrl`. The unsubscribe link keeps the API address.
+
 ## Summary
 
 This spec adds the emails that the people who run an instance need. An invitation can now email its link to the invitee (a checkbox, on by default when SMTP is set up), and the link can still be copied as before. A console account that forgot its password asks for a reset link from the sign in page, gets it by email, and is signed in once it chooses a new password. Every link points at one canonical public URL that the self hoster sets once (`ORVANO_PUBLIC_URL`, which Compose fills from the domain), never at the host a request happened to use. For building, this means one required setting, one new `auth` table and column, one new `email` table with its own send job, three new endpoints, two new console screens, and changes to the Members page, the sign in page and Instance settings.

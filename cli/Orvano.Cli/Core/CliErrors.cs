@@ -286,9 +286,9 @@ internal static class CliErrors
             $"Check the tag is a released version and that ghcr.io/orvanohq/orvano:{tag} can be pulled from this server (the packages must be public), then run orvano server init again.",
             ExitCodes.Unavailable);
 
-    public static CliException ServerUnreachable(string detail, string domain, string dir) =>
+    public static CliException ServerUnreachable(string detail, string consoleUrl, string dir) =>
         new("cli.server_unreachable", detail,
-            $"The stack is running. Finish in your browser at https://{domain}/console/setup/ with the ORVANO_SETUP_TOKEN from {Path.Combine(dir, ".env")}.",
+            $"The stack is running. Finish in your browser at {consoleUrl}setup/ with the ORVANO_SETUP_TOKEN from {Path.Combine(dir, ".env")}.",
             ExitCodes.Unavailable);
 
     public static CliException ServerNeedsRoot(string dir) =>
@@ -306,6 +306,9 @@ internal static class CliErrors
     public static CliException ServerAlreadyInitialized(string dir, string domain) =>
         new("cli.server_already_initialized", $"{dir} is already set up for {domain}.",
             $"To change the domain, edit ORVANO_DOMAIN in {Path.Combine(dir, ".env")} and run orvano server init again. Leave out --domain to keep it.", ExitCodes.Conflict);
+
+    /// <summary>The console's own domain cannot be used as it is set (spec 0105, AC-17).</summary>
+    public static CliException ServerConsoleDomain(string detail, string hint) => new("cli.server_console_domain", detail, hint, ExitCodes.Conflict);
 
     public static CliException ServerClaimNeedsToken(string dir) =>
         new("cli.server_claim_needs_token", $"The instance in {dir} is not claimed yet, and its .env holds no ORVANO_SETUP_TOKEN.",

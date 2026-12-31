@@ -38,7 +38,7 @@ set -euo pipefail
 # Runner variables must not hide a missing setting: start again without them.
 if [[ -z "${ORVANO_RESTORE_TEST_CLEAN_ENV:-}" ]]; then
   exec env -u POSTGRES_PASSWORD -u ORVANO_VERSION -u ORVANO_DOMAIN -u ORVANO_MASTER_KEY -u ORVANO_MASTER_KEY_FILE \
-    -u ORVANO_PREVIOUS_MASTER_KEYS -u ORVANO_SETUP_TOKEN -u ORVANO_PUBLIC_URL ORVANO_RESTORE_TEST_CLEAN_ENV=1 bash "$0" "$@"
+    -u ORVANO_PREVIOUS_MASTER_KEYS -u ORVANO_SETUP_TOKEN -u ORVANO_PUBLIC_URL -u ORVANO_CONSOLE_DOMAIN -u ORVANO_CONSOLE_URL ORVANO_RESTORE_TEST_CLEAN_ENV=1 bash "$0" "$@"
 fi
 
 cd "$(dirname "$0")"

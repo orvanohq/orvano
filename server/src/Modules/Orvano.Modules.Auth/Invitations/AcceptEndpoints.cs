@@ -77,6 +77,7 @@ internal static partial class AcceptEndpoints
         invitation.MapPost("/accept", AcceptAsync)
             .AllowAnonymous()
             .SignsIn()
+            .OnlyOnConsoleHost()
             .WithSecretResponse()
             .WithName("invitation.accept")
             .WithSummary("Join with an invite link: make the account with your name and password, and sign in.")

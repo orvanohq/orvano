@@ -173,5 +173,6 @@ MCP servers: Playwright (recommended, `claude mcp add playwright npx @playwright
 - [0092 Backups and restore](../docs/specs/0092-backups-restore/index.md): the Instance settings Backups section, the project Backups page and its restore dialog
 - [0074 Console on Vite](../docs/specs/0074-console-on-vite/index.md): Vite, React Router, the page list, the page effects and the theme provider
 - [0098 Console completeness pass](../docs/specs/0098-console-completeness-pass/index.md): the `orvano.json` export, the shared rules every page follows, the page walk and the three browsers
+- [0105 Console address](../docs/specs/0105-console-address/index.md): an address a developer copies comes from the server (`useMcpSetupQuery`), never from `window.location`
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

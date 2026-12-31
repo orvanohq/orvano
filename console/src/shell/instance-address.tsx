@@ -1,24 +1,17 @@
-import { useSyncExternalStore } from "react";
-
-const noSubscription = () => () => {};
+import { useMcpSetupQuery } from "@/ai/agents/mcp-setup";
 
 /**
- * The instance address, read after hydration. Until then a fixed width placeholder holds its place, so the
- * prerendered HTML and the first client render match.
+ * The address apps call, from the server's own settings: the console may be on another host (spec 0105, AC-13). Until it
+ * is known, and when the read fails, a fixed width placeholder holds its place, never the address this page is on.
  */
 export function InstanceAddress() {
-  const host = useSyncExternalStore(
-    noSubscription,
-    () => window.location.host,
-    () => null,
-  );
-
-  if (host === null) {
+  const setup = useMcpSetupQuery();
+  if (!setup.data) {
     return <span aria-hidden="true" className="inline-block h-4 w-24" />;
   }
   return (
     <span className="truncate font-mono text-mono-small text-ink-muted">
-      {host}
+      {new URL(setup.data.server_url).host}
     </span>
   );
 }

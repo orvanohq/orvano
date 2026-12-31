@@ -16,6 +16,8 @@ const keys = Object.keys(visits) as PageKey[];
 /** The reads the console's frame makes on every page: they stay healthy while a page's own fail. */
 const frame =
   /^\/v1\/(account\/session|setup|projects\/[^/]+|approvals\/count)$/;
+/** The server's address in the top bar (spec 0105): its place stays empty when the read fails; `saysAddress` pages say why. */
+const addressRead = "/v1/mcp_setup";
 /** What a viewer may always use: it reads, copies, moves around or asks again. */
 const everyone = [
   /^Copy/,
@@ -211,7 +213,9 @@ for (const key of keys) {
         const said = alerts(page).filter({
           hasText: `${read} did not answer.`,
         });
-        if (visit.quiet?.[read]) {
+        const quiet =
+          visit.quiet?.[read] ?? (read === addressRead && !visit.saysAddress);
+        if (quiet) {
           await expect(said, `${read} is not quiet any more`).toHaveCount(0);
         } else {
           await expect(

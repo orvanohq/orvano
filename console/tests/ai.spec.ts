@@ -265,13 +265,16 @@ test.describe("Connect your AI (AC-11)", () => {
   });
 
   test("a failed read offers Try again", async ({ page, api }) => {
+    // The top bar reads it too, so it fails until the button is there.
     api.set(
       "GET /v1/mcp_setup",
       problem(503, "internal.unavailable", "The server is busy."),
-      { status: 200, body: sampleMcpSetup },
     );
     await page.goto(agentsPath);
-    await card(page).getByRole("button", { name: "Try again" }).click();
+    const again = card(page).getByRole("button", { name: "Try again" });
+    await expect(again).toBeVisible();
+    api.set("GET /v1/mcp_setup", { status: 200, body: sampleMcpSetup });
+    await again.click();
     await expect(
       card(page).getByRole("region", { name: "Setup command" }),
     ).toBeVisible();

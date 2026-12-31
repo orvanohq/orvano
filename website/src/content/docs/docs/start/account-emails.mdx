@@ -17,6 +17,8 @@ ORVANO_PUBLIC_URL=https://orvano.example.com
 
 When you leave it out, Compose uses `https://` and your `ORVANO_DOMAIN`, which is right for most installs. Set it yourself when people reach Orvano on another address than `ORVANO_DOMAIN`, for example behind your own proxy. Orvano will not start without it, and it takes only a scheme and a host (and a port, if not the usual one): `https`, or `http` only for `localhost` and other loopback addresses. It never takes the address from an incoming request, so nobody can make Orvano email a link to their own site.
 
+When the console has [an address of its own](/docs/operate/console-address/), invitations and password resets start with that one instead.
+
 ## Email an invite
 
 On the **Members** page, **Invite member** has a box, **Email the link to them**, ticked when email is set up. Orvano still shows you the link, so you can copy it too. The **Email** column of the pending invitations then says how it went: **Sent**, **Sending**, **Failed** with the mail server's reason under the row, or **Not emailed**.

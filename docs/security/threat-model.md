@@ -68,7 +68,7 @@ Each section names what crosses the boundary, then one row per threat, `Kind | T
 
 ### B1. The internet to Caddy
 
-What crosses: every request, on the instance host (`Api:PublicUrl`), the sites wildcard (`Sites:BaseUrl`), function domains and custom domains.
+What crosses: every request, on the instance host (`Api:PublicUrl`), the console's own host when one is set (`Api:ConsoleUrl`, spec 0105), the sites wildcard (`Sites:BaseUrl`), function domains and custom domains.
 
 | | Threat | Control | Proof |
 |---|---|---|---|
@@ -76,6 +76,7 @@ What crosses: every request, on the instance host (`Api:PublicUrl`), the sites w
 | I | Traffic read in transit | TLS on every block, HSTS on the instance host, certificates only for verified names (TLS ask) | `DomainTests`, `deploy/smoke-test.sh` |
 | I | Metrics scraped from the public port | Prometheus answers only on its own port, which no Caddy block forwards and Compose never publishes (spec 0093) | `TelemetryPortTests` |
 | D | Flooding the instance | Caddy limits, the API rate limiter (spec 0013), body size caps per endpoint | `ApiRateLimitTests` |
+| S | A console address that is not this server collects invitation and reset links | links take their address from the settings, never from a request; startup refuses a console address that is the API host or a sites name, and the setup check probes the console host too (spec 0105) | `ConsoleHostTests`, `ConsoleAddressTests`, `SetupCheckTests` |
 | E | The TLS ask reached from the public address by a path variant | Caddy refuses every path under `/sites/tls/ask` on public blocks, and `orvano` answers it only to a private caller (spec 0083; SR-09, fixed) | `deploy/smoke-test.sh`, `DomainRoutingTests` |
 | E | The shipped stack runs with more privilege or less pinning than it needs | Caddy runs as uid 1654 with no capability and a read only root, every image has a digest, and startup refuses `Webhooks:AllowHttp` on a public server (spec 0101) (SR-21, fixed) | `deploy/smoke-test.sh`, `release-test.sh`, `WebhooksOptionsTests` |
 
@@ -87,18 +88,20 @@ What crosses: the forwarded request, with the client address and the original ho
 |---|---|---|---|
 | S | A forged `X-Forwarded-For` picks someone else's rate limit or throttle bucket | forwarded headers are believed only from the hosts named in `Api:ProxyHosts` (spec 0101) | `ForwardingTests` |
 | E | A request on a site or custom host reaches an API, console or MCP route | the host branches run only stages 2 to 4 and their own handler (`AddApiHostBranch`, specs 0076, 0083) | `SiteIsolationTests`, `DomainRoutingTests` |
+| E | A route meant for apps answers on the console host, or signing in answers on the API host | `ConsoleHostMiddleware` picks the host by the `Host` header alone and refuses by default on the console host; only marked routes answer there (spec 0105) | `HostMarkTests`, `ConsoleAddressTests`, `ConsoleHostTests` |
 | S | Many clients counted as one by the per address limits | the `client` network Caddy publishes its ports on has IPv6, so a client keeps its own address on both; `ORVANO_IPV6=false` only where Docker cannot (spec 0101) (SR-06, fixed) | `deploy/smoke-test.sh` |
 | S | A forwarded address set by something other than Caddy | forwarded headers are dropped unless the peer is a host named in `Api:ProxyHosts`, `caddy` under Compose (spec 0101) (SR-22, fixed) | `CallerAddressTests`, `ForwardingTests` |
 
 ### B3. The console session
 
-What crosses: a member's sign in, their `__Host-` session cookie, CLI logins.
+What crosses: a member's sign in, their `__Host-` session cookie, CLI logins. When the console has a host of its own (spec 0105), signing in happens only there.
 
 | | Threat | Control | Proof |
 |---|---|---|---|
 | S | Password guessing | sign in throttle, breached password check, hashing with upgrade on sign in (specs 0010, 0018) | `SignInTests`, `BreachedPasswordTests`, `AuthLimitTests` |
 | S | A stolen session cookie used from elsewhere | `__Host-` cookies, `Secure`, `HttpOnly`, `SameSite`; sessions end on password change and sign out | `HostOnlyCookieTests`, `SessionTests`, `ChangePasswordTests` |
 | T | Cross site request forgery with the member's cookie | cookie authenticated changes require the console's own origin and a non simple request | `CorsTests`, `WebOriginsAllowListTests` |
+| E | Tenant content on the API host (a function's answer) uses the member's session | with a console host set, the session cookie is kept host only by the browser, is not read on the API host, and a change needs the console's own origin (spec 0105) | `ConsoleAddressTests`, `HostOnlyCookieTests`, `deploy/smoke-test.sh` |
 | E | A member acts above their role | every `management` endpoint has exactly one access mark, and the role is checked on every request (spec 0011) | `RoleCoverageTests`, `RoleMatrixTests`, `MemberRulesTests` |
 | E | A CLI login approved by the wrong person, or reused | single use codes, the approving member's own session, ended with the account's sessions (spec 0031) | `CliLoginTests` |
 | R | A member denies a change | every event writes its audit row in the same transaction; `core.audit_events` is append only (spec 0014) | `AuditCoverageTests`, `AuditImmutabilityTests`, `AuditTableAllowListTests` |
@@ -159,6 +162,7 @@ What crosses: agent tokens (`ora_`) on `/v1` and `/mcp`, the agent OAuth flow, a
 | E | A person approves a sign in other than the one the consent page showed | approve must send the `request_tag` `agent_authorization.get` answered, else `409` `agent_authorization.changed` (SR-02, fixed) | `AgentOAuthConsentTests` |
 | E | A revoked agent's approved plan still runs | `AgentCap` rechecks the token before the run (spec 0061) and holds it and its issuer's membership until the run commits (spec 0101) (SR-12, fixed) | `ApprovalScenarioTests` |
 | S | An OAuth client steals a code by a lookalike redirect | redirect URIs matched exactly (only a loopback port may differ), PKCE `S256` only (spec 0063) | `AgentOAuthAuthorizeTests`, `AgentOAuthTokenTests` |
+| S | The hop from the API host to the consent page on the console host leads elsewhere, or loses the binding to the browser | the target is the console address from the settings with the query as sent; the request is stored and its `__Host-` handle cookie set only on the console host; the issuer stays the API address (spec 0105) | `ConsoleAddressTests` |
 | S | A code replayed | single use, a second exchange revokes the token (spec 0063) | `AgentOAuthTokenTests`, `AgentOAuthLifecycleTests` |
 | E | Consent given by a CLI login | `.RefusesCliLogin()` on consent (spec 0063) | `AgentOAuthConsentTests` |
 
@@ -237,6 +241,7 @@ What crosses: requests to tenant sites (static and Next.js) and to custom domain
 | E | A tenant site reads or sets an Orvano cookie, or calls the API as a member | sites only on their own host apart from `Api:PublicUrl`; every Orvano cookie is `__Host-`; no site answer sets a cookie (spec 0076) | `SiteIsolationTests`, `HostOnlyCookieTests`, `SsrHeadersTests` |
 | S | A domain claimed without proof | verified by the TXT record, through `DomainDns` only, one holder per name (spec 0083) | `DomainTests`, `DomainDnsAllowListTests` |
 | D | Certificate requests for unverified names | the TLS ask answers only for verified names, only to Orvano's own network | `DomainTests` |
+| S | A tenant claims the console's host as a custom domain | it is one of the instance's own names, refused when added and never routed (spec 0105) | `DomainUnitTests`, `ConsoleAddressTests` |
 | I | Site env values or secrets reach an agent or a log | `env_withheld` for agents (spec 0090), no env value in logs (spec 0082) | `SiteAgentTests`, `SiteEnvTests` |
 
 ### B14. Outbound requests
@@ -249,7 +254,7 @@ What crosses: requests Orvano makes to addresses a tenant chose: webhooks, OAuth
 | I | A webhook secret or signature kept in the delivery log | `LogRedaction` (spec 0058) | `WebhookDeliveryTests` |
 | I | Traces carry tenant URLs or secrets | `Orvano.Untraced` on tenant addresses, the span and log scrubbers (spec 0093) | `TelemetrySpanLeakTests`, `TelemetryLogLeakTests` |
 | T | A forged GitHub delivery | HMAC checked with a constant time compare before anything is read (spec 0066) | `GitHubWebhookTests` |
-| E | A tenant URL reaches the server itself | `GuardedConnector` and `OutboundAddressRule` (spec 0057), with every address of this server from `OwnAddresses` (spec 0101) (SR-05, fixed) | `WebhookUnitTests`, `OwnAddressesTests`, `WebhookDeliveryTests` |
+| E | A tenant URL reaches the server itself | `GuardedConnector` and `OutboundAddressRule` (spec 0057), with every address of this server from `OwnAddresses` (spec 0101) (SR-05, fixed), the console host's included (spec 0105) | `WebhookUnitTests`, `OwnAddressesTests`, `WebhookDeliveryTests` |
 | E | A project's SMTP host reaches a private address | `SmtpSender` connects through `GuardedConnector` (spec 0101) (SR-19, fixed) | `SmtpSettingsTests`, `WebhookDeliveryTests` |
 
 ### B15. Storage, uploads, signed links and transforms
@@ -336,6 +341,7 @@ What stays your job when you run Orvano:
 - Keep the server, its kernel and Docker patched, SSH locked down, and only Caddy's ports open (Compose publishes only those).
 - Run the sandbox under gVisor (`runsc`) where your host supports it.
 - Leave `Webhooks:AllowPrivateRanges` off, and put `Sites:BaseUrl` on its own domain, apart from the instance host.
+- When you give the console its own address (`ORVANO_CONSOLE_DOMAIN`), keep its DNS name yours: sign in links go there. It separates browsers, it does not hide the console from the network.
 - Verify each release before you upgrade (`/docs/operate/verify-a-release/`), and back up before every upgrade.
 - Review the audit log, member roles and agent tokens from time to time.
 - Report vulnerabilities privately (`SECURITY.md`).

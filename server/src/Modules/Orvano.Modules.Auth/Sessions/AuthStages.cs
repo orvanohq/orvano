@@ -107,11 +107,13 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface? Surfac
 /// stage), the claim and sign in, and an anonymous <c>GET</c>; a failed lookup on an anonymous endpoint counts as no
 /// caller, so the contract and the setup status keep answering while the database is down.
 /// </summary>
-internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens tokens, IMembershipDirectory members, [FromKeyedServices(RejectionLimiter.Cookies)] RejectionLimiter rejectedCookies, TimeProvider time, ILogger<IdentifyStage> logger)
+internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens tokens, IMembershipDirectory members, [FromKeyedServices(RejectionLimiter.Cookies)] RejectionLimiter rejectedCookies, ConsoleHost hosts, TimeProvider time, ILogger<IdentifyStage> logger)
 {
     public async Task InvokeAsync(HttpContext context, TenantContextHolder tenant)
     {
-        if (V1Endpoint.Of(context) is not { } endpoint || SessionCookie.Read(context.Request) is not { } cookie)
+        // Spec 0105, AC-7: when the console has its own host, a session cookie counts only there. One left on the API host
+        // from before the split signs nobody in.
+        if (V1Endpoint.Of(context) is not { } endpoint || hosts.Of(context) is HostKind.Api || SessionCookie.Read(context.Request) is not { } cookie)
         {
             await next(context).ConfigureAwait(false);
             return;
@@ -243,8 +245,8 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
 
         if (unsafeMethod && (caller is not null || endpoint.SignsIn || endpoint.IgnoresSession))
         {
-            // Spec 0024: the console account links open at the public URL, so their changes come from its origin.
-            var expected = endpoint.ChecksPublicOrigin ? publicUrl.Origin : OriginRules.Of(request.Scheme, request.Host.Value ?? "");
+            // Spec 0024: the console account links open at the console address, so their changes come from its origin.
+            var expected = endpoint.ChecksPublicOrigin ? publicUrl.ConsoleOrigin : OriginRules.Of(request.Scheme, request.Host.Value ?? "");
             if (request.Headers.Origin is { Count: > 0 } origins)
             {
                 var sent = origins.ToString();

@@ -35,6 +35,10 @@ public sealed partial class DocsSettingsTests
     [GeneratedRegex(@"\$\{(?<name>[A-Z][A-Z0-9_]*)(?::?-[^${}]*)?\}", RegexOptions.CultureInvariant)]
     private static partial Regex Inner();
 
+    /// <summary><c>${NAME:+value}</c>: the value, only when the variable is set (spec 0105).</summary>
+    [GeneratedRegex(@"\$\{[A-Z][A-Z0-9_]*:\+(?<value>[^${}]*)\}", RegexOptions.CultureInvariant)]
+    private static partial Regex WhenSet();
+
     /// <summary>Every variable the Compose file reads, with what follows its name: <c>:-value</c>, <c>:?message</c> or nothing.</summary>
     private static Dictionary<string, string> ComposeVariables()
     {
@@ -65,7 +69,7 @@ public sealed partial class DocsSettingsTests
         var value = rest.TrimStart(':').TrimStart('-');
         while (Inner().IsMatch(value))
         {
-            value = Inner().Replace(value, "<${name}>");
+            value = WhenSet().Replace(Inner().Replace(value, "<${name}>"), "${value}");
         }
 
         return value.Length == 0 ? "empty" : $"`{value}`";

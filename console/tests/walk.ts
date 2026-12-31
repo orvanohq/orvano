@@ -407,6 +407,8 @@ export type Visit = {
   answers?: (api: ApiMock) => void;
   /** Reads (`GET` paths) whose failure the page keeps to itself, each with the reason. */
   quiet?: Record<string, string>;
+  /** The page itself needs the server's address (`/v1/mcp_setup`), so it says when that read fails. */
+  saysAddress?: true;
   /** The address of one that does not exist, with the read that says so. */
   missing?: {
     url: string;
@@ -501,6 +503,7 @@ export const visits: Record<PageKey, Visit> = {
   },
   overview: {
     url: project("/project/overview/"),
+    saysAddress: true,
     shows: "Healthy",
     keeps: [/^Last /],
     quiet: {
@@ -840,6 +843,7 @@ export const visits: Record<PageKey, Visit> = {
   },
   ai: {
     url: project("/project/ai/"),
+    saysAddress: true,
     shows: "Claude Code",
     note: canChange(
       "You have read access. Developers and admins connect agents, issue tokens and revoke them.",
@@ -860,6 +864,7 @@ export const visits: Record<PageKey, Visit> = {
   },
   aiSetup: {
     url: project("/project/ai/setup/"),
+    saysAddress: true,
     shows: "Setup",
     note: canChange(
       "Setting up an agent needs the developer role. Ask an admin if you need it.",

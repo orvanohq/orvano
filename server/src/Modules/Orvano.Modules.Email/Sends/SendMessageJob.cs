@@ -109,7 +109,7 @@ internal sealed partial class SendMessageJob(
         {
             var token = UnsubscribeToken.Create(hash, new UnsubscribeTarget(payload.ProjectId, topic.Id, row.UserId));
             values["topic_name"] = topic.Name;
-            values["unsubscribe_url"] = publicUrl.Console($"/console/unsubscribe/#token={token}");
+            values["unsubscribe_url"] = $"{publicUrl.Origin}/console/unsubscribe/#token={token}";
             extras = new MessageExtras(send.ReplyTo, $"{publicUrl.Origin}/v1/email/unsubscribe?token={token}",
                 $"{topic.Key}.{payload.ProjectId}.{EmailAddressRule.DomainOf(from)}");
         }

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Npgsql;
 using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
@@ -35,7 +36,7 @@ internal static class OAuthEndpoints
         root.MapGet(ResourceMetadataPath, OAuthMetadata.ResourceAsync).WithDisplayName("OAuth protected resource metadata (root)");
         root.MapGet(ServerMetadataPath, OAuthMetadata.ServerAsync).WithDisplayName("OAuth authorization server metadata");
         root.MapPost(RegisterPath, RegisterEndpoint.HandleAsync).WithDisplayName("OAuth client registration");
-        root.MapGet(AuthorizePath, AuthorizeEndpoint.HandleAsync).WithDisplayName("OAuth authorization");
+        root.MapGet(AuthorizePath, AuthorizeEndpoint.HandleAsync).WithDisplayName("OAuth authorization").ServedOnConsoleHost();
         root.MapPost(TokenPath, TokenEndpoint.HandleAsync).WithDisplayName("OAuth token");
         foreach (var path in (string[])[ResourceMetadataMcpPath, ResourceMetadataPath, ServerMetadataPath, RegisterPath, TokenPath])
         {

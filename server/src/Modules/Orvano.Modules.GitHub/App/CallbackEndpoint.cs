@@ -46,7 +46,7 @@ internal static partial class CallbackEndpoint
     public const string ExchangeFailed = "exchange_failed";
 
     public static void Map(IEndpointRouteBuilder root) =>
-        root.MapGet(Path, HandleAsync).WithDisplayName("GitHub App callback");
+        root.MapGet(Path, HandleAsync).WithDisplayName("GitHub App callback").ServedOnConsoleHost();
 
     private static async Task HandleAsync(
         HttpContext context,

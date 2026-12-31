@@ -3,6 +3,8 @@
 **Date**: 2026-12-12
 **Status**: Accepted
 
+> Amended 2026-12-31 by [spec 0105](../0105-console-address/index.md): with a console address set, the manifest's `redirect_url` and the way back after the callback use it. The App's URL, setup URL and webhook URL keep the API address.
+
 ## Summary
 
 This spec lets you deploy a function by pushing to GitHub. An admin creates a GitHub App that belongs to this instance alone, with one click in the console, through GitHub's app manifest flow (GitHub makes the App from a description Orvano sends and hands back its keys once). A developer links a function to a repository, a branch and a folder; when GitHub tells Orvano about a push to that branch (a signed webhook), Orvano fetches that commit's files with a short lived, read only token for that one repository, and builds them with `deploy=true`, so a successful build goes live like `orvano functions deploy`. An instance GitHub cannot reach (behind a firewall, or on `localhost`) is told so in the console and pointed at deploying from CI with the CLI instead. A new `GitHub` module owns the App, the webhook and the source fetch, so Sites (M8) can reuse them.

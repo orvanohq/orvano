@@ -91,7 +91,8 @@ test.describe("project sidebar", () => {
     await page.goto(projectPath("/project/storage/"));
     const header = page.getByRole("banner").first();
     await expect(header.getByRole("link", { name: "Orvano" })).toBeVisible();
-    await expect(header.getByText("localhost:3100")).toBeVisible();
+    // The address apps call, from the server's settings, never the host this page is on (spec 0105, AC-13).
+    await expect(header.getByText("orvano.example.com")).toBeVisible();
     await expect(
       header.getByRole("button", { name: "recipes-prod, switch project" }),
     ).toHaveAttribute("title", projectId);

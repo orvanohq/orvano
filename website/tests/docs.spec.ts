@@ -463,6 +463,7 @@ test.describe("AC-6: the docs home", () => {
       "Check your server",
       "Monitoring",
       "Settings",
+      "The console's own address",
       "Backups and restore",
       "Upgrades",
       "Versions and compatibility",
@@ -706,6 +707,31 @@ async function expectRing(
   expect(ring.right).toBeLessThanOrEqual(bounds.right);
   expect(ring.bottom).toBeLessThanOrEqual(bounds.bottom);
 }
+
+test.describe("the console address page (spec 0105, AC-18)", () => {
+  test("says how to set it, take it out and get back in, and is in the Operate group", async ({
+    page,
+  }) => {
+    await page.goto("/docs/operate/settings/");
+    await page
+      .locator(".sidebar-content")
+      .getByRole("link", { name: "The console's own address", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/docs\/operate\/console-address\/$/);
+    for (const name of [
+      "What each address serves",
+      "On a new server",
+      "Add it to a running server",
+      "Take it out again",
+      "If you cannot open the console",
+      "What it protects",
+    ]) {
+      await expect(
+        page.getByRole("heading", { level: 2, name, exact: true }),
+      ).toBeVisible();
+    }
+  });
+});
 
 // Spec 0088, AC-20: the command palette page lists every action of the console's catalog, with its lowest role.
 test.describe("the security page (spec 0097, AC-7)", () => {

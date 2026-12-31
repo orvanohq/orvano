@@ -131,7 +131,7 @@ export const stateText: Record<FunctionState, string> = {
 /** The server's function name rule (spec 0055, AC-5). */
 export const functionNamePattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
-/** The function's HTTP address (AC-3): the console is served by the instance host, so its origin is the host's. */
-export function functionUrl(project: string, name: string): string {
-  return `${window.location.origin}/fn/${project}/${name}`;
+/** The path of a function's HTTP address (AC-3), after the server's API address (`mcp_setup.server_url`, spec 0105). */
+export function functionPath(project: string, name: string): string {
+  return `/fn/${project}/${name}`;
 }

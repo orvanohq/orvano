@@ -69,6 +69,7 @@ internal static partial class SetupEndpoints
 
         setup.MapPost("/claim", ClaimAsync)
             .SignsIn()
+            .OnlyOnConsoleHost()
             .WithSecretResponse()
             .WithName("setup.claim")
             .WithSummary("Claim a new instance with the setup token from its logs, and become its admin.")
