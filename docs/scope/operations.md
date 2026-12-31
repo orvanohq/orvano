@@ -207,7 +207,7 @@ Spec [0105](../specs/0105-console-address/index.md) · code in `server/src/Orvan
   - [x] The server: the setting, the two hosts, sign in and the links (AC-1 to AC-14)
   - [x] Caddy, Compose and the installer (AC-15 to AC-17)
   - [x] The console screens and the docs (AC-13, AC-18)
-- [ ] Verify it: `/check verify console address`
+- [x] Verify it: `/check verify console address`
 - [ ] Release it (the maintainer): the next beta
 
 ### 101. Gate: v1.0 release · needs a decision
