@@ -3,6 +3,8 @@
 **Date**: 2026-12-22
 **Status**: Accepted
 
+> Amended 2026-12-30 by [spec 0104](../0104-first-app-fixes/index.md): AC-18: the first app page has a type check step with its own `tsconfig.json`, names the `default` database, and says how a coding agent signs in and applies a migration. Node itself never checked the types, as the page once implied.
+
 ## Summary
 
 Every feature shipped its own docs page as it was built, so the pages exist, but nobody had looked at them as one site. This feature does. It groups the sidebar by what a reader wants to do, adds an API reference that lists every operation of the HTTP API, proves that search finds the right page and that no link is broken, and corrects or fills in every page an inventory found wrong, thin or missing.

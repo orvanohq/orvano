@@ -186,6 +186,18 @@ Spec [0103](../specs/0103-cloudflare-deploys/index.md) · code in `.github/workf
 - [x] Test it: `/test cloudflare deploys` (`.github/scripts/cloudflare-test.sh`)
 - [ ] Turn it on (the maintainer): the two tokens, environments and secrets of `RELEASING.md`, then the merge. Done on 2026-12-31, and the first run published the site. Left: `Check the live site` green with the charset rules, and the first release that moves the link
 
+### 107. First app fixes · in-progress · Beta
+What a newcomer's coding agent stumbled over in the first app guide, fixed before the public beta is announced.
+**Done when:** no CLI run changes a project without a yes and the plan says in plain words what changes; the guide is true on the newest beta and the next one and checks its types; the server's plain address sends a browser to the console; a first start logs no error.
+Spec [0104](../specs/0104-first-app-fixes/index.md) · code in `cli/Orvano.Cli/Commands/Db/`, `cli/Orvano.Cli/Commands/Config/`, `server/src/Orvano.Host/ConsoleFiles/`, `server/src/Orvano.Infrastructure/Database/`, `website/src/content/docs/docs/start/first-app.mdx`
+- [x] Design it (spec): `/architect first app fixes`
+- [x] Build it: `/develop first app fixes`
+  - [x] The CLI asks or stops, and shows the plan in words (AC-1 to AC-7)
+  - [x] The plain address and the first start (AC-8 to AC-10)
+  - [x] The guide, the CLI pages, the skills and the templates (AC-11 to AC-13)
+- [ ] Verify it: `/check verify first app fixes`
+- [ ] Release it (the maintainer): the next beta, whose notes carry the *Breaking changes* entry
+
 ### 101. Gate: v1.0 release · needs a decision
 The gate that closes Phase 3: the public self hosted release.
 **Done when:** the agent build test passes with a site deploy included; install, upgrade from the last beta, backup and restore pass on a fresh server; the docs cover every v1 feature; the 1.0.0 images and packages are published with release notes.
