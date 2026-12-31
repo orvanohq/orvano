@@ -35,7 +35,8 @@ RULES = "_headers"
 LARGEST = 25 * 1024 * 1024
 WAIT = 180
 
-# Text says its charset (specs 0085 and 0099). Every other type is the one Cloudflare's dashboard upload gave.
+# Every type without a charset is the one Cloudflare's dashboard upload gave. Cloudflare takes a charset here and does not
+# serve it, so _headers sets it for .md and .txt (specs 0085 and 0099), which have no other way to say it.
 TYPES = {
     ".avif": "image/avif",
     ".css": "text/css; charset=utf-8",
@@ -61,6 +62,8 @@ TYPES = {
     ".woff2": "font/woff2",
     ".xml": "application/xml",
 }
+# These may come without their charset: a page names it itself, and a style sheet has the one of the page that asks for it.
+NAMES_ITSELF = (".css", ".html")
 
 
 def type_of(path):
@@ -90,6 +93,9 @@ class Site:
         if rules is None:
             stop(f"{folder} has no {RULES}, so the site would lose its security headers.")
         self.rules = rules.decode()
+        for path, content in self.files.items():
+            if path.endswith(".html") and not content.isascii() and not re.search(rb'<meta charset="?utf-8', content[:1024], re.I):
+                stop(f"{path[1:]} does not name its charset at the top, so browsers would guess it.")
         # The type is part of the hash: Cloudflare keeps a file it knows together with the type it first came with.
         self.hashes = {
             path: hashlib.sha256(type_of(path).encode() + b"\0" + content).hexdigest()[:32]
@@ -240,7 +246,9 @@ def check(folder):
         if body != site.files[path]:
             return "is not the page that was built"
         # The same type may be written with other spaces, quotes or capitals.
-        if re.sub(r'[\s"]', "", headers.get("Content-Type") or "").lower() != type_of(path).replace(" ", ""):
+        kind = re.sub(r'[\s"]', "", headers.get("Content-Type") or "").lower()
+        expected = type_of(path).replace(" ", "")
+        if kind != expected and not (path.endswith(NAMES_ITSELF) and kind == expected.partition(";")[0]):
             return f"has the type {headers.get('Content-Type')}, not {type_of(path)}"
         for name, value in wanted.items():
             if headers.get(name) != value:

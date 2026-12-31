@@ -185,6 +185,22 @@ class Api(Handler):
         return 200, ruleset
 
 
+def custom_headers(rules, path):
+    """What _headers gives one requested address: every pattern that matches it, in byte order, a name set twice joined."""
+    blocks, headers = {}, {}
+    for line in rules.splitlines():
+        if line.startswith("/"):
+            block = blocks.setdefault(line.strip(), [])
+        elif line.strip() and not line.lstrip().startswith("#"):
+            name, _, value = line.strip().partition(":")
+            block.append((name.strip().title(), value.strip()))
+    for pattern in sorted(blocks):
+        if re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), path):
+            for name, value in blocks[pattern]:
+                headers[name] = f"{headers[name]}, {value}" if name in headers else value
+    return headers
+
+
 class Site(Handler):
     """The active version, served the way auto-trailing-slash and 404-page say."""
 
@@ -209,12 +225,14 @@ class Site(Handler):
         status, found = (200, found) if found in files else (404, "/404.html")
         asset = state["assets"][files[found]]
         rules = base64.b64decode(version["modules"][0]["content_base64"]).decode()
-        headers = {"Content-Type": asset["type"], **dict(re.findall(r"^  ([\w-]+): (.+)$", rules, re.M))}
+        # Cloudflare keeps the type a file came with and drops its charset. Only _headers can set one, by the address
+        # asked for, so also on a 404 answer.
+        headers = {"Content-Type": asset["type"].partition(";")[0], **custom_headers(rules, path)}
         content, wrong = base64.b64decode(asset["content"]), control.get("wrong", {}).get(found)
         if wrong == "bytes":
             content += b"x"
-        elif wrong == "type":
-            headers["Content-Type"] = "application/octet-stream"
+        elif wrong and "/" in wrong:
+            headers["Content-Type"] = wrong
         elif wrong == "header":
             del headers["X-Frame-Options"]
         elif wrong == "status":

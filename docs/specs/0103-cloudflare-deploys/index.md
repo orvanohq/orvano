@@ -21,7 +21,7 @@ Two steps were done by hand in the Cloudflare dashboard: uploading the docs site
 - **AC-2**: An older commit never replaces a newer one. The deployed commit is recorded with the deployment at Cloudflare. A commit that is an ancestor of the recorded one is skipped with a notice. When the active deployment has no record (somebody published by hand), or names a commit `main` does not have, only the tip of `main` may replace it.
 - **AC-3**: A build equal to the published one is not deployed. The comparison covers every file's path, content type and bytes, the header rules and the routing settings.
 - **AC-4**: A deploy sends the files, `_headers`, HTML handling `auto-trailing-slash` and not found handling `404-page` to the Worker `orvano-website`, and nothing else. It never sends a domain, a route or a DNS record, and its token could not change one.
-- **AC-5**: Text files carry a charset: `.md` answers `text/markdown; charset=utf-8`, `.txt` answers `text/plain; charset=utf-8`, and `.html` and `.css` the same way. This closes the owed item of specs 0085 and 0099.
+- **AC-5** (changed on 2026-12-31, after the first deploy): Text files carry a charset: `.md` answers `text/markdown; charset=utf-8` and `.txt` answers `text/plain; charset=utf-8`, set by two rules in `_headers`. `.html` and `.css` may answer their bare type, because a page names its charset itself and a style sheet has the one of its page. A page that has other letters than ASCII and does not name UTF-8 in its first 1024 bytes stops the deploy. This closes the owed item of specs 0085 and 0099 once the live site shows it.
 - **AC-6**: After a deploy, and also when the same build was already there (`deployed` or `unchanged`, never `older` or `not_set_up`), a step with no token compares the live site with the build: every file's status, bytes and content type; the headers of `_headers`' `/*` rule on every answer; a missing page answers 404 with the site's own page; a page without its last slash redirects to it; `https://www.orvano.dev/` answers 301 to `https://orvano.dev/`. It asks again for what does not match yet for up to three minutes, then fails and names what is wrong.
 
 *Install link*
@@ -98,6 +98,8 @@ A deploy is three calls, as Cloudflare documents for direct uploads (paths under
 - A file's hash is the first 32 hex characters of the SHA-256 of its content type, a zero byte and its bytes. The type is part of it because Cloudflare keeps a file it already has together with its old type.
 - The digest is the SHA-256 of the JSON list `[[path, hash] sorted by path, the text of _headers, the routing settings]`.
 - Content types come from a table in the script. An unknown extension is `application/octet-stream`, as it is served today.
+- Cloudflare serves the type a file was uploaded with, but drops its charset. Its team calls that right (`workers-sdk` issue 9599). Rules in `_headers` replace what it sends, so `/*.md` and `/*.txt` set the whole type there. Only one rule may set the type of an address: when two match, Cloudflare joins both values with a comma.
+- A rule goes by the address and not by the file, so a missing address that ends in `.md` or `.txt` answers 404 with the site's page under that text type, and a browser shows its source. Every other missing address keeps `text/html`. One rule per file would avoid it, but Cloudflare takes 100 rules and the site has 158 such files.
 - The message is `orvano-website commit=<40 hex> digest=<64 hex>`, 134 of the 1000 bytes Cloudflare allows.
 - A symlink, a hidden file, a file over 25 MiB or a folder with no `index.html`, `404.html` or `_headers` stops it before the first call.
 
@@ -105,7 +107,7 @@ A deploy is three calls, as Cloudflare documents for direct uploads (paths under
 
 | Address | Must answer |
 |---|---|
-| `/docs/x/` for `docs/x/index.html`, `/x` for `x.html`, the path itself for every other file (percent encoded) | 200, the file's bytes and type, the headers of `/*` |
+| `/docs/x/` for `docs/x/index.html`, `/x` for `x.html`, the path itself for every other file (percent encoded) | 200, the file's bytes and type (with its charset for `.md` and `.txt`), the headers of `/*` |
 | `/no-such-page-<random>/` | 404, `404.html`, the headers of `/*` |
 | the first folder with a page, without its last slash | 307 to it with the slash |
 | `https://www.orvano.dev/` | 301 to `https://orvano.dev/` |
@@ -192,11 +194,11 @@ Tracer Bullet: the site end to end first, then the link, then the words around t
 
 **Negative**:
 - The scripts speak to Cloudflare's API directly, so a change of that API is ours to follow. The way by hand stays as the fallback.
-- The first real run happens after the maintainer adds the tokens. Until then only the local server has proved the calls, not Cloudflare. One point is open until then: Cloudflare's permissions page says *Editor* of one Worker may deploy it, also with a token, while its API reference lists only wider roles for the call that registers the files. If the token is refused there, `RELEASING.md` says what to do.
+- The tests run against a server that plays Cloudflare, so they know only what we know. The first real run (2026-12-31) published with the narrow token, which settles that *Editor* of the one Worker is enough for every call, also the one for which Cloudflare's API reference lists only wider roles. The same run showed that Cloudflare drops the charset, which the local server had kept. It drops it now too. The calls of the install link are still unproven until the next release.
 - A newer commit with the same build does not renew the record (`unchanged` sends nothing). If that newest commit then loses its green CI run, for example while it is run again, a commit between the two could be published until the next run. Accepted: it is rare, that commit passed CI too, and the next run puts it right.
 - A rollback in the Cloudflare dashboard lasts until the next run. To keep it, revert the change on `main` too.
 - Docs on `main` go live before the release that carries what they describe, as they already do on GitHub.
-- A site uploaded by hand has no charset on its text files.
+- A missing address that ends in `.md` or `.txt` answers 404 with the wrong type for its page.
 
 **Neutral**:
 - No endpoint, contract, SDK, database or image changes.
@@ -204,8 +206,9 @@ Tracer Bullet: the site end to end first, then the link, then the words around t
 ## Follow-up
 
 - [x] The maintainer: create both environments with their rules, and the website token with its two secrets (`RELEASING.md`, one time setup, steps 14 and 16). Done on 2026-12-31.
-- [ ] The maintainer: create the install link token and its two secrets (step 14), then merge.
+- [x] The maintainer: create the install link token and its two secrets (step 14), then merge. Done on 2026-12-31.
 - [ ] The maintainer: look at the API tokens in the Cloudflare account. A deployment made with Wrangler about two months ago shows that an older token may still work. Delete it if nothing uses it.
+- [ ] See the charset on the live site after the next `Website` run, then close the item in specs 0085 and 0099.
 - [ ] Renew both tokens before they expire after one year.
 
 ## Rationale
