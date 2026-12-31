@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Orvano.Cli.Core;
 
 namespace Orvano.Cli.Commands.Db;
@@ -270,7 +271,7 @@ internal static class MigrationChanges
     private static string? Value(JsonElement operation, string property) =>
         !operation.TryGetProperty(property, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? null
             : value.ValueKind == JsonValueKind.String ? $"\"{Printable(value.GetString()!)}\""
-            : Printable(value.GetRawText());
+            : Printable(value.ValueKind is JsonValueKind.Object or JsonValueKind.Array ? JsonNode.Parse(value.GetRawText())!.ToJsonString(Output.Relaxed) : value.GetRawText());
 
     private static bool? Flag(JsonElement operation, string property) =>
         operation.TryGetProperty(property, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : null;

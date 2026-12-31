@@ -278,6 +278,78 @@ public sealed class AskFirstTests : IDisposable
         Assert.Contains("Note: notes has no rules", _cli.Out, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Apply_in_a_terminal_shows_the_plan_before_its_questions_with_json_too()
+    {
+        ConfigFile("""{ "version": 1, "database": { "migrations": "orvano/migrations" } }""");
+        Pending(Drop, """["old"]""");
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
+        _cli.Terminal = true;
+        _cli.Input = "old\nn\n";
+
+        Assert.Equal(130, await _cli.RunAsync("apply", "--json"));
+
+        var plan = _cli.Error.IndexOf("- DROP table old", StringComparison.Ordinal);
+        var names = _cli.Error.IndexOf("Type each name to confirm", StringComparison.Ordinal);
+        var question = _cli.Error.IndexOf("[y/N]", StringComparison.Ordinal);
+        Assert.True(plan >= 0 && plan < names && names < question, _cli.Error);
+        AssertNothingApplied();
+    }
+
+    [Fact]
+    public async Task A_refusal_that_repeats_a_file_cannot_write_to_the_terminal_from_plan_or_apply()
+    {
+        ConfigFile("""{ "version": 1, "database": { "migrations": "orvano/migrations" } }""");
+        _cli.WriteMigration("20261201000000_a.json", Closed);
+        _cli.Api.On(HttpMethod.Get, Applied, 200, Answers.Page());
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/schema", 200, """{"version":7,"tables":[]}""");
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations", 422,
+            """{"code":"validation.failed","detail":"Bad \u001b[2J.","errors":[{"field":"operations[0].rules.read[0]","code":"invalid","detail":"'\u001b[2J\u202e' is not a principal."}]}""");
+
+        foreach (var command in new[] { "plan", "apply" })
+        {
+            await _cli.RunAsync(command);
+            var all = _cli.Out + _cli.Error;
+            Assert.DoesNotContain('\u001b', all);
+            Assert.DoesNotContain('\u202e', all);
+            Assert.Contains(@"'\u001B[2J\u202E' is not a principal.", all, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_refusal_in_the_middle_of_a_saved_plan_does_not_send_you_back_to_that_plan()
+    {
+        ConfigFile("""{ "version": 1, "database": { "migrations": "orvano/migrations" } }""");
+        _cli.WriteMigration("20261201000000_a.json", Closed);
+        _cli.Api.On(HttpMethod.Get, Applied, 200, Answers.Page());
+        _cli.Api.On(HttpMethod.Get, "/v1/db/default/schema", 200, """{"version":7,"tables":[]}""");
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations", sent => sent.Header("Orvano-Dry-Run") is not null
+            ? Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", null, confirm: "[]", sql: """["SELECT 1"]""")))
+            : Json(201, Answers.Migration("mig_a", "planned", "20261201000000_a", confirm: """["late"]""")));
+        _cli.Api.On(HttpMethod.Delete, "/v1/db/default/migrations/mig_a", _ => Empty(204));
+        var saved = Path.Combine(_cli.Work, "saved.json");
+        Assert.Equal(0, await _cli.RunAsync("plan", "--out", saved));
+
+        Assert.Equal(8, await _cli.RunAsync("apply", "--plan", saved, "--yes"));
+
+        Assert.Contains("Hint: Run orvano plan to see what is left, then orvano apply --yes --confirm late", _cli.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("notes.done", "notes.done", "notes.done")]
+    [InlineData("Tidy up", "'Tidy up'", "\"Tidy up\"")]
+    [InlineData("Ada's", "'Ada'\\''s'", "\"Ada's\"")]
+    [InlineData("$(id)`x`%A%\"", "'$(id)`x`%A%\"'", "\"\\u0024(id)\\u0060x\\u0060\\u0025A\\u0025\\u0022\"")]
+    [InlineData("C:\\my plans\\", "'C:\\my plans\\'", "\"C:\\my plans\\\\\"")]
+    [InlineData("a\nb", "'a\\u000Ab'", "\"a\\u000Ab\"")]
+    public void A_value_in_the_hint_is_one_word_that_no_shell_acts_on(string value, string unix, string windows)
+    {
+        Assert.Equal(unix, Rerun.Quote(value, windows: false));
+        Assert.Equal(windows, Rerun.Quote(value, windows: true));
+    }
+
     // ---- every command that asks (AC-3a) ----
 
     /// <summary>Each file that asks a question, and what a run that cannot ask does instead.</summary>

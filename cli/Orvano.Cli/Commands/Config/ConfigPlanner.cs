@@ -137,8 +137,13 @@ internal sealed class ConfigPlan : IDisposable
         ["env_urls"] = new JsonObject([.. Diff.EnvUrlHashes.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value))]),
     }));
 
-    /// <summary>The plan as text lines (AC-7).</summary>
-    public IEnumerable<string> TextLines()
+    /// <summary>
+    /// The plan as text lines (AC-7). Each one is cleaned: a server's refusal and a name repeat what the files say
+    /// (spec 0104, AC-5).
+    /// </summary>
+    public IEnumerable<string> TextLines() => Lines().Select(MigrationChanges.Clean);
+
+    private IEnumerable<string> Lines()
     {
         yield return Project.Name is { } projectName ? $"Plan for {projectName} ({Project.Id}):" : $"Plan for {Project.Id}:";
         foreach (var change in Changes)
@@ -184,7 +189,7 @@ internal sealed class ConfigPlan : IDisposable
                     yield return $"    Checked{database.Of}: {check.Sql.Count} SQL statement{(check.Sql.Count == 1 ? "" : "s")}.";
                     foreach (var warning in check.Warnings)
                     {
-                        yield return $"    Warning: {database.Shown(warning.File)}, operation {warning.Operation}: {MigrationChanges.Clean(warning.Message)}";
+                        yield return $"    Warning: {database.Shown(warning.File)}, operation {warning.Operation}: {warning.Message}";
                     }
                 }
                 else if (database.CheckRefused is { } refused)

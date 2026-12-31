@@ -143,7 +143,7 @@ An [agent token](/docs/start/agent-tokens/) (`ora_…`) works in `ORVANO_TOKEN` 
 
 ## Non interactive mode
 
-The CLI is non interactive with `--no-input`, with `CI` set, or when stdin is not a terminal. It then never prompts and never opens a browser, and a command that needs an answer exits `2` with `cli.input_required`, whose hint names the flag to pass. A command that would ask you to go on needs `--yes` instead, or it exits `8` and changes nothing. `--json` alone keeps prompts, on stderr.
+The CLI is non interactive with `--no-input`, with `CI` set, or when stdin is not a terminal. It then never prompts and never opens a browser, and a command that needs an answer exits `2` with `cli.input_required`, whose hint names the flag to pass. A command that would ask you to go on needs `--yes` instead, or it exits `8` and changes nothing. In the first beta `db migrate up`, and an `apply` with no delete, went on without it: always look with `--dry-run` first there, and see [what changed](/docs/operate/compatibility/#breaking-changes). `--json` alone keeps prompts, on stderr.
 
 ## Output
 
@@ -199,7 +199,7 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 
 `status`, `request_id` and `docs_url` are `null` for the CLI's own errors. An error from the server keeps its own `code`, `title`, `status`, `hint`, field `errors` and `request_id`. A `cli.approval_pending` error also carries `approval` (`id`, `status`, `expires_at`); from `db migrate up` it carries `applied` (the files applied before it, as in the result) and `pending` too: the waiting file's `file`, `migration_id` and `pending_approval`.
 
-A `cli.confirmation_required` error from `db migrate up` or `apply` carries `plan`: the document `db migrate up --dry-run --json` or `orvano plan --json` prints, so a script or an agent can show it. In `pending`, `changes` holds one `sign` (`+`, `~` or `-`) and one `text` per operation, in plain words, and `closed_tables` names the new tables with no rules, which your app's users cannot see. The first beta has none of `plan`, `database`, `changes` and `closed_tables`.
+A `cli.confirmation_required` error from `db migrate up` or `apply` that stopped before the first change carries `plan`: the document `db migrate up --dry-run --json` or `orvano plan --json` prints, so a script or an agent can show it. In `pending`, `changes` holds one `sign` (`+`, `~` or `-`) and one `text` per operation, in plain words, and `closed_tables` names the new tables with no rules, which your app's users cannot see. The first beta has none of `plan`, `database`, `changes` and `closed_tables`.
 
 `logs --follow --json` is the one exception to one document on stdout: it writes one JSON entry per line until you stop it.
 
