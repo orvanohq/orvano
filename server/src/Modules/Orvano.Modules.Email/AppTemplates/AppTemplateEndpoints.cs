@@ -505,7 +505,7 @@ internal static partial class AppTemplateEndpoints
         all["app_name"] = project.Name;
         all["email"] = account.Email;
         all["topic_name"] = SampleTopicName;
-        all["unsubscribe_url"] = publicUrl.Console(SampleUnsubscribePath);
+        all["unsubscribe_url"] = publicUrl.Origin + SampleUnsubscribePath;
         var email = TemplateRenderer.Render(template.Subject, template.Html ?? "", template.Text, all);
         var message = MessageBuilder.Build(SendNames.FromName(settings, project.Name), settings.Settings.FromAddress, account.Email, email,
             MessageBuilder.FreshMessageId(settings.Settings.FromAddress), time.GetUtcNow());

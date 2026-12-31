@@ -105,6 +105,8 @@ public sealed class ServerInitCommandTests : IDisposable
         Assert.Equal(Dir, (string?)result["dir"]);
         Assert.Equal("orvano.example.com", (string?)result["domain"]);
         Assert.Equal("https://orvano.example.com/console/", (string?)result["url"]);
+        Assert.Null(result["console_domain"]);
+        Assert.DoesNotContain("ORVANO_CONSOLE_DOMAIN", Env.Keys);
         Assert.Equal("1.2.3", (string?)result["version"]);
         Assert.True((bool)result["claimed"]!);
         Assert.False((bool)result["already_claimed"]!);
@@ -894,6 +896,147 @@ public sealed class ServerInitCommandTests : IDisposable
 
     // ---- Dry run (AC-17) --------------------------------------------------------------------------------------------
 
+    // ---- The console's own domain (spec 0105) ------------------------------------------------------------------------
+
+    // covers: spec 0105, AC-16
+    [Fact]
+    public async Task A_console_domain_is_written_checked_and_named_where_people_sign_in()
+    {
+        FreshApi();
+        _cli.TlsOk = true;
+
+        var code = await RunAsync(Flags("--no-smtp", "--console-domain", "Console.Example.com"));
+
+        Assert.Equal(0, code);
+        Assert.Equal("orvano.example.com", Env["ORVANO_DOMAIN"]);
+        Assert.Equal("console.example.com", Env["ORVANO_CONSOLE_DOMAIN"]);
+        Assert.DoesNotContain("ORVANO_CONSOLE_URL", Env.Keys);
+        Assert.Contains("Orvano is running at https://console.example.com/console/", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains("API:     https://orvano.example.com", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains("Sign in at https://console.example.com/console/ as ada@example.com.", _cli.Out, StringComparison.Ordinal);
+        // The CLI keeps the API address, the one that never changes.
+        Assert.Contains("orvano login --url https://orvano.example.com", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains("orvano.example.com has no A or AAAA record yet", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains("console.example.com has no A or AAAA record yet", _cli.Out, StringComparison.Ordinal);
+        Assert.Equal("localhost", Assert.Single(_cli.Api.To(HttpMethod.Post, "/v1/setup/claim")).Header("Host"));
+        AssertNoSecretLeaked();
+    }
+
+    // covers: spec 0105, AC-16
+    [Theory]
+    [InlineData(null, null, "ok")]
+    [InlineData("console.example.com", null, "pending")]
+    [InlineData("orvano.example.com", null, "pending")]
+    [InlineData("console.example.com", "localhost", "pending")]
+    [InlineData(null, "localhost", "ok")]
+    public async Task Https_is_pending_while_either_name_is(string? waiting, string? domain, string https)
+    {
+        FreshApi();
+        _cli.TlsOk = true;
+        _cli.TlsPending = waiting;
+
+        var code = await RunAsync("server", "init", "--dir", Dir, "--domain", domain ?? "orvano.example.com", "--console-domain", "console.example.com",
+            "--admin-email", "ada@example.com", "--admin-password-file", PasswordFile, "--no-smtp", "--json");
+
+        Assert.Equal(0, code);
+        Assert.Equal(https, (string?)_cli.OutJson["https"]);
+        Assert.Equal("console.example.com", (string?)_cli.OutJson["console_domain"]);
+        Assert.Equal("https://console.example.com/console/", (string?)_cli.OutJson["url"]);
+        var warnings = _cli.OutJson["warnings"]!.AsArray().Select(w => (string)w!).Where(w => w.StartsWith("HTTPS for", StringComparison.Ordinal)).ToList();
+        Assert.Equal(waiting is null ? [] : [waiting], warnings.Select(w => w.Split(' ')[2]));
+    }
+
+    // covers: spec 0105, AC-16
+    [Theory]
+    [InlineData("10.0.0.5")]
+    [InlineData("https://console.example.com")]
+    [InlineData("orvano.example.com")]
+    [InlineData("sites.orvano.example.com")]
+    [InlineData("console.sites.orvano.example.com")]
+    public async Task A_bad_console_domain_is_a_usage_error_and_writes_nothing(string console)
+    {
+        var code = await RunAsync([.. Flags("--no-smtp", "--console-domain", console), "--json"]);
+
+        Assert.Equal(ExitCodes.Usage, code);
+        Assert.Equal("cli.usage", (string?)_cli.ErrorJson["error"]!["code"]);
+        Assert.False(Directory.Exists(Dir));
+    }
+
+    // covers: spec 0105, AC-16
+    [Fact]
+    public async Task A_dry_run_names_the_console_domain()
+    {
+        var code = await RunAsync([.. Flags("--no-smtp", "--console-domain", "console.example.com"), "--dry-run", "--json"]);
+
+        Assert.Equal(0, code);
+        Assert.Equal("console.example.com", (string?)_cli.OutJson["console_domain"]);
+        Assert.False(Directory.Exists(Dir));
+    }
+
+    // covers: spec 0105, AC-17
+    [Theory]
+    [InlineData("ORVANO_CONSOLE_DOMAIN=console.example.com", "https://console.example.com/console/")]
+    [InlineData("ORVANO_CONSOLE_DOMAIN=console.example.com\nORVANO_CONSOLE_URL=https://console.example.com:8443", "https://console.example.com:8443/console/")]
+    [InlineData("ORVANO_CONSOLE_URL=https://console.example.com", "https://console.example.com/console/")]
+    [InlineData("ORVANO_CONSOLE_DOMAIN=", "https://orvano.example.com/console/")]
+    public async Task A_rerun_reads_the_console_domain_from_env_and_leaves_the_file_alone(string setting, string url)
+    {
+        ExistingFolder();
+        File.AppendAllText(EnvPath, setting + "\n");
+        var before = File.ReadAllText(EnvPath);
+        FreshApi(claimed: true);
+        _cli.TlsOk = true;
+
+        var code = await RunAsync("server", "init", "--dir", Dir, "--json");
+
+        Assert.Equal(0, code);
+        Assert.Equal(before, File.ReadAllText(EnvPath));
+        Assert.Equal(url, (string?)_cli.OutJson["url"]);
+        Assert.Equal(setting.StartsWith("ORVANO_CONSOLE_DOMAIN=c", StringComparison.Ordinal) ? "console.example.com" : null, (string?)_cli.OutJson["console_domain"]);
+        Assert.Contains(_cli.Docker.Lines, line => line.EndsWith("up --detach --remove-orphans", StringComparison.Ordinal));
+    }
+
+    // covers: spec 0105, AC-17
+    [Theory]
+    [InlineData("", "console.example.com", "cli.server_console_domain", "ORVANO_CONSOLE_DOMAIN=console.example.com")]
+    [InlineData("ORVANO_CONSOLE_DOMAIN=old.example.com", "console.example.com", "cli.server_console_domain", "ORVANO_CONSOLE_DOMAIN=console.example.com")]
+    [InlineData("ORVANO_CONSOLE_DOMAIN=console.example.com\nORVANO_CONSOLE_URL=https://other.example.com", null, "cli.server_console_domain", "ORVANO_CONSOLE_URL")]
+    [InlineData("ORVANO_CONSOLE_DOMAIN=https://console.example.com", null, "cli.server_console_domain", "no https://")]
+    [InlineData("ORVANO_CONSOLE_DOMAIN=console.example.com/console", null, "cli.server_console_domain", "no path")]
+    [InlineData("ORVANO_CONSOLE_URL=console.example.com", null, "cli.server_console_domain", "https:// and a host")]
+    [InlineData("ORVANO_CONSOLE_DOMAIN=orvano.example.com", null, "cli.usage", "another name")]
+    [InlineData("ORVANO_SITES_DOMAIN=apps.example.com\nORVANO_CONSOLE_DOMAIN=console.apps.example.com", null, "cli.usage", "another name")]
+    public async Task A_rerun_stops_before_the_restart_when_the_console_domain_cannot_work(string settings, string? flag, string error, string hint)
+    {
+        ExistingFolder();
+        File.AppendAllText(EnvPath, settings + "\n");
+
+        var code = await RunAsync(["server", "init", "--dir", Dir, "--json", .. flag is null ? Array.Empty<string>() : ["--console-domain", flag]]);
+
+        Assert.NotEqual(0, code);
+        Assert.Equal(error, (string?)_cli.ErrorJson["error"]!["code"]);
+        Assert.Contains(hint, (string?)_cli.ErrorJson["error"]!["hint"], StringComparison.Ordinal);
+        Assert.DoesNotContain(_cli.Docker.Lines, line => line.EndsWith("up --detach --remove-orphans", StringComparison.Ordinal));
+    }
+
+    // covers: spec 0105, AC-17
+    [Theory]
+    [InlineData("compose.yaml")]
+    [InlineData("Caddyfile")]
+    public async Task A_rerun_on_files_from_before_the_setting_says_to_upgrade_first(string old)
+    {
+        ExistingFolder();
+        File.AppendAllText(EnvPath, "ORVANO_CONSOLE_DOMAIN=console.example.com\n");
+        File.WriteAllText(Path.Combine(Dir, old), "from an older release\n");
+
+        var code = await RunAsync("server", "init", "--dir", Dir, "--json");
+
+        Assert.Equal(ExitCodes.Conflict, code);
+        Assert.Equal("cli.server_console_domain", (string?)_cli.ErrorJson["error"]!["code"]);
+        Assert.Contains("orvano server upgrade", (string?)_cli.ErrorJson["error"]!["hint"], StringComparison.Ordinal);
+        Assert.DoesNotContain(_cli.Docker.Lines, line => line.EndsWith("up --detach --remove-orphans", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_dry_run_prints_the_plan_and_changes_nothing()
     {
@@ -920,7 +1063,7 @@ public sealed class ServerInitCommandTests : IDisposable
         var server = Assert.Single(root.Subcommands, c => c.Name == "server");
         var init = Assert.Single(server.Subcommands, c => c.Name == "init");
         Assert.Equal(
-            ["--admin-email", "--admin-name", "--admin-password-file", "--dir", "--domain", "--image-tag", "--no-smtp", "--organization", "--smtp-from",
+            ["--admin-email", "--admin-name", "--admin-password-file", "--console-domain", "--dir", "--domain", "--image-tag", "--no-smtp", "--organization", "--smtp-from",
              "--smtp-from-name", "--smtp-host", "--smtp-password-file", "--smtp-port", "--smtp-security", "--smtp-username"],
             init.Options.Select(o => o.Name).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(init.Options, o => o.Name.Contains("password", StringComparison.Ordinal) && !o.Name.EndsWith("-file", StringComparison.Ordinal));

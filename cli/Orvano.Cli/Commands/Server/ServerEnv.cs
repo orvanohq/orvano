@@ -19,6 +19,15 @@ internal static partial class ServerEnv
     public const string Domain = "ORVANO_DOMAIN";
     public const string Version = "ORVANO_VERSION";
 
+    /// <summary>The console's own domain (spec 0105), empty for a console on <see cref="Domain"/>.</summary>
+    public const string ConsoleDomain = "ORVANO_CONSOLE_DOMAIN";
+
+    /// <summary>The console's own address, for a server behind another proxy (spec 0105); wins over <see cref="ConsoleDomain"/>.</summary>
+    public const string ConsoleUrl = "ORVANO_CONSOLE_URL";
+
+    /// <summary>The domain hosted sites live under; empty means <c>sites.</c> and <see cref="Domain"/>.</summary>
+    public const string SitesDomain = "ORVANO_SITES_DOMAIN";
+
     /// <summary>The host folder of the local backup target (spec 0092, AC-23), set on a fresh install to <c>&lt;dir&gt;/backups</c>.</summary>
     public const string BackupPath = "ORVANO_BACKUP_PATH";
 
@@ -28,8 +37,14 @@ internal static partial class ServerEnv
     /// <summary>The settings this command generates, in the order the plan lists them.</summary>
     public static readonly IReadOnlyList<string> Generated = [PostgresPassword, MasterKey, ExecutorToken, SetupToken];
 
-    /// <summary>Every commented line the build may set: the generated ones, the domain, the backup folder and IPv6.</summary>
-    public static readonly IReadOnlyList<string> Set = [.. Generated, Domain, BackupPath, Ipv6];
+    /// <summary>Every commented line the build may set: the generated ones, the domains, the backup folder and IPv6.</summary>
+    public static readonly IReadOnlyList<string> Set = [.. Generated, Domain, ConsoleDomain, BackupPath, Ipv6];
+
+    /// <summary>The console's own origin as Compose passes it to Orvano (spec 0105), or null when the console is on the main address.</summary>
+    public static string? ConsoleOrigin(IReadOnlyDictionary<string, string> env) =>
+        env.GetValueOrDefault(ConsoleUrl) is { Length: > 0 } url ? url.TrimEnd('/')
+        : env.GetValueOrDefault(ConsoleDomain) is { Length: > 0 } domain ? $"https://{domain}"
+        : null;
 
     [GeneratedRegex(@"^# (?<name>[A-Z][A-Z0-9_]*)=", RegexOptions.CultureInvariant)]
     private static partial Regex CommentedSetting();

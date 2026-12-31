@@ -57,6 +57,7 @@ public static class ApiServiceCollectionExtensions
         services.AddOptions<PublicUrlOptions>().Bind(configuration.GetSection(ApiOptions.Section)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<PublicUrlOptions>, PublicUrlOptionsValidator>();
         services.AddSingleton<PublicUrl>();
+        services.AddSingleton<ConsoleHost>();
         // Spec 0093, AC-7: whether the request metric carries the project.
         services.AddOptions<Requests.RequestTelemetryOptions>().Bind(configuration.GetSection(Requests.RequestTelemetryOptions.Section)).ValidateOnStart();
 
@@ -106,6 +107,12 @@ public static class ApiServiceCollectionExtensions
                 if (PublicUrl.TryNormalize(publicUrl.Value.PublicUrl, out var origin, out _))
                 {
                     outbound.AddOwnHost(new Uri(origin).IdnHost);
+                }
+
+                // Spec 0105, AC-12: the console's own host is this server too.
+                if (!string.IsNullOrWhiteSpace(publicUrl.Value.ConsoleUrl) && PublicUrl.TryNormalize(publicUrl.Value.ConsoleUrl, out var console, out _))
+                {
+                    outbound.AddOwnHost(new Uri(console).IdnHost);
                 }
             })
             .ValidateOnStart();

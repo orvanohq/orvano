@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
+using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Wire.Errors;
 
@@ -10,7 +11,8 @@ namespace Orvano.Host.ConsoleFiles;
 /// Serves the console's static export at <c>/console</c> (spec 0003, "Host: serving /console").
 /// The cases and their order follow the spec's HTTP surface table, which the console's test server
 /// (<c>console/scripts/serve-export.mjs</c>) mirrors. Outside <c>/console</c> only a browser on the plain address sees
-/// a change: it is sent to the console (spec 0104, AC-8).
+/// a change: it is sent to the console (spec 0104, AC-8). When the console has an address of its own (spec 0105), the
+/// API host sends browsers there and keeps only the unsubscribe page and the files a page loads.
 /// </summary>
 internal static partial class ConsoleFilesEndpoints
 {
@@ -27,6 +29,9 @@ internal static partial class ConsoleFilesEndpoints
     private const string IndexFile = "index.html";
     private const string NotFoundFile = "404.html";
     private const string ImmutableAssetsPrefix = "/assets/";
+
+    // Under /console: the one page end users open, from emails they keep (spec 0054), so it stays on the API address.
+    private const string UnsubscribePath = "/unsubscribe";
     private const string NoCache = "no-cache";
     private const string Immutable = "public, max-age=31536000, immutable";
 
@@ -43,10 +48,13 @@ internal static partial class ConsoleFilesEndpoints
         }
 
         var policy = ContentSecurityPolicy(app.Configuration["GitHub:WebUrl"]);
-        app.Use(SendBrowserToConsoleAsync);
+        var hosts = app.Services.GetRequiredService<ConsoleHost>();
+        var publicUrl = app.Services.GetRequiredService<PublicUrl>();
+        app.Use((context, next) => SendBrowserToConsoleAsync(context, next, hosts, publicUrl));
         app.Map(PathPrefix, branch =>
         {
             branch.Use((context, next) => AddHeadersAsync(context, next, policy));
+            branch.Use((context, next) => SendToOwnHostAsync(context, next, files, hosts, publicUrl));
             branch.Use((context, next) => HandleCasesBeforeFilesAsync(context, next, files));
             // The slash redirect happens above, with a relative Location: the framework's own writes an absolute
             // http:// address, which behind Caddy would send the browser through plain HTTP first.
@@ -84,7 +92,7 @@ internal static partial class ConsoleFilesEndpoints
     /// ask for HTML gets the API's answer as before. The site, custom domain and function domain hosts never get here:
     /// their branches of the shared pipeline end before this.
     /// </summary>
-    private static Task SendBrowserToConsoleAsync(HttpContext context, Func<Task> next)
+    private static Task SendBrowserToConsoleAsync(HttpContext context, Func<Task> next, ConsoleHost hosts, PublicUrl publicUrl)
     {
         var request = context.Request;
         if (request.Path != "/" || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) || !NamesHtml(request.Headers.Accept))
@@ -94,11 +102,44 @@ internal static partial class ConsoleFilesEndpoints
 
         var response = context.Response;
         response.StatusCode = StatusCodes.Status302Found;
-        response.Headers.Location = $"{request.PathBase}{PathPrefix}/";
+        response.Headers.Location = hosts.Of(context) is HostKind.Api ? publicUrl.Console(PathPrefix + "/") : $"{request.PathBase}{PathPrefix}/";
         response.Headers.CacheControl = "no-store";
         response.Headers.Vary = "Accept";
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// With a console address set (spec 0105, AC-5), a page on the wrong host is sent to the same path and query on the
+    /// right one; the browser carries the fragment over. A temporary redirect, so taking the console address away again
+    /// works at once. The target's host comes from the settings and its path always follows <c>/console</c>.
+    /// </summary>
+    private static Task SendToOwnHostAsync(HttpContext context, Func<Task> next, ConsoleRootFileProvider files, ConsoleHost hosts, PublicUrl publicUrl)
+    {
+        var request = context.Request;
+        var unsubscribe = request.Path.StartsWithSegments(UnsubscribePath, StringComparison.Ordinal);
+        var origin = hosts.Of(context) switch
+        {
+            HostKind.Console when unsubscribe => publicUrl.Origin,
+            HostKind.Api when !unsubscribe && !IsPageAsset(request.Path, files) => publicUrl.ConsoleOrigin,
+            _ => null,
+        };
+        if (origin is null || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
+        {
+            return next();
+        }
+
+        var response = context.Response;
+        response.StatusCode = StatusCodes.Status302Found;
+        response.Headers.Location = origin + PathPrefix + request.Path.ToUriComponent() + request.QueryString.ToUriComponent();
+        response.Headers.CacheControl = "no-store";
+        return Task.CompletedTask;
+    }
+
+    // What the unsubscribe page loads: the hashed files and other files that are no page.
+    private static bool IsPageAsset(PathString path, ConsoleRootFileProvider files) =>
+        path.Value is { Length: > 1 } value
+        && (value.StartsWith(ImmutableAssetsPrefix, StringComparison.Ordinal)
+            || (!value.EndsWith(".html", StringComparison.OrdinalIgnoreCase) && files.GetFileInfo(value).Exists));
 
     // text/html by name: */* is what curl and the SDKs send, so a wildcard keeps the API's answer.
     private static bool NamesHtml(StringValues accept) =>

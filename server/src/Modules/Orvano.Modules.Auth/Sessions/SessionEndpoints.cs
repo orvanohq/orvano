@@ -47,6 +47,7 @@ internal static partial class SessionEndpoints
         account.MapPost("/sessions", SignInAsync)
             .AllowAnonymous()
             .SignsIn()
+            .OnlyOnConsoleHost()
             .WithSecretResponse()
             .WithName("account.create_session")
             .WithSummary("Sign in to the console with an email and a password.")

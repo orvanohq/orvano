@@ -112,6 +112,9 @@ internal sealed class TestCli : IDisposable
     /// <summary>Whether the HTTPS check through Caddy passes.</summary>
     public bool TlsOk { get; set; }
 
+    /// <summary>A host whose certificate is not there yet, whatever <see cref="TlsOk"/> says of the others.</summary>
+    public string? TlsPending { get; set; }
+
     public CliHost Host(TextWriter output, TextWriter error)
     {
         var input = new StringReader(Input);
@@ -131,7 +134,7 @@ internal sealed class TestCli : IDisposable
         InterfaceAddresses = () => Interfaces,
         CanBind = (port, udp) => !BusyBinds.Contains((port, udp)),
         ResolveHost = (_, _) => Task.FromResult<IReadOnlyList<System.Net.IPAddress>>([.. Dns]),
-        CheckTls = (_, _, _) => Task.FromResult(TlsOk ? null : "tlsv1 alert internal error"),
+        CheckTls = (_, name, _) => Task.FromResult(TlsOk && name != TlsPending ? null : "tlsv1 alert internal error"),
         InputIsTerminal = Terminal,
         GetEnvironment = name => Env.TryGetValue(name, out var value) ? value : null,
         WorkingDirectory = Work,

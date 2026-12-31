@@ -3,6 +3,8 @@
 **Date**: 2026-11-27
 **Status**: Accepted
 
+> Amended 2026-12-31 by [spec 0105](../0105-console-address/index.md): the console may have a host of its own. `ORVANO_CONSOLE_DOMAIN` adds it to the Caddyfile's instance block, and `orvano` gets `Api__ConsoleUrl`.
+
 > Amended 2026-12-01 by [spec 0009](../0009-secrets-encryption/index.md): there are two secrets, `POSTGRES_PASSWORD` and `ORVANO_MASTER_KEY`. Compose passes `ORVANO_MASTER_KEY`, `ORVANO_MASTER_KEY_FILE` and `ORVANO_PREVIOUS_MASTER_KEYS` to `orvano` only, with `${NAME:-}` and not `:?`, because the key may come from a mounted file; `orvano` itself refuses to start without a key and names the setting. The smoke test makes a key and proves a stack with no key never becomes healthy.
 
 > Amended 2026-12-05 (CI path filters, no spec): CI builds both images and runs the smoke job on every push to main and on every pull request that changes what the images copy or the stack uses (`server/src`, `console`, `sdks/ts`, `deploy`, `contract`, the root build and workspace files, `.dockerignore`, or the CI itself). A pull request that changes none of them skips both jobs, and a skipped job counts as passed. `.github/scripts/ci-changes.sh` holds the path lists. AC-10 and "every change" below read with this in mind.

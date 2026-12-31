@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Secrets;
 
 namespace Orvano.Modules.Sites.Setup;
@@ -68,7 +69,7 @@ internal static class SetupProbeEndpoint
     public const string Route = SetupProbe.PathPrefix + "{nonce}";
 
     public static void Map(IEndpointRouteBuilder root) =>
-        root.MapGet(Route, Handle).WithDisplayName("Setup check probe");
+        root.MapGet(Route, Handle).WithDisplayName("Setup check probe").ServedOnConsoleHost();
 
     private static IResult Handle(HttpContext context, string nonce, IKeyedHash hash)
     {

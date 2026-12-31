@@ -104,6 +104,8 @@ All of them live in `deploy/.env`, which git ignores. The ones you are most like
 | `ORVANO_EXECUTOR_TOKEN` | yes | The secret `orvano` and the executor share, 32 characters or more: `openssl rand -base64 32` |
 | `ORVANO_VERSION` | yes | The image tag to run, such as `0.3.0-beta.2`. `.env.example` in a clone carries `0.3.0-dev` (an image you build yourself); the release bundle carries its own version |
 | `ORVANO_DOMAIN` | no | The domain Caddy serves. Default `localhost` |
+| `ORVANO_CONSOLE_DOMAIN` | no | A domain of its own for the console, such as `console.example.com`. Empty keeps the console on `ORVANO_DOMAIN`. See [The console's own address](https://orvano.dev/docs/operate/console-address/) |
+| `ORVANO_CONSOLE_URL` | no | The console's full address, when it is not `https://` and `ORVANO_CONSOLE_DOMAIN` (your own proxy on another port) |
 | `ORVANO_MASTER_KEY` | yes, or the file | The master key: base64 of 32 random bytes, from `openssl rand -base64 32` |
 | `ORVANO_MASTER_KEY_FILE` | instead of the key | A path inside the container to a file holding the key, such as a Compose secret |
 | `ORVANO_PREVIOUS_MASTER_KEYS` | no | Old master keys, separated by commas, only while rotating or after restoring an old backup |
@@ -190,7 +192,7 @@ services:
 
 Once an hour Orvano then removes older events and records each removal in the log itself. It never removes an event younger than 90 days; a shorter value stops `orvano` at startup with an error that names `Audit:Retention`. See [Audit log](https://orvano.dev/docs/start/audit-log/).
 
-With a real domain in `ORVANO_DOMAIN`, point its DNS at your server and open ports 80 and 443. Caddy gets a Let's Encrypt certificate on its own.
+With a real domain in `ORVANO_DOMAIN`, point its DNS at your server and open ports 80 and 443. Caddy gets a Let's Encrypt certificate on its own. A name in `ORVANO_CONSOLE_DOMAIN` needs the same DNS record and gets its own certificate.
 
 ## Trust the local certificate
 

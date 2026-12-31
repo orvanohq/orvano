@@ -1,4 +1,4 @@
-# Global options, the console and API block (spec 0002), the static sites block (spec 0076) and custom domains (spec 0083).
+# Global options, the console and API block (spec 0002, spec 0105), the static sites block (spec 0076) and custom domains (spec 0083).
 {
 	# Without this, a localhost site makes Caddy try to install its root certificate in the
 	# container's trust store, which prints plain text warnings.
@@ -55,8 +55,10 @@
 	}
 }
 
-# Caddy picks the certificate source: its local authority for localhost, Let's Encrypt for a real domain.
-{$ORVANO_DOMAIN:localhost} {
+# Caddy picks the certificate source: its local authority for localhost, Let's Encrypt for a real domain. The second name
+# is the console's own (spec 0105), with its own certificate; empty leaves only the first. orvano tells the two apart by
+# the Host header.
+{$ORVANO_DOMAIN:localhost} {$ORVANO_CONSOLE_DOMAIN} {
 	encode zstd gzip
 	# route keeps the order written: the certificate check (spec 0076) is for Caddy alone, on the internal network,
 	# so the public address refuses it before anything reaches orvano.

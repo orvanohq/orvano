@@ -27,6 +27,7 @@ internal sealed record ServerTestEmailRequest(string To);
 internal sealed record ServerInitResult(
     string Dir,
     string Domain,
+    string? ConsoleDomain,
     string Url,
     string Version,
     bool Claimed,
@@ -41,6 +42,7 @@ internal sealed record ServerPlanResult(
     bool DryRun,
     string Dir,
     string? Domain,
+    string? ConsoleDomain,
     string Version,
     IReadOnlyList<ServerPlanFile> Files,
     IReadOnlyList<string> Generated,

@@ -292,6 +292,10 @@ internal sealed class SitesOptionsValidator(IOptions<PublicUrlOptions> publicUrl
             {
                 errors.Add($"The setting Sites:BaseUrl must not share a host name with {PublicUrlOptions.Setting}: the public URL's host may not equal the sites host or lie under it, so the console never serves as a site.");
             }
+            else if (ConsoleHost.ConsoleNameOf(publicUrl.Value) is { } console && sites!.Overlaps(console))
+            {
+                errors.Add($"The setting Sites:BaseUrl must not share a host name with {PublicUrlOptions.ConsoleSetting}: the console's host may not equal the sites host or lie under it (ORVANO_CONSOLE_DOMAIN and ORVANO_SITES_DOMAIN in Compose).");
+            }
         }
 
         if (string.IsNullOrWhiteSpace(options.RootPath) || !Path.IsPathFullyQualified(options.RootPath))

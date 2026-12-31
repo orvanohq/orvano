@@ -15,6 +15,7 @@ internal static class ServerCommands
 
         var dir = new Option<string>("--dir") { Description = $"The folder for the Compose file, the Caddyfile and .env. Default: {ServerFolder.DefaultDir}.", DefaultValueFactory = _ => ServerFolder.DefaultDir };
         var domain = new Option<string?>("--domain") { Description = "The domain Orvano answers on, such as orvano.example.com, or localhost." };
+        var consoleDomain = new Option<string?>("--console-domain") { Description = "A domain of its own for the console, such as console.example.com, while apps keep calling --domain. Default: the console is on --domain." };
         var adminEmail = new Option<string?>("--admin-email") { Description = "The admin's email." };
         var adminName = new Option<string?>("--admin-name") { Description = $"The admin's name. Default: {ServerAnswers.DefaultAdminName}." };
         var organization = new Option<string?>("--organization") { Description = $"The organization's name. Default: {ServerAnswers.DefaultOrganization}." };
@@ -30,12 +31,13 @@ internal static class ServerCommands
         var imageTag = new Option<string?>("--image-tag") { Description = "Run these Orvano images instead of the ones matching this CLI's version." };
         var init = new Command("init", "Set up Orvano on this Linux server: check Docker, write the folder with new secrets, start the stack, create the admin and set SMTP. Safe to run again.")
         {
-            dir, domain, adminEmail, adminName, organization, adminPasswordFile, noSmtp, smtpHost, smtpPort, smtpSecurity, smtpUsername, smtpPasswordFile, smtpFrom,
+            dir, domain, consoleDomain, adminEmail, adminName, organization, adminPasswordFile, noSmtp, smtpHost, smtpPort, smtpSecurity, smtpUsername, smtpPasswordFile, smtpFrom,
             smtpFromName, imageTag,
         };
         init.SetAction(Cli.Action(host, (context, parse, cancellationToken) => ServerInit.RunAsync(context, parse, new ServerFlags
         {
             Domain = parse.GetValue(domain),
+            ConsoleDomain = parse.GetValue(consoleDomain),
             AdminEmail = parse.GetValue(adminEmail),
             AdminName = parse.GetValue(adminName),
             Organization = parse.GetValue(organization),

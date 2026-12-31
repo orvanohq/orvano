@@ -16,7 +16,8 @@ namespace Orvano.Modules.Sites.Setup;
 /// The <c>domain</c>, <c>https</c> and <c>sites_dns</c> setup checks (spec 0091, AC-5 to AC-10): the instance host and a
 /// fresh name under the sites host are looked up through <see cref="IDomainDns"/>, then every address is asked, through
 /// <see cref="InstanceProbe"/>, for this instance's keyed hash of the run's nonce, all under one 12 second deadline.
-/// These are the operator's own names, never a tenant's, and nothing is ever sent under a site name.
+/// These are the operator's own names, never a tenant's, and nothing is ever sent under a site name. When the console has
+/// an address of its own (spec 0105), <c>domain</c> and <c>https</c> cover that host too.
 /// </summary>
 internal sealed class HostSetupChecks(
     PublicUrl publicUrl,
@@ -57,6 +58,10 @@ internal sealed class HostSetupChecks(
         // A local instance host has no name to probe under, so a public sites host is not looked up either (instance_local).
         var sitesName = sitesBase is null || sitesLocal || instanceLocal ? null : $"orvano-check-{RandomNumberGenerator.GetHexString(16, lowercase: true)}.{sitesBase.Host}";
 
+        // The console's own host, when it has one, is looked up and probed beside them, under its own name (spec 0105, AC-14).
+        var consoleUrl = new Uri(publicUrl.ConsoleOrigin);
+        var consoleCheck = instanceLocal || instanceIp is not null || publicUrl.ConsoleOrigin == publicUrl.Origin ? null : CheckConsoleAsync(consoleUrl, token);
+
         // Both names are looked up at once; the instance host only when it is a name to look up.
         var instanceLookup = instanceLocal || instanceIp is not null ? null : LookupAsync(host, token);
         var sitesLookup = sitesName is null ? null : LookupAsync(sitesName, token);
@@ -90,6 +95,13 @@ internal sealed class HostSetupChecks(
         var https = instanceLocal ? Local(SetupCheckIds.Https, "A local install needs no public certificate.")
             : instanceIp is not null ? SetupCheckResult.Attention(SetupCheckIds.Https, "ip_address", "No public certificate names a bare address. Use a domain name to get HTTPS.")
             : JudgeHttps(host, domainResults, time.GetUtcNow());
+        if (consoleCheck is not null)
+        {
+            var (consoleDomain, consoleHttps) = await consoleCheck.ConfigureAwait(false);
+            var consoleHost = consoleUrl.IdnHost.ToLowerInvariant();
+            domain = Both(domain, consoleDomain, $"{domain.Detail} {consoleDomain.Detail}");
+            https = Both(https, consoleHttps, $"{host}: {https.Detail} {consoleHost}: {consoleHttps.Detail}");
+        }
 
         var reached = domainResults.Where(result => result.Verdict == ProbeVerdict.Reached).Select(result => result.Address).ToList();
         var sitesCheck = sitesBase is null ? SetupCheckResult.Optional(SetupCheckIds.SitesDns, "sites_off", "Sites are off on this instance (no sites domain set).")
@@ -98,6 +110,30 @@ internal sealed class HostSetupChecks(
                 $"Orvano runs on the local address {host}, so it cannot check *.{sitesBase.Host} yet. Check again once Orvano has a public domain.")
             : JudgeSites(sitesBase.Host, sitesDns!, [.. sitesAddresses.Select(VerdictOf)], reached, routing, host);
         return [domain, https, sitesCheck];
+    }
+
+    /// <summary>
+    /// One result for the API host and the console host (spec 0105, AC-14): the API host's problem first, then the
+    /// console's, whose text names its host, else both passed with <paramref name="passed"/>.
+    /// </summary>
+    public static SetupCheckResult Both(SetupCheckResult api, SetupCheckResult console, string passed)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        ArgumentNullException.ThrowIfNull(console);
+        return api.Status != SetupCheckStatus.Passed ? api
+            : console.Status != SetupCheckStatus.Passed ? console
+            : api with { Detail = passed };
+    }
+
+    private async Task<(SetupCheckResult Domain, SetupCheckResult Https)> CheckConsoleAsync(Uri console, CancellationToken cancellationToken)
+    {
+        var host = console.IdnHost.ToLowerInvariant();
+        var lookup = IPAddress.TryParse(host, out var literal) ? new Lookup([literal], false, false) : await LookupAsync(host, cancellationToken).ConfigureAwait(false);
+        var nonce = SetupProbe.NewNonce();
+        var expected = SetupProbe.Answer(hash, nonce)!;
+        var results = await Task.WhenAll(lookup.Addresses.Distinct().Select(address =>
+            probe.ProbeAsync(new ProbeTarget(address, console.Port, host), nonce, expected, cancellationToken))).ConfigureAwait(false);
+        return (JudgeDomain(host, console.Port, lookup, results, RoutingAddresses()), JudgeHttps(host, results, time.GetUtcNow()));
     }
 
     /// <summary>Whether a host is local (AC-5): localhost, a name under a local suffix, or a loopback address.</summary>

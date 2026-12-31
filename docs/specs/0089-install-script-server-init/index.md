@@ -3,6 +3,8 @@
 **Date**: 2026-12-14
 **Status**: Accepted
 
+> Amended 2026-12-31 by [spec 0105](../0105-console-address/index.md): `orvano server init` takes `--console-domain`, checks both names' DNS and certificates, and claims on the console host. A new code, `cli.server_console_domain`.
+
 ## Summary
 
 This spec takes you from a bare Linux server to a running, claimed Orvano with one command: `curl -fsSL https://get.orvano.dev | sudo sh`. The script is small on purpose. It checks the machine, offers to install Docker from Docker's own package repository, downloads the `orvano` CLI from the release and checks it against the release's `SHA256SUMS`, then hands over to `orvano server init`. That command does the real work in one place: it asks for your domain, admin email and password and (optionally) SMTP, writes `.env` full of freshly generated secrets, `compose.yaml` and `Caddyfile` to `/opt/orvano` with tight permissions, starts the stack, claims the instance for you, saves SMTP and sends a test email. Running it again is safe: it never replaces a secret. A new CI job proves the whole path inside fresh Ubuntu 24.04 and Debian 12 containers capped at 2 CPUs and 4 GB, and a docs page explains how to run Orvano under Coolify or Dokploy instead.

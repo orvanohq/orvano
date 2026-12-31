@@ -58,6 +58,8 @@ services:
     image: ghcr.io/orvanohq/orvano-caddy:${ORVANO_VERSION:?ORVANO_VERSION is required}
     environment:
       ORVANO_DOMAIN: ${ORVANO_DOMAIN:-localhost}
+      # The console's own domain (spec 0105), served beside ORVANO_DOMAIN. Empty keeps the console on ORVANO_DOMAIN.
+      ORVANO_CONSOLE_DOMAIN: ${ORVANO_CONSOLE_DOMAIN:-}
       # The domain static sites live under (spec 0076): <site>.<this> and <deployment>--<site>.<this>. Needs a wildcard
       # DNS record *.<this> pointing at this server. Keep it equal to the one orvano's Sites__BaseUrl names.
       ORVANO_SITES_DOMAIN: ${ORVANO_SITES_DOMAIN:-sites.${ORVANO_DOMAIN:-localhost}}
@@ -103,9 +105,12 @@ services:
       Executor__BaseUrl: http://orvano-executor:8080
       # The shared secret orvano sends the executor (spec 0053). Make one with: openssl rand -base64 32
       Executor__Token: ${ORVANO_EXECUTOR_TOKEN:?ORVANO_EXECUTOR_TOKEN is required}
-      # The address people open the console at (spec 0024). Every invite and reset link starts with it, never with the
-      # request's host. Defaults to https://<ORVANO_DOMAIN>; set ORVANO_PUBLIC_URL when that is not right.
+      # The address apps call, and where people open the console (spec 0024). Every link Orvano makes starts with it, never
+      # with the request's host. Defaults to https://<ORVANO_DOMAIN>; set ORVANO_PUBLIC_URL when that is not right.
       Api__PublicUrl: ${ORVANO_PUBLIC_URL:-https://${ORVANO_DOMAIN:-localhost}}
+      # The console's own address (spec 0105): ORVANO_CONSOLE_URL, else https://<ORVANO_CONSOLE_DOMAIN>, else empty, which
+      # keeps the console on the address above.
+      Api__ConsoleUrl: ${ORVANO_CONSOLE_URL:-${ORVANO_CONSOLE_DOMAIN:+https://${ORVANO_CONSOLE_DOMAIN:-}}}
       # Whose X-Forwarded-For counts (spec 0101): the host names of the proxies in front of orvano, comma separated.
       # Anything else on this network is known by its own address. Behind another proxy, name that one.
       Api__ProxyHosts: ${ORVANO_PROXY_HOSTS-caddy}

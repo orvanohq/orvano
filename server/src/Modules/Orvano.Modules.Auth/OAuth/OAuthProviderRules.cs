@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Wire.Errors;
@@ -72,12 +74,19 @@ internal static class OAuthCallbackUrl
     /// <summary>The path of the callback, outside <c>/v1</c>.</summary>
     public const string Pattern = "/auth/oauth/{provider}/callback";
 
-    /// <summary><c>Auth:OAuth:CallbackBaseUrl</c>, else the request's scheme and host, plus the provider's callback path.</summary>
+    /// <summary>
+    /// <c>Auth:OAuth:CallbackBaseUrl</c>, else the request's scheme and host, plus the provider's callback path. A request
+    /// that came to the console's own host (spec 0105) gets the API address: the callback answers only there.
+    /// </summary>
     public static string For(AuthOptions.OAuthSettings settings, HttpRequest request, string provider)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(request);
-        var origin = settings.CallbackBase ?? OriginRules.Of(request.Scheme, request.Host.Value ?? "localhost");
+        var services = request.HttpContext.RequestServices;
+        var origin = settings.CallbackBase
+            ?? (services.GetRequiredService<ConsoleHost>().Of(request.HttpContext) is HostKind.Console
+                ? services.GetRequiredService<PublicUrl>().Origin
+                : OriginRules.Of(request.Scheme, request.Host.Value ?? "localhost"));
         return $"{origin}/auth/oauth/{provider}/callback";
     }
 }

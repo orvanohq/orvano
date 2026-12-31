@@ -82,13 +82,34 @@ test.describe("one function (AC-3 to AC-7)", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "hello" }),
     ).toBeVisible();
+    // On the server's API address, which may not be the console's (spec 0105, AC-13).
     await expect(
-      page.getByText(`/fn/${sampleProject.id}/hello`, { exact: false }),
+      page.getByText(`https://orvano.example.com/fn/${sampleProject.id}/hello`),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Copy the function's address" }),
     ).toBeVisible();
     const tabs = page.getByRole("navigation", { name: "Function pages" });
     await expect(
       tabs.getByRole("link", { name: "Deployments" }),
     ).toHaveAttribute("aria-current", "page");
+  });
+
+  test("an address that is not known yet is never the console's own, and cannot be copied (spec 0105, AC-13)", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    api.set(
+      "GET /v1/mcp_setup",
+      problem(503, "database.unavailable", "Try again."),
+    );
+    await page.goto(functionPath());
+    await expect(page.getByText(`/fn/${sampleProject.id}/hello`)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Copy the function's address" }),
+    ).toHaveCount(0);
+    await expect(page.getByText("localhost:3100")).toHaveCount(0);
   });
 
   test("an unknown function says so", async ({ page, api }) => {

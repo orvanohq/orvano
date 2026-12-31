@@ -46,7 +46,7 @@ openssl rand -hex 32
 openssl rand -base64 32
 ```
 
-`.env.example` in the bundle explains every other setting. `ORVANO_DOMAIN` sets the address Orvano puts in its emails and links (`https://<ORVANO_DOMAIN>`); set `ORVANO_PUBLIC_URL` when that is not right.
+`.env.example` in the bundle explains every other setting. `ORVANO_DOMAIN` sets the address Orvano puts in its emails and links (`https://<ORVANO_DOMAIN>`); set `ORVANO_PUBLIC_URL` when that is not right. To give the console a domain of its own, set `ORVANO_CONSOLE_DOMAIN` and add that domain to the same `orvano` service and port on the platform, next to the first one: see [the console's own address](/docs/operate/console-address/).
 
 ## The proxy
 

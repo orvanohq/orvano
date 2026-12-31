@@ -11,6 +11,7 @@ import { OrvanoApiError } from "orvano";
 
 import type { FunctionInfo } from "@orvano/management";
 
+import { useMcpSetupQuery } from "@/ai/agents/mcp-setup";
 import { hasRole, useRole } from "@/auth/roles";
 import { CopyButton } from "@/components/copy-button";
 import { EmptyState } from "@/components/states/empty-state";
@@ -21,8 +22,8 @@ import { functionTabs, normalisePath } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
 import {
+  functionPath,
   functionState,
-  functionUrl,
   isBuilding,
   runtimeName,
   useFunction,
@@ -64,6 +65,7 @@ export function FunctionPage({
   const canChange = hasRole(useRole(), "developer");
   const fn = useFunction(project, name ?? "");
   const runtimes = useRuntimes(project);
+  const setup = useMcpSetupQuery();
 
   useEffect(() => {
     if (!name) {
@@ -98,7 +100,8 @@ export function FunctionPage({
   }
 
   const info = fn.data;
-  const url = functionUrl(project, info.name);
+  const path = functionPath(project, info.name);
+  const server = setup.data?.server_url;
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-2">
@@ -125,9 +128,20 @@ export function FunctionPage({
             <dt className="text-ink-muted">Address</dt>
             <dd className="flex min-w-0 items-center gap-1">
               <code className="truncate font-mono text-mono-small text-ink">
-                {url}
+                {server ?? (
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-4 w-32 align-middle"
+                  />
+                )}
+                {path}
               </code>
-              <CopyButton value={url} label="Copy the function's address" />
+              {server && (
+                <CopyButton
+                  value={server + path}
+                  label="Copy the function's address"
+                />
+              )}
             </dd>
           </div>
         </dl>

@@ -165,7 +165,7 @@ internal static partial class AppEndpoints
         var action = organization is null
             ? $"{settings.WebBase}/settings/apps/new?state={state}"
             : $"{settings.WebBase}/organizations/{Uri.EscapeDataString(organization)}/settings/apps/new?state={state}";
-        return TypedResults.Ok(new GitHubManifest(action, ManifestFlow.Manifest(origin, name ?? ManifestFlow.DefaultName(origin)), now + ManifestFlow.Lifetime));
+        return TypedResults.Ok(new GitHubManifest(action, ManifestFlow.Manifest(origin, publicUrl.ConsoleOrigin, name ?? ManifestFlow.DefaultName(origin)), now + ManifestFlow.Lifetime));
     }
 
     private static async Task<Results<NoContent, ProblemResult>> DeleteAsync(

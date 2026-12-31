@@ -13,7 +13,7 @@ The examples use `https://orvano.example.com`. Put your own server's address in 
 
 ## Before you start
 
-- Your server answers over HTTPS at the address set in `ORVANO_PUBLIC_URL`. The client must reach Orvano at exactly that address: the sign in is built from it, never from the address a request came in on.
+- Your server answers over HTTPS at the address set in `ORVANO_PUBLIC_URL`. The client must reach Orvano at exactly that address: the sign in is built from it, never from the address a request came in on. When the console has [an address of its own](/docs/operate/console-address/), the client still uses this one, and your browser is sent to the console to sign in and approve.
 - You have a console account with the **developer** or **admin** role. A viewer can open the page but may only deny.
 - The project exists. An agent works in one project; the page links to create one when there is none.
 

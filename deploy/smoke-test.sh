@@ -7,7 +7,7 @@
 # never on 80 and 443, so it runs beside a stack or anything else that holds those; curl reaches https://localhost
 # through them with --connect-to. A check still proves compose.yaml itself publishes 80/tcp, 443/tcp and 443/udp.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054, AC-17 of spec 0055 and AC-2, AC-3, AC-5, AC-6, AC-7 and AC-16 of spec 0060, AC-14 of spec 0065, AC-14 of spec 0076, AC-13 and AC-14 of spec 0083 and AC-8 to AC-10 of spec 0104. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054, AC-17 of spec 0055 and AC-2, AC-3, AC-5, AC-6, AC-7 and AC-16 of spec 0060, AC-14 of spec 0065, AC-14 of spec 0076, AC-13 and AC-14 of spec 0083, AC-8 to AC-10 of spec 0104 and AC-19 of spec 0105. Waits are poll loops with a deadline, never fixed sleeps.
 #
 # Pull mode (spec 0029, AC-5): with ORVANO_SMOKE_IMAGE_TAG set, it runs the published images of that tag from
 # ghcr.io/orvanohq instead of building them, and never reads compose.build.yaml. The release workflow uses it on the
@@ -17,7 +17,7 @@ set -euo pipefail
 # Runner variables must not hide a missing setting: start again without them.
 if [[ -z "${ORVANO_SMOKE_CLEAN_ENV:-}" ]]; then
   exec env -u POSTGRES_PASSWORD -u ORVANO_VERSION -u ORVANO_DOMAIN -u ORVANO_MASTER_KEY -u ORVANO_MASTER_KEY_FILE \
-    -u ORVANO_PREVIOUS_MASTER_KEYS -u ORVANO_SETUP_TOKEN -u ORVANO_PUBLIC_URL ORVANO_SMOKE_CLEAN_ENV=1 bash "$0" "$@"
+    -u ORVANO_PREVIOUS_MASTER_KEYS -u ORVANO_SETUP_TOKEN -u ORVANO_PUBLIC_URL -u ORVANO_CONSOLE_DOMAIN -u ORVANO_CONSOLE_URL ORVANO_SMOKE_CLEAN_ENV=1 bash "$0" "$@"
 fi
 # ORVANO_SMOKE_IMAGE_TAG is the smoke test's own setting, so the clean restart above keeps it.
 
@@ -1307,10 +1307,6 @@ pass "POST /v1/invitations with send_email -> 201, and the email in Mailpit hold
   || fail "a malformed state at the callback did not answer 400 auth.oauth_state_invalid: $(cat "$WORK/api.body")"
 pass "PATCH and GET the Google provider -> 200 with its callback URL; a malformed state at the callback -> 400"
 
-[[ "$(api DELETE "/v1/projects/$project_id" "${session_headers[@]}")" == 204 ]] || fail "the project delete did not answer 204: $(cat "$WORK/api.body")"
-[[ "$(api GET "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session")" == 404 ]] || fail "the deleted project still answers"
-pass "DELETE the project -> 204 and then 404"
-
 # Spec 0014, AC-22: the admin reads the audit log, which the claim and every change above already wrote to.
 [[ "$(api GET '/v1/audit_events?limit=1' -H "Cookie: __Host-orvano_session=$session")" == 200 ]] \
   || fail "the audit log read did not answer 200: $(cat "$WORK/api.body")"
@@ -1355,6 +1351,102 @@ session="$reset_session"
 [[ "$(api GET /v1/account/session -H "Cookie: __Host-orvano_session=$session")" == 200 ]] || fail "the session from the reset did not read: $(cat "$WORK/api.body")"
 csrf="$(jq -r .csrf_token "$WORK/api.body")"
 pass "console recovery -> 202, the link from Mailpit on https://localhost, reset -> 201, the old session 401 and the new one 200"
+
+# ---------------------------------------------------------------------------------------------------------
+step "Spec 0105: the running server gets a console address of its own, then loses it again, and its API address never changes"
+# Everything above ran on one domain. This is the documented change on a running server: one setting, then up again.
+on_host() { # host, method, path, extra curl arguments... Prints the status code; headers and body land in $WORK/api.*
+  local host=$1 method=$2 path=$3
+  shift 3
+  curl -sS --max-time 20 --cacert "$ROOT_CERT" --connect-to "$host:443:127.0.0.1:$HTTPS_PORT" -X "$method" \
+    -D "$WORK/api.headers" -o "$WORK/api.body" -w '%{http_code}' "$@" "https://$host$path" 2>/dev/null || true
+}
+location() { sed -n 's/^[Ll]ocation: //p' "$WORK/api.headers" | head -n1 | tr -d '\r'; }
+code_of() { jq -r '.code // ""' "$WORK/api.body" 2>/dev/null; }
+CONSOLE_HOST=console.localhost
+cp "$ENV_FILE" "$WORK/one-domain.env"
+printf 'ORVANO_CONSOLE_DOMAIN=%s\n' "$CONSOLE_HOST" >>"$ENV_FILE"
+compose up --no-build --wait --wait-timeout 300 >/dev/null 2>&1 || fail "the stack did not start again with ORVANO_CONSOLE_DOMAIN"
+caddy_ports
+both_up() { [[ "$(on_host "$CONSOLE_HOST" GET /healthz)" == 404 && "$(on_host localhost GET /healthz)" == 200 ]]; }
+poll_until 30000 "both addresses over HTTPS" both_up
+[[ "$(curl -sS --max-time 10 --connect-to "$CONSOLE_HOST:80:127.0.0.1:$HTTP_PORT" -o /dev/null -w '%{http_code} %{redirect_url}' \
+  "http://$CONSOLE_HOST/console/")" == "308 https://$CONSOLE_HOST/console/" ]] || fail "plain HTTP on the console host did not redirect"
+pass "ORVANO_CONSOLE_DOMAIN=$CONSOLE_HOST and up: Caddy serves both names with a certificate each"
+
+[[ "$(on_host "$CONSOLE_HOST" GET /console/)" == 200 ]] && grep -q '<title>Projects · Orvano</title>' "$WORK/api.body" || fail "the console is not on its own host"
+[[ "$(on_host localhost GET '/console/project/logs/?project=prj_smoke')" == 302 \
+  && "$(location)" == "https://$CONSOLE_HOST/console/project/logs/?project=prj_smoke" ]] || fail "a console page on the API host went to '$(location)'"
+[[ "$(on_host localhost GET / -H 'Accept: text/html')" == 302 && "$(location)" == "https://$CONSOLE_HOST/console/" ]] || fail "a browser on the API host went to '$(location)'"
+[[ "$(on_host localhost GET /console/unsubscribe/)" == 200 ]] || fail "the unsubscribe page left the API host"
+[[ "$(on_host localhost GET "${unsubscribe_url#https://localhost}")" == 200 ]] || fail "an unsubscribe link from before the change stopped working: $(cat "$WORK/api.body")"
+[[ "$(on_host "$CONSOLE_HOST" GET '/console/unsubscribe/?a=b')" == 302 && "$(location)" == 'https://localhost/console/unsubscribe/?a=b' ]] \
+  || fail "the unsubscribe page on the console host went to '$(location)'"
+pass "the console answers on $CONSOLE_HOST, its pages on the API host redirect there, and the unsubscribe page stays on the API host"
+
+own_host_only() { # host, method, path; both answer 404 route.not_found off their own host
+  [[ "$(on_host "$1" "$2" "$3" -H 'Content-Type: application/json' -H "Origin: https://$1" -d '{}')" == 404 && "$(code_of)" == route.not_found ]] \
+    || fail "$2 https://$1$3 did not answer 404 route.not_found: $(cat "$WORK/api.body")"
+}
+for path in /v1/auth/password/sign_in /mcp /oauth/token /github/webhook /v1/account/cli_logins; do own_host_only "$CONSOLE_HOST" POST "$path"; done
+for path in /v1/account/sessions /v1/account/password/recovery /v1/account/password/reset /v1/setup/claim; do own_host_only localhost POST "$path"; done
+[[ "$(on_host "$CONSOLE_HOST" GET "/fn/$functions_project/smoke/")" == 404 && "$(code_of)" == route.not_found ]] || fail "a function answers on the console host"
+[[ "$(on_host "$CONSOLE_HOST" GET '/sites/tls/ask?domain=smoke.sites.localhost')" == 404 ]] || fail "the TLS ask answered on the console host"
+[[ "$(site_get /)" == "200 <html>smoke site</html>" ]] || fail "the site stopped answering beside a console host"
+pass "apps, MCP, functions and CLI logins answer only on the API host, signing in only on $CONSOLE_HOST"
+
+# The admin resets their password, which signs in on the console host only.
+mail_before="$(mail_text_to smoke@orvano.example.com)"
+[[ "$(on_host "$CONSOLE_HOST" POST /v1/account/password/recovery -H 'Content-Type: application/json' -H "Origin: https://$CONSOLE_HOST" \
+  -d '{"email":"smoke@orvano.example.com"}')" == 202 ]] || fail "the recovery on the console host did not answer 202: $(cat "$WORK/api.body")"
+split_reset_arrived() { [[ "$(mail_text_to smoke@orvano.example.com)" != "$mail_before" ]]; }
+poll_until 15000 "the reset email in Mailpit" split_reset_arrived
+console_token="$(mail_text_to smoke@orvano.example.com | grep -oE "https://$CONSOLE_HOST/console/reset-password/#orc_[0-9a-z]{48}" | head -n1 | cut -d'#' -f2)"
+[[ "$console_token" =~ ^orc_[0-9a-z]{48}$ ]] || fail "the reset email holds no link on https://$CONSOLE_HOST"
+[[ "$(on_host "$CONSOLE_HOST" POST /v1/account/password/reset -H 'Content-Type: application/json' -H "Origin: https://$CONSOLE_HOST" \
+  -d "$(jq -nc --arg t "$console_token" '{token:$t,password:"smoke test password 3"}')")" == 201 ]] || fail "the reset did not answer 201: $(cat "$WORK/api.body")"
+cookie="$(grep -i '^set-cookie: __Host-orvano_session=' "$WORK/api.headers" | head -n1 | tr -d '\r')"
+[[ "$cookie" =~ __Host-orvano_session=([A-Za-z0-9_-]{43}) ]] || fail "the reset set no session cookie: $cookie"
+session="${BASH_REMATCH[1]}"
+if grep -qi 'domain=' <<<"$cookie"; then fail "the session cookie names a domain: $cookie"; fi
+[[ "$(on_host "$CONSOLE_HOST" GET /v1/account/session -H "Cookie: __Host-orvano_session=$session")" == 200 ]] || fail "the session did not read on the console host"
+csrf="$(jq -r .csrf_token "$WORK/api.body")"
+[[ "$(on_host localhost GET /v1/account/session -H "Cookie: __Host-orvano_session=$session")" == 401 ]] || fail "the API host reads the console's session cookie"
+[[ "$(on_host "$CONSOLE_HOST" POST /v1/invitations -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf" -H 'Origin: https://localhost' \
+  -H 'Content-Type: application/json' -d '{"email":"csrf@orvano.example.com","role":"viewer"}')" == 403 && "$(code_of)" == auth.csrf_failed ]] \
+  || fail "a change from the API host's origin passed the CSRF check: $(cat "$WORK/api.body")"
+split_headers=(-H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf" -H "Origin: https://$CONSOLE_HOST" -H 'Content-Type: application/json')
+[[ "$(on_host "$CONSOLE_HOST" POST /v1/invitations "${split_headers[@]}" -d '{"email":"split@orvano.example.com","role":"viewer"}')" == 201 \
+  && "$(jq -r .accept_url "$WORK/api.body")" == "https://$CONSOLE_HOST/console/invite/#"* ]] || fail "the invite link is not on the console host: $(cat "$WORK/api.body")"
+pass "a reset link, a session and an invitation on $CONSOLE_HOST; its cookie names no domain and opens nothing on the API host"
+
+# A CLI login starts on the API host and is approved on the console host; an AI client's browser is sent there too.
+[[ "$(on_host localhost POST /v1/account/cli_logins -H 'Content-Type: application/json' -d '{"client_name":"smoke"}')" == 200 ]] \
+  || fail "the CLI login start did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq -r .verification_url "$WORK/api.body")" == https://localhost/console/* ]] || fail "the CLI login link is not on the API address: $(cat "$WORK/api.body")"
+cli_path="$(jq -r .verification_url "$WORK/api.body")"
+[[ "$(on_host localhost GET "${cli_path#https://localhost}")" == 302 && "$(location)" == "https://$CONSOLE_HOST/console/"* ]] || fail "the CLI login link does not lead to the console host"
+[[ "$(on_host localhost GET '/oauth/authorize?client_id=x&state=y')" == 302 && "$(location)" == "https://$CONSOLE_HOST/oauth/authorize?client_id=x&state=y" ]] \
+  || fail "an AI client's sign in on the API host went to '$(location)'"
+[[ "$(on_host localhost GET /.well-known/oauth-authorization-server)" == 200 && "$(jq -r .issuer "$WORK/api.body")" == https://localhost ]] \
+  || fail "the OAuth issuer changed: $(cat "$WORK/api.body")"
+pass "a CLI login and an AI client's sign in lead to $CONSOLE_HOST, and the OAuth issuer stays https://localhost"
+
+# Take the setting out again: one domain, as before, and the session still works.
+cp "$WORK/one-domain.env" "$ENV_FILE"
+compose up --no-build --wait --wait-timeout 300 >/dev/null 2>&1 || fail "the stack did not start again without ORVANO_CONSOLE_DOMAIN"
+caddy_ports
+one_domain() { [[ "$(on_host localhost GET /console/)" == 200 ]]; }
+poll_until 30000 "the console back on the main address" one_domain
+[[ "$(on_host localhost GET /v1/account/session -H "Cookie: __Host-orvano_session=$session")" == 200 ]] || fail "the session did not survive taking the console address out"
+csrf="$(jq -r .csrf_token "$WORK/api.body")"
+pass "without the setting the console and signing in are on https://localhost again"
+
+# Spec 0012, AC-20: here, after the split, since the unsubscribe link followed above belongs to this project.
+[[ "$(api DELETE "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf" -H 'Origin: https://localhost')" == 204 ]] \
+  || fail "the project delete did not answer 204: $(cat "$WORK/api.body")"
+[[ "$(api GET "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session")" == 404 ]] || fail "the deleted project still answers"
+pass "DELETE the project -> 204 and then 404"
 
 [[ "$(api DELETE /v1/account/session -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf")" == 204 ]] \
   || fail "sign out did not answer 204: $(cat "$WORK/api.body")"

@@ -61,7 +61,10 @@ internal static class ServerBackups
         {
             get
             {
-                var origin = Env.GetValueOrDefault("ORVANO_PUBLIC_URL") is { Length: > 0 } publicUrl
+                // A rollback can bring back files from before the setting (spec 0105): .env keeps it, and nothing reads it.
+                var knowsConsole = File.Exists(Folder.ComposePath) && File.ReadAllText(Folder.ComposePath).Contains(ServerEnv.ConsoleDomain, StringComparison.Ordinal);
+                var origin = knowsConsole && ServerEnv.ConsoleOrigin(Env) is { } console ? console
+                    : Env.GetValueOrDefault("ORVANO_PUBLIC_URL") is { Length: > 0 } publicUrl
                     ? publicUrl.TrimEnd('/')
                     : $"https://{(Env.GetValueOrDefault(ServerEnv.Domain) is { Length: > 0 } domain ? domain : ServerSetup.LocalHost)}";
                 return $"{origin}/console/";

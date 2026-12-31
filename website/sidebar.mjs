@@ -201,6 +201,7 @@ export const sidebar = [
       { slug: "docs/start/check-your-server" },
       { slug: "docs/start/monitoring" },
       { slug: "docs/operate/settings" },
+      { slug: "docs/operate/console-address" },
       { slug: "docs/operate/backups" },
       { slug: "docs/operate/upgrades" },
       { slug: "docs/operate/compatibility" },

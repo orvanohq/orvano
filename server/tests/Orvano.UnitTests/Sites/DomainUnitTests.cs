@@ -9,7 +9,7 @@ namespace Orvano.UnitTests.Sites;
 /// <summary>The pure parts of spec 0083: names (AC-1), the TXT match (AC-7), the check state machine (AC-5, AC-6) and the domain answer rules (AC-10).</summary>
 public sealed class DomainUnitTests
 {
-    private static readonly InstanceHosts Hosts = new("orvano.example.com", "sites.example.com", "edge.example.com");
+    private static readonly InstanceHosts Hosts = new("orvano.example.com", "console.example.com", "sites.example.com", "edge.example.com");
 
     [Theory]
     [InlineData("shop.example.com", "shop.example.com")]
@@ -79,6 +79,7 @@ public sealed class DomainUnitTests
     [InlineData("blog.sites.example.com", true)]
     [InlineData("a.b.sites.example.com", true)]
     [InlineData("edge.example.com", true)]
+    [InlineData("console.example.com", true)]
     [InlineData("example.com", false)]
     [InlineData("shop.example.com", false)]
     [InlineData("xsites.example.com", false)]

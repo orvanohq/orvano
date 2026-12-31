@@ -44,6 +44,7 @@ internal static partial class CliLoginEndpoints
         group.MapPost("", StartAsync)
             .AllowAnonymous()
             .IgnoresSession()
+            .OnlyOnApiHost()
             .IgnoresIdempotencyKey()
             .WithSecretResponse()
             .WithName("cli_login.start")
@@ -53,6 +54,7 @@ internal static partial class CliLoginEndpoints
         group.MapPost("/exchange", ExchangeAsync)
             .AllowAnonymous()
             .SignsIn()
+            .OnlyOnApiHost()
             .IgnoresIdempotencyKey()
             .WithSecretResponse()
             .WithName("cli_login.exchange")
@@ -156,7 +158,10 @@ internal static partial class CliLoginEndpoints
         }
 
         Count(metrics, dryRun, "started");
-        return TypedResults.Ok(new CliLoginStartBody(deviceCode.Text, CliLoginCodes.Format(userCode), publicUrl.Console("/console/device/"),
+
+        // On the API address, not the console's (spec 0105, AC-9): a CLI opens a browser only on the server the person
+        // named, and that host sends the browser on to the console.
+        return TypedResults.Ok(new CliLoginStartBody(deviceCode.Text, CliLoginCodes.Format(userCode), publicUrl.Origin + "/console/device/",
             expiresAt, (int)Math.Round(settings.Lifetime.TotalSeconds), interval));
     }
 

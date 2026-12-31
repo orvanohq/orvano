@@ -23,7 +23,7 @@ internal static partial class AuthorizeEndpoint
     public const int MaxScopeLength = 1_024;
     public const int MaxUserAgentLength = 512;
 
-    public static async Task HandleAsync(HttpContext context, NpgsqlDataSource database, ClientMetadataFetcher fetcher, PublicUrl publicUrl,
+    public static async Task HandleAsync(HttpContext context, NpgsqlDataSource database, ClientMetadataFetcher fetcher, PublicUrl publicUrl, ConsoleHost hosts,
         IOptionsMonitor<AiOptions> options, AiMetrics metrics, TimeProvider time, ILogger<AuthorizeEndpointLog> logger)
     {
         if (!await OAuthEndpoints.StartAsync(context, cors: false).ConfigureAwait(false))
@@ -32,24 +32,35 @@ internal static partial class AuthorizeEndpoint
         }
 
         OAuthJson.NoStore(context.Response);
-        var origin = publicUrl.Origin;
+
+        // Spec 0105, AC-10: the consent page and the cookie that binds the request to this browser live on the console's own
+        // host, so the browser goes there first, with the query as it was sent. Nothing is read or written here.
+        if (hosts.Of(context) is HostKind.Api)
+        {
+            context.Response.Redirect(publicUrl.ConsoleOrigin + OAuthEndpoints.AuthorizePath + context.Request.QueryString.ToUriComponent());
+            return;
+        }
+
         try
         {
-            await AuthorizeAsync(context, database, fetcher, origin, options.CurrentValue.OAuth, metrics, time, logger).ConfigureAwait(false);
+            await AuthorizeAsync(context, database, fetcher, publicUrl, options.CurrentValue.OAuth, metrics, time, logger).ConfigureAwait(false);
         }
         catch (Exception exception) when (OAuthEndpoints.IsOutage(exception))
         {
-            Console(context, origin, "temporarily_unavailable");
+            Console(context, publicUrl, "temporarily_unavailable");
         }
     }
 
-    private static async Task AuthorizeAsync(HttpContext context, NpgsqlDataSource database, ClientMetadataFetcher fetcher, string origin, OAuthOptions settings,
+    private static async Task AuthorizeAsync(HttpContext context, NpgsqlDataSource database, ClientMetadataFetcher fetcher, PublicUrl publicUrl, OAuthOptions settings,
         AiMetrics metrics, TimeProvider time, ILogger logger)
     {
+        // The API address: the issuer and the resource. The browser is sent to the console address (spec 0105).
+        var origin = publicUrl.Origin;
+
         // (1) HTTPS.
         if (!HttpsGuard.Allows(context.Request))
         {
-            Refused(context, metrics, origin, "https_required");
+            Refused(context, metrics, publicUrl, "https_required");
             return;
         }
 
@@ -57,7 +68,7 @@ internal static partial class AuthorizeEndpoint
         var query = context.Request.Query;
         if (query.Any(p => p.Value.Count > 1) || query.ContainsKey("request") || query.ContainsKey("request_uri"))
         {
-            Refused(context, metrics, origin, "invalid_request");
+            Refused(context, metrics, publicUrl, "invalid_request");
             return;
         }
 
@@ -77,7 +88,7 @@ internal static partial class AuthorizeEndpoint
 
             if (client is not { Kind: OAuthClientKinds.Registered })
             {
-                Refused(context, metrics, origin, "invalid_client");
+                Refused(context, metrics, publicUrl, "invalid_client");
                 return;
             }
         }
@@ -86,14 +97,14 @@ internal static partial class AuthorizeEndpoint
         var redirectUri = Get("redirect_uri");
         if (!RedirectUris.IsValid(redirectUri))
         {
-            Refused(context, metrics, origin, "invalid_redirect_uri");
+            Refused(context, metrics, publicUrl, "invalid_redirect_uri");
             return;
         }
 
         // (5) A registered client's URIs.
         if (client is not null && !RedirectUris.AnyMatches(redirectUri!, client.RedirectUris))
         {
-            Refused(context, metrics, origin, "invalid_redirect_uri");
+            Refused(context, metrics, publicUrl, "invalid_redirect_uri");
             return;
         }
 
@@ -103,13 +114,13 @@ internal static partial class AuthorizeEndpoint
             var (outcome, found) = await fetcher.GetAsync(clientId!, caller, context.RequestAborted).ConfigureAwait(false);
             if (found is null)
             {
-                Refused(context, metrics, origin, outcome == MetadataOutcome.Limited ? "temporarily_unavailable" : "client_metadata_unavailable");
+                Refused(context, metrics, publicUrl, outcome == MetadataOutcome.Limited ? "temporarily_unavailable" : "client_metadata_unavailable");
                 return;
             }
 
             if (!RedirectUris.AnyMatches(redirectUri!, found.RedirectUris))
             {
-                Refused(context, metrics, origin, "invalid_redirect_uri");
+                Refused(context, metrics, publicUrl, "invalid_redirect_uri");
                 return;
             }
 
@@ -177,7 +188,7 @@ internal static partial class AuthorizeEndpoint
         AgentAuthCookie.Set(context.Response, handle, settings.RequestLifetime);
         metrics.OAuthAuthorization("started");
         LogStarted(logger, client.Id);
-        context.Response.Redirect(origin + ConsolePath);
+        context.Response.Redirect(publicUrl.Console(ConsolePath));
     }
 
     /// <summary>The <c>state</c> rule of step 9: 1 to 2,048 characters from <c>0x21</c> to <c>0x7E</c>.</summary>
@@ -198,14 +209,14 @@ internal static partial class AuthorizeEndpoint
         return false;
     }
 
-    private static void Refused(HttpContext context, AiMetrics metrics, string origin, string code)
+    private static void Refused(HttpContext context, AiMetrics metrics, PublicUrl publicUrl, string code)
     {
         metrics.OAuthAuthorization("refused");
-        Console(context, origin, code);
+        Console(context, publicUrl, code);
     }
 
-    private static void Console(HttpContext context, string origin, string code) =>
-        context.Response.Redirect(origin + ConsolePath + "#error=" + code);
+    private static void Console(HttpContext context, PublicUrl publicUrl, string code) =>
+        context.Response.Redirect(publicUrl.Console(ConsolePath + "#error=" + code));
 
     private static void Back(HttpContext context, AiMetrics metrics, string redirectUri, string origin, string? state, string error, string description)
     {

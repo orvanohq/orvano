@@ -3,6 +3,8 @@
 **Date**: 2026-12-12
 **Status**: Accepted
 
+> Amended 2026-12-31 by [spec 0105](../0105-console-address/index.md): with a console address set, `GET /oauth/authorize` on the API host sends the browser to the same path and query on the console host, where the request is stored and approved. The issuer, the endpoints clients see and the resource stay on the API address.
+
 ## Summary
 
 Today a person issues an agent token (`ora_…`, spec 0033) by hand and pastes it into an MCP client. This spec lets a remote MCP client (Claude, Cursor, VS Code, any client that follows the MCP authorization spec) sign itself in instead: it finds Orvano's OAuth endpoints from the `/mcp` answer, identifies itself (by a client metadata document URL, or by registering), and sends the person's browser to a consent page in the console. There a signed in developer or admin picks the project, the scopes, the lifetime and the dry run switch, and approves. The client then swaps a one minute, single use code (protected by PKCE, a proof that the same client started the flow) for an agent token that is exactly the kind a person issues by hand: bound to one project, expiring, capped by the approver's live role, listed and revocable in the console, and audited. Building it means a small OAuth server in the Ai module (five routes outside `/v1` plus three console API operations), three tables, one console page and a few changes to the agent token, the `/mcp` gate, the console and the docs.

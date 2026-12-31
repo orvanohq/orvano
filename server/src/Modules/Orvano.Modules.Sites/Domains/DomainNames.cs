@@ -105,10 +105,11 @@ internal static class DomainNames
 
     /// <summary>
     /// Whether <paramref name="name"/> is one the instance answers on itself (AC-1, AC-8): the host of <c>Api:PublicUrl</c>,
-    /// the sites host or a name under it, or the routing target.
+    /// the console's own host (spec 0105), the sites host or a name under it, or the routing target.
     /// </summary>
     public static bool IsReserved(string name, InstanceHosts hosts) =>
         (hosts.Api is { } api && name == api)
+        || (hosts.Console is { } console && name == console)
         || (hosts.Sites is { } sites && (name == sites || name.EndsWith("." + sites, StringComparison.Ordinal)))
         || (hosts.RoutingTarget is { } target && name == target);
 
@@ -163,6 +164,7 @@ internal static class DomainNames
 
 /// <summary>The hosts the instance answers on itself, lowercase ASCII, each null when not set (spec 0083, AC-1).</summary>
 /// <param name="Api">The host of <c>Api:PublicUrl</c>.</param>
+/// <param name="Console">The host of <c>Api:ConsoleUrl</c> (spec 0105).</param>
 /// <param name="Sites">The host of <c>Sites:BaseUrl</c>.</param>
 /// <param name="RoutingTarget">The routing <c>CNAME</c> target: <c>Sites:Domains:RoutingTarget</c>, else the API host.</param>
-internal sealed record InstanceHosts(string? Api, string? Sites, string? RoutingTarget);
+internal sealed record InstanceHosts(string? Api, string? Console, string? Sites, string? RoutingTarget);

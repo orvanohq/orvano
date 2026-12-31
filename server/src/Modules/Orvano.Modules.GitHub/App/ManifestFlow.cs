@@ -38,8 +38,12 @@ internal static class ManifestFlow
         return name.Length > MaxNameLength ? name[..MaxNameLength].TrimEnd() : name;
     }
 
-    /// <summary>The manifest GitHub makes the App from (AC-2).</summary>
-    public static string Manifest(string publicOrigin, string name)
+    /// <summary>
+    /// The manifest GitHub makes the App from (AC-2). GitHub keeps every address but <c>redirect_url</c> for good, so they
+    /// use the API address, which never changes and sends a browser on to the console; <c>redirect_url</c> is used once,
+    /// on the host that holds the nonce cookie (spec 0105).
+    /// </summary>
+    public static string Manifest(string publicOrigin, string consoleOrigin, string name)
     {
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer))
@@ -51,7 +55,7 @@ internal static class ManifestFlow
             json.WriteString("url", publicOrigin + "/github/webhook");
             json.WriteBoolean("active", true);
             json.WriteEndObject();
-            json.WriteString("redirect_url", publicOrigin + "/github/app/callback");
+            json.WriteString("redirect_url", consoleOrigin + "/github/app/callback");
             json.WriteString("setup_url", publicOrigin + "/console/settings/");
             json.WriteBoolean("setup_on_update", true);
             json.WriteBoolean("public", false);

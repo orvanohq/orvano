@@ -15,6 +15,9 @@ internal sealed record ServerFlags
 {
     public string? Domain { get; init; }
 
+    /// <summary>The console's own domain (spec 0105), or null for a console on <see cref="Domain"/>.</summary>
+    public string? ConsoleDomain { get; init; }
+
     public string? AdminEmail { get; init; }
 
     public string? AdminName { get; init; }
@@ -88,11 +91,34 @@ internal sealed class ServerAnswers(CliContext context, ServerFlags flags, Redac
         {
             throw CliErrors.InputInvalid($"--domain {domain} is not a domain this server can serve.", DomainHint);
         }
+
+        if (flags.ConsoleDomain is { } console && NormalizeDomain(console) is null)
+        {
+            throw CliErrors.Usage($"--console-domain {console} is not a domain this server can serve.", "Pass a DNS name such as console.example.com, or leave --console-domain out to keep the console on --domain.");
+        }
     }
 
     // ---- Domain ------------------------------------------------------------------------------------------------
 
     public const string DomainHint = "Pass localhost, or a DNS name such as orvano.example.com: letters, digits and dashes, in ASCII (punycode for international names), not an IP address.";
+
+    /// <summary>
+    /// The checks of a console domain against the server's own names (spec 0105, AC-16), the ones Orvano also makes when it
+    /// starts: another name than <paramref name="domain"/>, and not the sites domain or under it.
+    /// </summary>
+    public static void CheckConsoleDomain(string console, string domain, string sites)
+    {
+        const string Hint = "Use another name for the console, such as console.example.com, or leave it out to keep the console on the main domain.";
+        if (string.Equals(console, domain, StringComparison.OrdinalIgnoreCase))
+        {
+            throw CliErrors.Usage($"The console domain {console} is the main domain too.", Hint);
+        }
+
+        if (string.Equals(console, sites, StringComparison.OrdinalIgnoreCase) || console.EndsWith("." + sites, StringComparison.OrdinalIgnoreCase))
+        {
+            throw CliErrors.Usage($"The console domain {console} is inside the sites domain {sites}, where hosted sites live.", Hint);
+        }
+    }
 
     public string Domain()
     {

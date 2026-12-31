@@ -65,7 +65,7 @@ With no terminal (or with `--no-input`), `orvano server init` needs `--domain`, 
 | `--no-init`        | Installs the CLI (and Docker) and stops, so you can run `sudo orvano server init` yourself later. |
 | `--help`           | Shows the script's own flags.                                                                     |
 
-`orvano server init --help` lists the rest: `--admin-name`, `--organization`, `--no-smtp`, `--smtp-port`, `--smtp-security`, `--smtp-from-name`, `--dir` (default `/opt/orvano`) and `--image-tag`. `--json` prints one JSON document instead of the summary, and `--dry-run` runs the checks and shows the plan without changing anything:
+`orvano server init --help` lists the rest: `--admin-name`, `--organization`, `--no-smtp`, `--smtp-port`, `--smtp-security`, `--smtp-from-name`, `--dir` (default `/opt/orvano`), `--image-tag` and `--console-domain`, which gives the console a domain of its own (see [the console's own address](/docs/operate/console-address/)). `--json` prints one JSON document instead of the summary, and `--dry-run` runs the checks and shows the plan without changing anything:
 
 ```bash
 sudo orvano server init --domain orvano.example.com --dry-run
@@ -98,12 +98,12 @@ Copy `/opt/orvano/.env` somewhere safe, apart from your database backups. `ORVAN
 
 Running the command again is safe. It never writes `.env` again and never makes a new secret. It writes `compose.yaml` or the `Caddyfile` only when one is missing, starts the stack, and when the instance is claimed already it changes nothing else. So when a run stopped part way (a slow pull, a lost connection), run the same command again and it carries on.
 
-To change the domain, edit `ORVANO_DOMAIN` in `/opt/orvano/.env` and run `sudo orvano server init` again. [Settings](/docs/operate/settings/) lists every other setting.
+To change the domain, edit `ORVANO_DOMAIN` in `/opt/orvano/.env` and run `sudo orvano server init` again. To put the console on a domain of its own, set `ORVANO_CONSOLE_DOMAIN` there the same way: see [the console's own address](/docs/operate/console-address/). [Settings](/docs/operate/settings/) lists every other setting.
 
 ## After the install
 
 - [Build your first app](/docs/start/first-app/) against the server.
-- Sign in at `https://<your domain>/console/` with the admin's email and password.
+- Sign in at `https://<your domain>/console/` with the admin's email and password. The summary shows the exact address.
 - Install the CLI on your own machine and sign in with `orvano login --url https://orvano.example.com`.
 - To host [static sites](/docs/sites/static-sites/), point a wildcard DNS record such as `*.sites.orvano.example.com` at the server.
 

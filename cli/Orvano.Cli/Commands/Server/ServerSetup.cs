@@ -138,10 +138,9 @@ internal sealed class ServerSetup(CliContext context, string address, Redactor r
     /// Saves SMTP and sends the test email to the admin (AC-13). Neither failure stops the run: the answer is
     /// <c>saved</c>, <c>test_failed</c> or <c>failed</c>, with its warning added to <paramref name="warnings"/>.
     /// </summary>
-    public async Task<string> SmtpAsync(ServerSmtp smtp, string adminEmail, string csrf, string domain, List<string> warnings, CancellationToken cancellationToken)
+    public async Task<string> SmtpAsync(ServerSmtp smtp, string adminEmail, string csrf, string settingsPage, List<string> warnings, CancellationToken cancellationToken)
     {
         using var api = Client();
-        var settingsPage = $"https://{domain}/console/";
         try
         {
             await api.CallAsync(HttpMethod.Patch, "/v1/email/smtp",
@@ -225,7 +224,7 @@ internal sealed class ServerSetup(CliContext context, string address, Redactor r
     }
 }
 
-/// <summary>The HTTPS check of spec 0089, AC-14, and the DNS lookup of AC-8.</summary>
+/// <summary>The HTTPS check of spec 0089, AC-14, and the DNS lookup of AC-8, for the domain and the console's own (spec 0105).</summary>
 internal static class ServerHttps
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(90);
@@ -234,7 +233,7 @@ internal static class ServerHttps
     /// <summary><c>ok</c> once Caddy on this machine serves a valid certificate for the domain; <c>pending</c> after 90 seconds.</summary>
     public static async Task<string> CheckAsync(CliHost host, string domain, CancellationToken cancellationToken)
     {
-        if (domain == ServerSetup.LocalHost)
+        if (IsLocal(domain))
         {
             return "local";
         }
@@ -256,10 +255,17 @@ internal static class ServerHttps
         }
     }
 
+    /// <summary>A name Caddy signs a local certificate for: <c>localhost</c> or a name under it.</summary>
+    private static bool IsLocal(string domain) => domain == ServerSetup.LocalHost || domain.EndsWith("." + ServerSetup.LocalHost, StringComparison.Ordinal);
+
+    /// <summary>The checks of both names as one word (spec 0105): <c>pending</c> while either is, else <c>ok</c>, else <c>local</c>.</summary>
+    public static string Both(string domain, string? console) =>
+        domain == "pending" || console == "pending" ? "pending" : domain == "ok" || console == "ok" ? "ok" : domain;
+
     /// <summary>The domain's A and AAAA records, printed for a check by eye, or a warning when it has none.</summary>
     public static async Task ShowDnsAsync(CliContext context, string domain, List<string> warnings, CancellationToken cancellationToken)
     {
-        if (domain == ServerSetup.LocalHost)
+        if (IsLocal(domain))
         {
             return;
         }
