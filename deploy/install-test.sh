@@ -307,7 +307,9 @@ rerun() {
 # The flag alone changes nothing on a server that is set up: the setting in .env does.
 code=0
 on_server "orvano server init --console-domain console.localhost --no-input --json" >/dev/null 2>"$WORK/flag.err" || code=$?
-[[ "$code" == 7 ]] && grep -q 'cli.server_console_domain' "$WORK/flag.err" || fail "--console-domain on a set up server: exit $code: $(cat "$WORK/flag.err")"
+if [[ "$code" != 7 ]] || ! grep -q 'cli.server_console_domain' "$WORK/flag.err"; then
+  fail "--console-domain on a set up server: exit $code: $(cat "$WORK/flag.err")"
+fi
 on_server "grep -q '^# ORVANO_CONSOLE_DOMAIN=' /opt/orvano/.env" || fail ".env does not name ORVANO_CONSOLE_DOMAIN"
 on_server "sed -i 's/^# ORVANO_CONSOLE_DOMAIN=.*/ORVANO_CONSOLE_DOMAIN=console.localhost/' /opt/orvano/.env"
 rerun split
