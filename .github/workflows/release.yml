@@ -65,7 +65,6 @@ jobs:
       npm_dist_tag: ${{ steps.resolve.outputs.npm_dist_tag }}
       make_latest: ${{ steps.resolve.outputs.make_latest }}
       cli_channels: ${{ steps.resolve.outputs.cli_channels }}
-      cli_npm_dist_tag: ${{ steps.resolve.outputs.cli_npm_dist_tag }}
     steps:
       # Full history and every tag: the tag rules compare with the existing v* tags, the gate needs origin/main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -135,6 +134,8 @@ jobs:
       contents: read
       packages: write
     strategy:
+      # One image's failure leaves the others running, so a rerun of the failed jobs builds only that one.
+      fail-fast: false
       matrix:
         image: [orvano, orvano-executor, orvano-caddy, orvano-runtime-node22, orvano-runtime-dart3, orvano-runtime-dotnet10]
     steps:
@@ -163,9 +164,11 @@ jobs:
       # Spec 0096: each platform image carries an SPDX SBOM and SLSA provenance as attestation manifests in the index,
       # which Publish's signature then covers. mode=max records the build arguments, so VERSION stays the only one.
       - name: Build and push the candidate
+        id: candidate
         if: ${{ steps.existing.outputs.skip == 'false' }}
+        continue-on-error: true
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
+        with: &candidate
           context: .
           file: deploy/${{ matrix.image }}.Dockerfile
           platforms: linux/amd64,linux/arm64
@@ -176,6 +179,18 @@ jobs:
           attests: type=sbom,generator=docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      # GHCR can take a moment to show the layers it just accepted, and then refuses the index that names them ("blob
+      # unknown to registry", v0.3.0-beta.2). The builder still holds the build, so a second try only pushes; a build that
+      # is really broken fails here again, and this step's failure is the job's.
+      - name: Wait before a second try
+        if: ${{ steps.candidate.outcome == 'failure' }}
+        run: |
+          echo "- ${{ matrix.image }}: the first build and push failed, trying once more" >>"$GITHUB_STEP_SUMMARY"
+          sleep 60
+      - name: Build and push the candidate again
+        if: ${{ steps.candidate.outcome == 'failure' }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: *candidate
       - name: Check the candidate's SBOM and provenance
         if: ${{ steps.existing.outputs.skip == 'false' }}
         env:
@@ -470,7 +485,7 @@ jobs:
       contents: read
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
-      CLI_NPM_DIST_TAG: ${{ needs.prepare.outputs.cli_npm_dist_tag }}
+      NPM_DIST_TAG: ${{ needs.prepare.outputs.npm_dist_tag }}
     steps:
       # The CLI distribution scripts and the npm launcher (spec 0077). First, because a checkout cleans the folder.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -528,7 +543,7 @@ jobs:
         run: .github/scripts/release-skills.sh pack "$VERSION" release
       - name: Dry run the CLI's npm packages
         working-directory: release/npm
-        run: for tgz in ./*.tgz; do npm publish --dry-run --provenance=false --tag "$CLI_NPM_DIST_TAG" "$tgz"; done
+        run: for tgz in ./*.tgz; do npm publish --dry-run --provenance=false --tag "$NPM_DIST_TAG" "$tgz"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ needs.prepare.outputs.version }}
@@ -618,7 +633,6 @@ jobs:
       PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
       MAKE_LATEST: ${{ needs.prepare.outputs.make_latest }}
       CLI_CHANNELS: ${{ needs.prepare.outputs.cli_channels }}
-      CLI_NPM_DIST_TAG: ${{ needs.prepare.outputs.cli_npm_dist_tag }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -653,7 +667,7 @@ jobs:
       - name: Say which CLI channels stay
         if: ${{ needs.prepare.outputs.cli_channels != 'true' }}
         run: |
-          echo "- Homebrew, Scoop, winget and the templates mirror stay where they are: $VERSION is not the highest stable release, or a stable release exists for a prerelease. The CLI's npm packages go under $CLI_NPM_DIST_TAG." |
+          echo "- Homebrew, Scoop, winget and the templates mirror stay where they are: $VERSION is not the highest stable release, or a stable release exists for a prerelease. The npm packages go under $NPM_DIST_TAG." |
             tee -a "$GITHUB_STEP_SUMMARY"
       # A one hour token for the tap, the bucket, the templates mirror and the skills repo only, revoked when the job ends.
       - name: Get the release App token
@@ -768,8 +782,8 @@ jobs:
             if [[ "$(npm view "$name@$VERSION" version 2>/dev/null || true)" == "$VERSION" ]]; then
               echo "- npm $name@$VERSION already published, skipped" | tee -a "$GITHUB_STEP_SUMMARY"
             else
-              npm publish "$tgz" --tag "$CLI_NPM_DIST_TAG" --access public --provenance
-              echo "- npm $name@$VERSION under $CLI_NPM_DIST_TAG" >>"$GITHUB_STEP_SUMMARY"
+              npm publish "$tgz" --tag "$NPM_DIST_TAG" --access public --provenance
+              echo "- npm $name@$VERSION under $NPM_DIST_TAG" >>"$GITHUB_STEP_SUMMARY"
             fi
           done
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0

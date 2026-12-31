@@ -203,12 +203,12 @@ Push one tag at a time, and wait for its run to finish. GitHub keeps only one wa
 
 | Version | Image tags | npm dist tag | GitHub latest | CLI channels |
 |---|---|---|---|---|
-| Prerelease (`0.3.0-alpha.1`), no stable yet, the highest tag | `0.3.0-alpha.1` | `next` | no | move; `@orvano/cli` on `latest` |
-| Prerelease after a stable, or not the highest tag | `0.3.0-alpha.1` | `next` | no | stay; `@orvano/cli` on `next` |
-| Stable and the highest stable (`0.3.0`) | `0.3.0`, `0.3`, `0`, `latest` | `latest` | yes | move; `@orvano/cli` on `latest` |
-| Stable but older than the highest (`0.2.5` after `0.3.0`) | `0.2.5` | `backport` | no | stay; `@orvano/cli` on `backport` |
+| Prerelease (`0.3.0-alpha.1`), no stable yet, the highest tag | `0.3.0-alpha.1` | `latest` | no | move |
+| Prerelease after a stable, or not the highest tag | `0.3.0-alpha.1` | `next` | no | stay |
+| Stable and the highest stable (`0.3.0`) | `0.3.0`, `0.3`, `0`, `latest` | `latest` | yes | move |
+| Stable but older than the highest (`0.2.5` after `0.3.0`) | `0.2.5` | `backport` | no | stay |
 
-"CLI channels" are Homebrew, Scoop and winget, and the dist tag of the seven CLI npm packages. Until the first stable release, every CLI channel follows the newest prerelease.
+"npm dist tag" is the tag of `orvano` and of the seven CLI npm packages. "CLI channels" are Homebrew, Scoop and winget. Until the first stable release, npm's `latest` and every CLI channel follow the newest prerelease, so a plain `npm install orvano` installs it. The release moves `latest` in `Publish`, before `Fresh server check` and `Gate app` have run.
 
 ## The first public beta
 
@@ -236,7 +236,7 @@ The recommended version is **`v0.3.0-beta.1`**, after one rehearsal as **`v0.3.0
    - *Check*: the three jobs are green, the release page shows the notes' opening and ten assets, and `sudo orvano server status` says `0.3.0-beta.1`. Done on 2026-12-30, and the server of step 5 upgraded with its data intact. The run needed three reruns: a macOS runner that never came, a signature GHCR served a few seconds late, and a winget fork behind Microsoft's (*Cut a release*, step 3).
 7. **Point `get.orvano.dev`** at the release's `install.sh`. For a later beta the job `Install link` does this; by hand it is one time setup, step 14.
    - *Check*: `curl -fsSL https://get.orvano.dev | grep '^ORVANO_INSTALL_VERSION='` prints `0.3.0-beta.1`. Done on 2026-12-30, by hand.
-8. **Move npm's `latest`** for the SDK, which still names an old alpha, so that a plain `npm install orvano` is not a trap: `npm dist-tag add orvano@0.3.0-beta.1 latest`. Do it again after each beta. pub.dev has no such tag, so its pages keep telling people to name the version.
+8. **Move npm's `latest`** for the SDK, which still names an old alpha, so that a plain `npm install orvano` is not a trap: `npm dist-tag add orvano@0.3.0-beta.1 latest`. Since `v0.3.0-beta.3` the release does this itself (*Which tags a version gets*). pub.dev has no such tag, so its pages keep telling people to name the version.
    - *Check*: `npm view orvano dist-tags`. Done on 2026-12-30.
 9. **Switch the texts.** On a branch, run `.github/scripts/beta-texts.py 0.3.0-beta.1`. It refuses unless the release is out and `get.orvano.dev` serves it. It changes the landing page, the install page, the README, `CONTRIBUTING.md`, `SECURITY.md`, the SDK pages and the skills together. Read `git diff`, open a pull request and merge it.
    - *Check*: CI is green; `beta-texts.py --check` says every text names `0.3.0-beta.1`. Done on 2026-12-30 ([pull request 160](https://github.com/orvanohq/orvano/pull/160)).
@@ -245,7 +245,7 @@ The recommended version is **`v0.3.0-beta.1`**, after one rehearsal as **`v0.3.0
 11. **Try it as a stranger**: a new server, only the landing page's command, then `/docs/start/first-app/`. Then say it is out.
     - *Check*: [the issue chooser](https://github.com/orvanohq/orvano/issues/new/choose) shows two forms and two links and no blank issue.
 
-**A later beta** needs steps 2, 6, 8 and 9, a look at 7 and 10 (they happen by themselves), and an entry in [Breaking changes](website/src/content/docs/docs/operate/compatibility.mdx#breaking-changes) for everything it breaks, written in the pull request that breaks it. Put the same list at the top of the release notes.
+**A later beta** needs steps 2, 6 and 9, a look at 7, 8 and 10 (they happen by themselves), and an entry in [Breaking changes](website/src/content/docs/docs/operate/compatibility.mdx#breaking-changes) for everything it breaks, written in the pull request that breaks it. Put the same list at the top of the release notes.
 
 **The first stable release** needs texts of its own: `beta-texts.py` refuses it on purpose.
 
@@ -255,14 +255,14 @@ The recommended version is **`v0.3.0-beta.1`**, after one rehearsal as **`v0.3.0
 
 Every publish step is safe to repeat: an image tag that already has the tested digest, an npm, pub.dev or NuGet version that already exists, and an existing GitHub Release are skipped or updated in place. Signing skips an image whose signature for this tag already verifies, and a rerun makes a fresh attestation and replaces the bundle asset. So when a step fails (a registry hiccup or a pub.dev delay), rerun the failed jobs from the Actions page. Rerunning `Publish` asks for approval in the `release` environment again. If an existing image tag points at a different digest, `Publish` stops rather than overwrite it.
 
-The CLI steps are safe to repeat too: a CLI npm version that exists is skipped, a formula or Scoop manifest that already matches is left alone (and one with a higher version is never moved back), and the winget step skips when its version or its open pull request exists. `Install link` changes nothing when the link already names this version or a higher one, and only checks it. A skipped npm version keeps the dist tags it had; move one by hand with `npm dist-tag add @orvano/cli@<version> latest` (and the same for each platform package) if you need to. If one of the tap, bucket and winget steps fails, the others still run; rerun the failed job to finish it. A winget step that could not create its branch (`HTTP 404`) needs the fork synced first (*Cut a release*, step 3). The skills step skips a `v<version>` tag that already holds the same files, and stops if it holds other files (a tag never moves).
+The CLI steps are safe to repeat too: a CLI npm version that exists is skipped, a formula or Scoop manifest that already matches is left alone (and one with a higher version is never moved back), and the winget step skips when its version or its open pull request exists. `Install link` changes nothing when the link already names this version or a higher one, and only checks it. A skipped npm version keeps the dist tags it had; move one by hand with `npm dist-tag add orvano@<version> latest` (and the same for `@orvano/cli` and each platform package) if you need to. If one of the tap, bucket and winget steps fails, the others still run; rerun the failed job to finish it. A winget step that could not create its branch (`HTTP 404`) needs the fork synced first (*Cut a release*, step 3). The skills step skips a `v<version>` tag that already holds the same files, and stops if it holds other files (a tag never moves).
 
 ## After a bad release
 
 You cannot unpublish: npm, pub.dev, NuGet and the image tags keep that version for good. Instead:
 
 1. Fix the problem on `main` and release the next version (`0.3.0-alpha.3`).
-2. If the bad version could harm people, deprecate it with `npm deprecate orvano@<version> "<why>"` (and `@orvano/cli@<version>` the same way), retract it on pub.dev (the package's admin tab, within 7 days), deprecate it on nuget.org (the package's Manage page), and edit its GitHub Release notes to say what to use instead. The next release moves the formula, the Scoop manifest and `@orvano/cli`'s `latest` forward; close the winget pull request if it is still open.
+2. If the bad version could harm people, deprecate it with `npm deprecate orvano@<version> "<why>"` (and `@orvano/cli@<version>` the same way), retract it on pub.dev (the package's admin tab, within 7 days), deprecate it on nuget.org (the package's Manage page), and edit its GitHub Release notes to say what to use instead. A plain `npm install orvano` installs the bad version until you point `latest` back at the last good one: `npm login`, then `npm dist-tag add orvano@<last good version> latest`, and the same for `@orvano/cli`. The next release moves npm's `latest`, the formula and the Scoop manifest forward; close the winget pull request if it is still open.
 3. Point `get.orvano.dev` at the last good release until the fix is out, by hand (one time setup, step 14), and check it as in *Cut a release*, step 8. **First** add the variable `INSTALL_LINK_SKIP` with the bad version (`0.3.0-beta.2`) to the environment `install-link` (Environments, not repository variables). A second bad version goes beside the first, with a space between them. Without it, rerunning any failed job of the bad release would move the link to it again. The next version moves the link as usual, so the variable may stay.
 4. Tell people who run the bad version what to do, at the top of its release notes. Either way goes through the CLI, which takes a backup and checks the database; a version changed by hand in `.env` skips both, and an older image refuses the newer database:
    - to move to the fix, once it is out: update the CLI first, then `sudo orvano server upgrade`, which moves a server to the CLI's own version and does nothing with the old CLI ([Upgrade a server](website/src/content/docs/docs/operate/upgrades.mdx#upgrade-a-server)),

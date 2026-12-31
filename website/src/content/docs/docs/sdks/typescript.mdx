@@ -16,13 +16,13 @@ It has two entry points:
 
 ## Install
 
-Until the first stable release the package is published under the `next` tag, and you install the newest one by naming that tag:
+Install the newest release with:
 
 ```bash
-npm install orvano@next
+npm install orvano
 ```
 
-Use the version [your server runs](/docs/operate/compatibility/): every release publishes the SDK with the same version as the server images. Once a stable version exists, `npm install orvano` installs it.
+Use the version [your server runs](/docs/operate/compatibility/): every release publishes the SDK with the same version as the server images. Until the first stable version, the newest release is a beta. For another version, name it: `npm install orvano@<version>`.
 
 Node runs TypeScript files as they are, but it never checks their types, and most bundlers do not either. To have a misspelled column or a wrong value found before your app runs, check with TypeScript itself: `npx tsc --noEmit`. [Build your first app](/docs/start/first-app/#5-check-the-types) shows the two packages and the `tsconfig.json` it needs.
 

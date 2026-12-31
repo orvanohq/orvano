@@ -63,7 +63,7 @@ export const quickStarts: readonly QuickStart[] = [
     install: {
       label: "Next.js install command",
       intro: "Install the SDK in your app's folder.",
-      text: "npm install orvano@next",
+      text: "npm install orvano",
     },
     code: {
       label: "Next.js settings",
@@ -84,7 +84,7 @@ export const quickStarts: readonly QuickStart[] = [
     install: {
       label: "TypeScript install command",
       intro: "Install the SDK in your app's folder.",
-      text: "npm install orvano@next",
+      text: "npm install orvano",
     },
     code: {
       label: "TypeScript setup",
