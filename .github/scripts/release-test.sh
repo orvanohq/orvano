@@ -50,10 +50,9 @@ sha=$sha
 dry_run=false
 prerelease=true
 image_tags=0.3.0-alpha.1
-npm_dist_tag=next
+npm_dist_tag=latest
 make_latest=false
-cli_channels=true
-cli_npm_dist_tag=latest" "$out"
+cli_channels=true" "$out"
 
 out="$(resolve push v0.3.0 $'v0.2.0\nv0.3.0-alpha.1\nnot-a-tag\nv0.2.9')"
 expect_eq "highest stable" "version=0.3.0
@@ -63,8 +62,7 @@ prerelease=false
 image_tags=0.3.0 0.3 0 latest
 npm_dist_tag=latest
 make_latest=true
-cli_channels=true
-cli_npm_dist_tag=latest" "$out"
+cli_channels=true" "$out"
 
 out="$(resolve push v0.2.5 $'v0.3.0\nv0.2.5\nv0.10.0-alpha.1')"
 expect_eq "older stable" "image_tags=0.2.5
@@ -82,7 +80,7 @@ expect_eq "dispatch dry run" "dry_run=true" "$(grep '^dry_run=' <<<"$out")"
 expect_eq "dispatch counts itself" "make_latest=true" "$(grep '^make_latest=' <<<"$out")"
 out="$(resolve pull_request '' '')"
 expect_eq "pull request version" "version=0.0.0-dryrun.7" "$(grep '^version=' <<<"$out")"
-expect_eq "pull request prerelease" "npm_dist_tag=next" "$(grep '^npm_dist_tag=' <<<"$out")"
+expect_eq "pull request prerelease" "npm_dist_tag=latest" "$(grep '^npm_dist_tag=' <<<"$out")"
 
 for raw in v0.3 'v0.3.0+build.1' v01.2.3 'v0.3.0-' 0.3.0 'v0.3.0$(id)'; do
   if out="$(resolve push "$raw" '')"; then bad "tag [$raw] should fail"; else
@@ -117,21 +115,21 @@ hono 4 4.13.26
 minimatch 11 11.0.10
 PACKAGES
 
-# --- The CLI channel rule (spec 0077, AC-8) ---
-cli_rule() { grep -E '^cli_(channels|npm_dist_tag)=' <<<"$1" | tr '\n' ' '; }
-expect_eq "prerelease before any stable" "cli_channels=true cli_npm_dist_tag=latest " \
-  "$(cli_rule "$(resolve push v0.3.0-alpha.2 $'v0.3.0-alpha.1\nv0.2.0-rc.1\nnot-a-tag')")"
-expect_eq "prerelease after a stable" "cli_channels=false cli_npm_dist_tag=next " \
-  "$(cli_rule "$(resolve push v0.4.0-alpha.1 $'v0.3.0\nv0.3.0-alpha.1')")"
-expect_eq "rerun of an older prerelease" "cli_channels=false cli_npm_dist_tag=next " \
-  "$(cli_rule "$(resolve push v0.3.0-alpha.2 $'v0.3.0-alpha.1\nv0.3.0-alpha.2\nv0.3.0-alpha.10')")"
-expect_eq "highest prerelease by SemVer" "cli_channels=true cli_npm_dist_tag=latest " \
-  "$(cli_rule "$(resolve push v0.3.0-alpha.10 $'v0.3.0-alpha.9\nv0.3.0-alpha.10\nv0.2.9-rc.1')")"
-expect_eq "highest stable" "cli_channels=true cli_npm_dist_tag=latest " "$(cli_rule "$(resolve push v0.3.1 $'v0.3.0')")"
-expect_eq "older stable" "cli_channels=false cli_npm_dist_tag=backport " "$(cli_rule "$(resolve push v0.2.5 $'v0.3.0')")"
-expect_eq "first stable" "cli_channels=true cli_npm_dist_tag=latest " \
-  "$(cli_rule "$(resolve push v0.3.0 $'v0.3.0-alpha.9')")"
-expect_eq "pull request dry run" "cli_channels=true cli_npm_dist_tag=latest " "$(cli_rule "$(resolve pull_request '' '')")"
+# --- The channel rule (spec 0077, AC-8): npm's tag for the SDK and the CLI, and the CLI channels ---
+channel_rule() { grep -E '^(npm_dist_tag|cli_channels)=' <<<"$1" | tr '\n' ' '; }
+expect_eq "prerelease before any stable" "npm_dist_tag=latest cli_channels=true " \
+  "$(channel_rule "$(resolve push v0.3.0-alpha.2 $'v0.3.0-alpha.1\nv0.2.0-rc.1\nnot-a-tag')")"
+expect_eq "prerelease after a stable" "npm_dist_tag=next cli_channels=false " \
+  "$(channel_rule "$(resolve push v0.4.0-alpha.1 $'v0.3.0\nv0.3.0-alpha.1')")"
+expect_eq "rerun of an older prerelease" "npm_dist_tag=next cli_channels=false " \
+  "$(channel_rule "$(resolve push v0.3.0-alpha.2 $'v0.3.0-alpha.1\nv0.3.0-alpha.2\nv0.3.0-alpha.10')")"
+expect_eq "highest prerelease by SemVer" "npm_dist_tag=latest cli_channels=true " \
+  "$(channel_rule "$(resolve push v0.3.0-alpha.10 $'v0.3.0-alpha.9\nv0.3.0-alpha.10\nv0.2.9-rc.1')")"
+expect_eq "highest stable" "npm_dist_tag=latest cli_channels=true " "$(channel_rule "$(resolve push v0.3.1 $'v0.3.0')")"
+expect_eq "older stable" "npm_dist_tag=backport cli_channels=false " "$(channel_rule "$(resolve push v0.2.5 $'v0.3.0')")"
+expect_eq "first stable" "npm_dist_tag=latest cli_channels=true " \
+  "$(channel_rule "$(resolve push v0.3.0 $'v0.3.0-alpha.9')")"
+expect_eq "pull request dry run" "npm_dist_tag=latest cli_channels=true " "$(channel_rule "$(resolve pull_request '' '')")"
 
 # SemVer precedence (spec 0077): each version is below the next.
 ordered=(0.9.0 0.10.0-alpha 0.10.0-alpha.1 0.10.0-alpha.2 0.10.0-alpha.10 0.10.0-alpha.beta 0.10.0-beta
@@ -1476,6 +1474,16 @@ expect_eq "both image builds use mode=max provenance" 2 "$(grep -cx '          p
 expect_eq "both image builds pin the SBOM scanner" 2 \
   "$(grep -cE '^          attests: type=sbom,generator=docker/buildkit-syft-scanner:[0-9.]+@sha256:[0-9a-f]{64}$' "$workflow")"
 grep -qE '^ +(sbom|provenance): (true|false)$' "$workflow" && bad "an image build still turns sbom or provenance on or off plainly" || ok
+images_job="$(job_block images)"
+grep -qx '      fail-fast: false' <<<"$images_job" && ok || bad "one image's failure cancels the others"
+expect_eq "a refused push is tried once more, with the same inputs" "with: &candidate
+if: \${{ steps.candidate.outcome == 'failure' }}
+if: \${{ steps.candidate.outcome == 'failure' }}
+with: *candidate" "$(grep -E '(&|\*)candidate$|steps\.candidate\.' <<<"$images_job" | sed 's/^ *//')"
+expect_eq "only the first try may fail" 1 "$(grep -c 'continue-on-error' "$workflow")"
+first_try="$(awk '/^      - / { on = 0 } /^      - name: Build and push the candidate$/ { on = 1 } on' <<<"$images_job")"
+grep -qx '        id: candidate' <<<"$first_try" && grep -qx '        continue-on-error: true' <<<"$first_try" && ok ||
+  bad "the first try's failure ends the job, so nothing tries again"
 publish_job="$(job_block publish)"
 grep -q 'release-images.sh promote "\$SHA" "\$VERSION" "\${tags\[@\]}"' <<<"$publish_job" && ok || bad "publish does not promote through the script"
 grep -q 'release-images.sh sign "\$VERSION"' <<<"$publish_job" && ok || bad "publish does not sign the images"

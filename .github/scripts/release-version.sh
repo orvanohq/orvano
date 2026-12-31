@@ -83,9 +83,10 @@ list_tags() {
   fi
 }
 
-# Prints image_tags, npm_dist_tag, make_latest, cli_channels and cli_npm_dist_tag for a version, counting the version
-# itself as a tag. The CLI channels (spec 0077) follow the highest prerelease while no stable tag exists, then only the
-# highest stable version, so a rerun of an older tag never moves them back.
+# Prints image_tags, npm_dist_tag, make_latest and cli_channels for a version, counting the version itself as a tag.
+# npm's latest (the SDK and the CLI alike) and the CLI channels (spec 0077) follow the highest prerelease while no stable
+# tag exists, then only the highest stable version, so a whole rerun of an older tag never moves them back. Rerunning
+# only its failed jobs keeps the answer this gave before, so finish one release before the next tag.
 tag_rules() {
   local version="$1" highest="$1" tag v any_stable=false higher_any=false
   while IFS= read -r tag; do
@@ -97,11 +98,10 @@ tag_rules() {
     if ! is_prerelease "$version" && [[ "$(compare_stable "$v" "$highest")" == 1 ]]; then highest="$v"; fi
   done < <(list_tags)
   if is_prerelease "$version"; then
-    printf 'image_tags=%s\nnpm_dist_tag=next\nmake_latest=false\n' "$version"
     if [[ "$any_stable" == true || "$higher_any" == true ]]; then
-      printf 'cli_channels=false\ncli_npm_dist_tag=next\n'
+      printf 'image_tags=%s\nnpm_dist_tag=next\nmake_latest=false\ncli_channels=false\n' "$version"
     else
-      printf 'cli_channels=true\ncli_npm_dist_tag=latest\n'
+      printf 'image_tags=%s\nnpm_dist_tag=latest\nmake_latest=false\ncli_channels=true\n' "$version"
     fi
     return
   fi
@@ -109,10 +109,10 @@ tag_rules() {
     local major minor
     IFS=. read -r major minor _ <<<"$version"
     printf 'image_tags=%s %s.%s %s latest\nnpm_dist_tag=latest\nmake_latest=true\n' "$version" "$major" "$minor" "$major"
-    printf 'cli_channels=true\ncli_npm_dist_tag=latest\n'
+    printf 'cli_channels=true\n'
   else
     printf 'image_tags=%s\nnpm_dist_tag=backport\nmake_latest=false\n' "$version"
-    printf 'cli_channels=false\ncli_npm_dist_tag=backport\n'
+    printf 'cli_channels=false\n'
   fi
 }
 

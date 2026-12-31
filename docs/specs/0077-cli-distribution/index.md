@@ -3,6 +3,8 @@
 **Date**: 2026-12-13
 **Status**: Accepted
 
+> Amended 2026-12-31 by [spec 0029](../0029-release-pipeline/index.md): the SDK's npm package follows the same rule, so `cli_npm_dist_tag` below is now `npm_dist_tag`, one output for all eight npm packages.
+
 ## Summary
 
 This spec gets the `orvano` binary onto your machine through the four channels the design spec names: `npx @orvano/cli` (npm), `brew install orvanohq/tap/orvano` (Homebrew), `scoop install orvano` from our bucket (Scoop) and `winget install Orvano.CLI` (winget). Every channel installs the exact archives the release already builds and lists in `SHA256SUMS`, so there is still one set of bytes per release. The release workflow builds every channel's files in its dry run, installs them on Linux, macOS and Windows to prove `orvano --version` prints the release, and after your approval publishes npm, writes the formula and the Scoop manifest to their own repos, and opens a pull request to `microsoft/winget-pkgs`. Writing to other repos needs credentials, so two secrets live in the `release` environment, readable only by the job you approve.
