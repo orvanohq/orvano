@@ -111,20 +111,26 @@ public static class MigrationPath
         return [.. context.Database.GetMigrations()];
     }
 
+    /// <summary>Whether a schema has its history table, asked in a way that is no error when it has not.</summary>
+    internal static async Task<bool> HasHistoryAsync(string schema, NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        await using var exists = new NpgsqlCommand("SELECT to_regclass($1) IS NOT NULL", connection);
+        exists.Parameters.Add(new NpgsqlParameter { Value = HistoryTable(schema), NpgsqlDbType = NpgsqlDbType.Text });
+        return await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
+    private static string HistoryTable(string schema) =>
+        $"{ProjectWall.QuoteIdentifier(schema)}.{ProjectWall.QuoteIdentifier(OrvanoDbContextOptions.HistoryTable)}";
+
     private static async Task<IReadOnlyCollection<string>> AppliedAsync(string schema, NpgsqlConnection connection, CancellationToken cancellationToken)
     {
-        var table = $"{ProjectWall.QuoteIdentifier(schema)}.{ProjectWall.QuoteIdentifier(OrvanoDbContextOptions.HistoryTable)}";
-        await using (var exists = new NpgsqlCommand("SELECT to_regclass($1) IS NOT NULL", connection))
+        if (!await HasHistoryAsync(schema, connection, cancellationToken).ConfigureAwait(false))
         {
-            exists.Parameters.Add(new NpgsqlParameter { Value = table, NpgsqlDbType = NpgsqlDbType.Text });
-            if (await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not true)
-            {
-                return [];
-            }
+            return [];
         }
 
         var applied = new List<string>();
-        await using var command = new NpgsqlCommand($"SELECT migration_id FROM {table} ORDER BY migration_id", connection);
+        await using var command = new NpgsqlCommand($"SELECT migration_id FROM {HistoryTable(schema)} ORDER BY migration_id", connection);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {

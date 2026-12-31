@@ -43,6 +43,27 @@ public sealed class SiteIsolationTests(PostgresFixture postgres) : IClassFixture
     }
 
     [Fact]
+    public async Task A_browser_on_the_plain_address_of_a_site_gets_the_site_and_never_the_console()
+    {
+        var (host, _, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Sites", Cancel);
+        await client.CreateSiteAsync(admin, project);
+        var id = (await client.DeployAsync(admin, project, Page(), query: "?promote=true")).GetProperty("id").GetString()!;
+
+        // Production, a preview and a name no site has (spec 0104, AC-9).
+        foreach (var (label, status) in new[] { ("blog", HttpStatusCode.OK), (PreviewLabel(id), HttpStatusCode.OK), ("nobody", HttpStatusCode.NotFound) })
+        {
+            var request = OnSite(HttpMethod.Get, label);
+            request.Headers.Add("Accept", "text/html");
+            using var response = await client.SendAsync(ContractCheck.Skip(request), Cancel);
+            Assert.Equal(status, response.StatusCode);
+            Assert.Null(response.Headers.Location);
+        }
+    }
+
+    [Fact]
     public async Task A_preview_answer_is_not_indexed_and_a_production_one_is()
     {
         var (host, _, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);

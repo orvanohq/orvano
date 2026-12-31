@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
@@ -41,6 +42,33 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
 
         // The owner is a plain login (AC-7): the whole startup ran without a superuser.
         Assert.Equal("false|true", await ScalarAsync<string>(owner, "SELECT rolsuper || '|' || rolcreaterole FROM pg_roles WHERE rolname = current_user", Cancel));
+    }
+
+    [Fact]
+    public async Task The_first_start_on_an_empty_database_logs_no_error_here_or_in_postgres()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        var since = DateTime.UtcNow;
+
+        await using (var first = await new OrvanoAppFactory(owner).StartAsync(Cancel))
+        {
+            Assert.Empty(first.Logs.Entries.Where(e => e.Level >= LogLevel.Error).Select(e => e.Message));
+        }
+
+        // Every schema has its history, written by EF Core as before (spec 0104, AC-10).
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_namespace n WHERE n.nspname IN ('core', 'auth', 'db_meta') AND to_regclass(n.nspname || '.__ef_migrations_history') IS NULL", Cancel));
+        var (stdout, stderr) = await postgres.Container.GetLogsAsync(since, ct: Cancel);
+        Assert.DoesNotContain("ERROR:", stdout + stderr, StringComparison.Ordinal);
+
+        // A start that stopped between the empty history table and the migration begins again.
+        var stopped = await postgres.CreateDatabaseAsync();
+        await ExecuteAsync(stopped, """
+            CREATE SCHEMA core;
+            CREATE TABLE core.__ef_migrations_history (migration_id character varying(150) NOT NULL, product_version character varying(32) NOT NULL,
+              CONSTRAINT pk___ef_migrations_history PRIMARY KEY (migration_id));
+            """, Cancel);
+        await using var again = await new OrvanoAppFactory(stopped).StartAsync(Cancel);
+        Assert.Empty(again.Logs.Entries.Where(e => e.Level >= LogLevel.Error).Select(e => e.Message));
     }
 
     [Fact]

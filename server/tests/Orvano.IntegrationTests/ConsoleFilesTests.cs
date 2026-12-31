@@ -22,6 +22,59 @@ public sealed class ConsoleFilesTests : IDisposable
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    // ---- The plain address (spec 0104, AC-8) --------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("GET", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")]
+    [InlineData("HEAD", "text/html")]
+    [InlineData("GET", "application/json, TEXT/HTML;q=0.1")]
+    public async Task A_browser_on_the_plain_address_is_sent_to_the_console(string method, string accept)
+    {
+        await using var factory = CreateFactory();
+        using var client = CreateClient(factory);
+        using var request = new HttpRequestMessage(new HttpMethod(method), "/?from=mail");
+        request.Headers.TryAddWithoutValidation("Accept", accept);
+
+        using var response = await client.SendAsync(request, Cancel);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        // Relative, so it holds behind any proxy, and never from a header a caller sent.
+        Assert.Equal("/console/", response.Headers.Location?.OriginalString);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Contains("Accept", response.Headers.Vary);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        AssertNoConsoleHeaders(response);
+    }
+
+    [Theory]
+    [InlineData("GET", "/", null)]
+    [InlineData("GET", "/", "*/*")]
+    [InlineData("GET", "/", "application/json")]
+    [InlineData("GET", "/", "text/html;q=0, */*")]
+    [InlineData("GET", "/", "text/*")]
+    [InlineData("GET", "/", "not a media type;;")]
+    [InlineData("POST", "/", "text/html")]
+    [InlineData("GET", "/unknown", "text/html")]
+    [InlineData("GET", "//", "text/html")]
+    public async Task Every_other_request_gets_the_answer_of_the_api(string method, string path, string? accept)
+    {
+        await using var factory = CreateFactory();
+        using var client = CreateClient(factory);
+        using var request = new HttpRequestMessage(new HttpMethod(method), new Uri("http://localhost" + path));
+        if (accept is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Accept", accept);
+        }
+
+        using var response = await client.SendAsync(request, Cancel);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancel));
+        Assert.Equal("route.not_found", json.RootElement.GetProperty("code").GetString());
+        Assert.Null(response.Headers.Location);
+    }
+
     // ---- Any path, index.html missing → 503 problem ----------------------------------------------------------
 
     [Theory]
