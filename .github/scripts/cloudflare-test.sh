@@ -121,7 +121,8 @@ echo 'docs' >"$site/llms.txt"
 echo 'x{}' >"$site/a.css"
 echo 'x()' >"$site/a.js"
 printf '\0\1' >"$site/search.pf_index"
-headers() { printf '# The headers\n/*\n  X-Frame-Options: %s\n  X-Content-Type-Options: nosniff\n' "$1" >"$site/_headers"; }
+# The real rules of the site, and one more header for every address.
+headers() { { cat "$root/website/public/_headers" && printf '\n/*\n  X-Frame-Options: %s\n' "$1"; } >"$site/_headers"; }
 headers DENY
 
 reset
@@ -136,8 +137,11 @@ expect_eq "_headers is a module, not a file" "_headers false" "$(look '.versions
 type_at() { curl -sS -o /dev/null -w '%{content_type}' "$CLOUDFLARE_TEST_SITE$1"; }
 expect_eq "markdown" "text/markdown; charset=utf-8" "$(type_at /docs/start.md)"
 expect_eq "text" "text/plain; charset=utf-8" "$(type_at /llms.txt)"
-expect_eq "a page" "text/html; charset=utf-8" "$(type_at /docs/start/)"
-expect_eq "a style sheet" "text/css; charset=utf-8" "$(type_at /a.css)"
+expect_eq "a page, whose charset Cloudflare drops" "text/html" "$(type_at /docs/start/)"
+expect_eq "a style sheet, the same" "text/css" "$(type_at /a.css)"
+expect_eq "a missing page" "text/html" "$(type_at /no-such-page/)"
+expect_eq "a missing page with no last slash" "text/html" "$(type_at /no-such-page)"
+expect_eq "a missing .md address, where the rule goes by the address" "text/markdown; charset=utf-8" "$(type_at /no-such-page.md)"
 expect_eq "a script" "application/javascript" "$(type_at /a.js)"
 expect_eq "an unknown file" "application/octet-stream" "$(type_at /search.pf_index)"
 check_site && ok || bad "the live site after a deploy: $out"
@@ -168,6 +172,17 @@ deploy "$c5" && ok || bad "changed headers: $out"
 expect_eq "changed headers of the same commit" "deployed" "$state_out"
 expect_has "nothing to upload" "0 of them new" "$out"
 check_site && ok || bad "the live site with new headers: $out"
+# What went live on 2026-12-31: only the rule for every address. The rules alone are a new build.
+cp "$site/_headers" "$work/headers"
+sed '/^\/\*\./,/^$/d' "$work/headers" >"$site/_headers"
+deploy "$c5" && ok || bad "no rule for text: $out"
+check_site && bad "text with no charset should fail" || ok
+expect_has "text with no charset" "2 of 12 answers of the live site are wrong" "$out"
+cp "$work/headers" "$site/_headers"
+deploy "$c5" && ok || bad "the rules for text: $out"
+expect_eq "only the rules for text changed" "deployed" "$state_out"
+expect_has "the rules for text, nothing to upload" "0 of them new" "$out"
+check_site && ok || bad "the live site with the rules for text: $out"
 
 # A new content type and a new routing setting are a new build too: a copy of the scripts with one line changed.
 changed_script() { # name, sed expression, files to upload
@@ -182,8 +197,8 @@ changed_script() { # name, sed expression, files to upload
   expect_has "$1, what goes up" "$3 of them new" "$out"
 }
 real_scripts="$scripts"
-changed_script "a new content type" 's#"text/plain; charset=utf-8"#"text/plain; charset=utf-16"#' 1
-expect_eq "Cloudflare serves the new type" "text/plain; charset=utf-16" "$(type_at /llms.txt)"
+changed_script "a new content type" 's#"application/javascript"#"text/javascript"#' 1
+expect_eq "Cloudflare serves the new type" "text/javascript" "$(type_at /a.js)"
 changed_script "a new routing setting" 's/"404-page"/"none"/' 0
 
 # Records that cannot be ordered: only main's tip goes on.
@@ -224,6 +239,7 @@ refuses_site() { # name, wanted text; $site is a copy that was spoiled
 }
 reset
 for name in index.html 404.html _headers; do copy; rm "${site:?}/${name:?}"; refuses_site "no $name" "no $name"; done
+copy; echo '<h1>é</h1>' >"$site/page.html"; refuses_site "a page that does not name its charset" "page.html does not name its charset"
 copy; ln -s /etc/hosts "$site/hosts"; refuses_site "a link" "a link or a hidden file"
 copy; ln -s /etc "$site/etc"; refuses_site "a linked folder" "a link or a hidden file"
 copy; echo x >"$site/.env"; refuses_site "a hidden file" "a link or a hidden file"
@@ -244,10 +260,16 @@ wrong_site() { # name, wanted text, jq filter
 wrong_site "a page with other bytes" "/docs/start/ is not the page that was built" '.control.wrong = {"/docs/start/index.html": "bytes"}'
 wrong_site "a page with a space in its name" "/docs/a%20b/ is not the page" '.control.wrong = {"/docs/a b/index.html": "bytes"}'
 wrong_site "a page that is down" "/page answers 500, not 200" '.control.wrong = {"/page.html": "status"}'
-wrong_site "a wrong type" "llms.txt has the type application/octet-stream" '.control.wrong = {"/llms.txt": "type"}'
+wrong_site "a wrong type" "llms.txt has the type application/octet-stream" '.control.wrong = {"/llms.txt": "application/octet-stream"}'
+wrong_site "a page in another charset" "/page has the type text/html; charset=iso-8859-1" '.control.wrong = {"/page.html": "text/html; charset=iso-8859-1"}'
+wrong_site "Markdown with no charset" "/docs/start.md has the type text/markdown, not text/markdown; charset=utf-8" '.control.wrong = {"/docs/start.md": "text/markdown"}'
+wrong_site "text with a charset twice" "llms.txt has the type text/plain; charset=utf-8, text/plain" '.control.wrong = {"/llms.txt": "text/plain; charset=utf-8, text/plain; charset=utf-8"}'
 wrong_site "a missing header" "has the header x-frame-options: None" '.control.wrong = {"/index.html": "header"}'
 wrong_site "a missing page that answers 200" "answers 200, not 404" '.control.wrong = {"/404.html": "status"}'
 wrong_site "another 404 page" "is not the page that was built" '.control.wrong = {"/404.html": "bytes"}'
+change '.control.wrong = {"/page.html": "text/html; charset=UTF-8", "/a.css": "text/css;charset=\"utf-8\""}'
+check_site && ok || bad "a page and a style sheet that come with their charset: $out"
+change '.control = {}'
 wrong_site "www" "answers 302" '.control.www = 302'
 : >"$fake/log"
 check_site && ok || bad "the live check after the faults: $out"

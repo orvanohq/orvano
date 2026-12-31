@@ -4,3 +4,11 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
+
+# Cloudflare drops the charset of a type, so text that cannot name its own gets it here (spec 0103). A rule goes by the
+# address, not by the file: a missing address with such an ending has this type on its 404 page too.
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+
+/*.txt
+  Content-Type: text/plain; charset=utf-8

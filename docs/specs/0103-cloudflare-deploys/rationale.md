@@ -67,6 +67,20 @@ Cloudflare's permissions changed in 2026. A token can now be limited to one Work
 
 For redirects there is no such narrow scope. The permission covers all single redirects of the domain. Cloudflare's token form calls it *Dynamic URL Redirects*, and its docs use that name and *Single Redirect* for the same thing. *Edit* alone also covers the read the script does first: for `GET /zones/{zone_id}/rulesets/phases/{phase_name}/entrypoint` Cloudflare asks for "at least one of" a list that has *Dynamic URL Redirects Write* and *Dynamic URL Redirects Read* as separate entries, and its API schema lists the same. (The docs say *Write* where the form says *Edit*.) The script therefore sends one rule and compares the rest afterwards, and the token sits behind the tag rule that already protects releases.
 
+## The charset, after the first deploy
+
+The first real run on 2026-12-31 published the site, and its live check was red: 303 of 494 answers had their type without the charset. Every file was the right one, and the security headers were right.
+
+| Choice | Why, or why not |
+|---|---|
+| **Rules in `_headers` for `.md` and `.txt`, the bare type accepted for pages and style sheets** (chosen) | These two are what specs 0085 and 0099 ask for, and they have no other way to say their charset. All 138 pages have a `<meta charset>` in their first 1024 bytes, and a style sheet takes the encoding of the page that asks for it. |
+| Rules for pages and style sheets too | Pages answer at addresses with no ending, so this takes more rules that must never overlap, and nobody gains anything. |
+| Accept the bare type everywhere | A browser may then show a Markdown page's quotes and dashes as garbage, which is the item that was owed. |
+| A rule per file | Over Cloudflare's limit of 100 rules. |
+| A Worker script that sets the type | Code and its cost for every request, only for the type of a missing `.md` address. |
+
+Cloudflare's own published parser and matcher, run over the built site, give all 158 text files their charset, leave every other type alone and report no rule as invalid.
+
 ## The cross check
 
 Another model read the draft before anything was built and found twelve points. Eleven changed the spec: when the live check runs, which values of a ruleset Cloudflare raises itself, a switched off rule, the user agent, a rerun that undoes a link pointed back by hand (`INSTALL_LINK_SKIP`), how files map to addresses, GitHub's run list being a moment behind, how the digest is made, the exact calls and why a patch from the newest version is safe, the facts about the workflow, environments GitHub makes by itself, and the texts and tests that said no other job reads a secret. One was wrong: Cloudflare allows 1000 bytes for a version's message, not 100, so the record fits.
@@ -97,5 +111,7 @@ On 2026-12-30, from the outside and without any credential:
 - View a ruleset, with the permissions it takes (read on 2026-12-31): https://developers.cloudflare.com/ruleset-engine/rulesets-api/view/
 - Update a rule, with the permissions it takes (read on 2026-12-31): https://developers.cloudflare.com/ruleset-engine/rulesets-api/update-rule/
 - Cloudflare's API schema (read on 2026-12-31): https://github.com/cloudflare/api-schemas
+- The dropped charset (read on 2026-12-31): https://github.com/cloudflare/workers-sdk/issues/9599
+- How rules match and join, in Cloudflare's code (read on 2026-12-31): https://github.com/cloudflare/workers-sdk/tree/main/packages/workers-shared
 - Update a rule: https://developers.cloudflare.com/ruleset-engine/rulesets-api/update-rule/
 - GitHub, `workflow_run`: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run

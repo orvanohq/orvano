@@ -184,7 +184,7 @@ Spec [0103](../specs/0103-cloudflare-deploys/index.md) · code in `.github/workf
   - [x] Tokens, tests, the runbook and the threat model (AC-12 to AC-17)
 - [x] Verify it: `/check verify cloudflare deploys`, everything that can run without the tokens; the open boxes in [verify.md](../specs/0103-cloudflare-deploys/verify.md) need them
 - [x] Test it: `/test cloudflare deploys` (`.github/scripts/cloudflare-test.sh`)
-- [ ] Turn it on (the maintainer): the two tokens, environments and secrets of `RELEASING.md`, then the merge. Both environments and the website secrets are there since 2026-12-31; the install link token is left
+- [ ] Turn it on (the maintainer): the two tokens, environments and secrets of `RELEASING.md`, then the merge. Done on 2026-12-31, and the first run published the site. Left: `Check the live site` green with the charset rules, and the first release that moves the link
 
 ### 101. Gate: v1.0 release · needs a decision
 The gate that closes Phase 3: the public self hosted release.

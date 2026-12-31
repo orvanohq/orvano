@@ -188,7 +188,7 @@ Tracer Bullet: the thinnest end to end thread first (one plugin build, one page 
 
 ## Follow-up
 
-- [x] The docs deploy (built by spec [0103](../0103-cloudflare-deploys/index.md), AC-5 and AC-6, which also checks it live after every deploy): serve `.md` as `text/markdown; charset=utf-8` and `.txt` as `text/plain; charset=utf-8` on the live host, and confirm `https://orvano.dev/llms.txt` after the first deploy.
+- [ ] The docs deploy (built by spec [0103](../0103-cloudflare-deploys/index.md), AC-5 and AC-6, which also checks it live after every deploy): serve `.md` as `text/markdown; charset=utf-8` and `.txt` as `text/plain; charset=utf-8` on the live host, and confirm `https://orvano.dev/llms.txt` after the first deploy. The first deploy on 2026-12-31 answered with no charset, because Cloudflare drops it. Rules in `_headers` set it now; this closes when the live site shows it.
 - [x] A visible "View as Markdown" link on each page: spec 0099, AC-4.
 - [ ] When `starlight-llms-txt` ships per page Markdown itself (its issue 28), drop the route's deep import in favour of it.
 - [ ] Report the doubled empty code lines to `starlight-llms-txt` with the patch as the fix, and drop `patches/starlight-llms-txt@0.12.0.patch` once a release carries it.
