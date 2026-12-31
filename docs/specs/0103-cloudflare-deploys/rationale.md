@@ -65,7 +65,7 @@ Option 1 wins because of one rule: a job that installs packages must not hold a 
 
 Cloudflare's permissions changed in 2026. A token can now be limited to one Worker with the role *Editor*, which can deploy it and cannot delete it, and changing a domain or route needs a second permission that this token does not have. So the wish that a deploy must not drop a domain is enforced by Cloudflare and not only by our code. The older permission *Workers Scripts: Edit* covers every Worker of the account.
 
-For redirects there is no such narrow scope. The permission covers all single redirects of the domain. The script therefore sends one rule and compares the rest afterwards, and the token sits behind the tag rule that already protects releases.
+For redirects there is no such narrow scope. The permission covers all single redirects of the domain. Cloudflare's token form calls it *Dynamic URL Redirects*, and its docs use that name and *Single Redirect* for the same thing. *Edit* alone also covers the read the script does first: for `GET /zones/{zone_id}/rulesets/phases/{phase_name}/entrypoint` Cloudflare asks for "at least one of" a list that has *Dynamic URL Redirects Write* and *Dynamic URL Redirects Read* as separate entries, and its API schema lists the same. (The docs say *Write* where the form says *Edit*.) The script therefore sends one rule and compares the rest afterwards, and the token sits behind the tag rule that already protects releases.
 
 ## The cross check
 
@@ -93,5 +93,9 @@ On 2026-12-30, from the outside and without any credential:
 - Patch the latest Worker version: https://developers.cloudflare.com/api/workers/versions/latest/methods/edit/
 - Headers for static assets: https://developers.cloudflare.com/workers/static-assets/headers/
 - Redirect rules by API: https://developers.cloudflare.com/rules/url-forwarding/single-redirects/create-api/
+- API token permissions (read on 2026-12-31): https://developers.cloudflare.com/fundamentals/api/reference/permissions/
+- View a ruleset, with the permissions it takes (read on 2026-12-31): https://developers.cloudflare.com/ruleset-engine/rulesets-api/view/
+- Update a rule, with the permissions it takes (read on 2026-12-31): https://developers.cloudflare.com/ruleset-engine/rulesets-api/update-rule/
+- Cloudflare's API schema (read on 2026-12-31): https://github.com/cloudflare/api-schemas
 - Update a rule: https://developers.cloudflare.com/ruleset-engine/rulesets-api/update-rule/
 - GitHub, `workflow_run`: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run

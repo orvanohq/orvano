@@ -7,7 +7,7 @@ Four runs back these steps.
 - **L** (live, read only): the two `check` commands against `orvano.dev` and `get.orvano.dev`. They need no token and change nothing.
 - **S** (suite): `.github/scripts/release-test.sh`, `ThreatModelDriftTests`, `actionlint`, `shellcheck`.
 
-Verified 2026-12-30. No call was made to Cloudflare's API, because the tokens do not exist yet. A box that is still open names who can close it.
+Verified 2026-12-30. No call was made to Cloudflare's API, because the tokens did not exist yet. A box that is still open names who can close it.
 
 ## The site
 
@@ -32,7 +32,7 @@ Verified 2026-12-30. No call was made to Cloudflare's API, because the tokens do
 
 ## Tokens and words
 
-- [ ] The two tokens and environments are made as `RELEASING.md`, one time setup, steps 14 and 16 say, and `release-ready.sh all` has no `later:` line about them → AC-12 (the maintainer)
+- [ ] The two tokens and environments are made as `RELEASING.md`, one time setup, steps 14 and 16 say, and `release-ready.sh all` has no `later:` line about them → AC-12 (the maintainer). On 2026-12-31 both environments have their rules (`website`: branch `main`; `install-link`: tag `v*`) and `website` has its two secrets; the two secrets of `install-link` are still missing
 - [x] One step per workflow reads the secrets, its job installs nothing, and a token goes to no other host, follows no redirect and reaches no output → AC-13 (T, S)
 - [x] No secret: green with a warning that names the step. Half of them or a refused token: red, and says which → AC-14 (T)
 - [x] `release-ready.sh all` on the real repository says `later:` for both environments and `ready`; one that is open to other branches or tags is refused → AC-15 (S, and run by hand)

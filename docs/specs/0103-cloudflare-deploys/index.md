@@ -32,7 +32,7 @@ Two steps were done by hand in the Cloudflare dashboard: uploading the docs site
 - **AC-11**: Then a step with no token checks that `https://get.orvano.dev` serves `ORVANO_INSTALL_VERSION="<version>"` with the checksum from the release's `SHA256SUMS`, asking again for up to three minutes.
 
 *Tokens*
-- **AC-12**: Two tokens in two GitHub environments. `website` (only the branch `main`): an account token for the Worker `orvano-website` alone with *Individual Workers: Editor*. `install-link` (only tags `v*`): an account token for the domain `orvano.dev` alone with *Single Redirect: Edit*. The account ID and the zone ID are environment secrets too, so they are masked in the public logs.
+- **AC-12**: Two tokens in two GitHub environments. `website` (only the branch `main`): an account token for the Worker `orvano-website` alone with *Individual Workers: Editor*. `install-link` (only tags `v*`): an account token for the domain `orvano.dev` alone with *Dynamic URL Redirects: Edit* (group *Rules & Configuration*; Cloudflare's docs also call it *Single Redirect*). The account ID and the zone ID are environment secrets too, so they are masked in the public logs.
 - **AC-13**: Only one step per workflow reads the secrets. Its job installs and builds nothing, runs only scripts of this repository with the runner's Python, and gets the build as an artifact. No pull request, fork or dry run reaches it. A token goes only to `https://api.cloudflare.com`, never through a redirect, and never into a log or an error text.
 - **AC-14**: With neither of its two secrets set, each job ends green with a warning that names the step of `RELEASING.md` and changes nothing. With only one of them set, or a token Cloudflare refuses, it fails and says which.
 
@@ -203,7 +203,8 @@ Tracer Bullet: the site end to end first, then the link, then the words around t
 
 ## Follow-up
 
-- [ ] The maintainer: create both tokens, both environments and the four secrets (`RELEASING.md`, one time setup, steps 14 and 16), then merge.
+- [x] The maintainer: create both environments with their rules, and the website token with its two secrets (`RELEASING.md`, one time setup, steps 14 and 16). Done on 2026-12-31.
+- [ ] The maintainer: create the install link token and its two secrets (step 14), then merge.
 - [ ] The maintainer: look at the API tokens in the Cloudflare account. A deployment made with Wrangler about two months ago shows that an older token may still work. Delete it if nothing uses it.
 - [ ] Renew both tokens before they expire after one year.
 
