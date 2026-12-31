@@ -7,6 +7,8 @@ import Sample from "@/components/Sample.astro";
 
 The [Rows API](/docs/database/rows/) takes plain strings: a table name, a `filter`, a `select`. Typed queries put a builder on top of it. You generate a types file from your project's tables, hand it to the client, and from then on a misspelt column, a wrong value type or a select that names a missing field fails to compile instead of failing at run time.
 
+In TypeScript, something has to do that check. Your editor does it while you type, but Node, Bun, Deno's `run` and most bundlers drop the types without reading them. Run `npx tsc --noEmit` before you ship, and in CI. [Build your first app](/docs/start/first-app/#5-check-the-types) sets it up from nothing. Dart and C# check the types on every build.
+
 ## Generate the types
 
 ```bash

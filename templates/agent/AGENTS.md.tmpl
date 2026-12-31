@@ -11,7 +11,7 @@ This app's backend is [Orvano](https://orvano.dev), a self hosted backend: auth,
 ### Changing the backend
 
 1. Edit `orvano.json`, or add a migration with `orvano db migrate new <name>`.
-2. Run `orvano plan` to see what would change, then `orvano apply`.
+2. Run `orvano plan` and show the person what would change. Once they agree, run `orvano apply --yes`: without a terminal the CLI cannot ask, so without `--yes` it changes nothing.
 3. After a schema change, regenerate the types: `orvano types --lang ts` or `orvano types --lang dart`.
 
 ### The MCP server

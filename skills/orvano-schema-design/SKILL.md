@@ -55,7 +55,7 @@ Migration files live in `orvano/migrations/` and are applied in name order. Comm
 orvano db migrate new add_posts
 orvano db migrate status
 orvano db migrate up --dry-run
-orvano db migrate up
+orvano db migrate up --yes
 ```
 
 `new` writes an empty file such as `orvano/migrations/20261208120000_add_posts.json`. Fill in the operations exactly as the API takes them:
@@ -104,10 +104,12 @@ orvano db migrate up
 }
 ```
 
-`up` checks every pending file first, shows what it will do, asks, then plans and applies each file in order. It stops at the first failure; the files before it stay applied. A drop needs each dropped name (a table, or table and column joined by a dot) named on the command line; without it `up` stops before applying anything (exit code `8`) and prints the exact command:
+`up` checks every pending file first, shows what it will do, then plans and applies each file in order. It stops at the first failure; the files before it stay applied. In a person's terminal it asks first. You run it without one, so it applies nothing without `--yes` (exit code `8`): show the person what the dry run prints, and add `--yes` once they agree. The commands use the database `default` unless you pass `--database <name>`.
+
+A drop also needs each dropped name (a table, or table and column joined by a dot) named on the command line; without it `up` stops before applying anything (exit code `8`) and prints the exact command:
 
 ```bash
-orvano db migrate up --confirm old_posts --confirm users.nickname
+orvano db migrate up --yes --confirm old_posts --confirm users.nickname
 ```
 
 With an agent token, `up` stops at a drop and leaves it on the console's Approvals page; pass `--reason` to say why. When someone applied a migration in the console that your folder lacks, `orvano db pull` writes it into `orvano/migrations/`.

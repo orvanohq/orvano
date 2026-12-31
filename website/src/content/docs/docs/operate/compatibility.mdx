@@ -50,7 +50,13 @@ From v1.0 on, version numbers follow semantic versioning, and this page will say
 
 ## Breaking changes
 
-What a beta broke, and what you change, newest first. No beta has broken anything so far.
+What a beta broke, and what you change, newest first. A version that is not on the [releases page](https://github.com/orvanohq/orvano/releases) yet is what comes next.
+
+### From 0.3.0-beta.1 to 0.3.0-beta.2
+
+**`orvano db migrate up` and `orvano apply` no longer run without a yes.** In `0.3.0-beta.1`, a run with no terminal (a script, a CI job, a coding agent) applied its changes without asking, unless they deleted data. From `0.3.0-beta.2` on, such a run without `--yes` applies nothing: it prints what would change and exits `8` with `cli.confirmation_required`, and its hint is the exact command to run. A change that deletes data needs its `--confirm <name>` as well, and `--confirm` alone is not a yes.
+
+**What to change:** add `--yes` to `orvano db migrate up` and `orvano apply` wherever a script, a CI job or an agent runs them. `0.3.0-beta.1` takes the flag too, so you can do it before you upgrade. Nothing changes for you in a terminal, where the command asks as before.
 
 ## Upgrade in this order
 

@@ -235,8 +235,10 @@ Set the rule in `orvano.json` and apply it with a person's login, or ask the per
 
 ```bash
 orvano plan
-orvano apply
+orvano apply --yes
 ```
+
+Show the person the plan first; `--yes` stands for their answer, since the CLI cannot ask when you run it.
 
 Apps call a function over plain HTTP on `https://orvano.example.com/fn/<project id>/<name>` and any path below it, or through the invoke method. A user sends their access token in `Authorization`; Orvano never reads a cookie there. Browsers may call `/fn` only from the origins of the project's `web` platforms.
 
