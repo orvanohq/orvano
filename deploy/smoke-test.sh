@@ -7,7 +7,7 @@
 # never on 80 and 443, so it runs beside a stack or anything else that holds those; curl reaches https://localhost
 # through them with --connect-to. A check still proves compose.yaml itself publishes 80/tcp, 443/tcp and 443/udp.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054, AC-17 of spec 0055 and AC-2, AC-3, AC-5, AC-6, AC-7 and AC-16 of spec 0060, AC-14 of spec 0065, AC-14 of spec 0076 and AC-13 and AC-14 of spec 0083. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054, AC-17 of spec 0055 and AC-2, AC-3, AC-5, AC-6, AC-7 and AC-16 of spec 0060, AC-14 of spec 0065, AC-14 of spec 0076, AC-13 and AC-14 of spec 0083 and AC-8 to AC-10 of spec 0104. Waits are poll loops with a deadline, never fixed sleeps.
 #
 # Pull mode (spec 0029, AC-5): with ORVANO_SMOKE_IMAGE_TAG set, it runs the published images of that tag from
 # ghcr.io/orvanohq instead of building them, and never reads compose.build.yaml. The release workflow uses it on the
@@ -258,6 +258,11 @@ done
 volumes_state="$(compose ps --all --format json caddy-volumes | jq -rs '.[0] | "\(.State) \(.ExitCode)"')"
 [[ "$volumes_state" == "exited 0" ]] || fail "the one shot service caddy-volumes is '$volumes_state'"
 pass "caddy-volumes ended with code 0"
+# Spec 0104, AC-10: a first start on an empty database looks like the healthy one it is.
+first_errors="$(compose logs --no-log-prefix --no-color orvano | jq -nR '[inputs | select(length > 0) | fromjson? | select(.LogLevel == "Error" or .LogLevel == "Critical")] | length')"
+[[ "$first_errors" == 0 ]] || fail "orvano logged $first_errors errors on its first start"
+if compose logs --no-log-prefix --no-color postgres | grep -F 'ERROR:'; then fail "Postgres logged an error on the first start"; fi
+pass "the first start logged no error, in orvano or in Postgres"
 caddy_ports
 pass "caddy is on 127.0.0.1:$HTTP_PORT (80) and 127.0.0.1:$HTTPS_PORT (443) for this run"
 
@@ -340,9 +345,10 @@ pass "HTTP redirects to HTTPS ($redirect)"
 # ---------------------------------------------------------------------------------------------------------
 step "Spec 0003, AC-1, AC-2 and AC-4: the console through Caddy"
 # GET through Caddy, keeping headers and body apart. Prints the status code.
-console_get() { # path
+console_get() { # path, extra curl arguments...
+  local path="$1"; shift
   curl -sS --max-time 10 --cacert "$ROOT_CERT" --connect-to "localhost:443:127.0.0.1:$HTTPS_PORT" \
-    -D "$WORK/console.headers" -o "$WORK/console.body" -w '%{http_code}' "https://localhost$1" || true
+    -D "$WORK/console.headers" -o "$WORK/console.body" -w '%{http_code}' "$@" "https://localhost$path" || true
 }
 header_value() { # name; from the last console_get
   grep -i "^$1:" "$WORK/console.headers" | head -n1 | cut -d: -f2- | tr -d '\r' | sed 's/^ *//'
@@ -359,6 +365,12 @@ expect_console_headers() { # path, expected Cache-Control
 grep -q '<title>Projects · Orvano</title>' "$WORK/console.body" || fail "/console/ has no 'Projects · Orvano' title"
 expect_console_headers /console/ no-cache
 pass "GET /console/ -> 200, title 'Projects · Orvano', security headers, no-cache"
+
+# Spec 0104, AC-8: the plain address sends a browser to the console, and curl's own Accept (*/*) still gets the API.
+[[ "$(console_get / -H 'Accept: text/html,*/*;q=0.8')" == 302 ]] || fail "GET / from a browser did not redirect"
+[[ "$(header_value Location)" == /console/ ]] || fail "GET / redirects to '$(header_value Location)'"
+[[ "$(console_get /)" == 404 && "$(jq -r .code "$WORK/console.body")" == route.not_found ]] || fail "GET / with Accept */* is no longer the API's 404"
+pass "GET / -> 302 /console/ for a browser, 404 route.not_found for an API client"
 
 [[ "$(console_get /console)" == 308 ]] || fail "GET /console did not redirect with 308"
 [[ "$(header_value Location)" == /console/ ]] || fail "GET /console redirects to '$(header_value Location)'"
@@ -772,6 +784,11 @@ poll_until 30000 "the site on https://shop.example.test" custom_up
 [[ "$(custom_get '/sites/tls/ask?domain=shop.example.test')" == "404 " ]] \
   || fail "the TLS ask answered on the custom domain: '$(custom_get '/sites/tls/ask?domain=shop.example.test')'"
 custom_get / >/dev/null
+# Spec 0104, AC-9: a browser on a site or a custom domain gets the site, never the console.
+for host in smoke.sites.localhost shop.example.test; do
+  [[ "$(curl -sS --max-time 20 --cacert "$ROOT_CERT" --connect-to "$host:443:127.0.0.1:$HTTPS_PORT" -H 'Accept: text/html' \
+    -o /dev/null -w '%{http_code} %{redirect_url}' "https://$host/")" == "200 " ]] || fail "a browser on https://$host/ did not get the site"
+done
 if grep -qi '^set-cookie:' "$WORK/custom.headers"; then fail "the custom domain answer sets a cookie: $(cat "$WORK/custom.headers")"; fi
 [[ "$(curl -sS --max-time 10 --connect-to "shop.example.test:80:127.0.0.1:$HTTP_PORT" -o /dev/null -w '%{http_code} %{redirect_url}' \
   http://shop.example.test/a?b=1)" == "308 https://shop.example.test/a?b=1" ]] || fail "plain HTTP on the custom domain did not redirect"

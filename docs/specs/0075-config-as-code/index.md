@@ -3,6 +3,8 @@
 **Date**: 2026-12-14
 **Status**: Accepted
 
+> Amended 2026-12-30 by [spec 0104](../0104-first-app-fixes/index.md): AC-14: not interactive, `apply` needs `--yes` for every plan in which this caller changes something, not only for a delete or an approval request. The plan shows what each migration file changes, and its document gains `migrations.pending[].changes` and `migrations.closed_tables`. The digest is unchanged.
+
 ## Summary
 
 A project's setup lives in two places in your repo: `orvano.json` (auth settings, platforms, buckets, room rules, email topics and templates, functions with their triggers, secret names and webhooks) and `orvano/migrations/` (the tables, as the full history of planned migrations). `orvano plan` reads both, reads the linked project through the ordinary `/v1` endpoints, and shows what would change; `orvano apply` makes those changes in a fixed order through the same endpoints, so every role, scope, agent and approval check of the API still applies. `orvano pull` and `orvano db pull` turn a project made by clicking into those files, and applying them to an empty project gives the same setup. No secret value is ever in the file, and an agent token never deletes anything or changes a rule itself: it asks for an approval or leaves the change for a person.

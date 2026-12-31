@@ -15,6 +15,8 @@
 
 > Amended 2026-12-14 by [spec 0074](../0074-console-on-vite/index.md): the console runs on Vite and React Router instead of Next.js. The HTTP surface is unchanged except that the immutable files live under `/console/assets/` (not `/console/_next/static/`), and there are no route data `.txt` files: the smoke test checks a page's own title instead (`/console/project/logs/`, `Logs · Orvano`). Each page's HTML copy and title come from `src/router/pages.ts`; the not found page is the router's `*` route plus `404.html`. The favicon is `public/icon.svg`, `globals.css` is `src/styles/globals.css`, fonts load in `src/main.tsx`, and next-themes gives way to the console's own `ThemeProvider` (same storage key, values and behaviour) with the theme script inline in every HTML file. Route changes announce the page title, focus its `h1` and reset or restore the scroll, as Next.js did.
 
+> Amended 2026-12-30 by [spec 0104](../0104-first-app-fixes/index.md): `GET` and `HEAD` of the plain address `/` answer `302` to `/console/` when `Accept` names `text/html`. Everything else outside `/console` is as it was, and no site, custom domain or function domain host answers it.
+
 ## Summary
 
 This spec designs the empty dashboard that every later console page plugs into. The `orvano` host serves the console's static files at `/console`. The design tokens (the named colours, sizes and fonts in `docs/design/design-system/`) are generated into the console's CSS and mapped onto shadcn/ui. The app shell (left rail, top bar, theme menu) works in light and dark, and six base components are built and checked for keyboard use and contrast. Nothing here calls the API yet. Each service page is a stub that a later feature replaces.
