@@ -79,7 +79,7 @@ The .NET side of Orvano: the `orvano` host (API, realtime, worker, scheduler, MC
 | `tests/Orvano.ArchitectureTests/OwnerDataSourceAllowListTests.cs` | The short list of files allowed to use the owner login |
 | `src/Orvano.Infrastructure/Database/ProjectSqlLogin.cs`, `tests/Orvano.ArchitectureTests/ProjectSqlLoginAllowListTests.cs` | Each project's SQL console login (spec 0039): `prj_<s>_sql`, created with the project's roles, its grants, role settings and the `orvano_console_read` policy on every table (`EnsureTablesAsync`, called by every migration apply and the startup repair), the password derived and set on first use under an advisory lock; who may name it |
 | `src/Orvano.AppHost/AppHost.cs` | Contributor orchestration: Postgres 17, `orvano`, `orvano-executor`, and the console dev server as the `console` resource |
-| `src/Orvano.Host/ConsoleFiles/` | Serves the console export at `/console` (redirects, 404 page, 503 `console.not_built`, headers, caching); folder from `Console:RootPath` |
+| `src/Orvano.Host/ConsoleFiles/` | Serves the console export at `/console` (redirects, 404 page, 503 `console.not_built`, headers, caching); folder from `Console:RootPath`. It also sends a browser (`Accept` names `text/html`) from the plain address `/` to `/console/`, after every host branch has left (spec 0104) |
 | `tests/Orvano.ArchitectureTests/ReferenceRules.cs` | The project reference rules from spec 0001, as code |
 | `tests/Orvano.IntegrationTests/` | Starts `Orvano.Host` in memory (`WebApplicationFactory`) against Testcontainers Postgres |
 | `tests/Orvano.IntegrationTests/Support/ApiTestHost.cs`, `ProbeEndpoints.cs` | The host with test only endpoints under `/v1/test/`, a caller set from `X-Test-Actor` with the role in `X-Test-Role` (`viewer`, `developer`, `admin` by default, or `none` for no membership), a peer address from `X-Test-Peer`, and high rate limits by default |
@@ -204,6 +204,7 @@ deploy/build-runtimes.sh orvano-dev   # once, before building functions through 
 
 ## Gotchas
 
+- EF Core reads a schema's history table before it makes it, which on an empty database is an Error line here and an `ERROR` in Postgres. `MigrationRunner` therefore makes a missing one first through `IHistoryRepository` (spec 0104). Never lower a log level instead: a migration that fails must stay loud.
 - `Orvano.AppHost.csproj` carries the Aspire version in its `Sdk` attribute; keep it equal to `AspireVersion` in `Directory.Packages.props`. Aspire stays on major 13 (17.0 exists; it makes the Aspire CLI mandatory).
 - The AppHost has the Aspire CLI bundle on: `dotnet run` uses an `aspire` on PATH, or fetches the matching CLI through `dnx`.
 - xunit.v3 4.x runs only on Microsoft.Testing.Platform (`global.json` sets the runner), so `dotnet test` needs `--solution`, not a positional `.slnx`.
@@ -337,6 +338,7 @@ MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 - [0095 Upgrades and update notice](../docs/specs/0095-upgrades-update-notice/index.md): `UpdateChecker`, `update.get_status`, `MigrationPath`, `instance status` and `instance migrate`, `pre_upgrade` backups and `Updates:`
 - [0094 Multiple databases](../docs/specs/0094-multiple-databases/index.md): `db_meta.databases`, `DatabaseDirectory`, `/v1/databases` and `/v1/db/{database}/`, per database schemas and SQL logins, `database_delete` and `Database:Databases:`
 - [0102 Public beta](../docs/specs/0102-public-beta/index.md): the frozen migrations (`release-freeze.sh`, `MigrationFingerprintTests`) and the images `docker-guard` lets the executor pull
+- [0104 First app fixes](../docs/specs/0104-first-app-fixes/index.md): the plain address, and a first start with no Error line (`DatabaseStartupTests` reads Orvano's and Postgres's log)
 - [0101 Security follow-ups](../docs/specs/0101-security-follow-ups/index.md): the credential memory of `RejectionLimiter`, `ProxyHosts`, `SandboxSource`, `OwnAddresses`, the fair `TransformGate`, `docker-guard` and the build disk watch
 - [0056 Email templates, scheduling and log](../docs/specs/0056-email-templates-scheduling-log/index.md): app email templates, `send_at` and cancel, `SendDispatch` with `IActorStanding`, the send log and `RecipientRedaction`
 
