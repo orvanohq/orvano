@@ -4,7 +4,7 @@ Five runs back these steps.
 
 - **G** (guide): the whole first app guide with no terminal, against a real server on a fresh Postgres, once with the published CLI `0.3.0-beta.1` and once with the native CLI of this change.
 - **P** (prompt): the native CLI in a real pseudo terminal, answered by a script.
-- **C** (Compose): `deploy/smoke-test.sh`, the images of this change behind the shipped Caddyfile. It runs in CI's Compose smoke test: on the machine of the other runs, Docker could not download what the Caddy image needs.
+- **C** (Compose): `deploy/smoke-test.sh`, the images of this change behind the shipped Caddyfile.
 - **T** (tests): the CLI's unit and integration tests, the server's integration tests on Postgres 17, the docs site's own tests.
 - **S** (suite): `contract export --check`, `Orvano.SdkGen -- generate --check`, `beta-texts.py --check`, `release-test.sh`, the architecture tests.
 
@@ -35,7 +35,7 @@ Verified 2026-12-30. A box that is still open names who can close it.
 - [x] A site, a preview, an unknown site name and a custom domain never answer the redirect → AC-9 (T)
 - [x] A first start on an empty Postgres logs no Error in Orvano and no `ERROR` in Postgres; without the fix the same test fails → AC-10 (T)
 - [x] A start that stopped after the empty history table begins again; the refusals of `MigrationPath` hold → AC-10 (T)
-- [ ] Through Caddy on Compose: the plain address of the instance, a site and a custom domain, and a first start with no error in either log → AC-8, AC-9, AC-10 (C, in the pull request's CI)
+- [x] Through Caddy on Compose: the plain address of the instance, a site and a custom domain, and a first start with no error in either log → AC-8, AC-9, AC-10 (C)
 
 ## The docs
 
