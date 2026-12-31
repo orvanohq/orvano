@@ -49,6 +49,12 @@ internal sealed class ConfigPlan : IDisposable
 
     public bool HasWork => Changes.Count > 0 || Migrations.Any(m => m.Pending.Count > 0);
 
+    /// <summary>Whether a run changes anything itself, so it needs a yes (spec 0104, AC-3): not when all of it is left for a person.</summary>
+    public bool NeedsYes => Pending.Count > 0 || Changes.Any(c => c.Who != Who.Person);
+
+    /// <summary>The tables the pending files create that no app user can see, as the text names them (spec 0104, AC-7).</summary>
+    public IReadOnlyList<string> ClosedNames => [.. Migrations.SelectMany(m => m.ClosedTables.Select(m.Named))];
+
     public IEnumerable<ConfigChange> Refused => Changes.Where(c => c.Refused is not null);
 
     /// <summary>Every name the run needs confirmed: deletes the caller sends and the migrations' drops.</summary>
@@ -69,6 +75,7 @@ internal sealed class ConfigPlan : IDisposable
                 ["database"] = p.Database.Database,
                 ["file"] = p.File.File.File,
                 ["operations"] = p.File.File.Operations.Count,
+                ["changes"] = new JsonArray([.. p.Database.ChangesOf(p.File).Select(c => (JsonNode)new JsonObject { ["sign"] = c.Sign, ["text"] = c.Text })]),
                 ["sha256"] = p.Database.PendingHashes[p.File.File.File],
             })]),
             ["not_in_files"] = new JsonArray([.. NotInFiles.Select(n => (JsonNode)new JsonObject
@@ -85,6 +92,7 @@ internal sealed class ConfigPlan : IDisposable
                 ["database"] = m.Database, ["file"] = w.File, ["operation"] = w.Operation, ["kind"] = w.Kind, ["target"] = w.Target, ["message"] = w.Message,
             }))]),
             ["confirm"] = new JsonArray([.. MigrationConfirm.Select(n => (JsonNode)n)]),
+            ["closed_tables"] = new JsonArray([.. Migrations.SelectMany(m => m.ClosedTables.Select(t => (JsonNode)new JsonObject { ["database"] = m.Database, ["table"] = t }))]),
             ["refused"] = CheckRefusals.FirstOrDefault()?.DeepClone(),
         };
 
@@ -165,6 +173,10 @@ internal sealed class ConfigPlan : IDisposable
                 foreach (var file in database.Pending)
                 {
                     yield return $"    {database.Shown(file.File.File)} ({file.File.Operations.Count} operation{(file.File.Operations.Count == 1 ? "" : "s")})";
+                    foreach (var change in database.ChangesOf(file))
+                    {
+                        yield return $"      {change.Sign} {change.Text}";
+                    }
                 }
 
                 if (database.Check is { Sql.Count: > 0 } check)
@@ -172,7 +184,7 @@ internal sealed class ConfigPlan : IDisposable
                     yield return $"    Checked{database.Of}: {check.Sql.Count} SQL statement{(check.Sql.Count == 1 ? "" : "s")}.";
                     foreach (var warning in check.Warnings)
                     {
-                        yield return $"    Warning: {database.Shown(warning.File)}, operation {warning.Operation}: {warning.Message}";
+                        yield return $"    Warning: {database.Shown(warning.File)}, operation {warning.Operation}: {MigrationChanges.Clean(warning.Message)}";
                     }
                 }
                 else if (database.CheckRefused is { } refused)
@@ -191,9 +203,14 @@ internal sealed class ConfigPlan : IDisposable
                 }
             }
 
+            if (MigrationChanges.ClosedText(ClosedNames) is { } closed)
+            {
+                yield return $"    Note: {closed}";
+            }
+
             if (MigrationConfirm.Count > 0)
             {
-                yield return $"    Needs confirmation: {string.Join(", ", MigrationConfirm)}.";
+                yield return $"    Deletes data: {string.Join(", ", MigrationConfirm.Select(MigrationChanges.Printable))}. Confirm each with --confirm <name>.";
             }
         }
 
@@ -255,6 +272,20 @@ internal sealed class DatabaseMigrations
 
     /// <summary>The refusal of that check.</summary>
     public JsonObject? CheckRefused { get; set; }
+
+    /// <summary>What a pending file does, one line per operation (spec 0104, AC-4): from the check when it ran, else from the file.</summary>
+    public IReadOnlyList<ChangeLine> ChangesOf(FileState file) =>
+        (_files ??= Check?.Pending ?? MigrationChanges.Files(Pending, null)).First(f => f.File == file.File.File).Changes;
+
+    /// <summary>The tables the pending files create that no app user can see (spec 0104, AC-7).</summary>
+    public IReadOnlyList<string> ClosedTables => _closed ??= MigrationChanges.ClosedTables(Pending.SelectMany(p => p.File.Operations));
+
+    /// <summary>A table as the output names it: <c>notes</c> for default, <c>analytics.notes</c> for another.</summary>
+    public string Named(string table) => IsDefault ? table : $"{Database}.{table}";
+
+    private IReadOnlyList<PendingFile>? _files;
+
+    private IReadOnlyList<string>? _closed;
 
     private bool IsDefault => Database == ConfigExport.DefaultDatabase;
 

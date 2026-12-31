@@ -15,7 +15,7 @@ namespace Orvano.Cli.Commands.Config;
 /// </summary>
 internal static class ApplyCommand
 {
-    private static readonly Option<bool> Yes = new("--yes") { Description = "Apply without asking first. Needed for deletes when the CLI cannot ask." };
+    private static readonly Option<bool> Yes = new("--yes") { Description = "Apply without asking first. Needed when the CLI cannot ask, as in a script or a coding agent." };
 
     private static readonly Option<string[]> Confirm = new("--confirm")
     {
@@ -96,6 +96,10 @@ internal static class ApplyCommand
                 }
 
                 output.WriteLine("Dry run: nothing was changed.");
+                if (!context.Interactive && plan.NeedsYes)
+                {
+                    output.WriteLine("A real run needs --yes here, since the CLI cannot ask.");
+                }
             });
             return;
         }
@@ -106,15 +110,17 @@ internal static class ApplyCommand
             return;
         }
 
+        var yes = parse.GetValue(Yes);
+        var rerun = RerunOf(context, parse, reason);
         PrintPlan(context, plan);
         var confirmed = (parse.GetValue(Confirm) ?? []).ToHashSet(StringComparer.Ordinal);
-        Confirmations(context, plan, confirmed, parse.GetValue(Yes));
+        Confirmations(context, plan, confirmed, yes, rerun);
         foreach (var name in plan.AutoConfirmed)
         {
             confirmed.Add(name);
         }
 
-        var outcome = await RunChangesAsync(context, plan, confirmed, reason, cancellationToken).ConfigureAwait(false);
+        var outcome = await RunChangesAsync(context, plan, confirmed, reason, rerun, cancellationToken).ConfigureAwait(false);
         Finish(context, plan, outcome);
     }
 
@@ -142,52 +148,52 @@ internal static class ApplyCommand
         }
     }
 
-    // AC-14: names typed or passed, then the question; non interactive, --yes and every --confirm.
-    private static void Confirmations(CliContext context, ConfigPlan plan, HashSet<string> confirmed, bool yes)
+    // AC-14: names typed or passed, then the question; without a terminal, --yes for any change and every --confirm (spec 0104, AC-3).
+    private static void Confirmations(CliContext context, ConfigPlan plan, HashSet<string> confirmed, bool yes, Rerun rerun)
     {
         var names = plan.ConfirmNames;
-        var missing = names.Where(n => !confirmed.Contains(n)).ToList();
-        var destructive = plan.Changes.Any(c => c.IsDelete && c.Who != Who.Person);
-        if (context.Interactive)
+        var missing = MigrationRunner.AskForMissing(context, "These changes delete data", names, confirmed);
+        if (missing.Count > 0 || (!yes && !context.Interactive && plan.NeedsYes))
         {
-            if (missing.Count > 0)
-            {
-                var typed = context.Ask($"These changes delete data: {string.Join(", ", missing)}.\nType each name to confirm, separated by spaces, or press Enter to stop: ");
-                foreach (var name in (typed ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    confirmed.Add(name);
-                }
-
-                missing = [.. missing.Where(n => !confirmed.Contains(n))];
-                if (missing.Count > 0)
-                {
-                    throw CliErrors.ApplyConfirmation($"Not confirmed: {string.Join(", ", missing)}. Nothing was changed.", Rerun(context, names, confirmed));
-                }
-            }
-
-            if (!yes)
-            {
-                var answer = context.Ask($"Apply these changes to {plan.Project.Name ?? plan.Project.Id}? [y/N] ")?.Trim();
-                if (!string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase) && !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
-                {
-                    throw CliErrors.Interrupted().As("cli.interrupted", "Stopped: nothing was changed.", null, ExitCodes.Interrupted);
-                }
-            }
-
-            return;
+            var detail = missing.Count == 0 ? $"Nothing was changed: the CLI cannot ask here, so this plan for {plan.Project.Name ?? plan.Project.Id} needs --yes."
+                : context.Interactive ? $"Not confirmed: {string.Join(", ", missing.Select(MigrationChanges.Printable))}. Nothing was changed."
+                : $"These changes delete data, so they need your confirmation: {string.Join(", ", missing.Select(MigrationChanges.Printable))}.";
+            throw CliErrors.ConfirmationRequired(detail, rerun.With(names), plan.ToDocument(dryRun: false));
         }
 
-        if (missing.Count > 0 || (destructive && !yes))
+        if (!yes && context.Interactive && !MigrationRunner.AskYes(context, $"Apply these changes to {plan.Project.Name ?? plan.Project.Id}? [y/N] "))
         {
-            var detail = missing.Count > 0
-                ? $"These changes delete data, so they need your confirmation: {string.Join(", ", missing)}."
-                : "This plan deletes or asks to delete, so it needs --yes when the CLI cannot ask.";
-            throw CliErrors.ApplyConfirmation(detail, Rerun(context, names, confirmed));
+            throw CliErrors.Interrupted().As("cli.interrupted", "Stopped: nothing was changed.", null, ExitCodes.Interrupted);
         }
     }
 
-    private static string Rerun(CliContext context, IReadOnlyList<string> names, HashSet<string> confirmed) =>
-        MigrationRunner.RerunCommand(context, [.. confirmed.Where(names.Contains), .. names.Where(n => !confirmed.Contains(n))], Command + " --yes");
+    // The command again with the flags of this run (spec 0104, AC-3), always with --yes: the plan was read by then.
+    private static Rerun RerunOf(CliContext context, ParseResult parse, string? reason)
+    {
+        var flags = new List<(string, string?)>();
+        if (parse.GetValue(PlanCommand.SetSecrets))
+        {
+            flags.Add(("--set-secrets", null));
+        }
+
+        if (parse.GetValue(PlanCommand.Deploy))
+        {
+            flags.Add(("--deploy", null));
+        }
+
+        if (parse.GetValue(PlanFile) is { } file)
+        {
+            flags.Add(("--plan", file));
+        }
+
+        if (reason is not null)
+        {
+            flags.Add(("--reason", reason));
+        }
+
+        flags.Add(("--yes", null));
+        return new Rerun(context, Command, flags);
+    }
 
     private sealed class Outcome
     {
@@ -202,7 +208,7 @@ internal static class ApplyCommand
         public JsonArray WebhooksCreated { get; } = [];
     }
 
-    private static async Task<Outcome> RunChangesAsync(CliContext context, ConfigPlan plan, HashSet<string> confirmed, string? reason, CancellationToken cancellationToken)
+    private static async Task<Outcome> RunChangesAsync(CliContext context, ConfigPlan plan, HashSet<string> confirmed, string? reason, Rerun rerun, CancellationToken cancellationToken)
     {
         var outcome = new Outcome();
         var migrationsRan = plan.Pending.Count == 0;
@@ -217,7 +223,7 @@ internal static class ApplyCommand
                 migrationsRan = true;
                 try
                 {
-                    await MigrationsAsync(context, plan, confirmed, reason, outcome, done, cancellationToken).ConfigureAwait(false);
+                    await MigrationsAsync(context, plan, confirmed, reason, rerun, outcome, done, cancellationToken).ConfigureAwait(false);
                 }
                 catch (CliException)
                 {
@@ -311,7 +317,7 @@ internal static class ApplyCommand
 
     // AC-15: each pending file as db migrate up runs it, default's first, then each other database's by name (spec 0094,
     // AC-23); a pending approval stops here on purpose.
-    private static async Task MigrationsAsync(CliContext context, ConfigPlan plan, HashSet<string> confirmed, string? reason, Outcome outcome, List<string> done,
+    private static async Task MigrationsAsync(CliContext context, ConfigPlan plan, HashSet<string> confirmed, string? reason, Rerun rerun, Outcome outcome, List<string> done,
         CancellationToken cancellationToken)
     {
         foreach (var (database, file) in plan.Pending)
@@ -326,14 +332,14 @@ internal static class ApplyCommand
             AppliedFile? ran = null;
             PendingFileApproval? waits = null;
             await DbCommands.InProjectAsync(plan.Project, async () =>
-                (ran, waits) = await MigrationRunner.ApplyAsync(context, plan.Api, plan.Project, database.Database, file, confirmed, reason, cancellationToken, Command)
+                (ran, waits) = await MigrationRunner.ApplyAsync(context, plan.Api, plan.Project, database.Database, file, confirmed, reason, rerun, cancellationToken)
                     .ConfigureAwait(false))
                 .ConfigureAwait(false);
             if (waits is not null)
             {
                 context.Output.Notice($"pending_approval: {waits.PendingApproval.Id}");
                 context.Output.Notice("A person must approve this in the console (AI, Approvals). Nothing after it was changed; run orvano apply again once it is decided.");
-                throw CliErrors.ApprovalPending([.. outcome.Migrations], waits with { File = shown });
+                throw CliErrors.ApprovalPending([.. outcome.Migrations], waits with { File = shown }, Command);
             }
 
             outcome.Migrations.Add(ran! with { File = shown });
@@ -364,6 +370,11 @@ internal static class ApplyCommand
             else
             {
                 output.WriteLine($"Applied {outcome.Applied.Count} change{(outcome.Applied.Count == 1 ? "" : "s")} and {outcome.Migrations.Count} migration file{(outcome.Migrations.Count == 1 ? "" : "s")} to {plan.Project.Name ?? plan.Project.Id}.");
+            }
+
+            if (outcome.Migrations.Count > 0 && MigrationChanges.ClosedText(plan.ClosedNames) is { } closed)
+            {
+                output.WriteLine($"Note: {closed}");
             }
 
             foreach (var hook in outcome.WebhooksCreated.OfType<JsonObject>())

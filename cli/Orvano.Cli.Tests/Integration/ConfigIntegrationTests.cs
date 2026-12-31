@@ -87,7 +87,7 @@ public sealed class ConfigIntegrationTests : IDisposable
             Assert.Equal("cli.env_missing", Json(error)["error"]!["code"]!.GetValue<string>());
             _env["HOOK_URL"] = HookUrl;
 
-            (code, output, error) = await RunAsync(first, "apply", "--json");
+            (code, output, error) = await RunAsync(first, "apply", "--yes", "--json");
             Assert.True(code == 0, error);
             Assert.Single(Json(output)["migrations"]!.AsArray());
             Assert.Equal(["STRIPE_KEY"], Json(output)["secrets"]!["missing"]!.AsArray().Select(n => n!.GetValue<string>()));
@@ -110,7 +110,7 @@ public sealed class ConfigIntegrationTests : IDisposable
             _env["WEBHOOK_URL_1"] = HookUrl;
             (code, _, error) = await RunAsync(pulledA, "link", "--project", b, "--json");
             Assert.True(code == 0, error);
-            (code, output, error) = await RunAsync(pulledA, "apply", "--json");
+            (code, output, error) = await RunAsync(pulledA, "apply", "--yes", "--json");
             Assert.True(code == 0, error);
             (code, _, error) = await RunAsync(pulledA, "secrets", "set", "STRIPE_KEY", SecretValue, "--json");
             Assert.True(code == 0, error);
@@ -129,7 +129,7 @@ public sealed class ConfigIntegrationTests : IDisposable
 
             // A migration made through the endpoints, with no file, stops apply until db pull writes it (AC-16, AC-24).
             await MigrateByHandAsync(url, token, b, "Add tags by hand!");
-            (code, _, error) = await RunAsync(pulledB, "apply", "--json");
+            (code, _, error) = await RunAsync(pulledB, "apply", "--yes", "--json");
             Assert.Equal(7, code);
             Assert.Equal("cli.migrations_not_in_files", Json(error)["error"]!["code"]!.GetValue<string>());
             (code, _, error) = await RunAsync(pulledB, "db", "pull", "--json");

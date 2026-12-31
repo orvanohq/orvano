@@ -83,7 +83,7 @@ public sealed class ConfigDatabasesTests : IDisposable
         Assert.DoesNotContain(_cli.Api.Requests, r => r.Path.StartsWith("/v1/db/analytics/", StringComparison.Ordinal));
         Assert.Empty(Changes());
 
-        Assert.Equal(0, await _cli.RunAsync("apply", "--json"));
+        Assert.Equal(0, await _cli.RunAsync("apply", "--yes", "--json"));
         Assert.Equal(
             [
                 "POST /v1/db/databases",
@@ -189,7 +189,7 @@ public sealed class ConfigDatabasesTests : IDisposable
         Assert.Contains("Not in your files: migration mig_01jf8k2m4q0000000000000001 in analytics (Add events). Run orvano db pull --database analytics",
             _cli.Out, StringComparison.Ordinal);
 
-        Assert.Equal(7, await _cli.RunAsync("apply", "--json"));
+        Assert.Equal(7, await _cli.RunAsync("apply", "--yes", "--json"));
         Assert.Equal("cli.migrations_not_in_files", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
     }
 
@@ -258,7 +258,7 @@ public sealed class ConfigDatabasesTests : IDisposable
             ? Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", "check")), ("Orvano-Dry-Run", "true"))
             : Problem(404, "db.database_not_found", "No database analytics."));
 
-        Assert.Equal(5, await _cli.RunAsync("apply"));
+        Assert.Equal(5, await _cli.RunAsync("apply", "--yes"));
         Assert.Contains("db.database_not_found", _cli.Error, StringComparison.Ordinal);
         Assert.Contains("Not done: create realtime.rooms chat.", _cli.Error, StringComparison.Ordinal);
         Assert.Equal(["POST /v1/db/analytics/migrations"], Changes());

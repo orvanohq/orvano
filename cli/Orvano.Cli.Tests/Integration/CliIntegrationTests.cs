@@ -86,8 +86,20 @@ public sealed class CliIntegrationTests : IDisposable
         Assert.True(code == 0, error);
         Assert.Equal("pending", Mine(Json(output), table).Single()["state"]!.GetValue<string>());
 
-        // up applies it (AC-17).
+        // With no terminal and no --yes, up applies nothing and shows the plan (spec 0104, AC-1).
         (code, output, error) = await RunAsync("db", "migrate", "up", "--json");
+        Assert.Equal(8, code);
+        Assert.Equal("", output);
+        var refused = Json(error)["error"]!;
+        Assert.Equal("cli.confirmation_required", refused["code"]!.GetValue<string>());
+        Assert.Equal("Run orvano db migrate up --yes", refused["hint"]!.GetValue<string>());
+        Assert.Contains($"Create table {table}", refused["plan"]!["pending"]![0]!["changes"]!.AsArray().Select(c => c!["text"]!.GetValue<string>()));
+        (code, output, error) = await RunAsync("db", "migrate", "status", "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal("pending", Mine(Json(output), table).Single()["state"]!.GetValue<string>());
+
+        // up applies it (AC-17).
+        (code, output, error) = await RunAsync("db", "migrate", "up", "--yes", "--json");
         Assert.True(code == 0, error);
         var applied = Assert.Single(Json(output)["applied"]!.AsArray());
         Assert.Equal(Path.GetFileName(created), applied!["file"]!.GetValue<string>());
@@ -96,10 +108,10 @@ public sealed class CliIntegrationTests : IDisposable
         // A drop is refused without --confirm, then applied with it.
         await File.WriteAllTextAsync(Path.Combine(Migrations, $"29991231235959_{table}_drop.json"),
             $$"""{"operations":[{"type":"drop_column","table":"{{table}}","column":"title"}]}""", TestContext.Current.CancellationToken);
-        (code, _, error) = await RunAsync("db", "migrate", "up", "--json");
+        (code, _, error) = await RunAsync("db", "migrate", "up", "--yes", "--json");
         Assert.Equal(8, code);
-        Assert.Equal($"Run orvano db migrate up --confirm {table}.title", Json(error)["error"]!["hint"]!.GetValue<string>());
-        (code, output, error) = await RunAsync("db", "migrate", "up", "--confirm", $"{table}.title", "--json");
+        Assert.Equal($"Run orvano db migrate up --yes --confirm {table}.title", Json(error)["error"]!["hint"]!.GetValue<string>());
+        (code, output, error) = await RunAsync("db", "migrate", "up", "--yes", "--confirm", $"{table}.title", "--json");
         Assert.True(code == 0, error);
         Assert.Single(Json(output)["applied"]!.AsArray());
 
@@ -114,7 +126,7 @@ public sealed class CliIntegrationTests : IDisposable
         Assert.Equal("pending", late["state"]!.GetValue<string>());
         Assert.True(late["out_of_order"]!.GetValue<bool>());
         Assert.Contains(status["remote_only"]!.AsArray(), r => r!["description"]?.GetValue<string>() == Path.GetFileNameWithoutExtension(created));
-        (code, output, error) = await RunAsync("db", "migrate", "up", "--json");
+        (code, output, error) = await RunAsync("db", "migrate", "up", "--yes", "--json");
         Assert.True(code == 0, error);
         Assert.True(Json(output)["applied"]![0]!["out_of_order"]!.GetValue<bool>());
 
@@ -222,12 +234,12 @@ public sealed class CliIntegrationTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(Migrations, $"29991231235958_{table}.json"),
             $$"""{"operations":[{"type":"create_table","table":"{{table}}"},{"type":"add_column","table":"{{table}}","column":"title","column_type":"text"}]}""",
             TestContext.Current.CancellationToken);
-        (code, output, error) = await RunAsync("db", "migrate", "up", "--json");
+        (code, output, error) = await RunAsync("db", "migrate", "up", "--yes", "--json");
         Assert.True(code == 0, error);
         Assert.Single(Json(output)["applied"]!.AsArray());
         await File.WriteAllTextAsync(Path.Combine(Migrations, $"29991231235959_{table}_drop.json"),
             $$"""{"operations":[{"type":"drop_column","table":"{{table}}","column":"title"}]}""", TestContext.Current.CancellationToken);
-        (code, _, error) = await RunAsync("db", "migrate", "up", "--confirm", $"{table}.title", "--reason", "The title moved to the body.", "--json");
+        (code, _, error) = await RunAsync("db", "migrate", "up", "--yes", "--confirm", $"{table}.title", "--reason", "The title moved to the body.", "--json");
         Assert.Equal(10, code);
         var waiting = Json(error)["error"]!;
         Assert.Equal("cli.approval_pending", waiting["code"]!.GetValue<string>());

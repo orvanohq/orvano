@@ -162,7 +162,7 @@ public sealed class ConfigEdgeTests : IDisposable
         _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_1/apply", 200, Answers.Migration("mig_1", "applied", "20261201000000_make", 1));
         _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations/mig_2/apply", 200, Answers.Migration("mig_2", "applied", "20261202000000_drop", 2));
 
-        Assert.Equal(0, await _cli.RunAsync("apply", "--json"));
+        Assert.Equal(0, await _cli.RunAsync("apply", "--yes", "--json"));
 
         Assert.Equal(["scratch"], _cli.Api.To(HttpMethod.Post, "/v1/db/default/migrations/mig_2/apply")[0].Json!["confirm"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Equal(2, _cli.OutJson["migrations"]!.AsArray().Count);
@@ -195,7 +195,7 @@ public sealed class ConfigEdgeTests : IDisposable
         _cli.Api.On(HttpMethod.Get, "/v1/realtime/room_rules?limit=100", 200,
             """{"data":[{"prefix":"chat","join":["users"],"send":["users"],"created_at":"x","updated_at":"x"}],"next_cursor":null}""");
 
-        Assert.Equal(0, await _cli.RunAsync("apply"));
+        Assert.Equal(0, await _cli.RunAsync("apply", "--yes"));
 
         Assert.Contains("Nothing to apply.", _cli.Out, StringComparison.Ordinal);
         Assert.DoesNotContain(_cli.Api.Requests, r => r.Method != HttpMethod.Get);
@@ -223,10 +223,10 @@ public sealed class ConfigEdgeTests : IDisposable
         var hook = $$"""{"id":"whk_01jf0000000000000000000001","url":"https://hooks.example.com/orvano","events":["user.created"],"description":null,"enabled":true,"secret":"{{Secret}}"}""";
         _cli.Api.On(HttpMethod.Post, "/v1/webhooks", 201, hook);
 
-        Assert.Equal(0, await _cli.RunAsync("apply"));
+        Assert.Equal(0, await _cli.RunAsync("apply", "--yes"));
         Assert.Contains("Webhook whk_01jf0000000000000000000001 was created with a new signing secret. Run orvano webhooks rotate-secret", _cli.Out + _cli.Error,
             StringComparison.Ordinal);
-        Assert.Equal(0, await _cli.RunAsync("apply", "--json"));
+        Assert.Equal(0, await _cli.RunAsync("apply", "--yes", "--json"));
 
         Assert.DoesNotContain(Secret, _cli.Out + _cli.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("whsec_", string.Join('\n', Directory.EnumerateFiles(_cli.Work, "*", SearchOption.AllDirectories).Select(File.ReadAllText)),

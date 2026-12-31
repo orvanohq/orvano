@@ -20,12 +20,12 @@ internal static partial class MigrationRunner
 
     internal static async Task<MigrateUpCheckResult> CheckAsync(ApiClient api, ProjectRef project, string database, IReadOnlyList<FileState> pending, CancellationToken cancellationToken)
     {
-        var listed = pending.Select(f => new PendingFile(f.File.File, f.File.Operations.Count)).ToList();
         var operations = pending.SelectMany(f => f.File.Operations).ToList();
+        var closed = MigrationChanges.ClosedTables(operations);
         if (operations.Count > MigrationFiles.MaxOperations)
         {
             // Too many for one plan: each file is checked when it is planned. The local count still runs.
-            return new MigrateUpCheckResult(true, project, listed, [], [], []);
+            return new MigrateUpCheckResult(true, project, database, MigrationChanges.Files(pending, null), [], [], [], closed);
         }
 
         var starts = Starts(pending);
@@ -52,7 +52,7 @@ internal static partial class MigrationRunner
             var (file, index) = Locate(w.Operation, starts);
             return new FileWarning(file, index, w.Kind, w.Target, w.Message);
         }).ToList();
-        return new MigrateUpCheckResult(true, project, listed, plan.Sql, warnings, plan.Confirm);
+        return new MigrateUpCheckResult(true, project, database, MigrationChanges.Files(pending, plan.Operations), plan.Sql, warnings, plan.Confirm, closed);
     }
 
     /// <summary>A blank reason is none; a longer one than the server takes is refused before anything is sent.</summary>
@@ -70,8 +70,7 @@ internal static partial class MigrationRunner
     }
 
     internal static async Task<(AppliedFile? Applied, PendingFileApproval? Waits)> ApplyAsync(
-        CliContext context, ApiClient api, ProjectRef project, string database, FileState file, HashSet<string> confirmed, string? reason, CancellationToken cancellationToken,
-        string command = "orvano db migrate up")
+        CliContext context, ApiClient api, ProjectRef project, string database, FileState file, HashSet<string> confirmed, string? reason, Rerun rerun, CancellationToken cancellationToken)
     {
         var starts = new List<(string File, int Start, int Count)> { (file.File.File, 0, file.File.Operations.Count) };
         MigrationBody plan;
@@ -93,7 +92,7 @@ internal static partial class MigrationRunner
             var missing = plan.Confirm.Where(n => !confirmed.Contains(n)).ToList();
             if (missing.Count > 0)
             {
-                throw CliErrors.ConfirmationRequired(missing, RerunCommand(context, [.. confirmed, .. missing], command));
+                throw CliErrors.ConfirmationRequired(MigrationChanges.NeedsNames(missing), rerun.With([.. confirmed, .. missing]));
             }
 
             result = await api.PostAsync($"{DbCommands.Base(database)}/migrations/{Uri.EscapeDataString(plan.Id)}/apply", new ApplyMigrationRequest(plan.Confirm, reason),
@@ -107,8 +106,8 @@ internal static partial class MigrationRunner
             {
                 // The server's hint offers to apply the same plan again; the CLI plans each file afresh instead.
                 context.Output.Notice(discarded
-                    ? $"Discarded the plan for {file.File.File}. Fix what the error names, then run {command} again."
-                    : $"Could not discard the plan {plan.Id} for {file.File.File}; it expires on its own. Fix what the error names, then run {command} again.");
+                    ? $"Discarded the plan for {file.File.File}. Fix what the error names, then run {rerun.Command} again."
+                    : $"Could not discard the plan {plan.Id} for {file.File.File}; it expires on its own. Fix what the error names, then run {rerun.Command} again.");
             }
 
             throw;
@@ -138,54 +137,33 @@ internal static partial class MigrationRunner
         }
     }
 
-    internal static void AskForMissing(CliContext context, IReadOnlyList<string> needed, HashSet<string> confirmed, string command = "orvano db migrate up")
+    /// <summary>
+    /// The names of <paramref name="needed"/> that nobody confirmed. In a terminal it asks for them first, and the names
+    /// typed join <paramref name="confirmed"/>.
+    /// </summary>
+    internal static IReadOnlyList<string> AskForMissing(CliContext context, string what, IReadOnlyList<string> needed, HashSet<string> confirmed)
     {
         var missing = needed.Where(n => !confirmed.Contains(n)).ToList();
-        if (missing.Count == 0)
+        if (missing.Count == 0 || !context.Interactive)
         {
-            return;
+            return missing;
         }
 
-        if (context.Interactive)
+        var typed = context.Ask($"{what}: {string.Join(", ", missing.Select(MigrationChanges.Printable))}.\nType each name to confirm, separated by spaces, or press Enter to stop: ");
+        foreach (var name in (typed ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var typed = context.Ask(
-                $"These migrations drop data: {string.Join(", ", missing)}.\nType each name to confirm, separated by spaces, or press Enter to stop: ");
-            foreach (var name in (typed ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                confirmed.Add(name);
-            }
-
-            missing = [.. missing.Where(n => !confirmed.Contains(n))];
-            if (missing.Count == 0)
-            {
-                return;
-            }
+            confirmed.Add(name);
         }
 
-        throw CliErrors.ConfirmationRequired(missing, RerunCommand(context, [.. confirmed.Where(needed.Contains), .. missing], command));
+        return [.. missing.Where(n => !confirmed.Contains(n))];
     }
 
-    /// <summary>The exact command that confirms every name, with the flags that chose the instance and project.</summary>
-    internal static string RerunCommand(CliContext context, IEnumerable<string> names, string command = "orvano db migrate up")
+    /// <summary>Whether the person answered yes.</summary>
+    internal static bool AskYes(CliContext context, string question)
     {
-        var parts = new List<string> { command };
-        if (context.UrlFlag is { Length: > 0 } url)
-        {
-            parts.Add($"--url {Quote(url)}");
-        }
-
-        if (context.ProjectFlag is { Length: > 0 } project)
-        {
-            parts.Add($"--project {Quote(project)}");
-        }
-
-        parts.AddRange(names.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(n => $"--confirm {n}"));
-        return string.Join(' ', parts);
+        var answer = context.Ask(question)?.Trim();
+        return string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase) || string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase);
     }
-
-    private static string Quote(string value) => value.Any(c => char.IsWhiteSpace(c) || c is '"' or '\'' or '$' or '`' or '\\')
-        ? $"'{value.Replace("'", "'\\''", StringComparison.Ordinal)}'"
-        : value;
 
     internal static List<(string File, int Start, int Count)> Starts(IReadOnlyList<FileState> pending)
     {
