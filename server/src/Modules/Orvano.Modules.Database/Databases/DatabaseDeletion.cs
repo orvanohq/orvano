@@ -28,21 +28,22 @@ internal sealed record DatabaseDeleteOutcome(DatabaseRecord? Deleted, ProblemRes
 /// document row with <c>NOWAIT</c>) under <c>Database:Databases:DeleteLockTimeout</c>, drops the SQL login then the
 /// schema, deletes the <c>db_meta</c> rows (which ride on <c>database.deleted</c>), and writes the event and its audit row.
 /// </summary>
-internal sealed class DatabaseDeletion(IOutboxWriter outbox, IAuditWriter audit, IOptions<DatabaseModuleOptions> options, TimeProvider time)
+internal sealed class DatabaseDeletion(IOutboxWriter outbox, IAuditWriter audit, DatabaseSchemas schemas, IOptions<DatabaseModuleOptions> options, TimeProvider time)
 {
+    /// <summary>Opens the owner connection a delete runs on, whose lock waits end at <c>Database:Databases:DeleteLockTimeout</c>.</summary>
+    public Task<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken) =>
+        schemas.OpenAsync(options.Value.Databases.DeleteLockTimeout, cancellationToken);
+
     /// <summary>
-    /// Deletes the database named <paramref name="name"/>. With an <paramref name="approval"/>, the stored database must
+    /// Deletes the database named <paramref name="name"/> on a connection of <see cref="OpenAsync"/>. With an <paramref name="approval"/>, the stored database must
     /// still hash to its digest, or the answer voids it (<c>target_changed</c>). Busy locks answer <c>db.database_busy</c>,
     /// an apply in progress <c>db.apply_in_progress</c>; the caller rolls back on any refusal.
     /// </summary>
     public async Task<DatabaseDeleteOutcome> DeleteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId,
         OrganizationId? organizationId, string name, (ApprovalId Id, byte[] Digest)? approval, CancellationToken cancellationToken)
     {
-        var timeout = (long)options.Value.Databases.DeleteLockTimeout.TotalMilliseconds;
         try
         {
-            await ExecuteAsync(connection, transaction, string.Create(CultureInfo.InvariantCulture, $"SET LOCAL lock_timeout = '{timeout}ms'"), cancellationToken)
-                .ConfigureAwait(false);
             await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
             await DatabaseStore.LockAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
             var record = await DatabaseStore.FindAsync(connection, transaction, projectId, name, forUpdate: true, cancellationToken).ConfigureAwait(false);
@@ -96,10 +97,4 @@ internal sealed class DatabaseDeletion(IOutboxWriter outbox, IAuditWriter audit,
     /// <summary>The digest a <c>database_delete</c> approval binds (spec 0094, AC-8): the database, its name and its schema version.</summary>
     public static byte[] Digest(DatabaseId id, string name, int version) =>
         ApprovalDigests.OfDelete(ApprovalKinds.DatabaseDelete, id.ToString(), name, version);
-
-    private static async Task ExecuteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(sql, connection, transaction);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
 }

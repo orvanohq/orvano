@@ -13,8 +13,11 @@ namespace Orvano.Modules.Database.Databases;
 /// </summary>
 internal sealed partial class DatabaseSchemas(OwnerDataSource owner, ProjectSqlLogin sqlLogin, ILogger<DatabaseSchemas> logger) : Orvano.Contracts.IDatabaseRepair
 {
-    /// <summary>A connection on the owner login, for the one transaction of a create or a delete.</summary>
+    /// <summary>A connection on the owner login, for the one transaction of a create.</summary>
     public ValueTask<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken) => owner.OpenConnectionAsync(cancellationToken);
+
+    /// <summary>A connection on the owner login, for the one transaction of a delete, which waits this long for each lock.</summary>
+    public Task<NpgsqlConnection> OpenAsync(TimeSpan lockTimeout, CancellationToken cancellationToken) => owner.OpenConnectionAsync(lockTimeout, cancellationToken);
 
     /// <summary>Creates the schema with its grants, then the database's SQL console login with its grants and settings.</summary>
     public async Task CreateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, DatabaseId database, CancellationToken cancellationToken)
