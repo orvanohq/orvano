@@ -9,6 +9,7 @@ using Orvano.Modules.Logs;
 using Orvano.Modules.Logs.Partitions;
 using Orvano.Modules.Logs.Writing;
 using Orvano.Wire.Ids;
+using static Orvano.IntegrationTests.LogTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
 
@@ -61,7 +62,7 @@ public sealed class LogWriterTests(PostgresFixture postgres) : IClassFixture<Pos
         var metrics = new LogsMetrics(meters);
         var (options, time) = (services.GetRequiredService<IOptions<LogsOptions>>(), services.GetRequiredService<TimeProvider>());
         var buffer = new TenantLogBuffer(options, new ProjectLogLimits(options), metrics, time);
-        await using var refused = new OwnerDataSource(services.GetRequiredService<DatabaseLogins>(), 1, services.GetRequiredService<ILoggerFactory>(), c => c.Port = 1);
+        await using var refused = UnreachableOwner(services);
         using var writer = new TenantLogWriter(buffer, services.GetRequiredService<NpgsqlDataSource>(), services.GetRequiredService<DatabaseReadiness>(),
             new LogPartitions(refused, options, time, services.GetRequiredService<ILogger<LogPartitions>>()), options, metrics, time,
             services.GetRequiredService<ILogger<TenantLogWriter>>());
