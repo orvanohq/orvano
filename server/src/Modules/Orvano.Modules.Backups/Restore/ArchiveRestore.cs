@@ -43,48 +43,75 @@ internal static class ArchiveRestore
         }
     }
 
-    /// <summary>Extracts <paramref name="archive"/> into the folder, refusing any entry the rules refuse.</summary>
-    public static async Task ExtractAsync(IBackedUpRoot root, Stream archive, CancellationToken cancellationToken)
+    /// <summary>
+    /// Reads <paramref name="archive"/> and writes nothing: throws for an entry <see cref="ExtractAsync"/> would refuse, so
+    /// a restore finds out before it changes anything.
+    /// </summary>
+    public static async Task CheckAsync(IBackedUpRoot root, Stream archive, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(root);
-        var target = Path.GetFullPath(root.Path);
         var reader = new TarReader(archive, leaveOpen: true);
         await using (reader.ConfigureAwait(false))
         {
             while (await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false) is { } entry)
             {
-                var name = SourcePaths.Clean(entry.Name);
-                if (string.IsNullOrEmpty(name))
-                {
-                    throw new RestoreException(RestoreReasons.VerifyFailed, $"The {root.Role} archive holds an entry with a path Orvano refuses.");
-                }
+                _ = PathOf(root, entry);
+            }
+        }
+    }
 
-                var first = name.Split('/')[0];
-                if (root.Excluded.Contains(first, StringComparer.Ordinal))
+    /// <summary>Extracts <paramref name="archive"/> into the folder, refusing any entry the rules refuse.</summary>
+    public static async Task ExtractAsync(IBackedUpRoot root, Stream archive, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        var reader = new TarReader(archive, leaveOpen: true);
+        await using (reader.ConfigureAwait(false))
+        {
+            while (await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false) is { } entry)
+            {
+                if (PathOf(root, entry) is not { } path)
                 {
                     continue;
                 }
 
-                var path = Path.GetFullPath(Path.Combine(target, name));
-                if (!path.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                if (entry.EntryType == TarEntryType.Directory)
                 {
-                    throw new RestoreException(RestoreReasons.VerifyFailed, $"The {root.Role} archive holds an entry outside its folder.");
+                    MakeFolder(path);
                 }
-
-                switch (entry.EntryType)
+                else
                 {
-                    case TarEntryType.Directory:
-                        MakeFolder(path);
-                        break;
-                    case TarEntryType.RegularFile or TarEntryType.V7RegularFile:
-                        MakeFolder(Path.GetDirectoryName(path)!);
-                        await WriteFileAsync(entry, path, cancellationToken).ConfigureAwait(false);
-                        break;
-                    default:
-                        throw new RestoreException(RestoreReasons.VerifyFailed, $"The {root.Role} archive holds an entry that is not a file or a folder.");
+                    MakeFolder(Path.GetDirectoryName(path)!);
+                    await WriteFileAsync(entry, path, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
+    }
+
+    // Where an entry goes, or null for one in an excluded folder; throws for one the rules refuse.
+    private static string? PathOf(IBackedUpRoot root, TarEntry entry)
+    {
+        var name = SourcePaths.Clean(entry.Name);
+        if (string.IsNullOrEmpty(name))
+        {
+            throw new RestoreException(RestoreReasons.VerifyFailed, $"The {root.Role} archive holds an entry with a path Orvano refuses.");
+        }
+
+        if (root.Excluded.Contains(name.Split('/')[0], StringComparer.Ordinal))
+        {
+            return null;
+        }
+
+        // The setting may end in a slash.
+        var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.Path));
+        var path = Path.GetFullPath(Path.Combine(target, name));
+        if (!path.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new RestoreException(RestoreReasons.VerifyFailed, $"The {root.Role} archive holds an entry outside its folder.");
+        }
+
+        return entry.EntryType is TarEntryType.Directory or TarEntryType.RegularFile or TarEntryType.V7RegularFile
+            ? path
+            : throw new RestoreException(RestoreReasons.VerifyFailed, $"The {root.Role} archive holds an entry that is not a file or a folder.");
     }
 
     private static void MakeFolder(string path)

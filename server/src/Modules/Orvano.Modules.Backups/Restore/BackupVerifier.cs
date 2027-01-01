@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Orvano.Contracts;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Infrastructure.Versions;
 using Orvano.Modules.Backups.Engine;
@@ -46,10 +47,11 @@ internal sealed class VerifiedBackup(BackupManifest manifest, BackupKey key) : I
 
 /// <summary>
 /// The verify of spec 0092, AC-14: the manifest parses and names its own ID, its master key is configured, its MAC
-/// matches under the unwrapped data key, every file has its size and SHA-256, and its version is not newer than this
-/// image's. Changes nothing.
+/// matches under the unwrapped data key, it holds a database dump, every file has its size and SHA-256, every archive's
+/// entries can be put back (<see cref="ArchiveRestore.CheckAsync"/>), and its version is not newer than this image's.
+/// Changes nothing.
 /// </summary>
-internal sealed class BackupVerifier(BackupKeys keys)
+internal sealed class BackupVerifier(BackupKeys keys, IEnumerable<IBackedUpRoot> roots)
 {
     public async Task<VerifiedBackup> VerifyAsync(IBackupTarget source, BackupId id, CancellationToken cancellationToken)
     {
@@ -70,9 +72,14 @@ internal sealed class BackupVerifier(BackupKeys keys)
                 throw new RestoreException(RestoreReasons.VerifyFailed, $"The manifest of backup {id} was changed: its MAC does not match.");
             }
 
+            if (manifest.Database is null)
+            {
+                throw new RestoreException(RestoreReasons.VerifyFailed, $"Backup {id} holds no database dump.");
+            }
+
             foreach (var file in manifest.Files)
             {
-                await CheckFileAsync(source, manifest, file, cancellationToken).ConfigureAwait(false);
+                await CheckFileAsync(source, manifest, key, file, cancellationToken).ConfigureAwait(false);
             }
 
             if (ReleaseVersion.Compare(manifest.OrvanoVersion, OrvanoVersion.Current) > 0)
@@ -120,7 +127,7 @@ internal sealed class BackupVerifier(BackupKeys keys)
         }
     }
 
-    private static async Task CheckFileAsync(IBackupTarget source, BackupManifest manifest, ManifestFile file, CancellationToken cancellationToken)
+    private async Task CheckFileAsync(IBackupTarget source, BackupManifest manifest, BackupKey key, ManifestFile file, CancellationToken cancellationToken)
     {
         Stream stream;
         try
@@ -134,20 +141,39 @@ internal sealed class BackupVerifier(BackupKeys keys)
 
         await using (stream.ConfigureAwait(false))
         {
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buffer = new byte[1024 * 1024];
-            long length = 0;
-            int read;
-            while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            using var hashing = new HashingReadStream(stream);
+            if (roots.FirstOrDefault(r => r.Role == file.Role) is { } root)
             {
-                hash.AppendData(buffer, 0, read);
-                length += read;
+                await CheckArchiveAsync(root, manifest, key, file, hashing, cancellationToken).ConfigureAwait(false);
             }
 
-            if (length != file.Bytes || !string.Equals(Convert.ToHexStringLower(hash.GetHashAndReset()), file.Sha256, StringComparison.Ordinal))
+            var buffer = new byte[1024 * 1024];
+            while (await hashing.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) > 0)
+            {
+                // Only the hash and the length count.
+            }
+
+            if (hashing.BytesRead != file.Bytes || !string.Equals(hashing.Finish(), file.Sha256, StringComparison.Ordinal))
             {
                 throw new RestoreException(RestoreReasons.VerifyFailed, $"The file {file.Name} of backup {manifest.Id} does not match its manifest.");
             }
+        }
+    }
+
+    // In the same read as the hash, so an archive is not fetched once more.
+    private static async Task CheckArchiveAsync(IBackedUpRoot root, BackupManifest manifest, BackupKey key, ManifestFile file, Stream encrypted, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var plain = key.Decrypt(encrypted, file.Name);
+            await using (plain.ConfigureAwait(false))
+            {
+                await ArchiveRestore.CheckAsync(root, plain, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (exception is CryptographicException or InvalidDataException or EndOfStreamException)
+        {
+            throw new RestoreException(RestoreReasons.VerifyFailed, $"The file {file.Name} of backup {manifest.Id} cannot be read: it was changed or cut.", inner: exception);
         }
     }
 }
