@@ -22,6 +22,13 @@ public sealed class SiteAgentTests(PostgresFixture postgres) : IClassFixture<Pos
 {
     private const string Decision = "SELECT status || ':' || coalesce(void_reason, '') FROM ai.approvals WHERE core.typeid('apr', id) = $1";
 
+    private const string HeldFileLock = """
+        SELECT count(*) FROM pg_locks l, sites.sites s, LATERAL (SELECT hashtextextended('orvano.sites.files:' || core.typeid('sit', s.id), 0) AS key) k
+         WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
+           AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+           AND (l.classid::bigint << 32 | l.objid::bigint) = k.key
+        """;
+
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private static readonly string[] SiteScopes = [ApiScopes.SitesRead, ApiScopes.SitesWrite];
@@ -186,6 +193,84 @@ public sealed class SiteAgentTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs WHERE kind = 'sites.run_build'", Cancel));
     }
 
+    // covers: AC-15 (spec 0090), SR-37 (spec 0097)
+    [Fact]
+    public async Task An_agent_without_admin_never_moves_production_to_a_nextjs_deployment_whatever_the_sites_framework_is()
+    {
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, new FakeExecutor());
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Shop", Cancel);
+        await client.CreateNextSiteAsync(admin, project);
+        var built = new List<string>();
+        foreach (var (marker, query) in new[] { ("v1", "?promote=true"), ("v2", "?promote=true"), ("v3", "") })
+        {
+            built.Add((await client.DeployAsync(admin, project, NextSource(marker), "shop", query)).GetProperty("id").GetString()!);
+            await host.RunBuildsAsync();
+        }
+
+        await JsonAsync(await client.SendAsync(Sites(HttpMethod.Patch, "/shop", admin, project, new { framework = "static" }), Cancel), HttpStatusCode.OK, Cancel);
+        var (_, writer) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: SiteScopes);
+        var (_, root) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: [.. SiteScopes, "admin"], name: "Admin");
+        await using var mcp = await host.McpAsync(writer, Cancel);
+        Task<string> ProductionAsync() => ScalarAsync<string>(owner, "SELECT core.typeid('sdp', production_deployment_id) FROM sites.sites", Cancel)!;
+
+        Assert.Equal("agent.approval_required", CodeOf(await CallAsync(mcp, "rollback_site", Args(("site", "shop")))));
+        Assert.Equal("agent.approval_required", CodeOf(await CallAsync(mcp, "promote_site_deployment", Args(("site", "shop"), ("deployment", built[2])))));
+        Assert.Equal(built[1], await ProductionAsync());
+
+        // A static deployment is the agent's to move; the Next.js one it replaced is not, until the token holds admin.
+        var page = Ok(await CallAsync(mcp, "deploy_site", Args(("site", "shop"), ("files", new[] { File("index.html", "<p>static</p>") }), ("promote", true))))
+            .GetProperty("id").GetString()!;
+        Assert.Equal(page, await ProductionAsync());
+        Assert.Equal("agent.approval_required", CodeOf(await CallAsync(mcp, "rollback_site", Args(("site", "shop")))));
+        Assert.Equal(page, await ProductionAsync());
+
+        await using var rootMcp = await host.McpAsync(root, Cancel);
+        Ok(await CallAsync(rootMcp, "rollback_site", Args(("site", "shop"))));
+        Assert.Equal(built[1], await ProductionAsync());
+        Ok(await CallAsync(mcp, "rollback_site", Args(("site", "shop"))));
+        Assert.Equal(page, await ProductionAsync());
+        Ok(await CallAsync(rootMcp, "promote_site_deployment", Args(("site", "shop"), ("deployment", built[2]))));
+        Assert.Equal(built[2], await ProductionAsync());
+    }
+
+    // covers: AC-15 (spec 0090), SR-37 (spec 0097)
+    [Fact]
+    public async Task An_agents_upload_that_ends_after_the_site_became_nextjs_is_refused()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Sites", Cancel);
+        await client.CreateSiteAsync(admin, project);
+        var (_, agent) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: SiteScopes);
+
+        // The body stays open until the person's change is in; the site's file lock shows the first check has passed.
+        var rest = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var upload = AsAgent(HttpMethod.Post, "/v1/sites/blog/deployments?promote=true", agent);
+        upload.Content = new HeldContent(ArchiveForm(SpaArchive()), rest.Task);
+        var sent = client.SendAsync(upload, Cancel);
+        try
+        {
+            for (var i = 0; await ScalarAsync<long>(owner, HeldFileLock, Cancel) == 0; i++)
+            {
+                Assert.True(i < 400, "The upload never took the site's file lock.");
+                await Task.Delay(25, Cancel);
+            }
+
+            await JsonAsync(await client.SendAsync(Sites(HttpMethod.Patch, "/blog", admin, project, new { framework = "nextjs" }), Cancel), HttpStatusCode.OK, Cancel);
+        }
+        finally
+        {
+            rest.SetResult();
+        }
+
+        await ProblemAsync(await sent, HttpStatusCode.Forbidden, "agent.approval_required");
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM sites.deployments", Cancel));
+        Assert.Empty(host.SiteFilesOnDisk());
+    }
+
     // covers: AC-15 (spec 0090)
     [Fact]
     public async Task Site_changes_kept_with_people_refuse_an_agent()
@@ -290,5 +375,43 @@ public sealed class SiteAgentTests(PostgresFixture postgres) : IClassFixture<Pos
         await host.Jobs().RunJobsOnceAsync(Cancel);
         Assert.Equal("voided:target_missing", await ScalarAsync<string>(owner, Decision, Cancel, gone));
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.events WHERE type = 'site.deleted' AND payload->>'approval_id' IS NULL", Cancel));
+    }
+
+    /// <summary>A body whose second half waits for a task.</summary>
+    private sealed class HeldContent : HttpContent
+    {
+        private readonly HttpContent _inner;
+        private readonly Task _rest;
+
+        public HeldContent(HttpContent inner, Task rest)
+        {
+            (_inner, _rest) = (inner, rest);
+            Headers.ContentType = inner.Headers.ContentType;
+        }
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            var body = await _inner.ReadAsByteArrayAsync();
+            await stream.WriteAsync(body.AsMemory(0, body.Length / 2));
+            await stream.FlushAsync();
+            await _rest;
+            await stream.WriteAsync(body.AsMemory(body.Length / 2));
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 }

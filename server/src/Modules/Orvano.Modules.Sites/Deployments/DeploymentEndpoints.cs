@@ -427,7 +427,7 @@ internal static class DeploymentEndpoints
                 return refused;
             }
 
-            var result = await CommitAsync(new Upload(s.Db, s.Tenant, s.Projects, s.Outbox, s.Audit, s.DryRun, s.Files, s.Addresses, s.Routes, settings, s.Time),
+            var result = await CommitAsync(new Upload(s.Db, s.Tenant, s.Projects, s.Outbox, s.Audit, s.DryRun, s.Files, s.Addresses, s.Routes, settings, s.Time, context),
                 name, archive, read.Files!, fallback, promote, cancellationToken).ConfigureAwait(false);
             committed = result.Result is Created<SiteDeployment> && !s.DryRun.Active;
             s.Metrics.Deployment(result.Result is Created<SiteDeployment> ? "created" : "refused");
@@ -544,7 +544,7 @@ internal static class DeploymentEndpoints
     }
 
     private sealed record Upload(SitesDbContext Db, ITenantContext Tenant, IProjectDirectory Projects, IOutboxWriter Outbox, IAuditWriter Audit,
-        IDryRunContext DryRun, SiteFiles Files, SiteAddresses Addresses, RouteCache Routes, SitesOptions Settings, TimeProvider Time);
+        IDryRunContext DryRun, SiteFiles Files, SiteAddresses Addresses, RouteCache Routes, SitesOptions Settings, TimeProvider Time, HttpContext Http);
 
     /// <summary>The upload's one transaction (AC-4), in the module's lock order after the file lock the caller holds.</summary>
     private static async Task<Results<Created<SiteDeployment>, ProblemResult>> CommitAsync(Upload u, string name, SiteArchive archive,
@@ -563,6 +563,12 @@ internal static class DeploymentEndpoints
         if (site is null)
         {
             return SiteEndpoints.NotFound(name);
+        }
+
+        // Spec 0090, AC-15, again on the locked row: the framework may have changed while the archive was read.
+        if (SiteAgents.NextJsChangeRefused(u.Tenant, u.Http, site.Framework, "Deploying to a Next.js site") is { } refused)
+        {
+            return refused;
         }
 
         await SitesSql.LockQuotaAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false);
@@ -728,6 +734,12 @@ internal static class DeploymentEndpoints
         if (await DeploymentStore.FindAsync(connection, raw, site.Id, id, cancellationToken, "FOR SHARE").ConfigureAwait(false) is not { } target)
         {
             return DeploymentNotFound(id.ToString());
+        }
+
+        // The deployment keeps the kind it was made with, whatever the site's framework is now (spec 0090, AC-15).
+        if (SiteAgents.NextJsChangeRefused(tenant, http, target.Kind, "Promoting a Next.js deployment") is { } kindRefused)
+        {
+            return kindRefused;
         }
 
         if (target.Status != SiteDeploymentStates.Ready)
