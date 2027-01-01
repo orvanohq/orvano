@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Orvano.Infrastructure.Database;
 using Orvano.Modules.Logs.Writing;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
@@ -19,6 +21,10 @@ internal static class LogTestSupport
         buffer.OfferNotices();
         return await host.Services.GetRequiredService<TenantLogWriter>().FlushNowAsync(Cancel);
     }
+
+    /// <summary>The host's owner login on a port nothing listens on, for partitions that cannot be made.</summary>
+    public static OwnerDataSource UnreachableOwner(IServiceProvider services) =>
+        new(services.GetRequiredService<DatabaseLogins>(), 1, services.GetRequiredService<ILoggerFactory>(), connection => connection.Port = 1);
 
     /// <summary>A <c>GET /v1/logs</c> request as a console session in a project.</summary>
     public static HttpRequestMessage Logs(TestSession session, string project, string query = "") =>
