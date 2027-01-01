@@ -18,19 +18,6 @@ internal static partial class RowErrors
     public static ApiException TableNotFound(string table) =>
         new(DatabaseErrors.TableNotFound, $"This database has no table named {Shorten(table)}.");
 
-    /// <summary>
-    /// <see cref="Map"/> for a statement on <paramref name="database"/>: a schema dropped under the request (<c>3F000</c>,
-    /// its database deleted) answers <c>404</c> <c>db.database_not_found</c> (spec 0094, AC-11).
-    /// </summary>
-    public static ApiException? MapIn(Databases.TargetDatabase database, PostgresException exception, RowSchema schema, RowTable table, bool delete, ILogger logger)
-    {
-        ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(exception);
-        return exception.SqlState == PostgresErrorCodes.InvalidSchemaName
-            ? Databases.DatabaseDirectory.NotFound(database.Name)
-            : Map(exception, schema, table, delete, logger);
-    }
-
     public static ApiException RowNotFound(string table) =>
         new(DatabaseErrors.RowNotFound, $"The table {table} has no row with that ID that you can read.");
 

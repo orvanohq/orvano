@@ -72,7 +72,7 @@ internal sealed partial class TransactionRunner(
                             }
                             catch (PostgresException exception) when (!linked.IsCancellationRequested)
                             {
-                                throw RowErrors.MapIn(target, exception, schema, step.Table, step.Op == DbTransactionOp.Delete, logger)
+                                throw await requests.RefusalAsync(target, exception, schema, step.Table, step.Op == DbTransactionOp.Delete, logger, token).ConfigureAwait(false)
                                     ?? throw new InvalidOperationException($"Postgres refused a transaction statement with {exception.SqlState}.", exception);
                             }
                         }

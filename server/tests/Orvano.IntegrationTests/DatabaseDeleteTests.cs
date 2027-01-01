@@ -199,6 +199,55 @@ public sealed class DatabaseDeleteTests(PostgresFixture postgres) : IClassFixtur
             HttpStatusCode.NotFound, "db.database_not_found");
     }
 
+    // covers: AC-11
+    [Theory]
+    [InlineData("GET", "/v1/db/shop/orders", null)]
+    [InlineData("POST", "/v1/db/shop/orders", """{"total":1}""")]
+    [InlineData("POST", "/v1/db/shop/transactions", """{"steps":[{"op":"create","table":"orders","data":{"total":1}}]}""")]
+    public async Task A_request_whose_database_is_dropped_under_it_answers_not_found(string method, string path, string? body)
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin);
+        var shop = DatabaseId.Parse(await CreateAsync(client, key, project, "shop"), null);
+        var projectId = ProjectId.Parse(project, null);
+        var schema = ProjectSchema.SchemaName(projectId, shop);
+        await MigrateInAsync(client, admin, project, "shop", CreateTable("orders"), AddColumn("orders", "total", "integer"));
+
+        // Stands in for the delete: it holds the table while the request, past its schema read, waits for it, then drops
+        // the schema and the database's rows in one commit.
+        await using var connection = new NpgsqlConnection(owner);
+        await connection.OpenAsync(Cancel);
+        await using var drop = await connection.BeginTransactionAsync(Cancel);
+        await RunAsync($"LOCK TABLE \"{schema}\".\"orders\" IN ACCESS EXCLUSIVE MODE");
+        var request = WithUser(new HttpMethod(method), path, key, project);
+        request.Content = body is null ? null : new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        var answer = client.SendAsync(request, Cancel);
+        for (var i = 0; await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = $1::regclass", Cancel, $"\"{schema}\".\"orders\"") == 0; i++)
+        {
+            Assert.True(i < 200 && !answer.IsCompleted, "The request never waited for the table.");
+            await Task.Delay(50, Cancel);
+        }
+
+        await RunAsync($"DROP SCHEMA \"{schema}\" CASCADE");
+        foreach (var table in (string[])["migrations", "schemas"])
+        {
+            await RunAsync($"DELETE FROM db_meta.{table} WHERE database_id = '{shop.Value}'");
+        }
+
+        await RunAsync($"DELETE FROM db_meta.databases WHERE id = '{shop.Value}'");
+        await drop.CommitAsync(Cancel);
+
+        await ProblemAsync(await answer, HttpStatusCode.NotFound, "db.database_not_found");
+
+        async Task RunAsync(string sql)
+        {
+            await using var command = new NpgsqlCommand(sql, connection, drop);
+            await command.ExecuteNonQueryAsync(Cancel);
+        }
+    }
+
     private static async Task HoldingAsync(string owner, string sql, ProjectId project, DatabaseId database, Func<Task> body)
     {
         await using var connection = new NpgsqlConnection(owner);
