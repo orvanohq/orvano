@@ -397,6 +397,62 @@ void main() {
     expect(methods(fake), ['POST', 'PATCH', 'PATCH', 'HEAD', 'PATCH', 'GET']);
   });
 
+  test('a stream upload resumes within any chunk, not only the last', () async {
+    const size = chunk * 3;
+    final data = bytes(size);
+    final fake = FakeHttp([
+      created(),
+      fails(),
+      head(7, size),
+      append(7, chunk - 7),
+      append(chunk, chunk),
+      append(chunk * 2, chunk, done: true),
+      finished(size),
+    ]);
+    await server(fake).file.upload(
+      'photos',
+      file: OrvanoUpload.stream(
+        Stream.fromIterable([
+          for (var i = 0; i < size; i += 1000)
+            data.sublist(i, i + 1000 < size ? i + 1000 : size),
+        ]),
+        length: size,
+        fileName: 'big.bin',
+      ),
+      resumable: OrvanoResumable.always,
+      chunkSize: chunk,
+    );
+    expect(methods(fake), [
+      'POST',
+      'PATCH',
+      'HEAD',
+      'PATCH',
+      'PATCH',
+      'PATCH',
+      'GET',
+    ]);
+  });
+
+  test('an upload goes on while every chunk is cut but moves', () async {
+    const pieces = 10;
+    const piece = chunk ~/ 4;
+    const size = piece * pieces;
+    final world = TestWorld();
+    final fake = FakeHttp([
+      created(),
+      for (var i = 1; i < pieces; i++) ...[fails(), head(piece * i, size)],
+      append(piece * (pieces - 1), piece, done: true),
+      finished(size),
+    ]);
+    await server(fake, world: world).file.upload(
+      'photos',
+      file: upload(size),
+      resumable: OrvanoResumable.always,
+      chunkSize: chunk,
+    );
+    expect(world.waits, [for (var i = 1; i < pieces; i++) Duration.zero]);
+  });
+
   test('an upload stays with the user who started it', () async {
     final world = TestWorld()..holdWaits = Completer<void>();
     final fake = FakeHttp([
