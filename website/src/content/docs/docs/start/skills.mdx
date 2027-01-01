@@ -71,7 +71,7 @@ After you update the CLI, run:
 orvano skills update
 ```
 
-It updates only the skills it installed before, in the folders it finds them, and the `AGENTS.md` block. A skill the new release no longer ships is removed.
+It updates only the skills it installed before, in every folder it finds them, and the `AGENTS.md` block. A file it cannot read is named, and the rest is still updated. A skill the new release no longer ships is removed.
 
 Each installed skill carries the release it came from and a digest in its front matter (`metadata.orvano-version` and `metadata.orvano-digest`). That is how `update` knows a skill is still the one it wrote:
 

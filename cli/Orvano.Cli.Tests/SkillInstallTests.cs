@@ -384,6 +384,85 @@ public sealed class SkillInstallTests : IDisposable
         Assert.Null(first["reason"]);
     }
 
+    // covers: AC-15
+    [Fact]
+    public async Task Update_syncs_every_folder_that_holds_skills_even_one_another_agent_reads_too()
+    {
+        Assert.Equal(0, await _cli.RunAsync("skills", "install", "--agent", "copilot"));
+        Assert.Equal(0, await _cli.RunAsync("skills", "install", "--agent", "claude"));
+        string[] stale = [In(".claude/skills/orvano-email/SKILL.md"), In(".github/skills/orvano-email/SKILL.md")];
+        foreach (var file in stale)
+        {
+            File.WriteAllText(file, SkillStamp.Apply(Pack.Find("orvano-email")!.Markdown, "1.0.0"));
+        }
+
+        Assert.Equal(0, await _cli.RunAsync("skills", "update"));
+
+        Assert.Equal(
+            "Updated .claude/skills/orvano-email/SKILL.md\n"
+            + "Updated .github/skills/orvano-email/SKILL.md\n"
+            + "Claude Code: 11 skills in .claude/skills/ (orvano 1.2.3).\n"
+            + "Copilot: 11 skills in .github/skills/ (orvano 1.2.3).\n",
+            Text);
+        Assert.All(stale, f => Assert.Contains("orvano-version: \"1.2.3\"", File.ReadAllText(f), StringComparison.Ordinal));
+    }
+
+    // covers: AC-15
+    [Theory]
+    [InlineData("claude", ".claude/skills/", "copilot", "Copilot")]
+    [InlineData("codex", ".agents/skills/", "copilot", "Copilot")]
+    [InlineData("codex", ".agents/skills/", "gemini", "Gemini CLI")]
+    public async Task Update_for_an_agent_that_reads_another_agents_folder_names_it(string installed, string folder, string asked, string name)
+    {
+        Assert.Equal(0, await _cli.RunAsync("skills", "install", "--agent", installed));
+        var before = TreeHash();
+
+        Assert.Equal(0, await _cli.RunAsync("skills", "update", "--agent", asked));
+
+        Assert.Equal($"{name} reads the skills in {folder}, which --agent {asked} does not update. Run orvano skills update.\n", Text);
+        Assert.Equal(before, TreeHash());
+    }
+
+    // covers: AC-13, AC-15
+    [Fact]
+    public async Task Update_reports_a_file_it_cannot_read_and_still_does_the_rest()
+    {
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
+        {
+            return;
+        }
+
+        Assert.Equal(0, await _cli.RunAsync("skills", "install", "--agent", "claude"));
+        foreach (var skill in Pack.Skills)
+        {
+            File.WriteAllText(In($".claude/skills/{skill.Name}/SKILL.md"), SkillStamp.Apply(skill.Markdown, "1.0.0"));
+            File.SetUnixFileMode(In($".claude/skills/{skill.Name}/SKILL.md"), skill.Name == "orvano-email" ? UnixFileMode.None : UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        Assert.Equal(1, await _cli.RunAsync("skills", "update"));
+        Assert.Contains("Could not write .claude/skills/orvano-email/SKILL.md: ", Text, StringComparison.Ordinal);
+        Assert.Contains("Updated .claude/skills/orvano-realtime/SKILL.md", Text, StringComparison.Ordinal);
+        Assert.Contains("(cli.write_failed)", _cli.Error, StringComparison.Ordinal);
+
+        // With nothing else there it is not "nothing installed" either, and no skill is added beside it.
+        foreach (var skill in Pack.Skills.Where(s => s.Name != "orvano-email"))
+        {
+            Directory.Delete(In($".claude/skills/{skill.Name}"), recursive: true);
+        }
+
+        Assert.Equal(1, await _cli.RunAsync("skills", "update"));
+        Assert.StartsWith("Could not write .claude/skills/orvano-email/SKILL.md: ", Text, StringComparison.Ordinal);
+        Assert.Equal(["orvano-email"], InstalledIn(".claude/skills"));
+
+        // A block nobody may read is named too.
+        File.SetUnixFileMode(In(".claude/skills/orvano-email/SKILL.md"), UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        File.WriteAllText(In("AGENTS.md"), "# Rules\n");
+        File.SetUnixFileMode(In("AGENTS.md"), UnixFileMode.None);
+        Assert.Equal(1, await _cli.RunAsync("skills", "update"));
+        Assert.Contains("Could not write AGENTS.md: ", Text, StringComparison.Ordinal);
+        Assert.Contains("Updated .claude/skills/orvano-email/SKILL.md", Text, StringComparison.Ordinal);
+    }
+
     // covers: AC-17
     [Fact]
     public void The_entry_point_runs_without_the_command()

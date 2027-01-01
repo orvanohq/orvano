@@ -288,6 +288,7 @@ Tracer Bullet: one skill end to end first, then the rest of the surface, then th
 - 2026-12-14, AC-19 and *Errors*: a name off the grammar answers `request.validation_failed`, the code every request rule answers; `validation.failed` does not exist.
 - 2026-12-14, *Destinations*: the summary line uses the short agent names, as AC-16's example does.
 - 2026-12-14, AC-25: every release pushes the skills, so `Publish` now gets the release App token and checks the App setup in every run, not only when the CLI channels move. `RELEASING.md` step 10 installs the App on `skills` too, and step 12 creates the repository.
+- 2027-01-01, AC-15: an update syncs every folder it found, also when one agent reads two of them (`.claude/skills/` and `.github/skills/`). A `SKILL.md` or `AGENTS.md` that cannot be read is reported as `failed` (AC-13) and hides nothing else; where no other file shows an install, only the unreadable ones are reported. With `--agent copilot` or `--agent gemini` and no skills in that agent's own folder, but in one it also reads (*Destinations*), the run changes nothing and names that folder: "Copilot reads the skills in .claude/skills/, which --agent copilot does not update. Run orvano skills update."
 
 ## Follow-up
 
