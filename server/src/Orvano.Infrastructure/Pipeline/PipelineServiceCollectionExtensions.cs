@@ -2,7 +2,6 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Scheduling;
@@ -115,24 +114,4 @@ public static class PipelineServiceCollectionExtensions
     private static bool Between(TimeSpan value, TimeSpan min, TimeSpan max) => value >= min && value <= max;
 
     private static string Range(string setting, string min, string max) => $"The setting {setting} must be between {min} and {max}.";
-}
-
-/// <summary>
-/// The one hosted service of the pipeline: starts the relay, the consumers, the job runner and the scheduler, and stops
-/// them together. A test host removes it to drive each step by hand.
-/// </summary>
-internal sealed class PipelineHost(OutboxRelayService relay, EventConsumerService consumers, JobRunnerService jobs, SchedulerService scheduler) : IHostedService
-{
-    private IHostedService[] Services => [relay, consumers, jobs, scheduler];
-
-    public async Task StartAsync(CancellationToken cancellationToken)
-    {
-        foreach (var service in Services)
-        {
-            await service.StartAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    public Task StopAsync(CancellationToken cancellationToken) =>
-        Task.WhenAll(Services.Select(service => service.StopAsync(cancellationToken)));
 }

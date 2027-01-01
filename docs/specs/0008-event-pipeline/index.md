@@ -11,6 +11,8 @@
 
 > Amended 2026-12-10 by [spec 0046](../0046-realtime-resume/index.md): `IEventLog` gains `ReadProjectWindowAsync(project, after, upTo, types, limit)`, one project's events of the wanted types in position order, at most `limit` rows, for a realtime resume. It is a range scan on the primary key filtered by project (no new index), bounded by `Realtime:ResumeMaxScan`. The two minute resume window of the design spec is now a setting (`Realtime:ResumeWindow`), far below the 24 hour retention.
 
+> Amended 2026-12-31: *Errors in a loop* (under *The scheduler*) says what an error outside a handler does: no single error ends a consumer, the relay, the job runner, its heartbeat or the scheduler for good or in silence. A failed event counts its try from the bookmark as it is when the failure is recorded, so two instances that fail on one event count two tries.
+
 ## Summary
 
 This spec builds the one pipeline that carries every event and every piece of background work in Orvano. A small relay moves committed outbox rows into an ordered log, each consumer (webhooks, function triggers, email, realtime) follows that log with its own bookmark, and slow or outside work runs as jobs in a queue with leases (a time limited claim on a job), retries and a dead state. A scheduler adds jobs from cron lines. For building, this means six new tables and two database functions in `core`, four background services in the `orvano` process, one new package (Cronos, a cron parser), and two new fields on the delivered event (`resource` and `actor`).
@@ -350,7 +352,7 @@ public interface IEventConsumer
    4. Read the events of the window whose type is in `Types` (`position > $1 AND position <= $2 AND ($3 IS NULL OR type = ANY($3))`, in position order).
    5. When there are any, call `HandleAsync`.
    6. Update the bookmark as the *State transitions* say, commit, flush the scope's signals.
-   7. When the handler throws: roll back, then in a new transaction apply the failure transition. Parking inserts the `core.dead_events` row and moves the bookmark in that same transaction. The wait before try `n + 1` is `5^(n-1)` seconds.
+   7. When the handler throws: roll back, then in a new transaction lock and read the bookmark again and apply the failure transition to what it holds now (another instance may have failed on the same event in between). Parking inserts the `core.dead_events` row and moves the bookmark in that same transaction. The wait before try `n + 1` is `5^(n-1)` seconds.
 
 A failure to reach the database is not a handler failure: nothing is counted, and the loop tries again after the poll interval. The rule: an `NpgsqlException` whose `IsTransient` is true, or a connection that is no longer `Open` after the throw, is a database failure; every other exception is a handler failure and is counted.
 
@@ -455,6 +457,13 @@ RETURNING j.id, j.kind, j.payload, j.organization_id, j.project_id, j.attempts, 
 3. Commit and flush. A `null` from the enqueue means the previous job is still live: count it as skipped.
 
 A row whose `job_kind` is not registered in this process is never selected, so it cannot hold up others; the gauge query (see *Observability*) reports it. A row whose cron line or zone no longer parses gets `next_run_at = null` in the same transaction and is logged at `Error` once, with its name; `UpsertAsync` with a valid line brings it back.
+
+### Errors in a loop
+
+An error outside a handler (Postgres refusing a write for a while because it only reads, a canceled statement, a bug) never ends a loop:
+
+- **Inside a round**: the loop logs it, counts nothing, waits and goes on. The relay, the job runner, its heartbeat and gauge loops and the scheduler log a `Warning` and wait their usual interval. A consumer logs an `Error` and waits `Events:PollInterval`, then twice as long after each further error up to 30 seconds (or the poll interval when that is longer), and the next good round starts the wait over; so an error that lasts floods neither the log nor the database, though every consumer has a loop of its own.
+- **Anything that still ends one of the four services**: `PipelineHost` watches each of them, logs an `Error` with the service's name and starts that service again after 1 second, then 2, 4 and so on up to 30. It does not stop the host: a stuck worker must not take the API down (*Observability*).
 
 ### Cleanup
 

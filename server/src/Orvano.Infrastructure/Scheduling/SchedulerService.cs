@@ -110,7 +110,7 @@ internal sealed partial class SchedulerService(
 
                     await TickSchedulesOnceAsync(stoppingToken).ConfigureAwait(false);
                 }
-                catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or TimeoutException)
+                catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
                     LogTickFailed(logger, exception);
                 }

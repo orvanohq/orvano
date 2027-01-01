@@ -1,6 +1,7 @@
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Jobs;
+using Orvano.Infrastructure.Pipeline;
 using Orvano.Infrastructure.Scheduling;
 using Orvano.Wire;
 using Orvano.Wire.Events;
@@ -32,6 +33,19 @@ public sealed class PipelineUnitTests
     [InlineData("Not.A.Type", "posts")]
     public void A_topic_refuses_a_resource_on_a_two_part_type_and_a_bad_name(string type, string resource) =>
         Assert.Throws<ArgumentException>(() => EventTopic.Of(type, resource));
+
+    [Fact]
+    public void A_loops_waits_double_up_to_30_seconds_and_start_over_after_a_good_round()
+    {
+        var backoff = new LoopBackoff(TimeSpan.FromSeconds(1));
+        Assert.Equal([1, 2, 4, 8, 16, 30, 30], Enumerable.Range(0, 7).Select(_ => (int)backoff.Next().TotalSeconds));
+        backoff.Reset();
+        Assert.Equal(TimeSpan.FromSeconds(1), backoff.Next());
+
+        // A poll interval above the limit is never shortened.
+        var slow = new LoopBackoff(TimeSpan.FromMinutes(1));
+        Assert.Equal([60, 60], Enumerable.Range(0, 2).Select(_ => (int)slow.Next().TotalSeconds));
+    }
 
     [Fact]
     public void A_resource_name_is_1_to_63_lowercase_letters_digits_underscores_or_hyphens()
