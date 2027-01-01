@@ -136,8 +136,10 @@ internal sealed partial class LogPartitions(OwnerDataSource owner, IOptions<Logs
                             LogDropped(logger, name);
                         }
                     }
-                    catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.QueryCanceled)
+                    catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.QueryCanceled
+                        or PostgresErrorCodes.ObjectNotInPrerequisiteState)
                     {
+                        // The last one: another partition is still pending its detach, and a table may have only one.
                         LogDropDeferred(logger, name, exception.SqlState);
                     }
                 }
@@ -177,7 +179,8 @@ internal sealed partial class LogPartitions(OwnerDataSource owner, IOptions<Logs
         return names;
     }
 
-    // Every relation of the schema named like a partition: attached, pending a detach, or detached and left behind.
+    // Every relation of the schema named like a partition: attached, pending a detach, or detached and left behind. The
+    // pending one comes first, since Postgres detaches no other until it is finalized.
     private static async Task<List<(string Name, RelationState State)>> ListAllAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         var found = new List<(string, RelationState)>();
@@ -188,7 +191,7 @@ internal sealed partial class LogPartitions(OwnerDataSource owner, IOptions<Logs
             FROM pg_catalog.pg_class c
             LEFT JOIN pg_catalog.pg_inherits i ON i.inhrelid = c.oid AND i.inhparent = 'logs.entries'::regclass
             WHERE c.relnamespace = 'logs'::regnamespace AND c.relkind = 'r' AND c.relname ~ '^entries_[0-9]{8}$'
-            ORDER BY c.relname
+            ORDER BY coalesce(i.inhdetachpending, false) DESC, c.relname
             """, connection);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
