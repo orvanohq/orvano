@@ -70,6 +70,49 @@ public sealed class StorageCleanupTests(PostgresFixture postgres) : IClassFixtur
     }
 
     [Fact]
+    public async Task Forgetting_a_project_deletes_its_files_in_batches_and_goes_on_after_a_stop()
+    {
+        const int Files = ForgetProjectJob.BatchSize + 500;
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.StorageProjectAsync(admin);
+        await client.UploadAsync(key, project, Png);
+        var id = ProjectId.Parse(project, null);
+        await ExecuteAsync(owner, """
+            INSERT INTO storage.files (id, project_id, bucket_id, name, size, mime_type, sha256, blob_id, created_at, updated_at)
+            SELECT gen_random_uuid(), b.project_id, b.id, 'f' || n, 1, 'application/octet-stream', sha256('x'), gen_random_uuid(), now(), now()
+            FROM storage.buckets b, generate_series(2, $2) AS n
+            WHERE b.project_id = $1
+            """, Cancel, id.Value, Files);
+
+        // The second delete statement on the files fails once; a sequence counts on through the rollback.
+        await ExecuteAsync(owner, """
+            CREATE SEQUENCE storage.test_deletes;
+            CREATE FUNCTION storage.test_stop() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+            BEGIN
+              IF nextval('storage.test_deletes') = 2 THEN RAISE EXCEPTION 'stopped by the test'; END IF;
+              RETURN NULL;
+            END $$;
+            CREATE TRIGGER test_stop AFTER DELETE ON storage.files FOR EACH STATEMENT EXECUTE FUNCTION storage.test_stop();
+            """, Cancel);
+
+        await host.EnqueueJobAsync(StorageJobs.ForgetProject, new StorageProjectRef(id), Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Equal(500L, await CountAsync("files"));
+        Assert.Equal(1L, await CountAsync("buckets"));
+        Assert.Single(host.Blobs());
+
+        await host.EnqueueJobAsync(StorageJobs.ForgetProject, new StorageProjectRef(id), Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Equal(0L, await CountAsync("files"));
+        Assert.Equal(0L, await CountAsync("buckets"));
+        Assert.Empty(host.Blobs());
+
+        Task<long> CountAsync(string table) => ScalarAsync<long>(owner, $"SELECT count(*) FROM storage.{table} WHERE project_id = $1", Cancel, id.Value);
+    }
+
+    [Fact]
     public async Task The_sweep_removes_old_orphans_stale_staged_writes_and_folders_of_gone_projects_and_keeps_live_bytes()
     {
         var clock = new ManualClock(DateTimeOffset.UtcNow);
