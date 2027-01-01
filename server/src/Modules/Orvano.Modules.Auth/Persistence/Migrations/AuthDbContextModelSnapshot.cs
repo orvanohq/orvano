@@ -1073,7 +1073,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_users_email_normalized", "(email IS NULL) = (email_normalized IS NULL)");
 
-                            t.HasCheckConstraint("ck_users_labels", "cardinality(labels) <= 20 AND array_position(labels, NULL) IS NULL AND array_to_string(labels, ' ') ~ '^([a-z0-9][a-z0-9_-]{0,35}( |$))*$'");
+                            t.HasCheckConstraint("ck_users_labels", "cardinality(labels) <= 20 AND array_position(labels, NULL) IS NULL AND labels = string_to_array(array_to_string(labels, ' '), ' ') AND array_to_string(labels, ' ') ~ '^([a-z0-9][a-z0-9_-]{0,35}( [a-z0-9][a-z0-9_-]{0,35})*)?$'");
 
                             t.HasCheckConstraint("ck_users_password_changed_at", "(password_hash IS NULL) = (password_changed_at IS NULL)");
 

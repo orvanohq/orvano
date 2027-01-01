@@ -62,9 +62,12 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
     /// <summary>The index the users list walks (spec 0027).</summary>
     public const string UserListIndex = "ix_users_project_created";
 
-    /// <summary>Spec 0027, AC-4: the labels check, over the stored array.</summary>
+    /// <summary>
+    /// Spec 0027, AC-4: the labels check. The pattern reads the joined list, so the list must also be what splitting that
+    /// text gives back: an entry that is empty or holds a space would not be.
+    /// </summary>
     public const string UserLabelsCheck =
-        "cardinality(labels) <= 20 AND array_position(labels, NULL) IS NULL AND array_to_string(labels, ' ') ~ '^([a-z0-9][a-z0-9_-]{0,35}( |$))*$'";
+        "cardinality(labels) <= 20 AND array_position(labels, NULL) IS NULL AND labels = string_to_array(array_to_string(labels, ' '), ' ') AND array_to_string(labels, ' ') ~ '^([a-z0-9][a-z0-9_-]{0,35}( [a-z0-9][a-z0-9_-]{0,35})*)?$'";
 
     public DbSet<User> Users => Set<User>();
 
