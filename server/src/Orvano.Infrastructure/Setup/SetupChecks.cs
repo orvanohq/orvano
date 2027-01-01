@@ -155,19 +155,18 @@ internal sealed partial class SetupChecks(
         {
             if (work is null || work.IsCompleted)
             {
-                await scope.DisposeAsync().ConfigureAwait(false);
-                cancel.Dispose();
+                await ReleaseAsync(source, scope, cancel).ConfigureAwait(false);
             }
             else
             {
                 // A source that ignored its token keeps its scope until it ends, so it never runs on disposed services.
-                _ = DisposeAfterAsync(work, scope, cancel);
+                _ = DisposeAfterAsync(source, work, scope, cancel);
             }
         }
     }
 
     // Observes an abandoned source's end (its answer was already check_failed), then frees its scope.
-    private static async Task DisposeAfterAsync(Task work, AsyncServiceScope scope, CancellationTokenSource cancel)
+    private async Task DisposeAfterAsync(SetupCheckSource source, Task work, AsyncServiceScope scope, CancellationTokenSource cancel)
     {
         try
         {
@@ -179,7 +178,23 @@ internal sealed partial class SetupChecks(
         }
         finally
         {
+            await ReleaseAsync(source, scope, cancel).ConfigureAwait(false);
+        }
+    }
+
+    // Never throws: a service that fails to dispose must not cost this source or the others their answer.
+    private async Task ReleaseAsync(SetupCheckSource source, AsyncServiceScope scope, CancellationTokenSource cancel)
+    {
+        try
+        {
             await scope.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LogReleaseFailed(logger, string.Join(",", source.Ids), exception.GetType().Name);
+        }
+        finally
+        {
             cancel.Dispose();
         }
     }
@@ -189,6 +204,9 @@ internal sealed partial class SetupChecks(
     // Only the IDs and the exception's type: its message can hold a host, an address or a server's answer (AC-2, AC-4).
     [LoggerMessage(Level = LogLevel.Warning, Message = "The setup checks {Ids} did not finish: {ExceptionType}")]
     private static partial void LogFailed(ILogger logger, string ids, string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The services of the setup checks {Ids} did not dispose: {ExceptionType}")]
+    private static partial void LogReleaseFailed(ILogger logger, string ids, string exceptionType);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The setup check source {Source} answered other checks than its IDs {Ids}")]
     private static partial void LogWrongAnswer(ILogger logger, string source, string ids);
