@@ -78,9 +78,16 @@ internal static class SourceZip
         }
 
         var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"orvano-source-{Guid.NewGuid():N}.zip");
+        var create = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, BufferSize = 81920, Options = FileOptions.Asynchronous };
+        if (!OperatingSystem.IsWindows())
+        {
+            // The temporary folder may be shared, and the source may hold files only its owner can read.
+            create.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
         try
         {
-            await using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            await using (var output = new FileStream(path, create))
             await using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: false))
             {
                 foreach (var (relative, full) in files)

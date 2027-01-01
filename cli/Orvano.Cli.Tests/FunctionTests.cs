@@ -301,6 +301,23 @@ public sealed class FunctionTests : IDisposable
         Assert.Equal(first, File.ReadAllBytes(again.Path));
     }
 
+    // The zip sits in the shared temporary folder and holds whatever the source folder holds.
+    [Fact]
+    public async Task The_packed_source_is_readable_by_its_owner_only()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes only.");
+        var folder = Path.Combine(_cli.Work, "src");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "index.js"), "export default () => {};");
+
+        using var packed = await SourceZip.PackAsync(folder, "node22", TestContext.Current.CancellationToken);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(packed.Path));
+        }
+    }
+
     // ---- builds -------------------------------------------------------------------------------------------------
 
     [Fact]
