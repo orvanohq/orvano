@@ -42,9 +42,24 @@ public sealed class TelemetryUnitTests
         Assert.Equal(["http.request.method", "http.response.status_code", "http.route", "orvano.request_id"],
             activity.TagObjects.Select(tag => tag.Key).Order(StringComparer.Ordinal));
         Assert.Null(activity.StatusDescription);
-        Assert.Null(activity.TraceStateString);
+        Assert.Equal("", activity.TraceStateString);
         Assert.Equal(ActivityStatusCode.Error, activity.Status);
         Assert.True(activity.Recorded);
+    }
+
+    [Fact]
+    public void A_child_span_carries_no_trace_state_of_a_parent_still_open() // covers: AC-10
+    {
+        using var listening = Listen();
+        using var source = new ActivitySource(SourceName);
+        using var parent = source.StartActivity("GET /v1/things/{id}", ActivityKind.Server)!;
+        parent.TraceStateString = "leak=" + Key;
+        using var child = source.StartActivity("POST", ActivityKind.Client)!;
+
+        SpanScrubber.Scrub(child);
+
+        Assert.Same(parent, child.Parent);
+        Assert.Equal("", child.TraceStateString);
     }
 
     [Theory]
