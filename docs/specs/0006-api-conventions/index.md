@@ -392,8 +392,8 @@ When any entry exists the filter returns `request.validation_failed` with `detai
 - `BindAsync` also computes the request's fingerprint and decodes `cursor`. `PageRequest.Limit` is the limit, and `PageRequest.After` is the decoded sort keys as `JsonElement[]`, or null on the first page.
 - Every list has a total order that ends with `id`. The default order is newest first by `id`, since IDs sort by creation time. An endpoint may offer other sorts; each still ends with `id`.
 - The handler fetches `Limit + 1` rows with a keyset condition built from `After` (a `WHERE` on the sort values, never `OFFSET`). `pageRequest.ToPage(rows, row => keys)` drops the extra row and returns a `Page<T>` whose `next_cursor` encodes the last row kept, or `null`. `Page<T>` in `Orvano.Wire` is only the shape (`Data`, `NextCursor`).
-- A cursor is base64url (no padding) of the UTF-8 JSON `{"v":1,"f":"<fingerprint>","k":[<sort key values of the last row>]}`. Key values are JSON strings or numbers; an ID is its prefixed string, a timestamp its wire form.
-- The fingerprint is the first 16 hex characters of the SHA-256 of the request path as sent (so route values count), a line break, and every query pair except `limit` and `cursor`, sorted by name then value and joined with `&`.
+- A cursor is base64url (no padding) of the UTF-8 JSON `{"v":1,"f":"<fingerprint>","k":[<sort key values of the last row>]}`. Key values are JSON strings or numbers; an ID is its prefixed string, a timestamp its wire form. Only what JSON itself needs is escaped, so a cursor for the longest file name fits in a request line (2026-12-31).
+- The fingerprint is the first 16 hex characters of the SHA-256 of the request path as sent (so route values count), a line break, and every query pair except `limit` and `cursor` (in any case, 2026-12-31), sorted by name then value and joined with `&`.
 - `BindAsync` refuses a value over 1024 characters, bad base64url, bad JSON, a `v` other than 1, or a wrong fingerprint. The handler refuses a number or kind of keys it did not expect. All of these are `pagination.cursor_invalid` with the hint "Start again without cursor."
 - No total count is returned.
 
@@ -442,7 +442,7 @@ Stage 11 runs when the method is `POST`, `PATCH` or `DELETE`, the path is under 
    - `completed`: replay, or `idempotency.response_unavailable` when `body_withheld`.
    - `committed`: `idempotency.response_unavailable`.
    - `started` and `locked_until` in the future: `idempotency.in_progress` with `Retry-After: 1`.
-   - `started` and `locked_until` in the past: take over with `UPDATE ... SET claim_token = <new>, locked_until = <now plus ClaimLock> WHERE id = <id> AND state = 'started' AND claim_token = <the token read>`. One row: claimed. No row: back to step 2.
+   - `started` and `locked_until` in the past: take over with `UPDATE ... SET claim_token = <new>, locked_until = <now plus ClaimLock> WHERE id = <id> AND state = 'started' AND claim_token = <the token read> AND locked_until <= <now>` (the last check since 2026-12-31: a claim renewed since the read is not taken). One row: claimed. No row: back to step 2.
 
 Every "now" and "in the past" above is one `TimeProvider.GetUtcNow()` read per request, sent as a parameter. No statement uses SQL `now()`, so tests can move the clock.
 

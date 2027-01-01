@@ -3,6 +3,8 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Npgsql;
+using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Database;
 using Orvano.Wire;
@@ -51,6 +53,62 @@ public sealed class ApiDatabaseTests(PostgresFixture postgres) : IClassFixture<P
     }
 
     public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
+
+    // ---- Spec 0041: a claim renewed while its body streams -------------------------------------------------------
+
+    [Fact]
+    public async Task A_retry_that_read_an_expired_lock_never_takes_over_a_claim_renewed_since()
+    {
+        var store = _factory.Services.GetRequiredService<IdempotencyStore>();
+        var options = new IdempotencyOptions();
+        byte[] scope = [1, 2, 3], hash = [4, 5, 6];
+        var now = _clock.GetUtcNow();
+        var held = Assert.IsType<ClaimOutcome.Claimed>(await store.ClaimAsync(scope, "renewed", hash, now, options, Cancel));
+        var later = now + options.ClaimLock + TimeSpan.FromSeconds(1);
+
+        // A statement trigger holds the retry between its read of the old lock and its takeover, and the renewal lands there.
+        await ExecuteAsync(_owner, """
+            CREATE FUNCTION core.test_pause() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(4107); RETURN NULL; END $$;
+            CREATE TRIGGER test_pause BEFORE UPDATE ON core.idempotency_keys FOR EACH STATEMENT EXECUTE FUNCTION core.test_pause();
+            """, Cancel);
+        await using var connection = new NpgsqlConnection(_owner);
+        await connection.OpenAsync(Cancel);
+        await using (var hold = new NpgsqlCommand("SELECT pg_advisory_lock(4107)", connection))
+        {
+            await hold.ExecuteNonQueryAsync(Cancel);
+        }
+
+        var retry = store.ClaimAsync(scope, "renewed", hash, later, options, Cancel);
+        await PipelineTestHost.WaitUntilAsync(() => ScalarAsync<bool>(_owner,
+            "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = 4107 AND NOT granted)", Cancel), TimeSpan.FromSeconds(4), "the retry to reach its takeover");
+        await using (var renew = new NpgsqlCommand("UPDATE core.idempotency_keys SET locked_until = $2 WHERE id = $1", connection))
+        {
+            renew.Parameters.AddWithValue(held.Id);
+            renew.Parameters.AddWithValue(later + options.ClaimLock);
+            Assert.Equal(1, await renew.ExecuteNonQueryAsync(Cancel));
+        }
+
+        await using (var release = new NpgsqlCommand("SELECT pg_advisory_unlock(4107)", connection))
+        {
+            await release.ExecuteNonQueryAsync(Cancel);
+        }
+
+        Assert.IsType<ClaimOutcome.InProgress>(await retry);
+        Assert.Equal(held.Token, await ScalarAsync<Guid>(_owner, "SELECT claim_token FROM core.idempotency_keys WHERE key = 'renewed'", Cancel));
+    }
+
+    [Fact]
+    public async Task A_late_renewal_never_moves_a_claims_lock_back()
+    {
+        var store = _factory.Services.GetRequiredService<IdempotencyStore>();
+        var now = _clock.GetUtcNow();
+        var held = Assert.IsType<ClaimOutcome.Claimed>(await store.ClaimAsync([1, 2, 3], "late", [4, 5, 6], now, new IdempotencyOptions(), Cancel));
+
+        await store.ExtendAsync(held.Id, held.Token, now.AddMinutes(10), Cancel);
+        await store.ExtendAsync(held.Id, held.Token, now.AddMinutes(5), Cancel);
+
+        Assert.Equal(now.AddMinutes(10).UtcDateTime, await ScalarAsync<DateTime>(_owner, "SELECT locked_until FROM core.idempotency_keys WHERE key = 'late'", Cancel));
+    }
 
     // ---- AC-3: the audit row stores the request ID and IP ----------------------------------------------------
 
