@@ -68,7 +68,11 @@ internal sealed class WebhookSender : IDisposable
             PooledConnectionIdleTimeout = TimeSpan.Zero,
             PooledConnectionLifetime = TimeSpan.Zero,
             ConnectTimeout = TimeSpan.FromSeconds(5),
-            SslOptions = new SslClientAuthenticationOptions { EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13 },
+            SslOptions = new SslClientAuthenticationOptions
+            {
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                CertificateChainPolicy = OutboundTls.ChainPolicy(),
+            },
         };
         _client = new HttpClient(handler, disposeHandler: true)
         {

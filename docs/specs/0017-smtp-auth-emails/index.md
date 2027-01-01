@@ -78,7 +78,7 @@ Calls made here (the reasoning and the runner up for each are in `rationale.md`)
 - **Preview**: rendered in the browser by the console with the same rules; the server validates on save, and "Send test email" proves the real render. Runner up: a preview endpoint.
 - **Synchronous test sends**: both test buttons send inside the request with the timeout, so the error comes back in the answer.
 - **One SMTP connection per email**: connect, authenticate, send, disconnect. Runner up: a pooled connection, not worth its failure modes at auth volumes.
-- **TLS**: `starttls` requires STARTTLS, `tls` connects with TLS (usually port 465), certificates are always checked against the system's trust store. No "skip certificate check" in v1.
+- **TLS**: `starttls` requires STARTTLS, `tls` connects with TLS (usually port 465), certificates are always checked against the system's trust store, with only the certificates the server sent (amended 2026-12-31, SR-34 in spec 0097). No "skip certificate check" in v1.
 - **Retry plan**: 15 seconds, 1, 2, 5, then every 10 minutes, until `expires_at` or `Email:Send:MaxAttempts` (default 8).
 - **IDs**: one new prefix, `eml` (`EmailId`, kind "email", owner Email). Settings and templates need no ID of their own.
 - **Errors**: three new codes, `email.smtp_not_configured` (409), `email.send_failed` (502), `email.template_not_found` (404); everything else is `request.validation_failed`.

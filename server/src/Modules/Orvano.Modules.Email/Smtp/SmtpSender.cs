@@ -113,7 +113,7 @@ internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificate
         ArgumentNullException.ThrowIfNull(endpoint);
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timer.CancelAfter(timeout);
-        using var client = new SmtpClient
+        using var client = new Client
         {
             CheckCertificateRevocation = false,
             Timeout = (int)timeout.TotalMilliseconds,
@@ -257,6 +257,17 @@ internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificate
 
             default:
                 return Temporary(step, $"Sending through {where} failed while {Words(step)}: {exception.Message}");
+        }
+    }
+
+    /// <summary>MailKit's client, checking the server's certificate with <see cref="OutboundTls"/>, after <c>STARTTLS</c> too.</summary>
+    private sealed class Client : SmtpClient
+    {
+        protected override SslClientAuthenticationOptions GetSslClientAuthenticationOptions(string host, RemoteCertificateValidationCallback remoteCertificateValidationCallback)
+        {
+            var tls = base.GetSslClientAuthenticationOptions(host, remoteCertificateValidationCallback);
+            tls.CertificateChainPolicy = OutboundTls.ChainPolicy();
+            return tls;
         }
     }
 

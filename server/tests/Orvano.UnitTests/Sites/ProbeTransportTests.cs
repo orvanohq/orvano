@@ -19,6 +19,7 @@ namespace Orvano.UnitTests.Sites;
 public sealed class ProbeTransportTests : IAsyncLifetime
 {
     private const string Host = "orvano.test";
+    private const string ServerUsage = "1.3.6.1.5.5.7.3.1";
     private const string Answer = "aW5zdGFuY2UtYW5zd2VyLWZvci10aGUtbm9uY2UtMDAw";
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
 
@@ -90,6 +91,17 @@ public sealed class ProbeTransportTests : IAsyncLifetime
         Assert.True(exchange.Certificate!.Errors.HasFlag(SslPolicyErrors.RemoteCertificateChainErrors));
         Assert.True(exchange.Certificate.TimeInvalid);
         Assert.True(exchange.Certificate.NotAfter < Now);
+    }
+
+    [Fact]
+    public async Task A_certificate_made_for_clients_only_records_a_chain_error()
+    {
+        using var leaf = Leaf(_root, Host, Now.AddDays(-1), Now.AddDays(60), usage: "1.3.6.1.5.5.7.3.2");
+        var listener = Listen(leaf, _ => Http("200 OK", Answer));
+
+        var exchange = await Trusting().GetAsync(Target(listener), "/setup/probe/n", Ct);
+
+        Assert.Equal(SslPolicyErrors.RemoteCertificateChainErrors, exchange.Certificate!.Errors);
     }
 
     [Fact]
@@ -212,24 +224,25 @@ public sealed class ProbeTransportTests : IAsyncLifetime
         return Reload(self);
     }
 
-    private static X509Certificate2 Leaf(X509Certificate2 issuer, string dnsName, DateTimeOffset notBefore, DateTimeOffset notAfter)
+    private static X509Certificate2 Leaf(X509Certificate2 issuer, string dnsName, DateTimeOffset notBefore, DateTimeOffset notAfter,
+        string usage = ServerUsage)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest($"CN={dnsName}", key, HashAlgorithmName.SHA256);
-        AddServerExtensions(request, dnsName);
+        AddServerExtensions(request, dnsName, usage);
         using var certificate = request.Create(issuer, notBefore, notAfter, RandomNumberGenerator.GetBytes(16));
         using var withKey = certificate.CopyWithPrivateKey(key);
         return Reload(withKey);
     }
 
-    private static void AddServerExtensions(CertificateRequest request, string dnsName)
+    private static void AddServerExtensions(CertificateRequest request, string dnsName, string usage = ServerUsage)
     {
         var names = new SubjectAlternativeNameBuilder();
         names.AddDnsName(dnsName);
         request.CertificateExtensions.Add(names.Build());
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, false));
-        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1")], false));
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(usage)], false));
     }
 
     // A certificate made in memory is loaded again from PKCS #12, so every platform's TLS server can use its key.

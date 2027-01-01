@@ -73,6 +73,7 @@ internal sealed partial class ClientMetadataFetcher : IDisposable
             SslOptions = new SslClientAuthenticationOptions
             {
                 EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                CertificateChainPolicy = OutboundTls.ChainPolicy(),
                 RemoteCertificateValidationCallback = trust?.Check,
             },
         };
@@ -184,7 +185,7 @@ internal sealed partial class ClientMetadataFetcher : IDisposable
         _slots.Dispose();
     }
 
-    private async Task<(string Name, IReadOnlyList<string> RedirectUris)?> FetchAsync(string url, TimeSpan timeout, CancellationToken cancellationToken)
+    internal async Task<(string Name, IReadOnlyList<string> RedirectUris)?> FetchAsync(string url, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var host = new Uri(url).IdnHost;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

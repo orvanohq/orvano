@@ -51,15 +51,15 @@ When the console has [an address of its own](/docs/operate/console-address/), th
 
 Reads the certificate your server presents for the domain, the way a browser would, and checks that the system trusts it.
 
-| Reason               | What to do                                                                                                                                                                                                 |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `trusted`            | Nothing. A Let's Encrypt certificate renews on its own.                                                                                                                                                    |
-| `expiring`           | The certificate expires within 14 days and has not been renewed. Read the caddy logs: `docker compose logs caddy`.                                                                                         |
-| `untrusted`          | The name does not match, the certificate is not signed by a public authority, or it has expired. Usually Caddy could not get a certificate yet: fix the [domain](#domain) first, then read the caddy logs. |
-| `waiting_for_domain` | HTTPS is checked once the domain reaches this server. Fix the domain row first.                                                                                                                            |
-| `ip_address`         | No public certificate names a bare address. Use a domain name.                                                                                                                                             |
-| `local`              | A local install needs no public certificate. Optional.                                                                                                                                                     |
-| `check_failed`       | The check did not finish. Check again in a moment.                                                                                                                                                         |
+| Reason               | What to do                                                                                                                                                                                                                                                     |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trusted`            | Nothing. A Let's Encrypt certificate renews on its own.                                                                                                                                                                                                        |
+| `expiring`           | The certificate expires within 14 days and has not been renewed. Read the caddy logs: `docker compose logs caddy`.                                                                                                                                             |
+| `untrusted`          | The name does not match, the certificate is not signed by a public authority, the server leaves out its intermediate certificate, or it has expired. Usually Caddy could not get a certificate yet: fix the [domain](#domain) first, then read the caddy logs. |
+| `waiting_for_domain` | HTTPS is checked once the domain reaches this server. Fix the domain row first.                                                                                                                                                                                |
+| `ip_address`         | No public certificate names a bare address. Use a domain name.                                                                                                                                                                                                 |
+| `local`              | A local install needs no public certificate. Optional.                                                                                                                                                                                                         |
+| `check_failed`       | The check did not finish. Check again in a moment.                                                                                                                                                                                                             |
 
 ## Function runner
 

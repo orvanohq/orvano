@@ -257,6 +257,7 @@ What crosses: requests Orvano makes to addresses a tenant chose: webhooks, OAuth
 | T | A forged GitHub delivery | HMAC checked with a constant time compare before anything is read (spec 0066) | `GitHubWebhookTests` |
 | E | A tenant URL reaches the server itself | `GuardedConnector` and `OutboundAddressRule` (spec 0057), with every address of this server from `OwnAddresses` (spec 0101) (SR-05, fixed), the console host's included (spec 0105) | `WebhookUnitTests`, `OwnAddressesTests`, `WebhookDeliveryTests` |
 | E | A project's SMTP host reaches a private address | `SmtpSender` connects through `GuardedConnector` (spec 0101) (SR-19, fixed) | `SmtpSettingsTests`, `WebhookDeliveryTests` |
+| E | A connection to an address a tenant, a caller or a DNS record chose leads to another one the guard never saw | `OutboundTls`: the server's certificate is checked with only what the server sent, in every such client (SR-34, high, fixed) | `OutboundCertificateTests`, `OutboundTlsAllowListTests` |
 
 ### B15. Storage, uploads, signed links and transforms
 
