@@ -100,6 +100,17 @@ internal sealed partial class DataKeyStore(NpgsqlDataSource database, MasterKeyr
         return (long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0L);
     }
 
+    /// <summary>The data keys not wrapped by the current master key, and how many of them are not in <paramref name="except"/>.</summary>
+    public async Task<(long All, long Others)> CountStaleAsync(NpgsqlConnection connection, IReadOnlyCollection<Guid> except, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT count(*), count(*) FILTER (WHERE id <> ALL($2)) FROM core.data_keys WHERE master_key_id <> $1", connection);
+        command.Parameters.Add(Text(ring.CurrentId));
+        command.Parameters.Add(new NpgsqlParameter { Value = except.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        return (reader.GetInt64(0), reader.GetInt64(1));
+    }
+
     /// <summary>
     /// Unwraps a row, logging a missing master key or a changed row at <c>Error</c>. Throws
     /// <see cref="SecretProtectionException"/>.

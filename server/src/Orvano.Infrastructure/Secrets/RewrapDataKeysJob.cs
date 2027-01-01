@@ -130,9 +130,9 @@ internal sealed partial class RewrapDataKeysJob(
         }
 
         // No SKIP LOCKED here: a row a concurrent create or delete held is counted, and the job comes back for it.
-        var stale = await store.CountStaleAsync(connection, cancellationToken).ConfigureAwait(false);
+        var (stale, missed) = await store.CountStaleAsync(connection, damaged, cancellationToken).ConfigureAwait(false);
         metrics.Stale(stale);
-        if (stale > damaged.Count)
+        if (missed > 0)
         {
             throw new JobRetryException(LockedRetry);
         }
