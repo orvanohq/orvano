@@ -158,6 +158,7 @@ public sealed class EgressRuleTests
     [InlineData("2001:2::1")]
     [InlineData("2001:10::1")]
     [InlineData("2001:20::1")]
+    [InlineData("2001:100::1")]
     [InlineData("2001:db8::1")]
     [InlineData("2002::1")]
     [InlineData("3fff::1")]

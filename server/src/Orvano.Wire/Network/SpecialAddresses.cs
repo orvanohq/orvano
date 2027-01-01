@@ -24,8 +24,19 @@ public static class SpecialAddresses
     [
         .. new[]
         {
-            "::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2001:2::/48", "2001:10::/28", "2001:db8::/32", "2002::/16",
+            "::/96", "64:ff9b:1::/48", "100::/64", "2001::/23", "2001:db8::/32", "2002::/16",
             "fc00::/7", "fe80::/10", "fec0::/10", "ff00::/8", "3fff::/20",
+        }.Select(IPNetwork.Parse),
+    ];
+
+    // The allocations inside 2001::/23 (IETF protocol assignments) that IANA's IPv6 special purpose address registry marks
+    // globally reachable, as it stood on 2027-01-01: the port control, TURN and DNS-SD registration anycast addresses, AMT,
+    // AS112, ORCHIDv2 and drone remote IDs. The rest of the block is not.
+    private static readonly IPNetwork[] V6Reachable =
+    [
+        .. new[]
+        {
+            "2001:1::1/128", "2001:1::2/128", "2001:1::3/128", "2001:3::/32", "2001:4:112::/48", "2001:20::/28", "2001:30::/28",
         }.Select(IPNetwork.Parse),
     ];
 
@@ -56,7 +67,8 @@ public static class SpecialAddresses
         return address.AddressFamily switch
         {
             AddressFamily.InterNetwork => V4.Any(n => n.Contains(address)),
-            AddressFamily.InterNetworkV6 => !GlobalUnicast.Contains(address) || V6.Any(n => n.Contains(address)),
+            AddressFamily.InterNetworkV6 => !GlobalUnicast.Contains(address)
+                || (V6.Any(n => n.Contains(address)) && !V6Reachable.Any(n => n.Contains(address))),
             _ => true,
         };
     }
