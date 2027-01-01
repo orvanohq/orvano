@@ -133,6 +133,9 @@ internal static class MigrationChanges
     /// <summary>A longer text (a warning, an SQL statement) with <see cref="Escape"/> for each character, and not cut.</summary>
     public static string Clean(string text) => text.All(c => c is >= ' ' and <= '~') ? text : string.Concat(text.EnumerateRunes().Select(Escape));
 
+    /// <summary>A log line, which may repeat what anyone sent, with <see cref="Escape"/> for each character but the tab, and not cut (spec 0031, AC-7).</summary>
+    public static string CleanLog(string line) => string.Join('\t', line.Split('\t').Select(Clean));
+
     /// <summary>Why a run stops when names of tables or columns it drops are not confirmed.</summary>
     public static string NeedsNames(IEnumerable<string> names) =>
         $"These migrations drop data, so they need your confirmation: {string.Join(", ", names.Select(Printable))}.";

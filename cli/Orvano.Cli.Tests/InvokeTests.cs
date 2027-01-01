@@ -124,4 +124,17 @@ public sealed class InvokeTests : IDisposable
         Assert.Contains("2 lines were left out", _cli.Out, StringComparison.Ordinal);
         Assert.Equal(2, await _cli.RunAsync("functions", "runs", "list", "hello", "--limit", "0"));
     }
+
+    // Spec 0031, AC-7: a logged line may hold anything; its later lines are set in, so none looks like a line of its own.
+    [Fact]
+    public async Task A_run_line_reaches_the_terminal_with_no_control_character()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        _cli.Api.On(HttpMethod.Get, $"/v1/functions/hello/runs/{RunId}", 200, Run[..^1] +
+            ""","logs":[{"at":"2026-12-10T12:00:00.250Z","stream":"stderr","level":"error","message":"a\tb \u001b[2J\n12:00:00.300 info  fine","fields":null}],"logs_dropped":0,"logs_complete":true}""");
+
+        Assert.Equal(0, await _cli.RunAsync("functions", "runs", "get", "hello", RunId));
+        Assert.Equal("12:00:00.250 error a\tb \\u001B[2J\n    12:00:00.300 info  fine", _cli.Out[(_cli.Out.IndexOf('\n', StringComparison.Ordinal) + 1)..].TrimEnd());
+    }
 }

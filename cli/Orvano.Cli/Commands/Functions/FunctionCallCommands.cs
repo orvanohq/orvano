@@ -210,7 +210,9 @@ internal static class FunctionCallCommands
             writer.WriteLine($"Run {d.Id}: {d.Method} by {d.CallerType} ({d.Trigger}), {d.Outcome}{(d.Status is { } s ? $" {s}" : "")} in {d.DurationMs} ms, started {d.StartedAt.ToString("u", CultureInfo.InvariantCulture)}.");
             foreach (var line in d.Logs)
             {
-                writer.WriteLine($"{line.At.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)} {line.Level,-5} {line.Message}{(line.Fields is { } f ? " " + f.GetRawText() : "")}");
+                // A later line of the message is set in, so it never looks like a log line of its own.
+                var text = string.Join("\n    ", $"{line.Message}{(line.Fields is { } f ? " " + f.GetRawText() : "")}".ReplaceLineEndings("\n").Split('\n').Select(MigrationChanges.CleanLog));
+                writer.WriteLine($"{line.At.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)} {line.Level,-5} {text}");
             }
 
             if (d.LogsDropped > 0 || !d.LogsComplete)

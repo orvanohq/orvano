@@ -754,7 +754,8 @@ internal static class FunctionCommands
         }
     }
 
-    private static string Show(BuildLogLine line) => line.Stream == "system" ? $"orvano: {line.Text}" : line.Text;
+    /// <summary>A build's log line as the terminal shows it.</summary>
+    public static string Show(BuildLogLine line) => (line.Stream == "system" ? "orvano: " : "") + MigrationChanges.CleanLog(line.Text);
 
     private static string Cursor(string? cursor) => cursor is null ? "" : $"&cursor={Uri.EscapeDataString(cursor)}";
 

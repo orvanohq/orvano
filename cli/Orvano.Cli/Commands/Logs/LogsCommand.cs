@@ -228,7 +228,7 @@ internal static partial class LogsCommand
             line.Append(' ').Append(request.GetValue<string>());
         }
 
-        return line.ToString().Replace('\n', ' ').Replace('\r', ' ');
+        return MigrationChanges.CleanLog(line.ToString().Replace('\n', ' ').Replace('\r', ' '));
     }
 
     private static string Text(JsonNode? node) => node is JsonValue value && value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : node?.ToJsonString() ?? "-";

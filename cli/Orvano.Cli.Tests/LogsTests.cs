@@ -50,6 +50,19 @@ public sealed class LogsTests : IDisposable
         Assert.Equal(TestCli.ProjectId, _cli.OutJson["project"]!["id"]!.GetValue<string>());
     }
 
+    // Spec 0031, AC-7: what a function logged may come from anyone, and no output carries terminal escape codes.
+    [Fact]
+    public async Task A_message_reaches_the_terminal_with_no_control_character()
+    {
+        _cli.Api.On(HttpMethod.Get, "/v1/logs?order=desc&limit=100", 200, Page(null, Entry("log_1", "2026-12-08T12:00:01Z", "a\\tb \\u001b[2J\\u001b]0;title\\u0007c")));
+
+        Assert.Equal(0, await _cli.RunAsync("logs"));
+        Assert.Equal("2026-12-08T12:00:01.000Z INFO api a\tb \\u001B[2J\\u001B]0;title\\u0007c req_log_1", _cli.Out.TrimEnd());
+
+        Assert.Equal(0, await _cli.RunAsync("logs", "--json"));
+        Assert.Equal("a\tb \u001b[2J\u001b]0;title\u0007c", _cli.OutJson["data"]![0]!["message"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task Filters_ages_and_a_function_name_become_the_query()
     {
