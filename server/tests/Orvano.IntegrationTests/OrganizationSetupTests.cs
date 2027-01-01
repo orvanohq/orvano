@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using Npgsql;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
 
@@ -96,6 +97,28 @@ public sealed class OrganizationSetupTests(PostgresFixture postgres) : IClassFix
         Assert.Equal(["system"], await ColumnAsync(owner, "SELECT actor_type FROM core.audit_events WHERE action = 'account.password_reset'", Cancel));
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'account.password_reset'", Cancel));
         await factory.SignInAsync(Cancel, password: NewPassword);
+    }
+
+    [Fact]
+    public async Task The_reset_command_says_so_when_the_account_was_deleted_while_the_password_was_typed()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        await using var factory = await Host(owner);
+        await factory.ClaimAsync(Cancel);
+
+        var (code, output, error) = await RunAccountCommandAsync(owner, ["account", "reset-password", "--email", Email, "--password-stdin"], "a long enough password",
+            whileTyping: () =>
+            {
+                using var connection = new NpgsqlConnection(owner);
+                connection.Open();
+                using var delete = new NpgsqlCommand("DELETE FROM auth.accounts", connection);
+                Assert.Equal(1, delete.ExecuteNonQuery());
+            });
+
+        Assert.Equal((1, ""), (code, output));
+        Assert.Contains("Nothing was changed.", error, StringComparison.Ordinal);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'account.password_reset'", Cancel));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.audit_events WHERE action = 'account.password_reset'", Cancel));
     }
 
     [Fact]

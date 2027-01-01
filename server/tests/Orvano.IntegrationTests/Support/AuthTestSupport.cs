@@ -239,10 +239,10 @@ public static class AuthTestSupport
         await factory.Jobs().RunJobsOnceAsync(cancellationToken);
     }
 
-    /// <summary>Runs an <c>account</c> host command against the database, with <paramref name="stdin"/> as its redirected input.</summary>
+    /// <summary>Runs an <c>account</c> host command against the database, with <paramref name="stdin"/> as its redirected input and <paramref name="whileTyping"/> run before it is read.</summary>
     /// <remarks>The breached password check is off unless <paramref name="settings"/> turns it on (spec 0018: tests never reach Pwned Passwords).</remarks>
     public static async Task<(int Code, string Output, string Error)> RunAccountCommandAsync(string owner, string[] args, string? stdin,
-        IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? configure = null)
+        IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? configure = null, Action? whileTyping = null)
     {
         var values = new Dictionary<string, string?> { ["ConnectionStrings:orvano"] = owner, ["Auth:BreachedPasswords:Enabled"] = "false" };
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
@@ -251,12 +251,12 @@ public static class AuthTestSupport
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-        using var console = new FakeConsole(stdin);
+        using var console = new FakeConsole(stdin, whileTyping);
         var code = await AccountCommands.RunAsync(args, configuration, console, configure, TestContext.Current.CancellationToken);
         return (code, console.Out.ToString()!, console.Error.ToString()!);
     }
 
-    private sealed class FakeConsole(string? stdin) : ICommandConsole, IDisposable
+    private sealed class FakeConsole(string? stdin, Action? whileTyping) : ICommandConsole, IDisposable
     {
         private readonly StringReader _in = new(stdin ?? "");
 
@@ -266,7 +266,11 @@ public static class AuthTestSupport
 
         public TextWriter Error { get; } = new StringWriter();
 
-        public string? ReadLine() => _in.ReadLine();
+        public string? ReadLine()
+        {
+            whileTyping?.Invoke();
+            return _in.ReadLine();
+        }
 
         public string ReadSecret(string prompt) => throw new InvalidOperationException("A redirected console never prompts.");
 
