@@ -262,5 +262,10 @@ public sealed class ConfigDatabasesTests : IDisposable
         Assert.Contains("db.database_not_found", _cli.Error, StringComparison.Ordinal);
         Assert.Contains("Not done: create realtime.rooms chat.", _cli.Error, StringComparison.Ordinal);
         Assert.Equal(["POST /v1/db/analytics/migrations"], Changes());
+
+        Assert.Equal(5, await _cli.RunAsync("apply", "--yes", "--json"));
+        Assert.Equal("[]", _cli.ErrorJson["error"]!["applied"]!.ToJsonString());
+        Assert.Equal(["analytics/20261201000000_events.json", "chat"],
+            _cli.ErrorJson["error"]!["left"]!.AsArray().Select(l => (l!["file"] ?? l["key"])!.GetValue<string>()));
     }
 }

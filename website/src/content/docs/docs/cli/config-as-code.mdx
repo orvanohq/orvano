@@ -78,7 +78,7 @@ Apply works out the plan again, shows it, and asks "Apply these changes to blog?
 
 In a script, in CI or from a coding agent, pass `--yes`, and `--confirm <name>` for each name; a missing one exits `8` with `cli.confirmation_required`, changes nothing, and the hint is the exact command to run again. The first beta applied a plan with no delete without `--yes`, and [every later version](/docs/operate/compatibility/#breaking-changes) needs it.
 
-Apply stops at the first failure and says what was done and what was not. Run it again: it reads the project again, so it does the rest and repeats nothing.
+Apply stops at the first failure and says what was done and what was not (with `--json`, in the error's `applied` and `left`). Run it again: it reads the project again, so it does the rest and repeats nothing.
 
 A function with `source` (a folder in your project) is deployed when apply creates it or it has no active deployment. The folder has to be inside your project, also when a folder on the way to it is a link. `--deploy` deploys every function with a `source`. Function code is not part of the comparison, so later code changes go through `orvano functions deploy` or `--deploy`.
 

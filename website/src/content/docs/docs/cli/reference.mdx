@@ -199,6 +199,8 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 
 `status`, `request_id` and `docs_url` are `null` for the CLI's own errors. An error from the server keeps its own `code`, `title`, `status`, `hint`, field `errors` and `request_id`. A `cli.approval_pending` error also carries `approval` (`id`, `status`, `expires_at`); from `db migrate up` it carries `applied` (the files applied before it, as in the result) and `pending` too: the waiting file's `file`, `migration_id` and `pending_approval`.
 
+An `apply` that stops after it began adds `applied` and `left` to its error, whatever the code. `applied` is what ran, in order: a change as `change` (its number in the plan), `action`, `section` and `key`, or a migration file as in the result. `left` is the rest, with `who` makes each change, or just the `file`.
+
 A `cli.confirmation_required` error from `db migrate up` or `apply` that stopped before the first change carries `plan`: the document `db migrate up --dry-run --json` or `orvano plan --json` prints, so a script or an agent can show it. In `pending`, `changes` holds one `sign` (`+`, `~` or `-`) and one `text` per operation, in plain words, and `closed_tables` names the new tables with no rules, which your app's users cannot see. The first beta has none of `plan`, `database`, `changes` and `closed_tables`.
 
 `logs --follow --json` is the one exception to one document on stdout: it writes one JSON entry per line until you stop it.

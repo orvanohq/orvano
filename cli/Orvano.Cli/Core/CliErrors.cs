@@ -89,6 +89,9 @@ internal sealed class CliException(
     /// <summary>Spec 0104, AC-6: the plan nobody confirmed, for <c>--json</c>.</summary>
     public JsonNode? Plan { get; init; }
 
+    /// <summary>Spec 0075, AC-13: what an apply that stopped had done and what it had not, for <c>--json</c>.</summary>
+    public (JsonArray Applied, JsonArray Left)? Progress { get; set; }
+
     /// <summary>Whether this is a problem the API answered with, rather than one of the CLI's own.</summary>
     public bool FromApi => Status is not null;
 
