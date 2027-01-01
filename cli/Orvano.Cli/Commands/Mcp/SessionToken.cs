@@ -40,7 +40,10 @@ internal sealed class SessionToken(CliContext context, Instance instance, Creden
     private const int MaxClientNameLength = 50;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly CancellationTokenSource _giveUp = new();
     private readonly List<HeldToken> _issued = [];
+    private Task<HeldToken>? _issuing;
+    private volatile bool _closing;
     private HeldToken? _current;
     private string? _clientName;
     private bool _named;
@@ -75,7 +78,7 @@ internal sealed class SessionToken(CliContext context, Instance instance, Creden
         {
             if (_current is null || EndsSoon(_current))
             {
-                _current = await IssueAsync(_current is not null, cancellationToken).ConfigureAwait(false);
+                _current = await IssuedAsync(_current is not null, cancellationToken).ConfigureAwait(false);
             }
 
             return _current;
@@ -94,7 +97,7 @@ internal sealed class SessionToken(CliContext context, Instance instance, Creden
         {
             if (ReferenceEquals(_current, failed))
             {
-                _current = await IssueAsync(true, cancellationToken).ConfigureAwait(false);
+                _current = await IssuedAsync(true, cancellationToken).ConfigureAwait(false);
             }
 
             return _current!;
@@ -105,23 +108,73 @@ internal sealed class SessionToken(CliContext context, Instance instance, Creden
         }
     }
 
-    /// <summary>The issued tokens not yet ended by the clock, revoked all at once within <paramref name="budget"/> (AC-10).</summary>
+    // Called under the gate. The request belongs to the session, not to the message that started it: a message that is
+    // canceled stops waiting, and the next one or the shutdown takes the token the server may have made (AC-10).
+    private async Task<HeldToken> IssuedAsync(bool renewal, CancellationToken cancellationToken)
+    {
+        Task<HeldToken> issuing;
+        lock (_issued)
+        {
+            if (_closing)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
+
+            issuing = _issuing is null or { IsFaulted: true } or { IsCanceled: true } ? Task.Run(() => IssueAsync(renewal, _giveUp.Token), CancellationToken.None) : _issuing;
+            _issuing = issuing;
+        }
+
+        var held = await issuing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        _issuing = null;
+        return held;
+    }
+
+    /// <summary>
+    /// The issued tokens not yet ended by the clock, revoked all at once within <paramref name="budget"/> (AC-10). One still
+    /// being issued is waited for within the same budget, then revoked too.
+    /// </summary>
     public async Task RevokeAllAsync(TimeSpan budget)
     {
         HeldToken[] live;
+        Task<HeldToken>? issuing;
         lock (_issued)
         {
+            _closing = true;
+            issuing = _issuing;
             var now = context.Host.Time.GetUtcNow();
             live = [.. _issued.Where(t => t.ExpiresAt > now)];
         }
 
-        if (live.Length == 0)
+        using var limit = new CancellationTokenSource(budget);
+        await Task.WhenAll([.. live.Select(RevokeAsync), RevokeIssuingAsync()]).ConfigureAwait(false);
+
+        async Task RevokeIssuingAsync()
         {
-            return;
+            if (issuing is null)
+            {
+                return;
+            }
+
+            try
+            {
+                var token = await issuing.WaitAsync(limit.Token).ConfigureAwait(false);
+                if (!live.Contains(token))
+                {
+                    await RevokeAsync(token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                _giveUp.Cancel();
+                say("The server did not answer in time to the request for the session's agent token. It may have made one: see orvano agent-tokens list.");
+            }
+            catch (Exception e) when (e is CliException or NotSentException)
+            {
+                // A refused or failed request, which its message already answered.
+            }
         }
 
-        using var limit = new CancellationTokenSource(budget);
-        await Task.WhenAll(live.Select(async token =>
+        async Task RevokeAsync(HeldToken token)
         {
             using var api = new ApiClient(context.Host, instance.Url, token.Value);
             try
@@ -143,10 +196,15 @@ internal sealed class SessionToken(CliContext context, Instance instance, Creden
                     say($"Could not revoke agent token {token.Id} ({code}). It ends at {token.ExpiresAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC, or revoke it with orvano agent-tokens revoke {token.Id}.");
                 }
             }
-        })).ConfigureAwait(false);
+        }
     }
 
-    public void Dispose() => _gate.Dispose();
+    public void Dispose()
+    {
+        _giveUp.Cancel();
+        _giveUp.Dispose();
+        _gate.Dispose();
+    }
 
     /// <summary>The token's name (spec 0072, *Session token name*).</summary>
     public string Name => settings.Name ?? NameFor(_clientName);
@@ -228,6 +286,11 @@ internal sealed class SessionToken(CliContext context, Instance instance, Creden
         lock (_issued)
         {
             _issued.Add(held);
+        }
+
+        if (_closing)
+        {
+            return held;
         }
 
         say(renewal
