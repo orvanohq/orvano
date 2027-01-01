@@ -394,7 +394,7 @@ orvano databases delete <database> --confirm <string>
 | `<database>` | The database's name. Every project has the database default; other names come from creating a database. |
 | `--confirm <string>` | Required. The database's name again, so a delete never happens by a slip. |
 
-Calls `project_database.delete` (`DELETE /v1/db/databases/{database}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question. With an agent token it calls `project_database.request_delete` and waits for a person's approval; `--reason` explains why.
+Calls `project_database.delete` (`DELETE /v1/db/databases/{database}`). `--dry-run` checks it and changes nothing. Asks you to confirm; `--yes` skips the question. With an agent token it calls `project_database.request_delete` and waits for a person's approval; `--reason` explains why, and `--confirm` is not needed.
 
 ### orvano databases get
 

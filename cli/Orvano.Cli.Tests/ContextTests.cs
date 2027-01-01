@@ -109,6 +109,12 @@ public sealed class ContextTests : IDisposable
         Assert.True(json["functions"]![0]!["active"]!.GetValue<bool>());
         Assert.Equal(["password", "magic_link", "passcode", "sign_up"], json["auth"]!["sign_in_methods"]!.AsObject().Select(p => p.Key));
         Assert.Equal("google", json["auth"]!["oauth_providers"]!.AsArray().Single()!.GetValue<string>());
+
+        // A column's default is a value a person typed, so it stays out as in the Markdown.
+        var columns = json["databases"]![0]!["tables"]![0]!["columns"]!.AsArray();
+        Assert.Equal(5, columns.Count);
+        Assert.All(columns, c => Assert.False(c!.AsObject().ContainsKey("default")));
+        Assert.Equal("draft,live", string.Join(',', columns[3]!["values"]!.AsArray().Select(v => v!.GetValue<string>())));
         Assert.DoesNotContain("client-id", _cli.Out, StringComparison.Ordinal);
         Assert.DoesNotContain("secret_note", _cli.Out, StringComparison.Ordinal);
     }

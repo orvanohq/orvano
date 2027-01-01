@@ -36,7 +36,7 @@ orvano databases delete analytics --confirm analytics
 
 The delete waits up to 5 seconds for queries that are still running in the database, then answers `409` `db.database_busy` and changes nothing.
 
-An agent never deletes a database itself. Its request waits for a person to approve it in the console, like a destructive migration (see [Approvals](/docs/start/approvals/)).
+An agent never deletes a database itself. Its request waits for a person to approve it in the console, like a destructive migration (see [Approvals](/docs/start/approvals/)), so with an agent token the command needs no `--confirm`.
 
 ## Paths name their database
 

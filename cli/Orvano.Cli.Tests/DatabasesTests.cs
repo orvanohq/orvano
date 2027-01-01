@@ -79,9 +79,26 @@ public sealed class DatabasesTests : IDisposable
 
         _cli.SignInAgent();
         _cli.Api.On(HttpMethod.Post, "/v1/db/databases/shop/request_delete", 200, Pending);
-        Assert.Equal(10, await _cli.RunAsync("databases", "delete", "shop", "--confirm", "shop", "--reason", "Old shop", "--json"));
+        Assert.Equal(10, await _cli.RunAsync("databases", "delete", "shop", "--reason", "Old shop", "--json"));
         Assert.Equal("cli.approval_pending", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
         Assert.Equal("Old shop", _cli.Api.To(HttpMethod.Post, "/v1/db/databases/shop/request_delete").Single().Json!["reason"]!.GetValue<string>());
         Assert.Single(_cli.Api.To(HttpMethod.Delete, "/v1/db/databases/shop?confirm=shop"));
+
+        // A script that still passes --confirm goes on working.
+        Assert.Equal(10, await _cli.RunAsync("databases", "delete", "shop", "--confirm", "shop", "--json"));
+    }
+
+    // covers: spec 0094, AC-7
+    [Fact]
+    public async Task A_person_who_leaves_out_the_name_is_told_before_any_call()
+    {
+        _cli.SignIn();
+        _cli.Link();
+
+        Assert.Equal(2, await _cli.RunAsync("databases", "delete", "shop", "--yes", "--json"));
+
+        Assert.Equal("cli.usage", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Contains("--confirm", _cli.ErrorJson["error"]!["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(_cli.Api.Requests);
     }
 }

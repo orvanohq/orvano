@@ -40,7 +40,12 @@ public sealed class InvokeTests : IDisposable
         Assert.Null(sent.Header("Idempotency-Key"));
         Assert.Equal(TestCli.ProjectId, sent.Header("Orvano-Project"));
         Assert.Contains($"hello answered 201 in 12 ms (cold start). Run {RunId}.", _cli.Error, StringComparison.Ordinal);
-        Assert.Equal("made it", _cli.Out.TrimEnd());
+        Assert.Equal("made it", _cli.Out);
+
+        // In a terminal the next prompt starts on its own line; a pipe or a file gets the body as it is.
+        _cli.OutputTerminal = true;
+        Assert.Equal(0, await _cli.RunAsync("functions", "invoke", "hello"));
+        Assert.Equal("made it\n", _cli.Out.ReplaceLineEndings("\n"));
     }
 
     [Fact]
