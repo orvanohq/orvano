@@ -11,6 +11,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Permissions;
 using Orvano.Modules.Storage.Access;
@@ -193,9 +194,18 @@ internal static partial class FileEndpoints
                 new StoredFileCreated(body.ToEvent()), now, cancellationToken).ConfigureAwait(false);
             await changes.Audit.WriteAsync(connection, raw, new AuditEntry(StoredFileCreated.Type, "file", file.Id.ToString(),
                 AuditDiff.Of(null, file.Fields()), changes.Organization, projectId, now, changes.Anonymous), cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-
             orphan = false;
+            try
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (CommitFailure.ProvesRollback(exception))
+            {
+                // Any other failed commit may have gone through: the bytes stay, and the sweep removes them if no row names them.
+                orphan = true;
+                throw;
+            }
+
             changes.Metrics.Upload("created");
             changes.Metrics.Stored(staged.Size);
             var collection = (context.Request.PathBase + context.Request.Path).Value!.TrimEnd('/');
@@ -277,9 +287,18 @@ internal static partial class FileEndpoints
             await changes.Audit.WriteAsync(connection, raw, new AuditEntry(StoredFileUpdated.Type, "file", file.Id.ToString(),
                 AuditDiff.Of([.. before.Where(f => content.Contains(f.Name))], [.. file.Fields().Where(f => content.Contains(f.Name))]),
                 changes.Organization, projectId, now, changes.Anonymous), cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-
             orphan = false;
+            try
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (CommitFailure.ProvesRollback(exception))
+            {
+                // Any other failed commit may have gone through: the bytes stay, and the sweep removes them if no row names them.
+                orphan = true;
+                throw;
+            }
+
             changes.Metrics.Upload("replaced");
             changes.Metrics.Stored(staged.Size);
             return TypedResults.Ok(body);
@@ -545,7 +564,8 @@ internal static partial class FileEndpoints
 
     /// <summary>
     /// After a change ends: a staged blob still in the temporary folder is removed, and a blob already moved into place
-    /// whose row did not commit (<paramref name="placed"/>) is deleted, so a refused or failed change leaves no bytes.
+    /// whose row did not commit (<paramref name="placed"/>) is deleted, so a refused or failed change leaves no bytes. One
+    /// whose commit may have gone through is not handed in: the sweep asks the rows.
     /// </summary>
     private static async Task CleanUpAsync(Changes changes, StagedBlob staged, BlobKey? placed)
     {
