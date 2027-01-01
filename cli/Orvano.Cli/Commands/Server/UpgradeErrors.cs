@@ -30,11 +30,14 @@ internal static class UpgradeErrors
     public static CliException RollbackUnavailable(string reason, string detail, string hint) =>
         new("cli.rollback_unavailable", $"There is nothing to roll back ({reason}): {detail}", hint, ExitCodes.Conflict, docsUrl: DocsUrl);
 
-    public static CliException RollbackFailed(string detail, string hint) =>
-        new("cli.rollback_failed", $"The rollback failed: {detail} Orvano is stopped.", hint, ExitCodes.Failed, docsUrl: DocsUrl);
+    /// <param name="detail">What failed.</param>
+    /// <param name="hint">How to go on.</param>
+    /// <param name="stopped">Whether orvano is stopped; a start that took too long may still end well.</param>
+    public static CliException RollbackFailed(string detail, string hint, bool stopped = true) =>
+        new("cli.rollback_failed", $"The rollback failed: {detail}{(stopped ? " Orvano is stopped." : "")}", hint, ExitCodes.Failed, docsUrl: DocsUrl);
 
     public static CliException Unhealthy(IReadOnlyList<string> problems) =>
         new("cli.server_unhealthy", $"This server is not healthy: {string.Join("; ", problems)}.",
-            "See the report above. sudo orvano server upgrade finishes an upgrade that did not end; docker compose logs shows what a service said.", ExitCodes.Unavailable,
+            "See the report above, which names the command that finishes an upgrade or a rollback that did not end; docker compose logs shows what a service said.", ExitCodes.Unavailable,
             docsUrl: DocsUrl);
 }

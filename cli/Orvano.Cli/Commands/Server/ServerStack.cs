@@ -1,6 +1,7 @@
 using System.Globalization;
 using Orvano.Cli.Commands.Dev;
 using Orvano.Cli.Core;
+using Orvano.Wire.Ids;
 
 namespace Orvano.Cli.Commands.Server;
 
@@ -244,6 +245,38 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
         }
 
         return DockerChecks.FirstLine(ps.Output) is not null;
+    }
+
+    /// <summary>Whether <c>orvano</c> itself runs healthy on the image tag <paramref name="version"/>, whatever the other services do.</summary>
+    public async Task<bool> OrvanoHealthyOnAsync(string version, CancellationToken cancellationToken)
+    {
+        var services = await ServicesAsync(cancellationToken).ConfigureAwait(false);
+        return services.FirstOrDefault(s => s.Service == "orvano") is { Healthy: true } orvano && ServerUpgrade.ImageTag(orvano.Image) == version;
+    }
+
+    /// <summary>
+    /// Whether <c>orvano</c> may have run, and so written, after <paramref name="backup"/> began (spec 0095, AC-14): it runs
+    /// now, or its container last stopped later than the time in the backup's ID. Anything Docker does not tell counts as yes.
+    /// </summary>
+    public async Task<bool> OrvanoRanSinceAsync(BackupId backup, CancellationToken cancellationToken)
+    {
+        var ps = await RunAsync(Compose("ps", "--all", "--quiet", "orvano"), passThrough: false, cancellationToken).ConfigureAwait(false);
+        var ids = ps.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (!ps.Succeeded || ids.Length == 0 || !ids.All(IsDockerName))
+        {
+            return true;
+        }
+
+        // The label is "True" on a one off container, such as the backup's own, which is not the service.
+        var inspect = await DockerChecks.RunAsync(Host,
+            ["inspect", "--format", "{{index .Config.Labels \"com.docker.compose.oneoff\"}} {{.State.Running}} {{.State.FinishedAt}}", .. ids], cancellationToken).ConfigureAwait(false);
+        var states = inspect.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => !line.StartsWith("True ", StringComparison.Ordinal)).ToList();
+        // An ID is a UUID version 7: its first 48 bits are its time in milliseconds.
+        var began = DateTimeOffset.FromUnixTimeMilliseconds(Convert.ToInt64(backup.Value.ToString("N")[..12], 16));
+        return !inspect.Succeeded || states.Count == 0
+            || !states.All(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [.., "false", var stopped]
+                && DateTimeOffset.TryParse(stopped, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) && at < began);
     }
 
     /// <summary>Starts <c>postgres</c> alone and waits until it is healthy.</summary>

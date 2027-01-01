@@ -25,8 +25,8 @@ internal static class ServerRollback
         var record = UpgradeFiles.ReadRecord(folder)
             ?? throw UpgradeErrors.RollbackUnavailable("no_upgrade", $"{folder.Dir} holds no upgrade record (upgrade.json).", "Only an upgrade made by orvano server upgrade can be rolled back. A backup can still be restored with sudo orvano server restore.");
 
-        // A rollback cut short after it put the old files back runs again from its restore.
-        var again = record.Stage == UpgradeStages.RollingBack && record.Status != UpgradeStatuses.RolledBack
+        // A rollback cut short goes on from where it stopped.
+        var again = UpgradeState.GoingBack(record)
             && (ReleaseVersion.Parse(record.FromVersion) == pinned || ReleaseVersion.Parse(record.ToVersion) == pinned);
         if (record.Status == UpgradeStatuses.RolledBack)
         {
@@ -46,6 +46,22 @@ internal static class ServerRollback
 
         var from = record.FromVersion;
         var to = record.ToVersion;
+
+        // Once the backup is restored, or the old version runs healthy, only the start is left: what was written since stays.
+        if (again && ReleaseVersion.Parse(from) == pinned
+            && (record.Stage == UpgradeStages.Restored || await stack.OrvanoHealthyOnAsync(from, cancellationToken).ConfigureAwait(false)))
+        {
+            if (context.DryRun)
+            {
+                ServerUpgrade.PrintPlan(context, folder, to, from, [stack.UpArguments], [$"start Orvano {from} and wait until it answers /readyz; no backup is restored again"]);
+                return;
+            }
+
+            using var lockHeld = ServerBackups.Lock(session);
+            await FinishAsync(context, session, record, null, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (!again && !UpgradeFiles.HasPrevious(folder, from))
         {
             throw UpgradeErrors.RollbackUnavailable("files_missing", $"{UpgradeFiles.PreviousDir(folder, from)} does not hold the {from} compose.yaml and Caddyfile.", "Restore them from your own copy, or install the old version afresh and restore the backup with sudo orvano server restore.");
@@ -164,27 +180,11 @@ internal static class ServerRollback
             var restored = ServerBackups.Parse(outcome, ServerJsonContext.Default.BackupRestored)
                 ?? throw UpgradeErrors.RollbackFailed($"the restore stopped with exit code {outcome.ExitCode} and no result.", $"Run {session.Command("rollback")} again to finish it, or restore the backup yourself with {rerunRestore}.");
 
-            // Steps 7 and 8: start, wait, record.
+            // Steps 7 and 8: start, wait, record. From here on a rerun starts orvano and restores nothing.
+            record = record with { Stage = UpgradeStages.Restored };
+            UpgradeFiles.WriteRecord(folder, record);
             context.Output.Notice($"Restored. Starting Orvano {from}.");
-            await stack.StartAsync(cancellationToken).ConfigureAwait(false);
-            var address = await stack.OrvanoAddressAsync(cancellationToken).ConfigureAwait(false);
-            if (address is null || !await new ServerSetup(context, address, redactor).WaitReadyAsync(cancellationToken).ConfigureAwait(false))
-            {
-                throw UpgradeErrors.RollbackFailed($"backup {id} is restored, but orvano did not answer /readyz within {ServerSetup.ReadyTimeout.TotalSeconds:0} seconds.",
-                    $"See what went wrong with docker compose --project-directory {folder.Dir} logs orvano.");
-            }
-
-            var now = context.Host.Time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture);
-            UpgradeFiles.WriteRecord(folder, record with { Stage = UpgradeStages.Restored, Status = UpgradeStatuses.RolledBack, RolledBackAt = now });
-            var safetyId = BackupLines.IsBackupId(restored.SafetyBackupId) ? restored.SafetyBackupId : null;
-            var result = new ServerRollbackResult(to, from, id, safetyId, session.Url);
-            context.Output.Result(result, ServerJsonContext.Default.ServerRollbackResult, text =>
-            {
-                text.WriteLine($"Orvano is back on {from} (from {to}), with the data of backup {id}, and running at {session.Url}");
-                text.WriteLine(safetyId is null
-                    ? "  Safety backup: none was taken"
-                    : $"  Safety backup: {safetyId} (the {to} state; restore it with Orvano {to} if you need it)");
-            });
+            await FinishAsync(context, session, record, restored, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -193,5 +193,41 @@ internal static class ServerRollback
                 Directory.Delete(stagingRoot, recursive: true);
             }
         }
+    }
+
+    /// <summary>
+    /// Starts the old version, waits for it, records the rollback and prints it. <paramref name="restored"/> is null when this
+    /// run restored nothing, as an earlier one did or the old version already ran healthy.
+    /// </summary>
+    private static async Task FinishAsync(CliContext context, ServerBackups.Session session, UpgradeRecord record, BackupRestored? restored, CancellationToken cancellationToken)
+    {
+        var (from, to) = (record.FromVersion, record.ToVersion);
+        var safety = BackupLines.IsBackupId(restored?.SafetyBackupId) ? restored!.SafetyBackupId : null;
+        try
+        {
+            await session.Stack.StartAsync(cancellationToken).ConfigureAwait(false);
+            var address = await session.Stack.OrvanoAddressAsync(cancellationToken).ConfigureAwait(false);
+            if (address is null || !await new ServerSetup(context, address, session.Redactor).WaitReadyAsync(cancellationToken).ConfigureAwait(false))
+            {
+                throw new CliException("cli.server_unreachable", $"orvano did not answer /readyz within {ServerSetup.ReadyTimeout.TotalSeconds:0} seconds.", null, ExitCodes.Unavailable);
+            }
+        }
+        catch (CliException e) when (e.Code is "cli.server_start_failed" or "cli.server_unreachable")
+        {
+            throw UpgradeErrors.RollbackFailed($"backup {record.BackupId} is restored, but Orvano {from} did not start: {e.Message}{(safety is null ? "" : $" Safety backup: {safety}.")}",
+                $"A slow start can still recover: check it with {session.Command("status")}. Run {session.Command("rollback")} again to wait once more; it restores nothing again.", stopped: false);
+        }
+
+        UpgradeFiles.WriteRecord(session.Folder, UpgradeState.RolledBack(record, context.Host.Time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture)));
+        var result = new ServerRollbackResult(to, from, record.BackupId!, safety, session.Url);
+        context.Output.Result(result, ServerJsonContext.Default.ServerRollbackResult, text =>
+        {
+            text.WriteLine(restored is null
+                ? $"Orvano is back on {from} (from {to}) and running at {session.Url}"
+                : $"Orvano is back on {from} (from {to}), with the data of backup {record.BackupId}, and running at {session.Url}");
+            text.WriteLine(restored is null ? "  This run restored nothing: Orvano was already back, or an earlier run restored the backup"
+                : safety is null ? "  Safety backup: none was taken"
+                : $"  Safety backup: {safety} (the {to} state; restore it with Orvano {to} if you need it)");
+        });
     }
 }
