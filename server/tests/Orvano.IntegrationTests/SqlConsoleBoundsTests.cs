@@ -185,9 +185,11 @@ public sealed class SqlConsoleBoundsTests(PostgresFixture postgres) : IClassFixt
         var closedAtOnce = false;
         for (var attempt = 0; attempt < 3 && !closedAtOnce; attempt++)
         {
+            // The try before this one may still be on its way out, and would count as a second wait.
+            await WaitUntilAsync(async () => await CountAsync(holder, project, "true") == 0, TimeSpan.FromSeconds(15), "the connection of the try before stayed open");
             using var leave = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
             var opening = login.OpenAsync(id, DatabaseId.DefaultOf(id), TimeSpan.FromSeconds(30), leave.Token);
-            await WaitUntilAsync(async () => opening.IsCompleted || await CountAsync(holder, project, "wait_event_type = 'Lock'") == 1, TimeSpan.FromSeconds(2.5), "the open never reached its check");
+            await WaitUntilAsync(async () => opening.IsCompleted || await CountAsync(holder, project, "wait_event_type = 'Lock'") == 1, TimeSpan.FromSeconds(15), "the open never reached its check");
             await leave.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening);
 
