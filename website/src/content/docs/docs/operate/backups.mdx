@@ -157,7 +157,7 @@ The Backups section, the setup check and the backup's own `failure_reason` say w
 | `dump_failed`        | PostgreSQL's dump failed. The server logs say why; a common cause is a database login without enough rights. |
 | `timeout`            | The backup took too long. A very large database may need a quieter time in `ORVANO_BACKUP_SCHEDULE`.         |
 | `interrupted`        | Orvano stopped while the backup ran. The next one runs as usual.                                             |
-| `fence_busy`         | Files were being cleaned up for too long. Back up again in a few minutes.                                    |
+| `fence_busy`         | Files were being cleaned up for too long, or a lost connection let a cleanup start. Back up again.           |
 
 A restore answers with these reasons:
 

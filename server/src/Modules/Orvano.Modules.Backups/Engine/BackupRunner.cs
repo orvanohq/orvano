@@ -49,8 +49,8 @@ internal static class BackupLocks
     public static readonly TimeSpan FenceWait = TimeSpan.FromMinutes(10);
 
     /// <summary>Tries the run lock on a connection of its own; null while another backup or restore holds it.</summary>
-    public static Task<IAsyncDisposable?> TryTakeRunAsync(NpgsqlDataSource database, CancellationToken cancellationToken) =>
-        BackupFence.TryTakeAsync(database, Run, shared: false, cancellationToken);
+    public static async Task<IAsyncDisposable?> TryTakeRunAsync(NpgsqlDataSource database, CancellationToken cancellationToken) =>
+        await BackupFence.TryTakeAsync(database, Run, shared: false, cancellationToken).ConfigureAwait(false);
 
     /// <summary>Waits up to <see cref="RunWait"/> for the run lock, trying every two seconds; null when it stayed taken.</summary>
     public static async Task<IAsyncDisposable?> WaitForRunAsync(NpgsqlDataSource database, TimeProvider clock, CancellationToken cancellationToken)
@@ -266,6 +266,13 @@ internal sealed partial class BackupRunner(
                         skipped += await FolderArchive.WriteAsync(root, output, token).ConfigureAwait(false), cancellationToken).ConfigureAwait(false));
                 }
             }
+
+            // A fence lost on the way (its idle connection was cut) let file deletes start, so the archives may lack files the
+            // dump names.
+            if (!await handle.IsHeldAsync(cancellationToken).ConfigureAwait(false))
+            {
+                throw new BackupFailedException(FailureReasons.FenceBusy, "The connection that held the backup fence was lost while the backup ran.");
+            }
         }
 
         return new BackupManifest(BackupManifest.CurrentFormat, request.Id, request.Kind, request.ProjectId, createdAt, time.GetUtcNow(), OrvanoVersion.Current,
@@ -273,7 +280,7 @@ internal sealed partial class BackupRunner(
             held, files, skipped);
     }
 
-    private async Task<IAsyncDisposable> TakeFenceAsync(CancellationToken cancellationToken)
+    private async Task<HeldLock> TakeFenceAsync(CancellationToken cancellationToken)
     {
         var deadline = time.GetUtcNow() + BackupLocks.FenceWait;
         while (true)
