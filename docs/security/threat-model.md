@@ -251,11 +251,11 @@ What crosses: requests Orvano makes to addresses a tenant chose: webhooks, OAuth
 
 | | Threat | Control | Proof |
 |---|---|---|---|
-| E | Server side request forgery into the host network or cloud metadata | `GuardedConnector`: one lookup, every address checked by `OutboundAddressRule`, connect only to a checked address, no proxy, no redirect (spec 0057) | `WebhookSecurityTests`, `OutboundGuardAllowListTests` |
+| E | Server side request forgery into the host network or cloud metadata | `GuardedConnector`: one lookup, every address checked by `OutboundAddressRule`, connect only to a checked address, no proxy, no redirect (spec 0057); the metadata addresses of every cloud it knows are refused whatever range an operator lifts (SR-31, fixed) | `WebhookSecurityTests`, `WebhookUnitTests`, `OutboundGuardAllowListTests` |
 | I | A webhook secret or signature kept in the delivery log | `LogRedaction` (spec 0058) | `WebhookDeliveryTests` |
 | I | Traces carry tenant URLs or secrets | `Orvano.Untraced` on tenant addresses, the span and log scrubbers (spec 0093) | `TelemetrySpanLeakTests`, `TelemetryLogLeakTests` |
 | T | A forged GitHub delivery | HMAC checked with a constant time compare before anything is read (spec 0066) | `GitHubWebhookTests` |
-| E | A tenant URL reaches the server itself | `GuardedConnector` and `OutboundAddressRule` (spec 0057), with every address of this server from `OwnAddresses` (spec 0101) (SR-05, fixed), the console host's included (spec 0105) | `WebhookUnitTests`, `OwnAddressesTests`, `WebhookDeliveryTests` |
+| E | A tenant URL reaches the server itself | `GuardedConnector` and `OutboundAddressRule` (spec 0057), with every address of this server from `OwnAddresses` (spec 0101) (SR-05, fixed), the last known ones kept when a read fails (SR-31, fixed), the console host's included (spec 0105) | `WebhookUnitTests`, `OwnAddressesTests`, `WebhookDeliveryTests` |
 | E | A project's SMTP host reaches a private address | `SmtpSender` connects through `GuardedConnector` (spec 0101) (SR-19, fixed) | `SmtpSettingsTests`, `WebhookDeliveryTests` |
 
 ### B15. Storage, uploads, signed links and transforms

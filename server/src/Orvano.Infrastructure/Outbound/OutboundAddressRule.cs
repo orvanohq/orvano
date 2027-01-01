@@ -27,7 +27,7 @@ public sealed class OutboundAddressRule
     [
         .. new[]
         {
-            "::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2001:db8::/32", "2002::/16", "fc00::/7", "fe80::/10",
+            "::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2001:2::/48", "2001:10::/28", "2001:db8::/32", "2002::/16", "fc00::/7", "fe80::/10",
             "fec0::/10", "ff00::/8", "3fff::/20",
         }.Select(IPNetwork.Parse),
     ];
@@ -42,13 +42,16 @@ public sealed class OutboundAddressRule
     [
         IPNetwork.Parse("127.0.0.0/8"), IPNetwork.Parse("169.254.0.0/16"), IPNetwork.Parse("0.0.0.0/8"),
         IPNetwork.Parse("::1/128"), IPNetwork.Parse("fe80::/10"), IPNetwork.Parse("fd00:ec2::/32"),
+        IPNetwork.Parse("fd20:ce::/32"),
     ];
 
-    // Cloud metadata services: refused whatever the operator allows (AWS, Azure, GCP, Oracle on 169.254.169.254; AWS
-    // IPv6; Alibaba).
+    // Cloud metadata and credential services: refused whatever the operator allows (AWS, Azure, GCP, Oracle on
+    // 169.254.169.254; AWS ECS tasks and EKS pods; AWS IPv6; GCP IPv6; Alibaba).
     private static readonly IPAddress[] Metadata =
     [
-        IPAddress.Parse("169.254.169.254"), IPAddress.Parse("fd00:ec2::254"), IPAddress.Parse("100.100.100.200"),
+        IPAddress.Parse("169.254.169.254"), IPAddress.Parse("169.254.170.2"), IPAddress.Parse("169.254.170.23"),
+        IPAddress.Parse("fd00:ec2::254"), IPAddress.Parse("fd00:ec2::23"), IPAddress.Parse("fd20:ce::254"),
+        IPAddress.Parse("100.100.100.200"),
     ];
 
     private readonly IPNetwork[] _allow;
@@ -62,8 +65,8 @@ public sealed class OutboundAddressRule
         _own = [.. (ownAddresses ?? []).Select(Embedded)];
     }
 
-    /// <summary>The unicast addresses of this machine's network interfaces, read once (spec 0057, AC-13).</summary>
-    public static IReadOnlyList<IPAddress> LocalAddresses()
+    /// <summary>The unicast addresses of this machine's network interfaces, read now (spec 0057, AC-13), or <see langword="null"/> when they cannot be read.</summary>
+    public static IReadOnlyList<IPAddress>? LocalAddresses()
     {
         try
         {
@@ -74,7 +77,7 @@ public sealed class OutboundAddressRule
         }
         catch (NetworkInformationException)
         {
-            return [];
+            return null;
         }
     }
 
