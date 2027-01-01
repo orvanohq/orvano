@@ -97,6 +97,9 @@ public sealed class ExecutorProblemException(Problem problem) : Exception($"{pro
 /// <summary>The typed client of the executor's control API.</summary>
 public sealed class ExecutorClient(HttpClient http, IOptions<ExecutorOptions> options) : IExecutorClient
 {
+    /// <summary>The longest one drain of the site logs may take. It answers at once, so a longer wait is a dead executor.</summary>
+    internal TimeSpan DrainTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Sets the base address and timeout of the named client this class uses.</summary>
     public static void Configure(HttpClient http, ExecutorOptions options)
     {
@@ -220,8 +223,17 @@ public sealed class ExecutorClient(HttpClient http, IOptions<ExecutorOptions> op
 
     public async Task<SandboxSiteLogs> DrainSiteLogsAsync(CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(HttpMethod.Post, "v1/sandbox/site_logs/drain", new ByteArrayContent([]), cancellationToken);
-        return await ReadAsync(response, SandboxJsonContext.Default.SandboxSiteLogs, cancellationToken);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(DrainTimeout);
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Post, "v1/sandbox/site_logs/drain", new ByteArrayContent([]), limit.Token);
+            return await ReadAsync(response, SandboxJsonContext.Default.SandboxSiteLogs, limit.Token);
+        }
+        catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ExecutorUnavailableException("The executor did not answer in time.", e);
+        }
     }
 
     private static async Task<(byte[] Line, ReadOnlyMemory<byte> Remainder)> ReadHeadLineAsync(Stream stream, CancellationToken cancellationToken)
@@ -367,6 +379,11 @@ public sealed class ExecutorClient(HttpClient http, IOptions<ExecutorOptions> op
         catch (HttpRequestException e)
         {
             throw new ExecutorUnavailableException("The executor could not be reached.", e);
+        }
+        catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The connect timeout of the handler, which .NET throws as a canceled task.
+            throw new ExecutorUnavailableException("The executor could not be reached in time.", e);
         }
     }
 
