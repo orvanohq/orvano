@@ -55,7 +55,8 @@ internal sealed record ApiCall(string Operation, HttpMethod Method, string Path)
 /// <summary>A success answer: its status and body bytes (empty for <c>202</c>, <c>204</c> or no body).</summary>
 /// <param name="Status">The HTTP status.</param>
 /// <param name="Body">The body bytes.</param>
-internal readonly record struct ApiAnswer(int Status, byte[] Body);
+/// <param name="RequestId">The answer's <c>Orvano-Request-Id</c>, for the exception when the body cannot be decoded.</param>
+internal readonly record struct ApiAnswer(int Status, byte[] Body, string? RequestId = null);
 
 /// <summary>Sends calls (spec 0073, "The seam"). <see cref="HttpTransport"/> implements it; the tests fake it.</summary>
 internal interface ITransport

@@ -158,7 +158,27 @@ internal sealed class HttpTransport : ITransport, IDisposable
         try
         {
             using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-            var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
+            byte[] bytes;
+            try
+            {
+                bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                // The status arrived, so a refusal keeps it whatever happened to its body (AC-8).
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw Failure(response, error);
+                }
+
+                if (error is OperationCanceledException)
+                {
+                    throw;
+                }
+
+                throw new OrvanoNetworkException("The answer broke off before its end.", error);
+            }
+
             return Read(response, bytes);
         }
         catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested)
@@ -296,7 +316,7 @@ internal sealed class HttpTransport : ITransport, IDisposable
         var requestId = Header(response, "Orvano-Request-Id");
         if (status is >= 200 and < 300)
         {
-            return status is 202 or 204 ? new ApiAnswer(status, []) : new ApiAnswer(status, bytes);
+            return new ApiAnswer(status, status is 202 or 204 ? [] : bytes, requestId);
         }
 
         var retryAfter = ReadRetryAfter(Header(response, "Retry-After"));
@@ -307,8 +327,12 @@ internal sealed class HttpTransport : ITransport, IDisposable
             throw problem;
         }
 
-        throw new OrvanoResponseException(status, requestId) { RetryAfter = retryAfter };
+        throw Failure(response);
     }
+
+    /// <summary>A failure answer with no problem in it.</summary>
+    private static OrvanoResponseException Failure(HttpResponseMessage response, Exception? error = null) =>
+        new((int)response.StatusCode, Header(response, "Orvano-Request-Id"), error) { RetryAfter = ReadRetryAfter(Header(response, "Retry-After")) };
 
     private static OrvanoApiException? ReadProblem(int status, byte[] bytes, string? requestId, TimeSpan? retryAfter)
     {

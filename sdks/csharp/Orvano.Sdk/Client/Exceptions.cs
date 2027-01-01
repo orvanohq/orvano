@@ -101,13 +101,18 @@ public sealed class OrvanoResponseException : OrvanoException
     internal TimeSpan? RetryAfter { get; init; }
 }
 
-/// <summary>No answer came: the connection failed, or the attempt passed its timeout.</summary>
+/// <summary>No whole answer came: the connection failed, a success broke off, or the attempt passed its timeout.</summary>
 public sealed class OrvanoNetworkException : OrvanoException
 {
     internal OrvanoNetworkException(bool isTimeout, Exception? innerException)
         : base(isTimeout ? "The call timed out with no answer." : "The call reached no server.", innerException)
     {
         IsTimeout = isTimeout;
+    }
+
+    internal OrvanoNetworkException(string message, Exception innerException)
+        : base(message, innerException)
+    {
     }
 
     /// <summary>Whether the attempt passed its timeout.</summary>

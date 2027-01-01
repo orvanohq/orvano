@@ -287,6 +287,53 @@ public sealed class TransportTests
     }
 
     [Fact]
+    public async Task A_refusal_whose_body_breaks_off_keeps_its_status_and_request_id()
+    {
+        var handler = new FakeHandler().Cut(401, ("Orvano-Request-Id", "req_3"));
+        var error = await Assert.ThrowsAsync<OrvanoResponseException>(() => Fakes.Fixture(handler).Widget.GetAsync("wdg_1", Token));
+
+        Assert.Equal(401, error.Status);
+        Assert.Equal("req_3", error.RequestId);
+        Assert.Single(handler.Seen);
+
+        var waits = new List<TimeSpan>();
+        var busy = new FakeHandler().Cut(503, ("Retry-After", "4")).Json(200, Samples.Widget);
+        await Fakes.Fixture(busy, waits).Widget.GetAsync("wdg_1", Token);
+        Assert.Equal([TimeSpan.FromSeconds(4)], waits);
+
+        var silent = new FakeHandler().Then((_, _) => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized) { Content = new StreamContent(new SilentStream()) }));
+        error = await Assert.ThrowsAsync<OrvanoResponseException>(() => Fakes.Fixture(silent, timeout: TimeSpan.FromMilliseconds(50)).Widget.GetAsync("wdg_1", Token));
+        Assert.Equal(401, error.Status);
+    }
+
+    [Fact]
+    public async Task A_success_whose_body_breaks_off_is_a_network_exception_that_says_so()
+    {
+        var handler = new FakeHandler().Cut(200).Cut(200);
+        var error = await Assert.ThrowsAsync<OrvanoNetworkException>(() => Fakes.Fixture(handler, maxAttempts: 2).Widget.GetAsync("wdg_1", Token));
+
+        Assert.False(error.IsTimeout);
+        Assert.Equal("The answer broke off before its end.", error.Message);
+        Assert.Equal(2, handler.Seen.Count);
+    }
+
+    [Fact]
+    public async Task An_answer_that_cannot_be_read_keeps_its_request_id()
+    {
+        async Task Check(string body, Func<FixtureServer, Task> call)
+        {
+            var handler = new FakeHandler().Json(200, body, ("Orvano-Request-Id", "req_4"));
+            var error = await Assert.ThrowsAsync<OrvanoResponseException>(() => call(Fakes.Fixture(handler)));
+            Assert.Equal("req_4", error.RequestId);
+        }
+
+        await Check("""{"data":42}""", f => f.Widget.GetAsync("wdg_1", Token));
+        await Check("""{"data":42}""", f => f.Widget.ListAsync(cancellationToken: Token));
+        await Check("{not json", f => f.Gauge.ReadAsync("t", cancellationToken: Token));
+        await Check("""{"data":42}""", f => f.Widget.DryRun.DeleteAsync("wdg_1", Token));
+    }
+
+    [Fact]
     public async Task A_redirect_is_a_response_exception()
     {
         var handler = new FakeHandler().Plain(302, "", ("Location", "https://elsewhere.example"));
