@@ -4,9 +4,11 @@
 // No Caddy here: the Compose smoke test exercises the Caddyfile.
 var builder = DistributedApplication.CreateBuilder(args);
 
-// Not named "orvano": Aspire resource names are unique and the host already uses it.
+// Not named "orvano": Aspire resource names are unique and the host already uses it. The volume is named after this
+// checkout's path, so each worktree has its own database; the generated password is kept in the user secrets.
 var database = builder.AddPostgres("postgres")
     .WithImageTag("17")
+    .WithDataVolume()
     .AddDatabase("orvano-db", databaseName: "orvano");
 
 // The function sandbox (spec 0053): the executor runs as a container built from its Dockerfile, so it can join the

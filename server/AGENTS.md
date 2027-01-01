@@ -211,6 +211,7 @@ deploy/build-runtimes.sh orvano-dev   # once, before building functions through 
 
 - EF Core reads a schema's history table before it makes it, which on an empty database is an Error line here and an `ERROR` in Postgres. `MigrationRunner` therefore makes a missing one first through `IHistoryRepository` (spec 0104). Never lower a log level instead: a migration that fails must stay loud.
 - `Orvano.AppHost.csproj` carries the Aspire version in its `Sdk` attribute; keep it equal to `AspireVersion` in `Directory.Packages.props`. Aspire stays on major 13 (17.0 exists; it makes the Aspire CLI mandatory).
+- The AppHost's Postgres keeps its data in a volume named after the checkout's path, so the dev database outlives a restart. When a migration you already applied changes or leaves your branch, or you wiped the user secrets, `orvano` refuses that database: stop the AppHost and remove its volume (`docker volume ls --filter name=postgres-data`, then `docker volume rm <name>`).
 - The AppHost has the Aspire CLI bundle on: `dotnet run` uses an `aspire` on PATH, or fetches the matching CLI through `dnx`.
 - xunit.v3 4.x runs only on Microsoft.Testing.Platform (`global.json` sets the runner), so `dotnet test` needs `--solution`, not a positional `.slnx`.
 - The architecture tests read each project's `obj/project.assets.json`; restore before running them on their own.
