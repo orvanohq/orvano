@@ -59,7 +59,10 @@ internal static class GitHubFailures
         return text is not null && (text.Length > 4096 ? text[..4096] : text).Contains("rate limit", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary><c>retry-after</c> seconds, else <c>x-ratelimit-reset</c> less now, clamped to 1 to 3,600 seconds.</summary>
+    /// <summary>
+    /// <c>retry-after</c> seconds, else <c>x-ratelimit-reset</c> less now when no call is left, clamped to 1 to 3,600
+    /// seconds, else <see cref="DefaultWait"/>: with calls left the limit is a secondary one, which that reset is not about.
+    /// </summary>
     public static TimeSpan Wait(GitHubReply reply, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(reply);
@@ -69,7 +72,7 @@ internal static class GitHubFailures
         {
             seconds = after;
         }
-        else if (long.TryParse(reply.RateLimitReset, NumberStyles.None, CultureInfo.InvariantCulture, out var reset))
+        else if (reply.RateLimitRemaining == "0" && long.TryParse(reply.RateLimitReset, NumberStyles.None, CultureInfo.InvariantCulture, out var reset))
         {
             seconds = reset - time.GetUtcNow().ToUnixTimeSeconds();
         }
