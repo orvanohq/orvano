@@ -551,3 +551,66 @@ test("the waits start over when HEAD shows more bytes arrived", async () => {
   assert.equal(file.size, size);
   assert.deepEqual(waited, [0, 0, 0, 0, 0, 0, 0, 0]);
 });
+
+test("the first request is sent again after the waits of a chunk, and a refused one is not", async () => {
+  const offline = new TypeError("fetch failed");
+  const size = chunkSize;
+  const upload = (fake: FakeFetch, uploadUrl?: string) =>
+    admin(fake).file.upload(
+      "photos",
+      { file: blob(size) },
+      { resumable: "always", chunkSize, uploadUrl },
+    );
+
+  const creating = new FakeFetch(
+    offline,
+    created(),
+    at(size, true),
+    finished(size),
+  );
+  assert.equal((await upload(creating)).size, size);
+  assert.deepEqual(
+    creating.requests.map((r) => r.method),
+    ["POST", "POST", "PATCH", "GET"],
+  );
+
+  const continuing = new FakeFetch(
+    tus({}, 503),
+    head(0, size),
+    at(size, true),
+    finished(size),
+  );
+  assert.equal((await upload(continuing, location)).size, size);
+  assert.deepEqual(
+    continuing.requests.map((r) => r.method),
+    ["HEAD", "HEAD", "PATCH", "GET"],
+  );
+
+  const refused = new FakeFetch(tus({}, 403));
+  await assert.rejects(upload(refused, location), { status: 403 });
+  assert.equal(refused.requests.length, 1);
+});
+
+test("the first request gives up after the last wait", async () => {
+  const waited: number[] = [];
+  await assert.rejects(
+    resumableUpload(
+      {
+        send: () =>
+          Promise.reject(new OrvanoNetworkError("upload.create", false, null)),
+        get: () => Promise.reject(new Error("not reached")),
+        timeout: 0,
+        uploadsPath: "/v1/storage/photos/uploads",
+        prefix: "upload",
+        wait: (ms) => {
+          waited.push(ms);
+          return Promise.resolve();
+        },
+      },
+      { file: blob(chunkSize) },
+      { chunkSize },
+    ),
+    OrvanoNetworkError,
+  );
+  assert.deepEqual(waited, [0, 1_000, 3_000, 5_000, 10_000, 20_000]);
+});
