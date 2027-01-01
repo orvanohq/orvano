@@ -34,6 +34,8 @@ internal sealed partial class S3BlobStore(LocalBlobStore local, S3Client s3, ILo
 
     private const int MaxMarkerBytes = 64 * 1024;
 
+    private static readonly TimeSpan ProbeCleanup = TimeSpan.FromSeconds(5);
+
     /// <summary>Keys per listing page, and so per batch delete (at most 1,000); tests make it small.</summary>
     public int PageSize { get; set; } = 1000;
 
@@ -78,7 +80,9 @@ internal sealed partial class S3BlobStore(LocalBlobStore local, S3Client s3, ILo
         }
         finally
         {
-            await DeleteKeyAsync(key, CancellationToken.None).ConfigureAwait(false);
+            // A canceled probe still tries to take its object away, but waits for that only briefly.
+            using var brief = new CancellationTokenSource(ProbeCleanup);
+            await DeleteKeyAsync(key, cancellationToken.IsCancellationRequested ? brief.Token : cancellationToken).ConfigureAwait(false);
         }
     }
 
