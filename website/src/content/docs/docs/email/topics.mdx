@@ -22,7 +22,7 @@ A project holds up to 100 topics (`Email:Topics:MaxPerProject`). Deleting a topi
 
 Each user is on a topic in one of two states: **subscribed**, or **opted out** (the user said no). A user with neither is simply not on it.
 
-- **The user** subscribes to a self service topic and leaves any topic they are on, from your app.
+- **The user** subscribes to a self service topic and leaves any topic they are on, from your app. A topic they cannot see answers `404` `email.topic_not_found`.
 - **Your backend** subscribes a user with `POST /v1/topics/{topic}/subscribers` and takes them off with `DELETE`. It cannot subscribe a user who opted out (`409` `email.subscriber_opted_out`), and taking someone off keeps an opt out on record.
 - **The unsubscribe link** in a topic email opts the user out.
 
