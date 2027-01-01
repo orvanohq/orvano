@@ -4,6 +4,7 @@ using static Orvano.IntegrationTests.ApiTestHost;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.FunctionsTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
+using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
 
@@ -11,6 +12,55 @@ namespace Orvano.IntegrationTests;
 public sealed class FunctionBuildTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    // covers: AC-8
+    [Fact]
+    public async Task Log_lines_a_database_error_interrupts_are_stored_at_the_next_batch_and_the_log_goes_on()
+    {
+        var superuser = "";
+        List<string> live = [];
+        async Task<List<string>> StoredAsync(int count)
+        {
+            List<string> lines = [];
+            for (var i = 0; i < 100 && lines.Count < count; i++)
+            {
+                await Task.Delay(50, Cancel);
+                lines = await ColumnAsync(superuser, "SELECT text FROM functions.build_logs ORDER BY seq", Cancel);
+            }
+
+            return lines;
+        }
+
+        var executor = new FakeExecutor
+        {
+            Behavior = async build =>
+            {
+                await build.StartAsync();
+                await build.LogAsync("one");
+                await StoredAsync(1);
+                await ExecuteAsync(superuser, "ALTER TABLE functions.build_logs RENAME TO build_logs_away", Cancel);
+                await build.LogAsync("two");
+                await Task.Delay(700, Cancel);
+                await ExecuteAsync(superuser, "ALTER TABLE functions.build_logs_away RENAME TO build_logs", Cancel);
+                await build.LogAsync("three");
+                live = await StoredAsync(3);
+                return FakeExecutor.Succeeded();
+            },
+        };
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Fns", Cancel);
+        await client.CreateFunctionAsync(admin, project);
+        var build = (await client.UploadBuildAsync(admin, project, NodeSource())).GetProperty("id").GetString()!;
+
+        await host.RunBuildsAsync();
+
+        Assert.Equal(["one", "two", "three"], live);
+        Assert.Equal("succeeded", (await client.BuildAsync(admin, project, build)).GetProperty("status").GetString());
+        Assert.Single(executor.Builds);
+    }
 
     [Fact]
     public async Task A_developer_uploads_a_source_and_the_build_succeeds_with_its_log_events_and_audit_rows()

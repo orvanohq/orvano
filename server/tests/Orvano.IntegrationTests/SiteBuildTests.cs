@@ -13,6 +13,55 @@ public sealed class SiteBuildTests(PostgresFixture postgres) : IClassFixture<Pos
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    // covers: AC-7
+    [Fact]
+    public async Task Log_lines_a_database_error_interrupts_are_stored_at_the_next_batch_and_the_log_goes_on()
+    {
+        var superuser = "";
+        List<string> live = [];
+        async Task<List<string>> StoredAsync(int count)
+        {
+            List<string> lines = [];
+            for (var i = 0; i < 100 && lines.Count < count; i++)
+            {
+                await Task.Delay(50, Cancel);
+                lines = await ColumnAsync(superuser, "SELECT text FROM sites.build_logs ORDER BY seq", Cancel);
+            }
+
+            return lines;
+        }
+
+        var executor = new FakeExecutor
+        {
+            Behavior = async build =>
+            {
+                await build.StartAsync();
+                await build.LogAsync("one");
+                await StoredAsync(1);
+                await ExecuteAsync(superuser, "ALTER TABLE sites.build_logs RENAME TO build_logs_away", Cancel);
+                await build.LogAsync("two");
+                await Task.Delay(700, Cancel);
+                await ExecuteAsync(superuser, "ALTER TABLE sites.build_logs_away RENAME TO build_logs", Cancel);
+                await build.LogAsync("three");
+                live = await StoredAsync(3);
+                return FakeExecutor.Succeeded();
+            },
+        };
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Shop", Cancel);
+        await client.CreateNextSiteAsync(admin, project);
+        var deployment = (await client.DeployAsync(admin, project, NextSource(), "shop")).GetProperty("id").GetString()!;
+
+        await host.RunBuildsAsync();
+
+        Assert.Equal(["one", "two", "three"], live);
+        Assert.Equal("ready", (await client.SiteDeploymentAsync(admin, project, deployment)).GetProperty("status").GetString());
+        Assert.Single(executor.Builds);
+    }
+
     [Fact]
     public async Task A_site_takes_its_framework_on_create_and_update_and_refuses_another_value()
     {

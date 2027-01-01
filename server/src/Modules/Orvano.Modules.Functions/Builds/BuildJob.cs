@@ -103,7 +103,7 @@ internal sealed partial class BuildJob(
 
         var settings = options.Value.Builds;
         var run = new Run(this, job, project.OrganizationId);
-        await using var writer = new BuildLogWriter(db, projects, signals, time, settings.MaxLogBytes, projectId, buildId);
+        await using var writer = new BuildLogWriter(db, projects, signals, time, logger, settings.MaxLogBytes, projectId, buildId);
         run.Writer = writer;
 
         var start = await writer.LockedAsync(async (connection, raw, build) =>
