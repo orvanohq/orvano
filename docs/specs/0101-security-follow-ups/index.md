@@ -79,7 +79,8 @@ The security review (spec 0097) fixed every high finding and left 17 medium and 
   | `HostConfig`, never | `CapAdd`, `Binds`, `Mounts`, `Devices`, `VolumesFrom`, `Links`, `ExtraHosts`, `Dns`, `Sysctls`, `PortBindings`, `PidMode`, `IpcMode`, `UTSMode`, `UsernsMode`, `CgroupnsMode`, `GroupAdd`, `OomKillDisable`, when present at all |
   | The network of a container | `NetworkMode` `orvano-sb-*`, and `EndpointsConfig` holding that one name with at most an IPv4 address |
   | `networks/create` | `Name` `orvano-sb-*`; `Driver` `bridge`; `Internal` true; `Attachable`, `EnableIPv6` false; `CheckDuplicate` true; `IPAM` driver `default` with one private IPv4 subnet of /24 or smaller and no gateway; `Options` exactly `inhibit_ipv4` and `enable_icc` of the bridge driver, `true`; the same three labels |
-  | `networks/*/connect` | the container is the executor's own (`Guard:ExecutorHost`) or `orvano-sb-*`, with at most an IPv4 address |
+  | `networks/*/connect` | the container is the executor's own (`Guard:ExecutorHost`), with exactly the private IPv4 address the executor takes on a project network (`.2`) (amended 2026-12-31, SR-29: a sandbox container gets its one network in its create body and never joins another) |
+  | `networks/*/disconnect` | the container is the executor's own or `orvano-sb-*`, with `Force` true |
   | `commit` | query `container` (`orvano-sb-*-b-*`), `repo` (`orvano-sb-img/*`), `tag`, `pause`; the six config fields the executor sends; never `changes` |
   | `images/create` | query `fromImage` and `tag` alone; no body, no `X-Registry-Auth` |
 

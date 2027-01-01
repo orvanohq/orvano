@@ -78,16 +78,15 @@ internal static partial class GuardBodies
         return root.Output;
     }
 
-    /// <summary>The body that joins a container to a project network. Answers the container it names.</summary>
+    /// <summary>
+    /// The body that joins the executor to a project network, at the one place it takes there. Answers the container it
+    /// names, which the caller of this still has to hold to be the executor.
+    /// </summary>
     public static (JsonObject Body, string Container) Connect(JsonDocument body)
     {
         var root = StrictObject.Parse(body);
         var container = root.Text("Container", IsContainerReference);
-        if (root.Has("EndpointConfig"))
-        {
-            root.Object("EndpointConfig", Endpoint);
-        }
-
+        root.Object("EndpointConfig", e => e.Object("IPAMConfig", c => c.Text("IPv4Address", IsExecutorAddress)));
         root.Done();
         return (root.Output, container);
     }
@@ -193,6 +192,10 @@ internal static partial class GuardBodies
 
     private static bool IsIpv4(string text) =>
         IPAddress.TryParse(text, out var address) && address.AddressFamily == AddressFamily.InterNetwork && address.ToString() == text;
+
+    // The third address of a private block of /28 or larger: the executor is .2 on every project network.
+    private static bool IsExecutorAddress(string text) =>
+        IsIpv4(text) && IPAddress.Parse(text) is var address && (address.GetAddressBytes()[3] & 0x0f) == 2 && PrivateRanges.Any(range => range.Contains(address));
 
     private static bool IsContainerReference(string text) => ContainerText().IsMatch(text);
 
