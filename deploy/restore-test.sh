@@ -653,9 +653,10 @@ pass "the function answers after its image rebuild (${function_elapsed}ms; 503 f
 [[ "$(api GET '/v1/audit_events?action=instance.restored&limit=5' "${session_headers[@]}")" == 200 \
   && "$(jq -r '.data[0].action' "$WORK/api.body")" == instance.restored ]] || fail "instance.restored is not in the audit log: $(cat "$WORK/api.body")"
 pass "instance.restored is in the audit log"
-[[ "$(api GET "/v1/backups/$backup_local" "${session_headers[@]}")" == 200 && "$(jq -r .status "$WORK/api.body")" == succeeded ]] \
-  || fail "B does not show $backup_local succeeded: $(cat "$WORK/api.body")"
-pass "backup.get on B shows $backup_local succeeded"
+# B keeps its backups in the bucket, which does not hold the one from A's folder, so B must not offer it.
+[[ "$(api GET "/v1/backups/$backup_local" "${session_headers[@]}")" == 404 && "$(jq -r .code "$WORK/api.body")" == backup.not_found ]] \
+  || fail "B shows $backup_local, whose files it does not have: $(cat "$WORK/api.body")"
+pass "B does not show $backup_local, whose files only A's folder holds"
 
 # ---------------------------------------------------------------------------------------------------------------
 step "orvano server backups on B lists A's S3 backup as one it can restore"
