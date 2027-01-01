@@ -235,7 +235,7 @@ internal static class BucketEndpoints
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
             rows = await db.Buckets
-                .FromSql($"SELECT * FROM storage.buckets WHERE ({after}::text IS NULL OR name > {after}::text) ORDER BY name COLLATE \"C\" LIMIT {page.Limit + 1}")
+                .FromSql($"SELECT * FROM storage.buckets WHERE ({after}::text IS NULL OR name COLLATE \"C\" > {after}::text) ORDER BY name COLLATE \"C\" LIMIT {page.Limit + 1}")
                 .AsNoTracking()
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

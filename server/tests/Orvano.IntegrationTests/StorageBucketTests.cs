@@ -55,6 +55,33 @@ public sealed class StorageBucketTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal("avatars", deleted.GetProperty("name").GetString());
     }
 
+    [Fact]
+    public async Task The_list_pages_over_names_with_signs_and_digits_without_skipping_one()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Photos", Cancel);
+        string[] names = ["a-z", "a0", "a1b", "a_b", "aa", "ab"];
+        foreach (var name in names)
+        {
+            await client.CreateBucketAsync(admin, project, new { name });
+        }
+
+        var listed = new List<string>();
+        string? cursor = null;
+        do
+        {
+            var path = "/v1/storage/buckets?limit=1" + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor));
+            var page = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, path, admin, project), Cancel), HttpStatusCode.OK, Cancel);
+            listed.AddRange(page.GetProperty("data").EnumerateArray().Select(b => b.GetProperty("name").GetString()!));
+            cursor = page.GetProperty("next_cursor").GetString();
+        }
+        while (cursor is not null && listed.Count <= names.Length);
+
+        Assert.Equal(names, listed);
+    }
+
     [Theory]
     [InlineData("buckets")]
     [InlineData("Avatars")]
