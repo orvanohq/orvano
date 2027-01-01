@@ -114,6 +114,11 @@ public sealed class TopicSubscriptionTests(PostgresFixture postgres) : IClassFix
         await ProblemAsync(await client.SendAsync(AsUser(HttpMethod.Post, "/v1/email/subscriptions", new { topic = "billing" }), Cancel), HttpStatusCode.NotFound, "email.topic_not_found");
         await ProblemAsync(await client.SendAsync(AsUser(HttpMethod.Post, "/v1/email/subscriptions", new { topic = "nothing" }), Cancel), HttpStatusCode.NotFound, "email.topic_not_found");
 
+        // A topic the user cannot see answers as one that does not exist, and leaves no row behind.
+        await ProblemAsync(await client.SendAsync(AsUser(HttpMethod.Delete, "/v1/email/subscriptions/billing"), Cancel), HttpStatusCode.NotFound, "email.topic_not_found");
+        mine = await JsonAsync(await client.SendAsync(AsUser(HttpMethod.Get, "/v1/email/subscriptions"), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("news", Assert.Single(mine.GetProperty("data").EnumerateArray()).GetProperty("topic").GetString());
+
         // The server puts the user on billing; the user can see it and leave it.
         await client.AddSubscriberAsync(project, "billing", user.UserId, Cancel);
         mine = await JsonAsync(await client.SendAsync(AsUser(HttpMethod.Get, "/v1/email/subscriptions"), Cancel), HttpStatusCode.OK, Cancel);

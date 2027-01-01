@@ -17,6 +17,25 @@ public sealed class UnsubscribeTests(PostgresFixture postgres, MailpitFixture ma
 
     private static FormUrlEncodedContent OneClick() => new([new KeyValuePair<string, string>("List-Unsubscribe", "One-Click")]);
 
+    // covers: spec 0054, AC-6 and AC-19: the link in an email works also for a topic its user can no longer see.
+    [Fact]
+    public async Task The_link_still_opts_out_of_a_hidden_topic_the_user_was_taken_off()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.EmailProjectAsync(admin, null, Cancel, "Bakery");
+        var topic = await client.CreateTopicAsync(project, "billing", Cancel, selfService: false);
+        var (ada, _) = await client.NewUserAsync(project, Cancel);
+        await client.AddSubscriberAsync(project, "billing", ada, Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(project.Key(HttpMethod.Delete, $"/v1/topics/billing/subscribers/{ada}"), Cancel)).StatusCode);
+
+        var token = host.UnsubscribeTokenFor(project.Id, topic.GetProperty("id").GetString()!, ada);
+        await JsonAsync(await client.SendAsync(Link(HttpMethod.Post, token, OneClick()), Cancel), HttpStatusCode.OK, Cancel);
+
+        Assert.Equal("opted_out|link", await ScalarAsync<string>(owner, "SELECT state || '|' || changed_by FROM email.topic_subscriptions", Cancel));
+    }
+
     [Fact]
     public async Task A_topic_email_carries_the_headers_and_footer_and_one_click_opts_the_user_out()
     {

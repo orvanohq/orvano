@@ -149,12 +149,15 @@ internal static class SubscriptionEndpoints
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await EmailSql.UseProjectAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
         var topic = await TopicStore.FindAsync(connection, transaction, project, key, "FOR SHARE", cancellationToken).ConfigureAwait(false);
-        if (topic is null)
+
+        // AC-6: leaving works on every topic the user can see: a self service one, and any they have a row on. Another
+        // looks the same as one that does not exist, as when subscribing. The link in an email does not pass here.
+        if (topic is null
+            || (!topic.SelfService && await SubscriptionStore.LockAsync(connection, transaction, topic.Id, user.UserId, cancellationToken).ConfigureAwait(false) is null))
         {
             return TopicEndpoints.NotFound(key);
         }
 
-        // AC-6: leaving works on every topic, self service or not.
         var result = await changes.ApplyAsync(connection, transaction, tenant.OrganizationId, project, topic, user.UserId, SubscriptionAction.OptOut,
             ChangedBy.User, now, cancellationToken).ConfigureAwait(false);
         if (result.Outcome != SubscriptionOutcome.Changed)
