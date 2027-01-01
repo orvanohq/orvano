@@ -14,7 +14,7 @@ namespace Orvano.IntegrationTests;
 /// <summary>
 /// The server's own <c>statement_timeout</c> decides how long a statement runs, never Npgsql's shorter default (spec 0005,
 /// AC-12; spec 0028, AC-12), and a setting for how long to wait for a lock holds the same way (spec 0012, AC-5; spec 0094,
-/// AC-7). The connection string's default is 3 seconds here, standing in for the real 30, and every
+/// AC-7; spec 0050, AC-8). The connection string's default is 3 seconds here, standing in for the real 30, and every
 /// limit under test is longer.
 /// </summary>
 public sealed class StatementLimitTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
@@ -162,6 +162,26 @@ public sealed class StatementLimitTests(PostgresFixture postgres) : IClassFixtur
         await Task.Delay(TimeSpan.FromSeconds(ClientDefault + 1), Cancel);
         await brief.CloseAsync();
         Assert.Equal(HttpStatusCode.NoContent, (await deleting).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_inspector_read_runs_to_its_own_limit_then_answers_busy()
+    {
+        await using var run = await StartAsync(new() { ["Realtime:InspectorReadTimeout"] = "00:00:07" });
+        var project = await run.Client.CreateProjectIdAsync(run.Admin, "Live", Cancel);
+        var opened = await JsonAsync(await run.Client.SendAsync(InProject(HttpMethod.Post, "/v1/realtime/inspector", run.Admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        var path = "/v1/realtime/inspector/events?cursor=" + Uri.EscapeDataString(opened.GetProperty("cursor").GetString()!);
+
+        await using (await run.LockAsync("core.events"))
+        {
+            await ProblemAsync(await run.Client.SendAsync(InProject(HttpMethod.Get, path, run.Admin, project), Cancel), HttpStatusCode.ServiceUnavailable, "realtime.inspector_busy");
+        }
+
+        await using var brief = await run.LockAsync("core.events");
+        var reading = run.Client.SendAsync(InProject(HttpMethod.Get, path, run.Admin, project), Cancel);
+        await Task.Delay(TimeSpan.FromSeconds(ClientDefault + 1), Cancel);
+        await brief.CloseAsync();
+        await JsonAsync(await reading, HttpStatusCode.OK, Cancel);
     }
 
     private async Task<string> OwnerAsync() =>

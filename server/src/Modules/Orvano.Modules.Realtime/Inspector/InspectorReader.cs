@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Events;
 using Orvano.Modules.Realtime.Channels;
 using Orvano.Modules.Realtime.Dispatch;
@@ -48,10 +49,13 @@ internal sealed class InspectorReader(IEventLog log, EventDelivery delivery, IOp
         var settings = options.Value;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(settings.InspectorReadTimeout);
+
+        // The deadline ends the read, so its commands wait a little longer than it, whatever Npgsql's default is.
+        var wait = settings.InspectorReadTimeout + StatementLimit.Grace;
         try
         {
-            var head = await log.GetHeadAsync(deadline.Token).ConfigureAwait(false);
-            var tail = await log.GetTailAsync(deadline.Token).ConfigureAwait(false);
+            var head = await log.GetHeadAsync(deadline.Token, wait).ConfigureAwait(false);
+            var tail = await log.GetTailAsync(deadline.Token, wait).ConfigureAwait(false);
             var position = query.Point.Position;
             var stale = query.Point.IssuedAt + settings.InspectorCatchUp < time.GetUtcNow();
             var trimmed = tail > 0 ? position < tail - 1 : position < head;
@@ -61,7 +65,7 @@ internal sealed class InspectorReader(IEventLog log, EventDelivery delivery, IOp
             }
 
             var upTo = Math.Min(head, position + settings.InspectorMaxScan);
-            var rows = await log.ReadProjectWindowAsync(project, position, upTo, query.Types, query.Limit + 1, deadline.Token).ConfigureAwait(false);
+            var rows = await log.ReadProjectWindowAsync(project, position, upTo, query.Types, query.Limit + 1, deadline.Token, wait).ConfigureAwait(false);
             var kept = new List<InspectedEvent>();
             var bytes = 0L;
             var next = position;
