@@ -92,26 +92,21 @@ internal static class GitHubLinkStore
     }
 
     /// <summary>
-    /// Every link of the repository and branch across all projects, in function ID order, at most <paramref name="limit"/>
-    /// (AC-7). The only cross project read of links: the definer function passes the wall.
+    /// Every link of the repository and branch across all projects, in function ID order (AC-7). The caller caps what it
+    /// queues. The only cross project read of links: the definer function passes the wall.
     /// </summary>
-    public static async Task<(List<PushLink> Links, int Total)> FindForPushAsync(DbConnection connection, DbTransaction transaction, long repositoryId, string branch,
-        int limit, CancellationToken cancellationToken)
+    public static async Task<List<PushLink>> FindForPushAsync(DbConnection connection, DbTransaction transaction, long repositoryId, string branch,
+        CancellationToken cancellationToken)
     {
         await using var command = FunctionsSql.Command("SELECT project_id, function_id, folder FROM functions.find_github_links($1, $2)",
             (NpgsqlConnection)connection, (NpgsqlTransaction)transaction, FunctionsSql.Long(repositoryId), FunctionsSql.Text(branch));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         var links = new List<PushLink>();
-        var total = 0;
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            total++;
-            if (links.Count < limit)
-            {
-                links.Add(new PushLink(ProjectId.From(reader.GetGuid(0)), FunctionId.From(reader.GetGuid(1)), reader.GetString(2)));
-            }
+            links.Add(new PushLink(ProjectId.From(reader.GetGuid(0)), FunctionId.From(reader.GetGuid(1)), reader.GetString(2)));
         }
 
-        return (links, total);
+        return links;
     }
 }

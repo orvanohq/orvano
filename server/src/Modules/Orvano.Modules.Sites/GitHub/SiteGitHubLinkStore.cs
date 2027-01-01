@@ -92,25 +92,23 @@ internal static class SiteGitHubLinkStore
     }
 
     /// <summary>
-    /// Every link of the repository across all projects, in site ID order, at most <paramref name="limit"/>, with the total
-    /// (AC-5). The only cross project read of links: the definer function passes the wall.
+    /// Every link of the repository across all projects, in site ID order (AC-5). The caller caps what it
+    /// queues. The only cross project read of links: the definer function passes the wall.
     /// </summary>
-    public static async Task<(List<SitePushLink> Links, int Total)> FindForPushAsync(DbConnection connection, DbTransaction transaction, long repositoryId,
-        string branch, int limit, CancellationToken cancellationToken)
+    public static async Task<List<SitePushLink>> FindForPushAsync(DbConnection connection, DbTransaction transaction, long repositoryId,
+        string branch, CancellationToken cancellationToken)
     {
         await using var command = SitesSql.Command(
-            "SELECT project_id, site_id, folder, production_branch, previews, has_pull_request, total FROM sites.find_github_links($1, $2, $3)",
-            (NpgsqlConnection)connection, (NpgsqlTransaction)transaction, SitesSql.Long(repositoryId), SitesSql.Text(branch), SitesSql.Int(limit));
+            "SELECT project_id, site_id, folder, production_branch, previews, has_pull_request FROM sites.find_github_links($1, $2, $3)",
+            (NpgsqlConnection)connection, (NpgsqlTransaction)transaction, SitesSql.Long(repositoryId), SitesSql.Text(branch), SitesSql.Int(int.MaxValue));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         var links = new List<SitePushLink>();
-        var total = 0;
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            total = (int)reader.GetInt64(6);
             links.Add(new SitePushLink(ProjectId.From(reader.GetGuid(0)), SiteId.From(reader.GetGuid(1)), reader.GetString(2), reader.GetString(3),
                 reader.GetString(4), reader.GetBoolean(5)));
         }
 
-        return (links, total);
+        return links;
     }
 }

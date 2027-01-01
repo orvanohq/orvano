@@ -32,10 +32,19 @@ internal sealed partial class SiteRefTarget(
     public async Task<int> BranchDeletedAsync(DbConnection connection, DbTransaction transaction, GitHubBranchDeleted deletion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(deletion);
-        var links = await FindLinksAsync(connection, transaction, deletion.RepositoryId, deletion.Branch, cancellationToken).ConfigureAwait(false);
-        var queued = 0;
+        var max = options.Value.GitHub.MaxLinksPerPush;
+        var links = await SiteGitHubLinkStore.FindForPushAsync(connection, transaction, deletion.RepositoryId, deletion.Branch, cancellationToken).ConfigureAwait(false);
+        var (queued, taken, past) = (0, 0, 0);
         foreach (var link in links)
         {
+            if (taken == max)
+            {
+                past++;
+                continue;
+            }
+
+            taken++;
+
             var id = await queue.EnqueueAsync((NpgsqlConnection)connection, (NpgsqlTransaction)transaction, SitesJobs.BranchDeleted,
                 new SiteBranchDeleted(link.ProjectId, link.SiteId, deletion.RepositoryId, deletion.Repository, deletion.Branch, deletion.ReceivedAt),
                 new EnqueueOptions
@@ -47,14 +56,21 @@ internal sealed partial class SiteRefTarget(
             queued += id is null ? 0 : 1;
         }
 
+        if (past > 0)
+        {
+            LogFanOutCapped(logger, deletion.RepositoryId, past, max);
+        }
+
         return queued;
     }
 
     public async Task<int> PullRequestAsync(DbConnection connection, DbTransaction transaction, GitHubPullRequest pullRequest, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(pullRequest);
-        var links = await FindLinksAsync(connection, transaction, pullRequest.RepositoryId, pullRequest.HeadBranch, cancellationToken).ConfigureAwait(false);
-        var queued = 0;
+        var max = options.Value.GitHub.MaxLinksPerPush;
+        var links = await SiteGitHubLinkStore.FindForPushAsync(connection, transaction, pullRequest.RepositoryId, pullRequest.HeadBranch, cancellationToken)
+            .ConfigureAwait(false);
+        var (queued, taken, past) = (0, 0, 0);
         foreach (var link in links)
         {
             if (link.Previews == SitePreviews.None)
@@ -72,6 +88,14 @@ internal sealed partial class SiteRefTarget(
                 continue;
             }
 
+            if (taken == max)
+            {
+                past++;
+                continue;
+            }
+
+            taken++;
+
             var id = await queue.EnqueueAsync((NpgsqlConnection)connection, (NpgsqlTransaction)transaction, SitesJobs.PullRequest,
                 new SitePullRequestEvent(link.ProjectId, link.SiteId, pullRequest.DeliveryId, pullRequest.InstallationId, pullRequest.RepositoryId,
                     pullRequest.Repository, pullRequest.Action, pullRequest.Number, pullRequest.HeadBranch, pullRequest.HeadCommit, pullRequest.UpdatedAt,
@@ -85,21 +109,12 @@ internal sealed partial class SiteRefTarget(
             queued += id is null ? 0 : 1;
         }
 
-        return queued;
-    }
-
-    /// <summary>The linked sites of the repository, at most <c>Sites:GitHub:MaxLinksPerPush</c>, with the same warning as a push past the cap.</summary>
-    private async Task<IReadOnlyList<SitePushLink>> FindLinksAsync(DbConnection connection, DbTransaction transaction, long repositoryId, string branch,
-        CancellationToken cancellationToken)
-    {
-        var max = options.Value.GitHub.MaxLinksPerPush;
-        var (links, total) = await SiteGitHubLinkStore.FindForPushAsync(connection, transaction, repositoryId, branch, max, cancellationToken).ConfigureAwait(false);
-        if (total > links.Count)
+        if (past > 0)
         {
-            LogFanOutCapped(logger, repositoryId, total - links.Count, max);
+            LogFanOutCapped(logger, pullRequest.RepositoryId, past, max);
         }
 
-        return links;
+        return queued;
     }
 
     /// <summary>The project's organization, read once per project in this delivery (the target is scoped to one delivery).</summary>

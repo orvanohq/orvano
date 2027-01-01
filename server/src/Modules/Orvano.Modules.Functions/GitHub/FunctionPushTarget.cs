@@ -26,15 +26,9 @@ internal sealed partial class FunctionPushTarget(
     {
         ArgumentNullException.ThrowIfNull(push);
         var max = options.Value.GitHub.MaxLinksPerPush;
-        var (links, total) = await GitHubLinkStore.FindForPushAsync(connection, transaction, push.RepositoryId, push.Branch, max, cancellationToken)
-            .ConfigureAwait(false);
-        if (total > links.Count)
-        {
-            LogFanOutCapped(logger, push.RepositoryId, total - links.Count, max);
-        }
-
+        var links = await GitHubLinkStore.FindForPushAsync(connection, transaction, push.RepositoryId, push.Branch, cancellationToken).ConfigureAwait(false);
         var organizations = new Dictionary<ProjectId, OrganizationId?>();
-        var queued = 0;
+        var (queued, taken, past) = (0, 0, 0);
         foreach (var link in links)
         {
             if (!push.Touches(link.Folder))
@@ -44,6 +38,14 @@ internal sealed partial class FunctionPushTarget(
                     "skipped", $"no change under {(link.Folder.Length == 0 ? "the root" : link.Folder)}"));
                 continue;
             }
+
+            if (taken == max)
+            {
+                past++;
+                continue;
+            }
+
+            taken++;
 
             if (!organizations.TryGetValue(link.ProjectId, out var organizationId))
             {
@@ -66,6 +68,11 @@ internal sealed partial class FunctionPushTarget(
                 queued++;
                 metrics.PushDeploy("queued");
             }
+        }
+
+        if (past > 0)
+        {
+            LogFanOutCapped(logger, push.RepositoryId, past, max);
         }
 
         return queued;
