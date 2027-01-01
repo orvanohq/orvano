@@ -164,7 +164,23 @@ internal sealed partial class RealtimeDispatcher(
         foreach (var recorded in window)
         {
             var started = Stopwatch.GetTimestamp();
-            await DispatchAsync(recorded, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await DispatchAsync(recorded, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // Fail closed: what the event changed is unknown, so its project's connections start over, and the stream goes on.
+                LogDispatchFailed(logger, exception, recorded.Event.Type, recorded.Position, recorded.Event.ProjectId?.ToString());
+                if (recorded.Event.ProjectId is { } projectId && registry.Find(projectId) is { } entry)
+                {
+                    foreach (var connection in entry.Connections)
+                    {
+                        connection.End(RealtimeErrors.Restarting, RealtimeCloseCodes.Restarting, "An event of the project could not be handled; connect again.");
+                    }
+                }
+            }
+
             metrics.Dispatched(Stopwatch.GetElapsedTime(started));
         }
 
@@ -494,6 +510,9 @@ internal sealed partial class RealtimeDispatcher(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Realtime could not read the event log.")]
     private static partial void LogReadFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Realtime could not handle the event of type {Type} at position {Position}; the connections of project {ProjectId} close and the stream goes on.")]
+    private static partial void LogDispatchFailed(ILogger logger, Exception exception, string type, long position, string? projectId);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Realtime could not read the table and bucket rules of project {ProjectId}; its connections close.")]
     private static partial void LogRulesFailed(ILogger logger, Exception exception, string projectId);
