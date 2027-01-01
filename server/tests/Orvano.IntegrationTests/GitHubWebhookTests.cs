@@ -211,6 +211,21 @@ public sealed class GitHubWebhookTests(PostgresFixture postgres, GitHubStubFixtu
 
     // covers: AC-7
     [Fact]
+    public async Task A_link_the_push_does_not_touch_takes_no_place_under_the_fan_out_cap()
+    {
+        await using var s = await StartAsync(new Dictionary<string, string> { ["Functions:GitHub:MaxLinksPerPush"] = "1" });
+        await LinkedProjectAsync(s, "One", folder: "fn/b");
+        var touched = await LinkedProjectAsync(s, "Two");
+        var past = await LinkedProjectAsync(s, "Three");
+
+        Assert.Equal(1, (await DeliverAsync(s, GitHubStub.PushBody(s.Repository, "main", s.Commit, ["fn/a/index.js"]), HttpStatusCode.Accepted))
+            .GetProperty("queued").GetInt32());
+        Assert.Equal(["functions.deploy_push"], await FunctionJobsAsync(s.Owner, touched));
+        Assert.Empty(await FunctionJobsAsync(s.Owner, past));
+    }
+
+    // covers: AC-7
+    [Fact]
     public async Task A_renamed_repository_still_reaches_its_links_by_id()
     {
         await using var s = await StartAsync();

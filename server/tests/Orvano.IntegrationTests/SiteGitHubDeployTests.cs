@@ -169,6 +169,25 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         Assert.Empty(await AliasesAsync(world));
     }
 
+    // covers: AC-5, AC-9
+    [Fact]
+    public async Task A_site_an_event_skips_takes_no_place_under_the_fan_out_cap()
+    {
+        await using var world = await StartAsync(new { repository = Repo, production_branch = "main", folder = "site", previews = "none" },
+            new Dictionary<string, string> { ["Sites:GitHub:MaxLinksPerPush"] = "1" });
+        foreach (var name in new[] { "guide", "past" })
+        {
+            await world.Client.CreateSiteAsync(world.Admin, world.Project, name);
+            await JsonAsync(await world.Client.SendAsync(Sites(HttpMethod.Post, $"/{name}/github", world.Admin, world.Project, DefaultLink), Cancel), HttpStatusCode.OK, Cancel);
+        }
+
+        var commit = GitHubStub.NewCommit();
+        var push = await DeliverAsync(world, "push", GitHubStub.PushBody(world.Repository, "feature", commit, ["site/index.html"]));
+        Assert.Equal(1, push.GetProperty("queued").GetInt32());
+        var opened = await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "opened", 7, "feature", commit));
+        Assert.Equal(1, opened.GetProperty("queued").GetInt32());
+    }
+
     // covers: AC-9, AC-11, AC-12
     [Fact]
     public async Task A_pull_request_gets_its_alias_and_one_comment_that_follows_the_branch_until_it_closes()
