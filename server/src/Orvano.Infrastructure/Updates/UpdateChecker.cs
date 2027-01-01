@@ -260,8 +260,9 @@ internal sealed partial class UpdateChecker(
 
             return (best, count);
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
+            // Not JSON, or a string that is no valid text (an unpaired surrogate).
             return null;
         }
     }

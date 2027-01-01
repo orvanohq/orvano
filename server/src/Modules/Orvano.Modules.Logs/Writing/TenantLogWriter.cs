@@ -176,8 +176,7 @@ internal sealed partial class TenantLogWriter(
             metrics.Flushed(Stopwatch.GetElapsedTime(started));
             return stored;
         }
-        catch (Exception exception) when (exception is NpgsqlException or TimeoutException or InvalidOperationException
-            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             Drop(batch, DropReasons.WriteFailed);
             foreach (var group in batch.GroupBy(e => e.ProjectId))

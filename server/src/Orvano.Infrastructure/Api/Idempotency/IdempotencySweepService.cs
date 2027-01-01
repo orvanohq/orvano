@@ -43,7 +43,7 @@ internal sealed partial class IdempotencySweepService(
                 LogSwept(logger, deleted);
             }
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             LogSweepFailed(logger, exception);
         }
