@@ -103,6 +103,8 @@ internal sealed partial class InstanceRestore(
             await InScopeAsync<IProjectRoles>(roles => roles.RepairAllAsync(cancellationToken)).ConfigureAwait(false);
             await InScopeAsync<IDatabaseRepair>(databases => databases.RepairAllAsync(cancellationToken)).ConfigureAwait(false);
 
+            // The newer migrations, if any, run at the next start, not here: startup's tasks follow its migrations, and storage's
+            // refuses a store that misses the newest files' bytes, which only the next stage brings back.
             stage("files");
             await RestoreFilesAsync(source, verified, cancellationToken).ConfigureAwait(false);
 
