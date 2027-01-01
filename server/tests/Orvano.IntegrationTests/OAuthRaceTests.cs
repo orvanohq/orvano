@@ -33,6 +33,38 @@ public sealed class OAuthRaceTests(PostgresFixture postgres, OidcStubFixture oid
     }
 
     [Fact]
+    public async Task A_doubled_callback_never_undoes_the_first_one_while_it_exchanges_its_code()
+    {
+        var (host, owner, project, stub) = await StartAsync();
+        await using var _h = host;
+        using var setup = host.Client();
+        var callback = stub.Approve(await setup.StartOAuthAsync(project, "google", Pkce.New(), Cancel));
+        var hold = new TaskCompletionSource();
+        stub.TokenHold = hold.Task;
+        var before = stub.TokenRequests;
+
+        using var firstClient = host.Client();
+        var first = firstClient.CallbackAsync(callback, Cancel);
+        while (stub.TokenRequests == before)
+        {
+            await Task.Delay(10, Cancel);
+        }
+
+        // The provider has used the code up and still holds its answer. The second callback gets the time to do harm.
+        using var secondClient = host.Client();
+        var second = secondClient.CallbackAsync(callback, Cancel);
+        await Task.WhenAny(second, Task.Delay(500, Cancel));
+        hold.SetResult();
+
+        using var firstAnswer = await first;
+        using var secondAnswer = await second;
+        Assert.True(RedirectQuery(firstAnswer).ContainsKey("orvano_token"));
+        await ApiTestHost.ProblemAsync(secondAnswer, HttpStatusCode.BadRequest, "auth.oauth_state_invalid");
+        Assert.Equal(1, stub.TokenRequests - before);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_flows WHERE code_hash IS NOT NULL", Cancel));
+    }
+
+    [Fact]
     public async Task Two_first_sign_ins_for_one_account_at_once_make_one_user_and_one_identity()
     {
         var (host, owner, project, stub) = await StartAsync();
