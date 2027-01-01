@@ -57,7 +57,7 @@ internal sealed class SiteDeletion(
 
         // Spec 0082, AC-6: every image of the site's Next.js deployments goes, 30 seconds later so a build that lost the race goes too.
         var images = new List<SiteDeploymentId>();
-        await using (var built = SitesSql.Command("SELECT id FROM sites.deployments WHERE site_id = $1 AND kind = 'nextjs'", connection, transaction,
+        await using (var built = SitesSql.Command("SELECT id FROM sites.deployments WHERE site_id = $1 AND kind = 'nextjs' ORDER BY created_at, id", connection, transaction,
             SitesSql.Uuid(site.Id.Value)))
         await using (var reader = await built.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {

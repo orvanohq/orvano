@@ -77,7 +77,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 
 ### Data model
 
-Schema `sites` (new, every table behind the project wall with an index on `project_id`; baseline `InitialSites`):
+Schema `sites` (new, every table behind the project wall with an index on `project_id`; baseline `InitialSites`; the deployments' full index on `project_id` came with the migration `DeploymentsProjectIndex`, 2026-12-31):
 
 | Table | Column | Type | Rules |
 |---|---|---|---|

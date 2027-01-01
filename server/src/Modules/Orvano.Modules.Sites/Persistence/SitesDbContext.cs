@@ -8,8 +8,8 @@ namespace Orvano.Modules.Sites.Persistence;
 /// The <c>sites</c> schema (spec 0076, "Data model"; spec 0082 adds <c>framework</c>, the build fields and
 /// <c>build_logs</c>, spec 0083 <c>domains</c>, spec 0087 <c>github_links</c>, <c>aliases</c> and the deployments' git fields): <c>sites</c>, <c>deployments</c>, <c>deployment_files</c>, <c>blobs</c>,
 /// <c>build_logs</c> and <c>domains</c>, every table behind the project wall. The module reads and writes them with plain Npgsql
-/// (<see cref="SitesSql"/>); this context describes the tables for the one baseline migration, whose hand written part
-/// adds the wall, the pointers' composite foreign keys and <c>sites.find_route</c>.
+/// (<see cref="SitesSql"/>); this context describes the tables for the migrations; the baseline's hand
+/// written part adds the wall, the pointers' composite foreign keys and <c>sites.find_route</c>.
 /// </summary>
 internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) : OrvanoDbContext(options)
 {
@@ -123,7 +123,8 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
             entity.Property(d => d.Source).IsRequired().HasDefaultValue("upload");
             entity.Property(d => d.ActorType).IsRequired();
             entity.HasOne<SiteRecord>().WithMany().HasForeignKey(d => d.SiteId).OnDelete(DeleteBehavior.Cascade);
-            entity.HasIndex(d => d.ProjectId).HasDatabaseName("ix_deployments_project_id");
+            // Named in the model: two unnamed indexes on the same column are one index to EF Core, and the filtered one below would win.
+            entity.HasIndex(d => d.ProjectId, "ix_deployments_project_id");
             entity.HasIndex(d => new { d.SiteId, d.CreatedAt, d.Id }).IsDescending(false, true, true).HasDatabaseName("ix_deployments_site_id_created_at");
             entity.HasIndex(d => new { d.SiteId, d.Id }).IsUnique().HasDatabaseName("ux_deployments_site_id_id");
             entity.HasIndex(d => d.ProjectId).HasDatabaseName("ix_deployments_active_project_id").HasFilter("status IN ('queued', 'building')");

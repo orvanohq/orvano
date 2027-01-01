@@ -204,6 +204,19 @@ public sealed class SiteLimitsTests(PostgresFixture postgres) : IClassFixture<Po
     }
 
     [Fact]
+    public async Task A_read_of_a_projects_deployments_has_an_index_of_every_row()
+    {
+        var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var _h = host;
+        var indexes = await ColumnAsync(postgres.SuperuserFor(owner),
+            "SELECT indexname || ': ' || indexdef FROM pg_indexes WHERE schemaname = 'sites' AND tablename = 'deployments' AND indexdef LIKE '%(project_id)%' ORDER BY indexname", Cancel);
+
+        Assert.Equal(["ix_deployments_active_project_id", "ix_deployments_project_id"], indexes.Select(i => i.Split(':')[0]));
+        Assert.Contains(" WHERE ", indexes[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(" WHERE ", indexes[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Deleting_a_site_stops_its_routes_at_once_and_the_job_removes_its_folder()
     {
         var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
