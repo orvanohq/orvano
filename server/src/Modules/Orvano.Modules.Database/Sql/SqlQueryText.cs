@@ -58,8 +58,7 @@ internal static class SqlQueryText
             }
             else if (c == '-' && At(sql, i + 1, '-'))
             {
-                var newline = sql.IndexOf('\n', i);
-                i = newline < 0 ? sql.Length : newline + 1;
+                i = SkipLineComment(sql, i);
             }
             else if (c == '/' && At(sql, i + 1, '*'))
             {
@@ -167,8 +166,7 @@ internal static class SqlQueryText
             }
             else if (c == '-' && i + 1 < text.Length && text[i + 1] == '-')
             {
-                var newline = text.IndexOf('\n', i);
-                i = newline < 0 ? text.Length : newline + 1;
+                i = SkipLineComment(text, i);
             }
             else if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
             {
@@ -193,6 +191,13 @@ internal static class SqlQueryText
 
         var word = text[start..Math.Min(i, start + MaxKeywordLength)];
         return word.ToUpperInvariant();
+    }
+
+    // A line feed or a carriage return ends a "--" comment, as in Postgres. Answers the index after it, or the end.
+    private static int SkipLineComment(string text, int start)
+    {
+        var newline = text.AsSpan(start).IndexOfAny('\n', '\r');
+        return newline < 0 ? text.Length : start + newline + 1;
     }
 
     // Postgres block comments nest. Answers the index after the comment, or the end for an unclosed one.
