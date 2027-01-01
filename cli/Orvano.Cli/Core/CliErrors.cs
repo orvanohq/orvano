@@ -235,6 +235,11 @@ internal static class CliErrors
     public static CliException DevStartFailed(string detail, string name) =>
         new("cli.dev_start_failed", detail, $"See what went wrong with {DevCommandFor("logs", name)}, then run {DevCommandFor("up", name)} again: it carries on from where it stopped.", ExitCodes.Failed);
 
+    /// <summary>Spec 0059, AC-15 and AC-18: Docker kept something of the stack that <c>stop</c> or <c>reset</c> removes.</summary>
+    public static CliException DevNotRemoved(IReadOnlyList<string> kept, string verb, string name) =>
+        new("cli.dev_start_failed", $"Docker did not remove {string.Join("; ", kept)}.",
+            $"Stop or remove what still uses it, then run {DevCommandFor(verb, name)} again.", ExitCodes.Failed);
+
     public static CliException DevVersionChanged(string name, string dataTag, string wantedTag) =>
         new("cli.dev_version_changed", $"The local stack {name} holds data made by Orvano {dataTag}, not {wantedTag}.",
             $"Until Orvano 1.0 data cannot move between versions. Run {DevCommandFor("reset", name)} to start over on {wantedTag} (this deletes the local data), or pass --image-tag {dataTag}.",
@@ -440,12 +445,28 @@ internal static class CliErrors
         new("cli.unsafe_path", $"{path} is a link, or lies under one, or leaves the folder.",
             "init writes only inside the folder, never through a link. Remove the link or pick another folder.", ExitCodes.Invalid);
 
-    /// <summary>Spec 0079, AC-20: the file system refused a write.</summary>
-    public static CliException WriteFailed(string path, string reason) =>
-        new("cli.write_failed", $"Could not write {path}: {reason}", $"Check that you can write {path}, then run the same orvano init again.", ExitCodes.Failed);
+    /// <summary>Spec 0079, AC-9: a plain file stands where init needs a folder.</summary>
+    public static CliException FolderIsFile(string path) =>
+        new("cli.file_exists", $"{path} is a file, and init needs a folder there.", $"Move or rename {path}, then run the same orvano init again.", ExitCodes.Conflict);
 
-    public static CliException Interrupted() =>
-        new("cli.interrupted", "Stopped.", null, ExitCodes.Interrupted);
+    /// <summary>Spec 0079, AC-20: the file system refused a write.</summary>
+    public static CliException WriteFailed(string path, string reason, string command = "orvano init") =>
+        new("cli.write_failed", $"Could not write {path}: {reason}", $"Check that you can write {path}, then run the same {command} again.", ExitCodes.Failed);
+
+    public static CliException Interrupted(string? hint = null) =>
+        new("cli.interrupted", "Stopped.", hint, ExitCodes.Interrupted);
+
+    /// <summary>The file system refused a read or a write no command names more exactly; its message names the path.</summary>
+    public static CliException FileUnreadable(string reason) =>
+        new("cli.file_unreadable", reason, "Check that the path is there and that you may read and write it, then run the command again.", ExitCodes.Failed);
+
+    /// <summary>A bug in the CLI. Its message is left out, since it could repeat a value such as a token; the type and place say enough to report it.</summary>
+    public static CliException Internal(Exception error)
+    {
+        var place = error.StackTrace?.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("at Orvano.", StringComparison.Ordinal));
+        return new("cli.internal", $"The CLI failed in a way it does not handle: {error.GetType().Name}{(place is null ? "" : " " + place)}.",
+            $"This is a bug in the CLI. Report it with the command you ran: {CliText.FeedbackUrl}", ExitCodes.Failed);
+    }
 
     public static CliException Unexpected(string detail, int? status = null, string? requestId = null) =>
         new("cli.unexpected", detail, $"Check that the address is an Orvano instance and that the CLI and server versions match. If they do, report it: {CliText.FeedbackUrl}", ExitCodes.Failed,

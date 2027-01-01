@@ -53,6 +53,34 @@ public sealed class CoreTests : IDisposable
         Assert.Empty(_cli.Out);
     }
 
+    [Theory]
+    [InlineData("--json=true", true)]
+    [InlineData("--json:true", true)]
+    [InlineData("--json=false", false)]
+    public async Task A_parse_error_follows_the_json_flag_in_every_spelling(string flag, bool json)
+    {
+        Assert.Equal(2, await _cli.RunAsync("logs", flag, "--nope"));
+
+        Assert.Equal(json, _cli.Error.StartsWith('{'));
+    }
+
+    // AC-7 and AC-8: whatever goes wrong ends in one error, never in a stack trace.
+    [Fact]
+    public async Task An_error_nobody_expected_is_cli_internal_and_never_shows_its_message()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var host = _cli.Host(output, error);
+        var run = Cli.Action(host, (_, _, _) => throw new FormatException("Bearer orl_secret"));
+
+        Assert.Equal(1, await run(Cli.Build(host).Parse(["whoami", "--json"]), TestContext.Current.CancellationToken));
+
+        var body = System.Text.Json.Nodes.JsonNode.Parse(error.ToString())!["error"]!;
+        Assert.Equal("cli.internal", body["code"]!.GetValue<string>());
+        Assert.Contains("FormatException", body["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain("orl_secret", error.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Text_output_has_no_escape_codes()
     {
