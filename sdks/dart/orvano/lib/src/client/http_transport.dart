@@ -72,13 +72,13 @@ final class HttpTransport implements Transport {
   final Duration _timeout;
   final int _maxAttempts;
   final Seams _seams;
-  final Completer<void> _closed = Completer<void>();
+  final CallSignals _signals = CallSignals();
 
   /// The `Retry-After` of each failure that had one, for the retry wait.
   final Expando<Duration> _retryAfter = Expando<Duration>();
 
   /// Whether [close] was called.
-  bool get isClosed => _closed.isCompleted;
+  bool get isClosed => _signals.isClosed;
 
   @override
   Future<Object?> request(ApiCall call) async {
@@ -86,7 +86,15 @@ final class HttpTransport implements Transport {
       throw StateError('This Orvano client is closed.');
     }
     checkPath(call.operation, call.path);
-    final signal = CallSignal(call.abortTrigger, _closed.future);
+    final signal = CallSignal(call.abortTrigger, _signals);
+    try {
+      return await _request(call, signal);
+    } finally {
+      signal.end();
+    }
+  }
+
+  Future<Object?> _request(ApiCall call, CallSignal signal) async {
     // A trigger that completed before the call fires the signal one microtask later: let it, then send nothing.
     await Future<void>.value();
     signal.check();
@@ -105,7 +113,7 @@ final class HttpTransport implements Transport {
     if (isClosed) {
       return;
     }
-    _closed.complete();
+    _signals.close();
     await _credentials.close();
     if (_ownsClient) {
       _client.close();
@@ -516,9 +524,6 @@ Future<TusAnswer> sendTus(
     throw StateError('This Orvano client is closed.');
   }
   checkPath(operation, path);
-  final signal = CallSignal(abortTrigger, transport._closed.future);
-  await Future<void>.value();
-  signal.check();
   // What the credentials see: the call this request belongs to. A HEAD reads like a GET.
   final call = ApiCall(
     operation: operation,
@@ -526,53 +531,80 @@ Future<TusAnswer> sendTus(
     path: path,
     projectScope: ProjectScope.required,
   );
-  await signal.race(transport._credentials.prepare(call, signal, owner));
-  var repeated = false;
-  OrvanoException? failure;
-  while (true) {
-    signal.check();
-    final attempt = transport._credentials.begin(call);
-    owner.check(attempt.user, failure);
-    attempt.sentAt = transport._seams.now();
-    try {
-      final answer = await transport._attemptTus(
-        call,
-        method,
-        headers,
-        body,
-        attempt.bearer,
-        timeout,
-        signal,
-      );
-      return answer;
-    } on OrvanoAbortedException {
-      rethrow;
-    } on OrvanoException catch (error) {
-      failure = error;
-      final unauthorized =
-          (error is OrvanoApiException && error.status == 401) ||
-          (error is OrvanoResponseException && error.status == 401);
-      if (!repeated && unauthorized) {
-        final problem = error is OrvanoApiException
-            ? error
-            : OrvanoApiException(
-                status: 401,
-                code: 'auth.token_invalid',
-                fieldErrors: const [],
-              );
-        if (await signal.race(
-          transport._credentials.unauthorized(call, attempt, problem, signal),
-        )) {
-          repeated = true;
-          continue;
-        }
-      }
-      rethrow;
-    }
+  final signal = CallSignal(abortTrigger, transport._signals);
+  try {
+    return await transport._sendTus(
+      call,
+      method,
+      headers,
+      body,
+      timeout,
+      owner,
+      signal,
+    );
+  } finally {
+    signal.end();
   }
 }
 
 extension on HttpTransport {
+  Future<TusAnswer> _sendTus(
+    ApiCall call,
+    String method,
+    Map<String, String> headers,
+    Uint8List? body,
+    Duration timeout,
+    CallOwner owner,
+    CallSignal signal,
+  ) async {
+    await Future<void>.value();
+    signal.check();
+    await signal.race(_credentials.prepare(call, signal, owner));
+    var repeated = false;
+    OrvanoException? failure;
+    while (true) {
+      signal.check();
+      final attempt = _credentials.begin(call);
+      owner.check(attempt.user, failure);
+      attempt.sentAt = _seams.now();
+      try {
+        final answer = await _attemptTus(
+          call,
+          method,
+          headers,
+          body,
+          attempt.bearer,
+          timeout,
+          signal,
+        );
+        return answer;
+      } on OrvanoAbortedException {
+        rethrow;
+      } on OrvanoException catch (error) {
+        failure = error;
+        final unauthorized =
+            (error is OrvanoApiException && error.status == 401) ||
+            (error is OrvanoResponseException && error.status == 401);
+        if (!repeated && unauthorized) {
+          final problem = error is OrvanoApiException
+              ? error
+              : OrvanoApiException(
+                  status: 401,
+                  code: 'auth.token_invalid',
+                  fieldErrors: const [],
+                );
+          if (await signal.race(
+            _credentials.unauthorized(call, attempt, problem, signal),
+          )) {
+            repeated = true;
+            continue;
+          }
+        }
+        rethrow;
+      }
+    }
+  }
+
   Future<TusAnswer> _attemptTus(
     ApiCall call,
     String method,

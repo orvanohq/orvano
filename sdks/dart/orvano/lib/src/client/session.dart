@@ -278,7 +278,7 @@ final class SessionManager implements Credentials {
   /// The client's auth service, for sign out and links. Set by [Orvano] once it exists.
   late AuthService auth;
 
-  final Completer<void> _closed = Completer<void>();
+  final CallSignals _signals = CallSignals();
   final Set<MultiStreamController<AuthState>> _listeners = {};
   final Set<void Function(AuthState state)> _watchers = {};
   _Held? _held;
@@ -368,14 +368,14 @@ final class SessionManager implements Credentials {
   // ---- state ----
 
   Stream<AuthState> get changes => Stream<AuthState>.multi((controller) {
-    if (_closed.isCompleted) {
+    if (_signals.isClosed) {
       controller.closeSync();
       return;
     }
     controller.onCancel = () => _listeners.remove(controller);
     _ensureRestored().then(
       (_) {
-        if (_closed.isCompleted) {
+        if (_signals.isClosed) {
           controller.closeSync();
           return;
         }
@@ -513,12 +513,23 @@ final class SessionManager implements Credentials {
     return signal.race(flight);
   }
 
+  /// A refresh the client itself asks for, with no caller to abort it.
+  Future<void> _refreshOwn() async {
+    final signal = CallSignal(null, _signals);
+    try {
+      await _refresh(signal);
+    } finally {
+      signal.end();
+    }
+  }
+
   Future<Map<String, Object?>> _runRefresh() async {
     final held = _held;
     if (held == null) {
       throw const OrvanoApiException(status: 401, code: 'auth.required');
     }
     final sentAt = _seams.now();
+    final signal = CallSignal(null, _signals);
     try {
       final json = await _send(
         ApiCall(
@@ -530,7 +541,7 @@ final class SessionManager implements Credentials {
           projectScope: ProjectScope.required,
           secretResponse: true,
         ),
-        signal: CallSignal(null, _closed.future),
+        signal: signal,
         attemptTimeout: _refreshAttempt,
         window: _refreshWindow,
       );
@@ -549,6 +560,8 @@ final class SessionManager implements Credentials {
         await _clear(error.code);
       }
       rethrow;
+    } finally {
+      signal.end();
     }
   }
 
@@ -568,7 +581,7 @@ final class SessionManager implements Credentials {
       return held.session.accessToken;
     }
     try {
-      await _refresh(CallSignal(null, _closed.future));
+      await _refreshOwn();
     } on OrvanoException catch (error) {
       if (_held == null) {
         return null;
@@ -596,7 +609,7 @@ final class SessionManager implements Credentials {
       return held.session.accessToken;
     }
     try {
-      await _refresh(CallSignal(null, _closed.future));
+      await _refreshOwn();
     } on OrvanoApiException {
       if (_held == null) {
         return null;
@@ -753,10 +766,10 @@ final class SessionManager implements Credentials {
 
   @override
   Future<void> close() async {
-    if (_closed.isCompleted) {
+    if (_signals.isClosed) {
       return;
     }
-    _closed.complete();
+    _signals.close();
     await _writes;
     for (final listener in _listeners.toList()) {
       listener.closeSync();
