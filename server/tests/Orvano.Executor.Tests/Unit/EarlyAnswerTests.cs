@@ -72,6 +72,37 @@ public sealed class EarlyAnswerTests
     }
 
     [Fact]
+    public async Task An_upstream_that_resets_after_its_answer_ends_no_body_the_client_still_sends()
+    {
+        var passed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reset = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var proxy = await Proxy.StartAsync(async server =>
+        {
+            await ReadHeadAsync(server);
+            await WriteAsync(server, Refused);
+            await passed.Task.WaitAsync(Cancel);
+
+            // What closing with the body unread does on Linux, on every system.
+            server.Socket.Close(0);
+            reset.SetResult();
+        });
+        await using var client = await proxy.ConnectAsync();
+
+        await WriteAsync(client, Head(20_000_000));
+        Assert.StartsWith("HTTP/1.1 413", await ReadHeadAsync(client), StringComparison.Ordinal);
+        passed.SetResult();
+        await reset.Task.WaitAsync(Cancel);
+
+        // The end of the answer comes at once, and the rest of the body is still taken.
+        Assert.Equal("", await ReadAllAsync(client));
+        var chunk = new byte[1_000_000];
+        for (var i = 0; i < 20; i++)
+        {
+            await client.WriteAsync(chunk, Cancel);
+        }
+    }
+
+    [Fact]
     public async Task A_client_that_leaves_in_its_body_ends_the_request_upstream()
     {
         var left = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);

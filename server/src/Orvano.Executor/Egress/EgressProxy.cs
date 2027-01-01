@@ -322,7 +322,7 @@ internal sealed class EgressProxy(
     {
         await up.WriteAsync(head, ct);
         using var sending = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var answer = CopyAsync(up, to, client, idle, ct);
+        var answer = CopyAnswerAsync(up, to, client, idle, ct);
         var body = SendBodyAsync(from, up, contentLength, extra, answer, idle, sending.Token);
         if (await Task.WhenAny(body, answer) == answer)
         {
@@ -540,6 +540,44 @@ internal sealed class EgressProxy(
             }
 
             toSocket.Shutdown(SocketShutdown.Send);
+        }
+        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
+        {
+            idle.Stop();
+        }
+    }
+
+    /// <summary>
+    /// Copies the upstream's answer to the client. An upstream that answers early closes on a body it did not read, which
+    /// arrives here as a reset: that ends the answer like a close does, and never the body the client still sends.
+    /// </summary>
+    private static async Task CopyAnswerAsync(NetworkStream up, Stream to, Socket client, IdleWatch idle, CancellationToken ct)
+    {
+        var buffer = new byte[81920];
+        try
+        {
+            while (true)
+            {
+                int n;
+                try
+                {
+                    n = await up.ReadAsync(buffer, ct);
+                }
+                catch (IOException)
+                {
+                    n = 0;
+                }
+
+                if (n == 0)
+                {
+                    break;
+                }
+
+                idle.Touch();
+                await to.WriteAsync(buffer.AsMemory(0, n), ct);
+            }
+
+            client.Shutdown(SocketShutdown.Send);
         }
         catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
         {
