@@ -56,35 +56,38 @@ public static class ZipDirectory
         long offset = U32(tail, end + 16);
         if (count == 0xFFFF || offset == 0xFFFFFFFF)
         {
-            var locator = length - tailLength + end - 20;
-            if (locator < 0)
-            {
-                throw new InvalidDataException(NotAZip);
-            }
-
             var buffer = new byte[56];
-            zip.Position = locator;
-            zip.ReadExactly(buffer.AsSpan(0, 20));
-            if (U32(buffer, 0) != Zip64LocatorSignature)
+            var locator = length - tailLength + end - 20;
+            if (locator >= 0)
+            {
+                zip.Position = locator;
+                zip.ReadExactly(buffer.AsSpan(0, 20));
+            }
+
+            if (U32(buffer, 0) == Zip64LocatorSignature)
+            {
+                var record = (long)U64(buffer, 8);
+                if (record < 0 || record > length - 56)
+                {
+                    throw new InvalidDataException(NotAZip);
+                }
+
+                zip.Position = record;
+                zip.ReadExactly(buffer);
+                if (U32(buffer, 0) != Zip64EndSignature)
+                {
+                    throw new InvalidDataException(NotAZip);
+                }
+
+                count = (long)U64(buffer, 32);
+                offset = (long)U64(buffer, 48);
+            }
+            else if (offset == 0xFFFFFFFF)
             {
                 throw new InvalidDataException(NotAZip);
             }
 
-            var record = (long)U64(buffer, 8);
-            if (record < 0 || record > length - 56)
-            {
-                throw new InvalidDataException(NotAZip);
-            }
-
-            zip.Position = record;
-            zip.ReadExactly(buffer);
-            if (U32(buffer, 0) != Zip64EndSignature)
-            {
-                throw new InvalidDataException(NotAZip);
-            }
-
-            count = (long)U64(buffer, 32);
-            offset = (long)U64(buffer, 48);
+            // With no ZIP64 record, 65,535 is the count itself: some tools write a zip of exactly that many entries so.
         }
 
         if (offset < 0 || offset > length || count > 1_000_000)
