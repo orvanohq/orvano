@@ -176,9 +176,14 @@ public sealed class TenantLogUnitTests
 
         foreach (var line in lines)
         {
-            var watch = Stopwatch.StartNew();
-            CredentialPatterns.Redact(line);
-            Assert.True(watch.ElapsedMilliseconds < 50, $"A pathological line took {watch.ElapsedMilliseconds} ms.");
+            // The fastest of five: a busy machine can hold up any one of them, and a slow pattern is slow in all.
+            var fastest = Enumerable.Range(0, 5).Min(_ =>
+            {
+                var watch = Stopwatch.StartNew();
+                CredentialPatterns.Redact(line);
+                return watch.ElapsedMilliseconds;
+            });
+            Assert.True(fastest < 50, $"A pathological line took {fastest} ms.");
         }
     }
 

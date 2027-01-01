@@ -261,6 +261,7 @@ public sealed class RealtimeRoomLimitsTests(PostgresFixture postgres) : IClassFi
             {
                 await asSender.SendAsync(new { type = "broadcast", id = "bc", @event = "tick", payload = i });
                 Assert.Equal(i, (await asReader.ExpectAsync("broadcast")).GetProperty("payload").GetInt32());
+                await stuck.SendStuck.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
             }
 
             await run.WaitAsync(TimeSpan.FromSeconds(30), Cancel);

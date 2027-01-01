@@ -52,6 +52,8 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
                     var (_, row) = await reader.ExpectEventAsync();
                     Assert.Equal($"note {(round * 5) + i}", row.GetProperty("data").GetProperty("row").GetProperty("title").GetString());
                 }
+
+                await stuck.SendStuck.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
             }
 
             // The stalled send holds its connection until the grace runs out, then the socket is cut.
