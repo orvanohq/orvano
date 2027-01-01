@@ -116,10 +116,10 @@ internal static class CliLoginStore
         return await ReadAsync(command, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The request holding this device code's hash, locked for the exchange.</summary>
-    public static async Task<CliLoginRequestRow?> LockByDeviceCodeAsync(DbConnection connection, DbTransaction transaction, byte[] deviceCodeHash, CancellationToken cancellationToken)
+    /// <summary>The request holding this device code's hash, locked or only read.</summary>
+    public static async Task<CliLoginRequestRow?> FindByDeviceCodeAsync(DbConnection connection, DbTransaction transaction, byte[] deviceCodeHash, bool forUpdate, CancellationToken cancellationToken)
     {
-        await using var command = Command(connection, transaction, $"SELECT {Columns} FROM auth.cli_logins WHERE device_code_hash = $1 FOR UPDATE");
+        await using var command = Command(connection, transaction, $"SELECT {Columns} FROM auth.cli_logins WHERE device_code_hash = $1" + (forUpdate ? " FOR UPDATE" : ""));
         command.Parameters.Add(new NpgsqlParameter { Value = deviceCodeHash, NpgsqlDbType = NpgsqlDbType.Bytea });
         return await ReadAsync(command, cancellationToken).ConfigureAwait(false);
     }

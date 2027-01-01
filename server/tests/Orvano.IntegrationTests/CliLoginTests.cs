@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Npgsql;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Auth.Sessions;
 using static Orvano.IntegrationTests.ApiTestHost;
@@ -310,6 +311,40 @@ public sealed partial class CliLoginTests(PostgresFixture postgres) : IClassFixt
 
         await ProblemAsync(await client.SendAsync(Exchange(started.DeviceCode), Cancel), HttpStatusCode.NotFound, "auth.cli_login_not_found");
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.account_sessions WHERE kind = 'cli'", Cancel));
+    }
+
+    [Fact]
+    public async Task An_exchange_waits_for_the_account_before_it_holds_the_request_so_a_reset_cannot_deadlock_with_it()
+    {
+        var (host, owner, admin) = await StartAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        var started = await client.StartCliLoginAsync(Cancel);
+        await client.SendAsync(Decide(admin, started.UserCode), Cancel);
+
+        // The reset's first lock, then the exchange, then the reset's delete of the account's requests.
+        await using var reset = new NpgsqlConnection(owner);
+        await reset.OpenAsync(Cancel);
+        await using var transaction = await reset.BeginTransactionAsync(Cancel);
+        await using (var account = new NpgsqlCommand("SELECT 1 FROM auth.accounts FOR UPDATE", reset, transaction))
+        {
+            await account.ExecuteNonQueryAsync(Cancel);
+        }
+
+        var exchange = client.SendAsync(Exchange(started.DeviceCode), Cancel);
+        for (var i = 0; await ScalarAsync<long>(postgres.SuperuserFor(owner), "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()", Cancel) == 0; i++)
+        {
+            Assert.True(i < 400, "The exchange never waited for the account.");
+            await Task.Delay(25, Cancel);
+        }
+
+        await using (var delete = new NpgsqlCommand("SET LOCAL lock_timeout = '500ms'; DELETE FROM auth.cli_logins", reset, transaction))
+        {
+            await delete.ExecuteNonQueryAsync(Cancel);
+        }
+
+        await transaction.CommitAsync(Cancel);
+        await ProblemAsync(await exchange, HttpStatusCode.NotFound, "auth.cli_login_not_found");
     }
 
     [Fact]
