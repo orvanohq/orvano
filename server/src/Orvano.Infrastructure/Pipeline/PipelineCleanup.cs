@@ -94,9 +94,11 @@ internal sealed class TrimDeadHandler(
     IOptions<EventsOptions> events,
     IOptions<JobsOptions> jobs) : IJobHandler<NoPayload>
 {
+    // The condition again outside the batch: a job retried while the delete waited for its row is not dead any more, and stays.
     private const string DeadJobs = """
         DELETE FROM core.jobs WHERE id IN (
           SELECT id FROM core.jobs WHERE state = 'dead' AND dead_at < $1 ORDER BY dead_at LIMIT 1000)
+          AND state = 'dead' AND dead_at < $1
         """;
 
     private const string DeadEvents = """

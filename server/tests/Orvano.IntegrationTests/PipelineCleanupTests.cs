@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Wire.Ids;
@@ -72,6 +73,36 @@ public sealed class PipelineCleanupTests(PostgresFixture postgres) : IClassFixtu
 
         Assert.Equal(["young"], await ColumnAsync(owner, "SELECT payload->>'label' FROM core.jobs", Cancel));
         Assert.Equal(["young"], await ColumnAsync(owner, "SELECT consumer FROM core.dead_events", Cancel));
+    }
+
+    [Fact]
+    public async Task A_dead_job_retried_while_the_trim_waits_for_it_stays()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        var clock = new ManualClock();
+        await using var factory = await PipelineTestHost.Create(owner, clock: clock).StartAsync(Cancel);
+        await ExecuteAsync(owner, """
+            INSERT INTO core.jobs (id, kind, payload, state, run_at, attempts, last_error, created_at, dead_at)
+            VALUES (gen_random_uuid(), 'probe.fail', '{}', 'dead', $1, 8, 'x', $1, $1)
+            """, Cancel, clock.GetUtcNow().AddDays(-8));
+
+        // The retry's own update, held open until the trim waits for the row.
+        await using var retrying = new NpgsqlConnection(owner);
+        await retrying.OpenAsync(Cancel);
+        await using var transaction = await retrying.BeginTransactionAsync(Cancel);
+        await using (var retry = new NpgsqlCommand("UPDATE core.jobs SET state = 'queued', attempts = 0, run_at = $1, dead_at = NULL, last_error = NULL WHERE state = 'dead'", retrying, transaction))
+        {
+            retry.Parameters.Add(new NpgsqlParameter { Value = clock.GetUtcNow().AddHours(1) });
+            Assert.Equal(1, await retry.ExecuteNonQueryAsync(Cancel));
+        }
+
+        await factory.EnqueueJobAsync(PipelineCleanup.TrimDead, NoPayload.Value, Cancel);
+        var trim = Task.Run(() => factory.Jobs().RunJobsOnceAsync(Cancel), Cancel);
+        await LockWaits.UntilBlockedAsync(postgres.SuperuserFor(owner), "DELETE FROM core.jobs WHERE id IN", trim, Cancel);
+        await transaction.CommitAsync(Cancel);
+        await trim;
+
+        Assert.Equal(["queued"], await ColumnAsync(owner, "SELECT state FROM core.jobs WHERE kind = 'probe.fail'", Cancel));
     }
 
     [Fact]
