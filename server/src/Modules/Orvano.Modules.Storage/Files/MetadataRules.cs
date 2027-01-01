@@ -59,6 +59,12 @@ internal static class MetadataRules
             return new FieldError("body", "metadata", "invalid_value", "metadata cannot hold the character \\u0000 or half of a surrogate pair; Postgres refuses them.");
         }
 
+        if (!JsonText.NumbersFit(value))
+        {
+            return new FieldError("body", "metadata", "invalid_value",
+                $"A number in metadata has at most {JsonText.MaxWholeDigits} digits before the point and {JsonText.MaxFractionDigits} after; Postgres refuses more.");
+        }
+
         json = value.GetRawText();
         if (checkSize && Encoding.UTF8.GetByteCount(json) > MaxBytes)
         {

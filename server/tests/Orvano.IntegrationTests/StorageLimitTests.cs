@@ -249,7 +249,10 @@ public sealed class StorageLimitTests(PostgresFixture postgres) : IClassFixture<
     [InlineData("""{"a":{"b\u0000":[1]}}""")]
     [InlineData("""{"a":["\ud800"]}""")]
     [InlineData("""{"\udc00":1}""")]
-    public async Task Metadata_with_text_postgres_cannot_hold_is_a_validation_failure_everywhere(string metadata)
+    [InlineData("""{"a":1e200000}""")]
+    [InlineData("""{"a":[{"b":-1e-20000}]}""")]
+    [InlineData("""{"a":1e99999999999999999999}""")]
+    public async Task Metadata_with_text_or_a_number_postgres_cannot_hold_is_a_validation_failure_everywhere(string metadata)
     {
         var (host, client, _, project, key) = await StartAsync();
         await using var _h = host;

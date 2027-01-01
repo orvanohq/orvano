@@ -158,6 +158,26 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(0, (await client.RowsJsonAsync(Rows(HttpMethod.Get, "posts/count", key, project))).GetProperty("count").GetInt64());
     }
 
+    [Theory]
+    [InlineData("1e200000")]
+    [InlineData("1e-20000")]
+    [InlineData("1e99999999999999999999")]
+    public async Task A_number_postgres_cannot_hold_in_a_json_column_is_a_validation_failure(string number) // covers: AC-3
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin, Table("posts", ("title", "text"), ("meta", "json")));
+        var id = (await client.RowsJsonAsync(RawRows(HttpMethod.Post, "posts", key, project, """{"title":"a"}"""), HttpStatusCode.Created)).GetProperty("id").GetString();
+        var body = "{\"meta\":{\"a\":[" + number + "]}}";
+
+        await client.RowsProblemAsync(RawRows(HttpMethod.Post, "posts", key, project, body), HttpStatusCode.BadRequest, "request.validation_failed");
+        await client.RowsProblemAsync(RawRows(HttpMethod.Patch, $"posts/{id}", key, project, body), HttpStatusCode.BadRequest, "request.validation_failed");
+        await client.RowsProblemAsync(RawRows(HttpMethod.Post, "posts/bulk", key, project, $$"""{"rows":[{{body}}]}"""), HttpStatusCode.BadRequest, "request.validation_failed");
+        await client.RowsProblemAsync(RawRows(HttpMethod.Post, "transactions", key, project,
+            $$"""{"steps":[{"op":"create","table":"posts","data":{{body}}}]}"""), HttpStatusCode.BadRequest, "request.validation_failed");
+    }
+
     [Fact]
     public async Task The_first_and_last_times_are_stored_as_times_and_an_infinite_one_still_reads_filters_and_pages() // covers: AC-3, AC-9, AC-12
     {
