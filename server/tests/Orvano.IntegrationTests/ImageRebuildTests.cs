@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
@@ -14,6 +15,7 @@ using Orvano.Wire.Sandbox;
 using static Orvano.IntegrationTests.ApiTestHost;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.CallTestSupport;
+using static Orvano.IntegrationTests.DomainsTestSupport;
 using static Orvano.IntegrationTests.FunctionsTestSupport;
 using static Orvano.IntegrationTests.SitesTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
@@ -89,6 +91,70 @@ public sealed class ImageRebuildTests(PostgresFixture postgres) : IClassFixture<
     {
         var builds = await JsonAsync(await client.SendAsync(Fn(HttpMethod.Get, "/hello/builds", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         return builds.GetProperty("data")[0].GetProperty("id").GetString()!;
+    }
+
+    private static Task<List<string>> EventTypesAsync(string superuser) =>
+        ColumnAsync(superuser, "SELECT type FROM core.outbox_events ORDER BY seq", Cancel);
+
+    // Sends a change and answers its body, or the body a dry run says it would have.
+    private static async Task<JsonElement> ChangeAsync(HttpClient client, HttpRequestMessage request, bool dryRun, HttpStatusCode status = HttpStatusCode.OK)
+    {
+        if (!dryRun)
+        {
+            return await JsonAsync(await client.SendAsync(request, Cancel), status, Cancel);
+        }
+
+        request.Headers.Add("Orvano-Dry-Run", "true");
+        var answer = await JsonAsync(await client.SendAsync(request, Cancel), HttpStatusCode.OK, Cancel);
+        Assert.True(answer.GetProperty("dry_run").GetBoolean());
+        return answer.GetProperty("result");
+    }
+
+    // A host whose DNS the test controls and whose executor answers the image error for each deployment in MissingImages.
+    private async Task<(OrvanoAppFactory Host, string Superuser, TestSession Admin, FakeExecutor Executor, FakeDomainDns Dns)> StartWithDomainsAndExecutorAsync()
+    {
+        var executor = new FakeExecutor();
+        executor.SiteBehavior = (request, _) => executor.MissingImages.Keys.Any(id => request.Key.StartsWith(id, StringComparison.Ordinal))
+            ? throw new ExecutorProblemException(new Problem("about:blank", "Problem", 404, SandboxErrors.ImageNotFound.Code, "x", "h", "/d", RequestId.New(), null))
+            : Task.FromResult((new SandboxSiteHead(200, [new SandboxHeader("Content-Type", "text/plain")], false, "r-0123456789ab"), "ssr"u8.ToArray()));
+        var dns = new FakeDomainDns();
+        var (host, owner, admin) = await StartWithDomainsAsync(postgres, dns,
+            configure: services => services.Replace(ServiceDescriptor.Singleton<IExecutorClient>(executor)));
+        return (host, postgres.SuperuserFor(owner), admin, executor, dns);
+    }
+
+    // Three ready Next.js deployments of the site 'shop', the last one in production.
+    private static async Task<(string First, string Second, string Production)> ThreeDeploymentsAsync(OrvanoAppFactory host, HttpClient client, TestSession admin, string project)
+    {
+        await client.CreateNextSiteAsync(admin, project);
+        var ids = new List<string>();
+        for (var i = 0; i < 3; i++)
+        {
+            ids.Add((await client.DeployAsync(admin, project, NextSource(), "shop", i == 2 ? "?promote=true" : "")).GetProperty("id").GetString()!);
+            await host.RunBuildsAsync();
+        }
+
+        return (ids[0], ids[1], ids[2]);
+    }
+
+    private static async Task RebuildingAsync(HttpClient client, string domain)
+    {
+        using var response = await client.SendAsync(OnDomain(HttpMethod.Get, domain), Cancel);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(30), response.Headers.RetryAfter?.Delta);
+        Assert.Contains("site.rebuilding", await response.Content.ReadAsStringAsync(Cancel), StringComparison.Ordinal);
+    }
+
+    // Runs the queued rebuild: the deployment gets its new image, and the domain answers with it.
+    private static async Task RebuiltAsync(OrvanoAppFactory host, HttpClient client, string superuser, FakeExecutor executor, string deployment, string domain)
+    {
+        executor.Behavior = _ => Task.FromResult(FakeExecutor.Succeeded("sha256:rebuilt-site"));
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        executor.MissingImages.Clear();
+        var payload = Assert.Single(await PayloadsAsync(superuser, SiteDeploymentRebuilt.Type), p => p.GetProperty("deployment_id").GetString() == deployment);
+        Assert.True(payload.GetProperty("rebuilt").GetBoolean());
+        Assert.Equal((HttpStatusCode.OK, "ssr"), await client.DomainTextAsync(domain));
+        Assert.Equal("sha256:rebuilt-site", executor.SiteRequests.Last().Request.ImageId);
     }
 
     [Fact]
@@ -479,6 +545,212 @@ public sealed class ImageRebuildTests(PostgresFixture postgres) : IClassFixture<
         var payload = Assert.Single(await PayloadsAsync(superuser, SiteDeploymentRebuilt.Type));
         Assert.Equal(first, payload.GetProperty("deployment_id").GetString());
         Assert.True(payload.GetProperty("rebuilt").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Activating_the_active_deployment_again_queues_its_rebuild_only_when_its_image_is_gone()
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Again", Cancel);
+        await client.DeployedAsync(host, admin, project, ["any"]);
+        var build = await BuildIdAsync(client, admin, project);
+        var active = (await JsonAsync(await client.SendAsync(Fn(HttpMethod.Get, "/hello/deployments", admin, project), Cancel), HttpStatusCode.OK, Cancel))
+            .GetProperty("data")[0];
+        var before = await EventTypesAsync(superuser);
+        async Task AgainAsync(bool dryRun = false)
+        {
+            var request = Fn(HttpMethod.Post, $"/hello/deployments/{active.GetProperty("id").GetString()}/activate", admin, project);
+            Assert.Equal(active.ToString(), (await ChangeAsync(client, request, dryRun)).ToString());
+        }
+
+        // The image is there, the executor is away, or nothing may change: the answer alone.
+        await AgainAsync();
+        executor.MissingImages[build] = true;
+        executor.ImageCheckFailure = new ExecutorUnavailableException("away");
+        await AgainAsync();
+        executor.ImageCheckFailure = null;
+        await AgainAsync(dryRun: true);
+        Assert.Empty(await QueuedKindsAsync(superuser, "functions.rebuild_image"));
+
+        await AgainAsync();
+        await AgainAsync();
+
+        Assert.Equal(["functions.rebuild_image"], await QueuedKindsAsync(superuser, "functions.rebuild_image"));
+        Assert.Equal(before, await EventTypesAsync(superuser));
+        await ProblemAsync(await client.SendAsync(Call(HttpMethod.Get, project, "hello"), Cancel), HttpStatusCode.ServiceUnavailable, "function.rebuilding");
+        executor.Behavior = _ => Task.FromResult(FakeExecutor.Succeeded("sha256:rebuilt"));
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Equal(("sha256:rebuilt", false), await ActiveBuildAsync(superuser));
+        Assert.Equal([.. before, FunctionBuildRebuilt.Type], await EventTypesAsync(superuser));
+    }
+
+    [Fact]
+    public async Task Promoting_the_production_deployment_again_queues_its_rebuild_only_when_its_image_is_gone()
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Again", Cancel);
+        await client.CreateNextSiteAsync(admin, project);
+        var first = (await client.DeployAsync(admin, project, NextSource(), "shop", "?promote=true")).GetProperty("id").GetString()!;
+        await host.RunBuildsAsync();
+        await client.DeployAsync(admin, project, NextSource(), "shop", "?promote=true");
+        await host.RunBuildsAsync();
+        executor.MissingImages[first] = true;
+
+        // The executor is away at the rollback, so it goes ahead and queues nothing.
+        executor.ImageCheckFailure = new ExecutorUnavailableException("away");
+        var site = await client.RollbackAsync(admin, project, "shop");
+        Assert.Equal(first, site.GetProperty("production_deployment_id").GetString());
+        var before = await EventTypesAsync(superuser);
+        async Task AgainAsync(bool dryRun = false)
+        {
+            var request = Sites(HttpMethod.Post, $"/shop/deployments/{first}/promote", admin, project);
+            Assert.Equal(site.ToString(), (await ChangeAsync(client, request, dryRun)).ToString());
+        }
+
+        await AgainAsync();
+        executor.ImageCheckFailure = null;
+        await AgainAsync(dryRun: true);
+        executor.MissingImages.Clear();
+        await AgainAsync();
+        Assert.Empty(await QueuedKindsAsync(superuser, "sites.rebuild_image"));
+
+        executor.MissingImages[first] = true;
+        await AgainAsync();
+        await AgainAsync();
+
+        Assert.Equal(["sites.rebuild_image"], await QueuedKindsAsync(superuser, "sites.rebuild_image"));
+        Assert.Equal(before, await EventTypesAsync(superuser));
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Equal(first, Assert.Single(await PayloadsAsync(superuser, SiteDeploymentRebuilt.Type)).GetProperty("deployment_id").GetString());
+        Assert.Equal([.. before, SiteDeploymentRebuilt.Type], await EventTypesAsync(superuser));
+    }
+
+    [Fact]
+    public async Task A_deployment_a_domain_is_pinned_to_gets_its_image_back_after_a_restore()
+    {
+        var (host, superuser, admin, executor, dns) = await StartWithDomainsAndExecutorAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Pinned", Cancel);
+        var (pinned, unproven, _) = await ThreeDeploymentsAsync(host, client, admin, project);
+        dns.PublishFor(await client.AddDomainAsync(admin, project, "shop.example.test", new { site = "shop", deployment_id = pinned }));
+        Assert.True((await client.VerifyDomainAsync(admin, project, "shop.example.test")).GetProperty("active").GetBoolean());
+        await client.AddDomainAsync(admin, project, "pending.example.test", new { site = "shop", deployment_id = unproven });
+        await StartConsumersAsync(host);
+        executor.ImageChecks.Clear();
+        executor.MissingImages[pinned] = true;
+        executor.MissingImages[unproven] = true;
+
+        await RestoredAsync(host);
+
+        // A domain not verified yet counts too: nothing asks for the image when it is verified later.
+        Assert.Contains(pinned, executor.ImageChecks);
+        Assert.Contains(unproven, executor.ImageChecks);
+        Assert.Equal(["sites.rebuild_image", "sites.rebuild_image"], await QueuedKindsAsync(superuser, "sites.rebuild_image"));
+        await RebuildingAsync(client, "shop.example.test");
+
+        // A rebuild whose job is gone is queued again after a day, for a pinned deployment too.
+        await ExecuteAsync(superuser, "DELETE FROM core.jobs WHERE kind = 'sites.rebuild_image'", Cancel);
+        await ExecuteAsync(superuser, "UPDATE sites.deployments SET rebuild_queued_at = now() - interval '25 hours' WHERE rebuild_queued_at IS NOT NULL", Cancel);
+        await host.EnqueueJobAsync(Orvano.Modules.Sites.SitesJobs.Sweep, Orvano.Infrastructure.Pipeline.NoPayload.Value, Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Equal(["sites.rebuild_image", "sites.rebuild_image"], await QueuedKindsAsync(superuser, "sites.rebuild_image"));
+
+        await RebuiltAsync(host, client, superuser, executor, pinned, "shop.example.test");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pinning_a_domain_to_a_deployment_whose_image_is_gone_queues_its_rebuild(bool create)
+    {
+        var (host, superuser, admin, executor, dns) = await StartWithDomainsAndExecutorAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Pin", Cancel);
+        var (gone, there, _) = await ThreeDeploymentsAsync(host, client, admin, project);
+        const string Name = "shop.example.test";
+        if (!create)
+        {
+            dns.PublishFor(await client.AddDomainAsync(admin, project, Name));
+        }
+
+        executor.MissingImages[gone] = true;
+        async Task SetAsync(string deployment, bool dryRun = false)
+        {
+            var target = new { site = "shop", deployment_id = deployment };
+            var request = create
+                ? Domains(HttpMethod.Post, "", admin, project, new { domain = dryRun ? "dry.example.test" : Name, target })
+                : Domains(HttpMethod.Patch, "/" + Name, admin, project, new { target });
+            await ChangeAsync(client, request, dryRun, create ? HttpStatusCode.Created : HttpStatusCode.OK);
+        }
+
+        await SetAsync(gone, dryRun: true);
+        if (!create)
+        {
+            await SetAsync(there);
+        }
+
+        Assert.Empty(await QueuedKindsAsync(superuser, "sites.rebuild_image"));
+        await SetAsync(gone);
+
+        Assert.Equal(["sites.rebuild_image"], await QueuedKindsAsync(superuser, "sites.rebuild_image"));
+        if (create)
+        {
+            dns.PublishFor(await JsonAsync(await client.SendAsync(Domains(HttpMethod.Get, "/" + Name, admin, project), Cancel), HttpStatusCode.OK, Cancel));
+        }
+
+        await client.VerifyDomainAsync(admin, project, Name);
+        await RebuildingAsync(client, Name);
+        await RebuiltAsync(host, client, superuser, executor, gone, Name);
+    }
+
+    [Fact]
+    public async Task Setting_the_target_a_domain_has_again_queues_its_rebuild_only_when_its_image_is_gone()
+    {
+        var (host, superuser, admin, executor, dns) = await StartWithDomainsAndExecutorAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Again", Cancel);
+        var (pinned, _, _) = await ThreeDeploymentsAsync(host, client, admin, project);
+        const string Name = "shop.example.test";
+        dns.PublishFor(await client.AddDomainAsync(admin, project, Name));
+        await client.VerifyDomainAsync(admin, project, Name);
+        async Task<string> SetAsync(bool dryRun = false)
+        {
+            var request = Domains(HttpMethod.Patch, "/" + Name, admin, project, new { target = new { site = "shop", deployment_id = pinned } });
+            return (await ChangeAsync(client, request, dryRun)).ToString();
+        }
+
+        // An executor that cannot be asked never stops the change, which queues nothing.
+        executor.MissingImages[pinned] = true;
+        executor.ImageCheckFailure = new ExecutorUnavailableException("away");
+        var set = await SetAsync();
+        var before = await EventTypesAsync(superuser);
+        Assert.Equal(set, await SetAsync());
+        executor.ImageCheckFailure = null;
+        Assert.Equal(set, await SetAsync(dryRun: true));
+        executor.MissingImages.Clear();
+        Assert.Equal(set, await SetAsync());
+        Assert.Empty(await QueuedKindsAsync(superuser, "sites.rebuild_image"));
+
+        executor.MissingImages[pinned] = true;
+        Assert.Equal(set, await SetAsync());
+        Assert.Equal(set, await SetAsync());
+
+        Assert.Equal(["sites.rebuild_image"], await QueuedKindsAsync(superuser, "sites.rebuild_image"));
+        Assert.Equal(before, await EventTypesAsync(superuser));
+        await RebuildingAsync(client, Name);
+        await RebuiltAsync(host, client, superuser, executor, pinned, Name);
+        Assert.Equal([.. before, SiteDeploymentRebuilt.Type], await EventTypesAsync(superuser));
     }
 
     [Theory]

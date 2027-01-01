@@ -357,6 +357,9 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
     {
         await using var world = await StartAsync(DefaultLink);
         await PushAsync(world, "feature", "old preview");
+        await PushAsync(world, "pinned", "pinned preview");
+        var pinned = Assert.Single(await DeploymentsAsync(world), d => d.GetProperty("git").GetProperty("branch").GetString() == "pinned").GetProperty("id").GetString();
+        await world.Client.AddDomainAsync(world.Admin, world.Project, "shop.example.test", new { site = "blog", deployment_id = pinned });
         var head = await PushAsync(world, "other", "kept preview");
         await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "opened", 4, "other", head));
         await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "closed", 4, "other", head, DateTimeOffset.UtcNow.AddSeconds(1)));
@@ -365,7 +368,7 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         var site = await ScalarAsync<Guid>(world.Owner, "SELECT id FROM sites.sites WHERE project_id = $1", Cancel, ProjectId.Parse(world.Project, null).Value);
         await ExecuteAsync(world.Owner, "UPDATE sites.aliases SET closed_at = now() - interval '30 days', deployment_id = NULL, updated_at = now() - interval '30 days' WHERE site_id = $1 AND kind = 'pull_request'",
             Cancel, site);
-        await ExecuteAsync(world.Owner, "UPDATE sites.aliases SET updated_at = now() - interval '60 days' WHERE site_id = $1 AND label = 'feature'", Cancel, site);
+        await ExecuteAsync(world.Owner, "UPDATE sites.aliases SET updated_at = now() - interval '60 days' WHERE site_id = $1 AND label IN ('feature', 'pinned')", Cancel, site);
         await ExecuteAsync(world.Owner, "UPDATE sites.deployments SET created_at = now() - interval '60 days' WHERE site_id = $1", Cancel, site);
 
         using (var scope = world.Host.Services.CreateScope())
@@ -378,7 +381,7 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         var aliases = await AliasesAsync(world);
         Assert.Equal(["other"], aliases.Select(a => a.GetProperty("label").GetString()));
         var left = await DeploymentsAsync(world);
-        Assert.Equal(["other"], left.Select(d => d.GetProperty("git").GetProperty("branch").GetString()));
+        Assert.Equal(["other", "pinned"], left.Select(d => d.GetProperty("git").GetProperty("branch").GetString()).Order(StringComparer.Ordinal));
         Assert.Contains("site_deployment.deleted", await SiteOutboxAsync(world.Owner, world.Project));
         Assert.Equal((HttpStatusCode.OK, "<p>kept preview</p>"), await world.Client.SiteTextAsync("other--blog"));
     }

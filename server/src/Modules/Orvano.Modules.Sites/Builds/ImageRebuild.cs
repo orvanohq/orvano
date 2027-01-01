@@ -48,9 +48,10 @@ internal sealed class SitesRestoreConsumer(IJobQueue queue) : IEventConsumer
 
 /// <summary>
 /// <c>sites.restore_images</c> (spec 0092, AC-18): for each project, asks the executor whether the image of each Next.js
-/// site's ready production and alias deployment exists, and for each missing one marks the deployment
-/// (<c>rebuild_queued_at</c>) and queues <c>sites.rebuild_image</c> in one transaction that holds the project. Static
-/// deployments have no image. An executor away retries the whole walk; a marked deployment is not asked again.
+/// site's ready production and alias deployment, and of each one a custom domain is pinned to (one still pending too, since its check asks nothing), exists, and for
+/// each missing one marks the deployment (<c>rebuild_queued_at</c>) and queues <c>sites.rebuild_image</c> in one
+/// transaction that holds the project. Static deployments have no image. An executor away retries the whole walk; a marked
+/// deployment is not asked again.
 /// </summary>
 internal sealed partial class RestoreSiteImagesJob(
     NpgsqlDataSource database,
@@ -129,8 +130,8 @@ internal sealed partial class RestoreSiteImagesJob(
         }
     }
 
-    // The ready Next.js deployments a production pointer or an open alias names, with no rebuild queued, read while the project is held;
-    // a rebuild marked long ago is queued again first.
+    // The ready Next.js deployments a production pointer, an open alias or a custom domain names, with no rebuild queued, read while
+    // the project is held; a rebuild marked long ago is queued again first.
     private async Task<List<SiteDeploymentId>> ServedAsync(ProjectSummary project, CancellationToken cancellationToken)
     {
         var projectId = project.Id;
@@ -148,7 +149,8 @@ internal sealed partial class RestoreSiteImagesJob(
             SELECT d.id FROM sites.deployments d
              WHERE d.project_id = $1 AND d.kind = 'nextjs' AND d.status = 'ready' AND d.rebuild_queued_at IS NULL
                AND (EXISTS (SELECT 1 FROM sites.sites s WHERE s.id = d.site_id AND s.production_deployment_id = d.id)
-                 OR EXISTS (SELECT 1 FROM sites.aliases a WHERE a.site_id = d.site_id AND a.deployment_id = d.id AND a.closed_at IS NULL))
+                 OR EXISTS (SELECT 1 FROM sites.aliases a WHERE a.site_id = d.site_id AND a.deployment_id = d.id AND a.closed_at IS NULL)
+                 OR EXISTS (SELECT 1 FROM sites.domains m WHERE m.site_id = d.site_id AND m.deployment_id = d.id))
              ORDER BY d.id
             """, connection, transaction, SitesSql.Uuid(projectId.Value)))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))

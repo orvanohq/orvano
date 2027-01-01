@@ -9,12 +9,13 @@ using Orvano.Wire.Sites;
 
 namespace Orvano.Modules.Sites.Builds;
 
-/// <summary>Queues the rebuild of a Next.js image the executor no longer holds (spec 0092, AC-18): the walk after a restore, a promote and a rollback.</summary>
+/// <summary>Queues the rebuild of a Next.js image the executor no longer holds (spec 0092, AC-18): the walk after a restore, a promote, a rollback and a domain pinned to a deployment.</summary>
 internal static class SiteImageRebuilds
 {
     /// <summary>
     /// The deployment <paramref name="next"/> picks for the site, when it is a ready Next.js one whose image the executor no
-    /// longer holds, else null. Read in a transaction of its own, so the executor is asked outside any.
+    /// longer holds, else null. One already in production counts too, so the same change again repairs it. Read in a transaction
+    /// of its own, so the executor is asked outside any.
     /// </summary>
     public static async Task<SiteDeploymentId?> FindGoneAsync(SitesDbContext db, IExecutorClient executor, ProjectId projectId, string site,
         Func<SiteRow, SiteDeploymentId?> next, CancellationToken cancellationToken)
@@ -24,7 +25,7 @@ internal static class SiteImageRebuilds
         {
             var (connection, raw) = SitesSql.Raw(db, transaction);
             if (await SiteStore.FindAsync(connection, raw, projectId, site, cancellationToken).ConfigureAwait(false) is { } row
-                && next(row) is { } id && id != row.Production)
+                && next(row) is { } id)
             {
                 target = await DeploymentStore.FindAsync(connection, raw, row.Id, id, cancellationToken).ConfigureAwait(false);
             }
