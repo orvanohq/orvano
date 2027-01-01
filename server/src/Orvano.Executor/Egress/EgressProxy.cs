@@ -434,7 +434,13 @@ internal sealed class EgressProxy(
         return (null, []);
     }
 
-    private async Task<IReadOnlyList<IPAddress>> ResolveAsync(string host, CancellationToken ct)
+    /// <summary>The name lookup, a seam for the tests.</summary>
+    internal Func<string, CancellationToken, Task<IPAddress[]>> Lookup { get; init; } = Dns.GetHostAddressesAsync;
+
+    /// <summary>How long a lookup, and the wait for a free place, may take.</summary>
+    internal TimeSpan ResolveLimit { get; init; } = ResolveTimeout;
+
+    internal async Task<IReadOnlyList<IPAddress>> ResolveAsync(string host, CancellationToken ct)
     {
         if (host.StartsWith('['))
         {
@@ -447,20 +453,30 @@ internal sealed class EgressProxy(
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(ResolveTimeout);
-        if (!await _resolves.WaitAsync(ResolveTimeout, ct))
+        timeout.CancelAfter(ResolveLimit);
+        if (!await _resolves.WaitAsync(ResolveLimit, ct))
         {
             return [];
         }
 
         try
         {
-            return await Dns.GetHostAddressesAsync(host, timeout.Token);
+            return await LookUpAsync(host, timeout.Token).WaitAsync(timeout.Token);
         }
         catch (Exception e) when (e is SocketException or OperationCanceledException or ArgumentException)
         {
             // A name that does not resolve answers address_not_allowed, so a sandbox cannot learn which names exist.
             return [];
+        }
+    }
+
+    // On Linux a lookup that has started does not look at its token, so the caller's wait does, and the lookup keeps its
+    // place until it really ends: a sandbox never has more of them at work than there are places.
+    private async Task<IPAddress[]> LookUpAsync(string host, CancellationToken ct)
+    {
+        try
+        {
+            return await Lookup(host, ct);
         }
         finally
         {
