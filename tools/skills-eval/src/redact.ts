@@ -13,6 +13,10 @@ function rule(source: string, flags: string): RegExp {
   return new RegExp(source.replaceAll("\\b", start), `${flags}u`);
 }
 
+// The names whose value is hidden, as the end of a longer name too, up to the = or :. The lookbehind tries
+// each run of name characters once, since this engine backtracks and .NET's NonBacktracking does not.
+const pairLead = String.raw`(\b(?<!\b[A-Za-z0-9_\-]+?)[A-Za-z0-9_\-]*(password|passwd|pwd|passphrase|secret|token|api[_\-]?key|private[_\-]?key|secret[_\-]?(access[_\-]?)?key)["']?\s*[=:]\s*)`;
+
 /** CredentialPatterns.Rules, in order. Each pattern is global; the C# IgnoreCase rules carry the i flag. */
 export const credentialRules: readonly (readonly [RegExp, string])[] = [
   // ork_, ora_, orl_, orr_, orc_, ore_: 48 Crockford base32 characters (any case, at least 16, to catch a cut one).
@@ -36,16 +40,13 @@ export const credentialRules: readonly (readonly [RegExp, string])[] = [
   [rule(String.raw`(\b(bearer|basic)\s+)[^\s"',;]+`, "gi"), `$1${redacted}`],
   // Cookie headers written as text.
   [rule(String.raw`(\b(set-)?cookie\s*:\s*)[^\r\n]+`, "gi"), `$1${redacted}`],
-  // password=..., "secret": "...", api_key: ...
-  [
-    rule(
-      String.raw`(\b(password|passwd|secret|token|api_key|apikey|access_token|refresh_token|id_token|client_secret|private_key)"?\s*[=:]\s*"?)[^\s"',;&#]+`,
-      "gi",
-    ),
-    `$1${redacted}`,
-  ],
-  // The password in a URL's user info.
-  [rule(String.raw`(:\/\/[^/\s:@]+:)[^@\s/]+@`, "g"), `$1${redacted}@`],
+  // "secret": "...", password='...': a quoted value to its closing quote, or to the end.
+  [rule(pairLead + String.raw`"([^"\\]|\\[\s\S])+"?`, "gi"), `$1"${redacted}"`],
+  [rule(pairLead + String.raw`'([^'\\]|\\[\s\S])+'?`, "gi"), `$1'${redacted}'`],
+  // password=..., api_key: ... with no quotes.
+  [rule(pairLead + String.raw`[^\s"',;&#]+`, "gi"), `$1${redacted}`],
+  // The password in a URL's user info: the user may be empty, and the last @ before the path ends it.
+  [rule(String.raw`(:\/\/[^\/?#\s:@]*:)[^\/?#\s]+@`, "g"), `$1${redacted}@`],
   // Secret query parameters (signed file links carry signature, spec 0043).
   [
     rule(

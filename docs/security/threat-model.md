@@ -317,7 +317,7 @@ What crosses: the tenant log stream a project's members read, and the spans, met
 
 | | Threat | Control | Proof |
 |---|---|---|---|
-| I | A credential in a log entry a member reads | entries only through `TenantLogEntry` builders, every field through `CredentialPatterns` (spec 0065) | `CredentialPatternsCasesTests`, `LogStreamTests` |
+| I | A credential in a log entry a member reads | entries only through `TenantLogEntry` builders, every field through `CredentialPatterns` (spec 0065), which hides a credential's whole value (SR-30, fixed) | `CredentialPatternsCasesTests`, `TenantLogUnitTests`, `FunctionCallUnitTests`, `LogStreamTests` |
 | I | One project's entries in another's search | `logs.entries` behind the project wall, the project only from `TenantLogProject` (spec 0065) | `LogSearchTests`, `TenantLogProjectAllowListTests` |
 | I | A span, metric or exported log carries a secret, a tenant URL or a request ID | `SpanScrubber`, `MetricViews`, `LogScrubber` before every exporter (spec 0093) | `TelemetrySpanLeakTests`, `TelemetryMetricLeakTests`, `TelemetryLogLeakTests` |
 | D | One project floods the log stream | per project minute and day shares, drops with a notice (spec 0065) | `TenantLogUnitTests` |

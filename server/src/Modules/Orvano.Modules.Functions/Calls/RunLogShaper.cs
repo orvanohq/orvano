@@ -36,7 +36,7 @@ internal static class RunLogShaper
             writer.WriteStartArray();
             foreach (var line in lines ?? [])
             {
-                var text = CredentialPatterns.Redact(CallAnswers.RedactText(line.Line, needles));
+                var text = CallAnswers.RedactText(line.Line, needles);
                 var (level, message, fields, fieldsDropped) = Read(text, line.Stream, needles);
                 dropped += fieldsDropped;
                 var size = Encoding.UTF8.GetByteCount(message) + (fields?.Length ?? 0);
@@ -93,10 +93,11 @@ internal static class RunLogShaper
 
     private static (string Level, string Message, string? Fields, int Dropped) Read(string text, string stream, IReadOnlyList<string> needles)
     {
-        var plain = (stream == "stderr" ? "error" : "info", text, (string?)null, 0);
+        // The patterns run on the whole line only when it stays text: on a JSON line they run on each value, so they never break its JSON.
+        (string, string, string?, int) Plain() => (stream == "stderr" ? "error" : "info", CredentialPatterns.Redact(text), null, 0);
         if (text.Length == 0 || text[0] != '{' || Encoding.UTF8.GetByteCount(text) > MaxJsonLineBytes)
         {
-            return plain;
+            return Plain();
         }
 
         try
@@ -105,7 +106,7 @@ internal static class RunLogShaper
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                return plain;
+                return Plain();
             }
 
             string? messageName = null;
@@ -120,7 +121,7 @@ internal static class RunLogShaper
 
             if (messageName is null)
             {
-                return plain;
+                return Plain();
             }
 
             var level = root.TryGetProperty("level", out var l) && l.ValueKind == JsonValueKind.String ? Level(l.GetString()!) : "info";
@@ -156,7 +157,7 @@ internal static class RunLogShaper
         }
         catch (JsonException)
         {
-            return plain;
+            return Plain();
         }
     }
 

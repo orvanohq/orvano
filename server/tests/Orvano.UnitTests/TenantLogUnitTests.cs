@@ -129,6 +129,28 @@ public sealed class TenantLogUnitTests
         Assert.Null(CredentialPatterns.RedactJson("[1]"));
     }
 
+    [Theory]
+    [InlineData("db_password")]
+    [InlineData("DB-Password")]
+    [InlineData("next_page_token")]
+    [InlineData("x-api-key")]
+    [InlineData("awsSecretAccessKey")]
+    [InlineData("stripe_secret_key")]
+    [InlineData("pwd")]
+    [InlineData("passphrase")]
+    public void A_member_name_that_ends_with_a_sensitive_one_hides_its_value(string name) => // covers: AC-4
+        Assert.Equal($$"""{"{{name}}":"[redacted]"}""", CredentialPatterns.RedactJson($$"""{"{{name}}":"made up"}"""));
+
+    [Theory]
+    [InlineData("token_count")]
+    [InlineData("input_tokens")]
+    [InlineData("password_reset_sent")]
+    [InlineData("secretary")]
+    [InlineData("cookies_enabled")]
+    [InlineData("key")]
+    public void A_member_name_that_only_holds_a_sensitive_word_keeps_its_value(string name) => // covers: AC-4
+        Assert.Equal($$"""{"{{name}}":"made up"}""", CredentialPatterns.RedactJson($$"""{"{{name}}":"made up"}"""));
+
     [Fact]
     public void The_whole_set_runs_over_a_pathological_8_KiB_line_in_linear_time() // covers: AC-4
     {
@@ -140,6 +162,12 @@ public sealed class TenantLogUnitTests
             string.Concat(Enumerable.Repeat("?key=&", 8 * 1024 / 6)),
             "Bearer " + new string(' ', 8 * 1024),
             "://" + string.Concat(Enumerable.Repeat("a:", 8 * 1024 / 2)),
+            string.Concat(Enumerable.Repeat("://:", 8 * 1024 / 4)),
+            "://:" + new string('@', 8 * 1024),
+            string.Concat(Enumerable.Repeat("a-", 8 * 1024 / 2)),
+            string.Concat(Enumerable.Repeat("secret_access_", 8 * 1024 / 14)),
+            "password=\"" + string.Concat(Enumerable.Repeat("\\\"", 8 * 1024 / 2)),
+            string.Concat(Enumerable.Repeat("token='", 8 * 1024 / 7)),
         ];
         foreach (var line in lines)
         {

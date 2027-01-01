@@ -56,8 +56,8 @@ Before an entry is stored, every message and field passes the same credential pa
 
 - every secret Orvano issues: API keys, agent tokens, refresh tokens, CLI tokens, email and reset links, function keys and webhook secrets
 - anything shaped like a JSON Web Token, `Bearer` and `Basic` values, cookie headers
-- `password=`, `"secret": …`, `api_key: …` style pairs, the password in a URL such as `postgres://app:…@db`, and secret query parameters such as a signed link's `signature`
-- in `fields`, the whole value of a member named like `password`, `token`, `secret`, `authorization` or `api_key`
+- `password=`, `"secret": …`, `api_key: …` style pairs, also as the end of a longer name such as `DB_PASSWORD=` or `x-api-key:`, the password in a URL such as `postgres://app:…@db` or `redis://:…@cache`, and secret query parameters such as a signed link's `signature`
+- in `fields`, the whole value of a member whose name is or ends with `password`, `token`, `secret`, `authorization`, `api_key` and the like, so `db_password` and `next_page_token` are hidden too
 
 Platform internals stay out too: Orvano's own jobs, database work and other projects never appear in your stream. Still, avoid printing personal data from your functions: whatever a function prints stays searchable by every member until it ages out.
 

@@ -59,3 +59,9 @@ test("longer registered values win over a shorter one they contain", () => {
   assert.equal(r.redact("x secret-short-and-longer y"), "x [redacted] y");
   assert.deepEqual(r.values(), ["secret-short-and-longer", "secret-short"]);
 });
+
+test("a long run of name characters is redacted in linear time", () => {
+  const started = performance.now();
+  credentialPatternsRedact("a-".repeat(32 * 1024) + "token=made-up");
+  assert.ok(performance.now() - started < 2000);
+});
