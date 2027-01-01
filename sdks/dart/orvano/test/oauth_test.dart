@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:orvano/orvano.dart';
@@ -135,6 +136,63 @@ void main() {
       expect(result.cleanLink.toString(), 'https://app.example.com/auth');
     },
   );
+
+  group('an oauth link whose exchange fails', () {
+    final link = Uri.parse(
+      'https://app.example.com/auth?orvano_token=ore_code&orvano_action=oauth',
+    );
+    String kept() => jsonEncode({
+      'version': 1,
+      'oauth': {'provider': 'apple', 'verifier': 'v' * 43},
+    });
+
+    test('works again after no answer', () async {
+      final storage = _Storage(kept());
+      final orvano = client(
+        FakeHttp([fails(), json(tokens(1), status: 201)]),
+        storage: storage,
+        maxAttempts: 1,
+      );
+      await expectLater(
+        orvano.session.handleLink(link),
+        throwsA(isA<OrvanoNetworkException>()),
+      );
+      final result = await orvano.session.handleLink(link);
+      expect(result!.user?.id, 'usr_1');
+      expect(storage.json!.containsKey('oauth'), isFalse);
+    });
+
+    test('works again after an abort, and runs once at a time', () async {
+      final orvano = client(
+        FakeHttp([hangs(), json(tokens(1), status: 201)]),
+        storage: _Storage(kept()),
+      );
+      final trigger = Completer<void>();
+      final aborted = expectLater(
+        orvano.session.handleLink(link, abortTrigger: trigger.future),
+        throwsA(isA<OrvanoAbortedException>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      final second = await orvano.session.handleLink(link);
+      expect(second!.error, oauthVerifierMissing);
+      trigger.complete();
+      await aborted;
+      expect((await orvano.session.handleLink(link))!.user?.id, 'usr_1');
+    });
+
+    test('is over after an answer from Orvano', () async {
+      final storage = _Storage(kept());
+      final orvano = client(
+        FakeHttp([problem(400, 'auth.oauth_code_invalid')]),
+        storage: storage,
+      );
+      await expectLater(
+        orvano.session.handleLink(link),
+        throwsA(isA<OrvanoApiException>()),
+      );
+      expect(storage.value, isNull);
+    });
+  });
 
   test(
     'an oauth link with an error, or with no kept verifier, answers the error and sends nothing',

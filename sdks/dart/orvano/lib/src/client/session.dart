@@ -280,9 +280,15 @@ final class SessionManager implements Credentials {
 
   final CallSignals _signals = CallSignals();
   final Set<MultiStreamController<AuthState>> _listeners = {};
+
+  /// Listeners that heard a failed read instead of a first state.
+  final Set<MultiStreamController<AuthState>> _unheard = {};
   final Set<void Function(AuthState state)> _watchers = {};
   _Held? _held;
   _KeptVerifier? _oauth;
+
+  /// The verifier an exchange in flight uses, so a second link starts none beside it.
+  _KeptVerifier? _exchanging;
   bool _restored = false;
   Future<void>? _restoring;
   Future<Map<String, Object?>>? _flight;
@@ -315,13 +321,10 @@ final class SessionManager implements Credentials {
       return;
     }
     _restored = true;
-    if (value == null) {
-      return;
-    }
     _Held? held;
     _KeptVerifier? oauth;
     try {
-      final json = jsonDecode(value);
+      final json = value == null ? null : jsonDecode(value);
       if (json is Map<String, Object?> && json['version'] == 1) {
         oauth = _KeptVerifier.fromJson(json['oauth']);
         held = json.containsKey('access_token') ? _Held.fromJson(json) : null;
@@ -331,7 +334,12 @@ final class SessionManager implements Credentials {
     }
     _held = held;
     _oauth = oauth;
-    if (held == null && oauth == null) {
+    // Who heard an earlier read fail gets the first state now.
+    for (final listener in _unheard) {
+      listener.add(AuthState(AuthEvent.initial, held?.session));
+    }
+    _unheard.clear();
+    if (value != null && held == null && oauth == null) {
       await _persist(throwing: false);
     }
   }
@@ -372,7 +380,10 @@ final class SessionManager implements Credentials {
       controller.closeSync();
       return;
     }
-    controller.onCancel = () => _listeners.remove(controller);
+    controller.onCancel = () {
+      _listeners.remove(controller);
+      _unheard.remove(controller);
+    };
     _ensureRestored().then(
       (_) {
         if (_signals.isClosed) {
@@ -385,6 +396,7 @@ final class SessionManager implements Credentials {
       onError: (Object error) {
         controller.addError(error);
         _listeners.add(controller);
+        _unheard.add(controller);
       },
     );
   }, isBroadcast: true);
@@ -844,15 +856,41 @@ final class SessionManager implements Credentials {
     await _persist(throwing: true);
   }
 
-  /// The kept verifier, now removed, or null.
-  Future<String?> _takeVerifier() async {
-    await _ensureRestored();
-    final kept = _oauth;
-    if (kept != null) {
+  /// Removes [kept], unless a newer start replaced it.
+  Future<void> _dropVerifier(_KeptVerifier kept) async {
+    if (identical(_oauth, kept)) {
       _oauth = null;
       await _persist(throwing: false);
     }
-    return kept?.verifier;
+  }
+
+  /// Trades [code] and [kept] for a session. The verifier is removed after a success or an answer that refused it, and
+  /// stays after no answer or an abort, so the same link can be tried again (spec 0022, AC-17).
+  Future<User> _exchange(
+    String code,
+    _KeptVerifier kept,
+    Future<void>? abortTrigger,
+  ) async {
+    _exchanging = kept;
+    try {
+      // The answer holds new tokens, so the session adopts it before this returns.
+      final signedIn = await auth.signInWithOauth(
+        code: code,
+        codeVerifier: kept.verifier,
+        abortTrigger: abortTrigger,
+      );
+      await _dropVerifier(kept);
+      return signedIn.user;
+    } on OrvanoNetworkException {
+      rethrow;
+    } on OrvanoAbortedException {
+      rethrow;
+    } on OrvanoException {
+      await _dropVerifier(kept);
+      rethrow;
+    } finally {
+      _exchanging = null;
+    }
   }
 
   Future<AuthLinkResult?> handleLink(
@@ -864,8 +902,12 @@ final class SessionManager implements Credentials {
       return null;
     }
     if (read.action == AuthLinkAction.oauth) {
-      final verifier = await _takeVerifier();
-      if (read.error != null || verifier == null) {
+      await _ensureRestored();
+      final kept = identical(_oauth, _exchanging) ? null : _oauth;
+      if (read.error != null || kept == null) {
+        if (kept != null) {
+          await _dropVerifier(kept);
+        }
         return AuthLinkResult(
           action: read.action,
           actionName: read.actionName,
@@ -874,17 +916,12 @@ final class SessionManager implements Credentials {
           cleanLink: read.cleanLink,
         );
       }
-      // The answer holds new tokens, so the session adopts it before this returns.
-      final signedIn = await auth.signInWithOauth(
-        code: read.token,
-        codeVerifier: verifier,
-        abortTrigger: abortTrigger,
-      );
+      final user = await _exchange(read.token, kept, abortTrigger);
       return AuthLinkResult(
         action: read.action,
         actionName: read.actionName,
         token: read.token,
-        user: signedIn.user,
+        user: user,
         cleanLink: read.cleanLink,
       );
     }
