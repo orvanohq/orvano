@@ -193,7 +193,7 @@ internal static class FilePlan
             }
 
             temporary = System.IO.Path.Combine(folder, $".{System.IO.Path.GetFileName(full)}.{Guid.NewGuid():N}.tmp");
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+            using (var stream = CreateTemporary(temporary, mode))
             {
                 stream.Write(file.Content);
             }
@@ -234,6 +234,21 @@ internal static class FilePlan
                 File.Delete(temporary);
             }
         }
+    }
+
+    /// <summary>
+    /// A new temporary file. One that will replace a file whose mode is <paramref name="kept"/> starts with no more than
+    /// its owner's read and write, and gets the whole mode once it is written; any other starts with the default mode.
+    /// </summary>
+    internal static FileStream CreateTemporary(string path, UnixFileMode? kept)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (kept is { } mode && !OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = mode & (UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        return new FileStream(path, options);
     }
 
     /// <summary>UTF-8 without a byte order mark.</summary>

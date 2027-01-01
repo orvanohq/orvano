@@ -113,6 +113,24 @@ public sealed class FilePlanTests : IDisposable
         Assert.Equal(Private, File.GetUnixFileMode(Full("README.md")));
     }
 
+    // covers: AC-20 (the temporary file is never open to more people than the file it replaces)
+    [Theory]
+    [UnsupportedOSPlatform("windows")]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite)]
+    [InlineData(UnixFileMode.UserRead)]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead)]
+    public void The_temporary_file_of_a_replace_starts_no_wider_than_the_file(UnixFileMode kept)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes only.");
+
+        using (var stream = FilePlan.CreateTemporary(Full("settings.tmp"), kept))
+        {
+            stream.Write("new"u8);
+        }
+
+        Assert.Equal(UnixFileMode.None, File.GetUnixFileMode(Full("settings.tmp")) & ~(kept & (UnixFileMode.UserRead | UnixFileMode.UserWrite)));
+    }
+
     // covers: AC-20 (no file is made executable)
     [Fact]
     [UnsupportedOSPlatform("windows")]
