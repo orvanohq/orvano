@@ -39,6 +39,29 @@ public sealed class LeftBehindTests
     }
 
     [Fact]
+    public async Task A_container_docker_is_still_removing_keeps_its_address_until_it_is_gone()
+    {
+        using var sandbox = new FakeSandbox(FakeApp.Hello());
+        await sandbox.InvokeAsync(Cancel);
+        var container = Assert.Single(sandbox.Pool.TakeAll(_ => true));
+
+        // What Docker answers while an earlier removal, whose answer never came, still runs.
+        sandbox.Docker.Intercept = (request, _) => Task.FromResult(request.StartsWith("DELETE /containers/", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent("""{"message":"removal of container is already in progress"}""") }
+            : null);
+        await sandbox.Containers.RemoveAsync(container, "purged");
+        await sandbox.ReapAsync(Cancel);
+        var (_, other) = await sandbox.Networks.LeaseAsync(Project, SandboxKind.Run, "other", Cancel);
+        Assert.NotEqual(container.Lease!.Address, other.Address);
+
+        sandbox.Docker.Intercept = null;
+        await sandbox.ReapAsync(Cancel);
+        Assert.Empty(sandbox.Docker.Running);
+        var (_, next) = await sandbox.Networks.LeaseAsync(Project, SandboxKind.Run, "next", Cancel);
+        Assert.Equal(container.Lease.Address, next.Address);
+    }
+
+    [Fact]
     public async Task A_build_takes_the_place_of_its_own_container_whose_removal_failed()
     {
         using var sandbox = new FakeSandbox(FakeApp.Hello());

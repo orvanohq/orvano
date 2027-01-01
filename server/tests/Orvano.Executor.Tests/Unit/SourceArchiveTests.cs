@@ -111,6 +111,25 @@ public sealed class SourceArchiveTests
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 8 * 1024 * 1024);
     }
 
+    [Theory]
+    [InlineData('S')]
+    [InlineData('M')]
+    [InlineData('V')]
+    [InlineData('D')]
+    [InlineData('N')]
+    [InlineData('Z')]
+    public async Task An_entry_type_the_reader_does_not_know_is_an_invalid_source(char type)
+    {
+        var header = new byte[1024];
+        System.Text.Encoding.ASCII.GetBytes("name").CopyTo(header, 0);
+        System.Text.Encoding.ASCII.GetBytes("0000644\00000000\00000000\000000000000\000000000000\0        ").CopyTo(header, 100);
+        header[156] = (byte)type;
+        System.Text.Encoding.ASCII.GetBytes("ustar  \0").CopyTo(header, 257);
+        System.Text.Encoding.ASCII.GetBytes(Convert.ToString(header.Sum(b => b), 8).PadLeft(6, '0') + "\0 ").CopyTo(header, 148);
+
+        await Assert.ThrowsAsync<SourceInvalidException>(() => RewriteAsync(new MemoryStream(header)));
+    }
+
     [Fact]
     public async Task Long_names_and_links_within_the_cap_are_read_and_an_entry_with_a_larger_record_is_refused()
     {

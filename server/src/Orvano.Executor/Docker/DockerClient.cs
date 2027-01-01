@@ -48,11 +48,14 @@ internal sealed class DockerClient(HttpClient http, Microsoft.Extensions.Options
         await EnsureAsync(response, ct, HttpStatusCode.NotFound, HttpStatusCode.Conflict);
     }
 
-    /// <summary>Removes a container by force; a missing one is not an error.</summary>
+    /// <summary>
+    /// Removes a container by force; a missing one is not an error. Docker's answer that a removal is already in progress
+    /// (409) is an error: the container may still run, so the caller asks again until it is gone.
+    /// </summary>
     public async Task RemoveContainerAsync(string name, CancellationToken ct)
     {
         using var response = await SendAsync(HttpMethod.Delete, $"/containers/{Name(name)}?force=true&v=true", null, ct);
-        await EnsureAsync(response, ct, HttpStatusCode.NotFound, HttpStatusCode.Conflict);
+        await EnsureAsync(response, ct, HttpStatusCode.NotFound);
     }
 
     /// <summary>Inspects a container, or answers null when it does not exist.</summary>
