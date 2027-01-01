@@ -99,6 +99,40 @@ public sealed class FunctionTriggerScenarioTests(PostgresFixture postgres) : ICl
         Assert.Null(await ScalarAsync<Guid?>(owner, "SELECT deployment_id FROM functions.runs WHERE outcome = 'depth_exceeded'", Cancel));
     }
 
+    // covers: AC-10 (and spec 0065, AC-2)
+    [Fact]
+    public async Task A_refused_firing_reaches_the_log_once_even_when_its_batch_rolls_back_first()
+    {
+        var executor = new FakeExecutor { InvokeBehavior = Echo() };
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor, new Dictionary<string, string> { ["Functions:Calls:MaxDepth"] = "1" });
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Once", Cancel);
+        await client.DeployedAsync(host, admin, project, AnyCaller, "a");
+        await client.DeployedAsync(host, admin, project, AnyCaller, "b");
+        await host.ArmTriggersAsync();
+        await client.CreateTriggerAsync(admin, project, new { kind = "event", events = UserCreated }, "b");
+        var (_, key) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.AuthWrite]);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Call(HttpMethod.Get, project, "a"), Cancel)).StatusCode);
+
+        // One batch: an event past the depth cap, then one whose firing the database refuses for a moment.
+        await NewUserAsync(client, executor.LastHeaders()["Orvano-Key"], project, "deep@example.com");
+        await NewUserAsync(client, key, project, "plain@example.com");
+        await host.Relay().RelayOnceAsync(Cancel);
+        await ExecuteAsync(superuser, """
+            CREATE FUNCTION public.refuse_firing() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'later' USING ERRCODE = '40001'; END $$;
+            CREATE TRIGGER refuse_firing BEFORE INSERT ON functions.trigger_firings FOR EACH ROW EXECUTE FUNCTION public.refuse_firing();
+            """, Cancel);
+        Assert.Equal(Orvano.Infrastructure.Events.ConsumerRound.DatabaseFailure, await host.Consumers().RunConsumerOnceAsync("function_triggers", Cancel));
+        await ExecuteAsync(superuser, "DROP FUNCTION public.refuse_firing() CASCADE", Cancel);
+        Assert.Equal(Orvano.Infrastructure.Events.ConsumerRound.Handled, await host.Consumers().RunConsumerOnceAsync("function_triggers", Cancel));
+        await host.FlushLogsAsync();
+
+        Assert.Equal(1L, await ScalarAsync<long>(superuser, "SELECT count(*) FROM functions.runs WHERE outcome = 'depth_exceeded'", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(superuser, "SELECT count(*) FROM logs.entries WHERE message LIKE '%depth_exceeded%'", Cancel));
+    }
+
     // covers: AC-12
     [Fact]
     public async Task Firings_past_the_backlog_cap_are_dropped_and_counted_on_the_trigger()

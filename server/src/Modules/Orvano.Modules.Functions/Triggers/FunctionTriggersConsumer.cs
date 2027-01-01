@@ -91,12 +91,12 @@ internal sealed partial class FunctionTriggersConsumer(
                         "depth_exceeded", now);
                     await RunStore.InsertAsync(context.Connection, context.Transaction, refused, cancellationToken).ConfigureAwait(false);
 
-                    // Spec 0065, AC-2. The consumer's transaction commits after this batch; were it to roll back, the events come
-                    // again and the refusal is recorded (and logged) again under a new run ID, so the stream may hold a stray run end.
-                    RunLogStream.Write(tenantLog, refused);
-
-                    // Spec 0084, AC-2: counted only after this batch commits, so a batch handled again never counts twice.
-                    context.AfterCommit(() => RunUsage.Count(usage, refused, time.GetUtcNow()));
+                    // Specs 0065 and 0084, AC-2: logged and counted only after this batch commits, so a batch handled again never does it twice.
+                    context.AfterCommit(() =>
+                    {
+                        RunLogStream.Write(tenantLog, refused);
+                        RunUsage.Count(usage, refused, time.GetUtcNow());
+                    });
                     metrics.TriggerFiring("event", "depth_exceeded");
                     LogDepthExceeded(logger, projectId, target.Row.FunctionId, target.Row.Id, envelope.Id, parent, depth);
                 }
