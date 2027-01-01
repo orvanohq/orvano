@@ -105,9 +105,11 @@ internal sealed partial class RealtimeConnection
             ProjectRules rules;
             try
             {
-                rules = await ProjectRules.LoadAsync(_services.Schemas, _services.Buckets, ProjectId, epoch, _lifetime.Token).ConfigureAwait(false);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+                timeout.CancelAfter(Options.RulesLoadTimeout);
+                rules = await ProjectRules.LoadAsync(_services.Schemas, _services.Buckets, ProjectId, epoch, timeout.Token).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (exception is not OperationCanceledException || !_lifetime.IsCancellationRequested)
             {
                 LogSchemaFailed(_services.Logger, exception, Id);
                 TryEnqueue(ServerFrames.Error(RealtimeErrors.Restarting, "The project's tables and buckets could not be read right now.", "Try again shortly.", id));

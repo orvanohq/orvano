@@ -184,6 +184,33 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(4001, await silent.ExpectCloseAsync());
     }
 
+    // covers: AC-15
+    [Fact]
+    public async Task A_message_of_exactly_the_limit_is_read_however_it_is_fragmented()
+    {
+        const int Limit = 16 * 1024;
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"]));
+        await host.StartRealtimeAsync();
+        var full = System.Text.Encoding.UTF8.GetBytes("""{"type":"ping"}""".PadRight(Limit));
+
+        var (socket, _) = await host.SignedInAsync(project, null);
+        await using (socket)
+        {
+            await socket.Socket.SendAsync(full, WebSocketMessageType.Text, endOfMessage: true, Cancel);
+            await socket.ExpectAsync("pong");
+            await socket.Socket.SendAsync(full, WebSocketMessageType.Text, endOfMessage: false, Cancel);
+            await socket.Socket.SendAsync(Array.Empty<byte>(), WebSocketMessageType.Text, endOfMessage: true, Cancel);
+            await socket.ExpectAsync("pong");
+
+            await socket.Socket.SendAsync(full, WebSocketMessageType.Text, endOfMessage: false, Cancel);
+            await socket.Socket.SendAsync(" "u8.ToArray(), WebSocketMessageType.Text, endOfMessage: true, Cancel);
+            Assert.Equal(1009, await socket.ExpectCloseAsync());
+        }
+    }
+
     // covers: AC-1
     [Fact]
     public async Task An_upgrade_without_the_subprotocol_is_refused()
