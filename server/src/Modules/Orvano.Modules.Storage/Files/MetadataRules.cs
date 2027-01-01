@@ -53,6 +53,11 @@ internal static class MetadataRules
             return new FieldError("body", "metadata", "invalid_json", $"metadata may be nested at most {MaxDepth} deep.");
         }
 
+        if (!IsStorable(value))
+        {
+            return new FieldError("body", "metadata", "invalid_value", "metadata cannot hold the character \\u0000 or half of a surrogate pair; Postgres refuses them.");
+        }
+
         json = value.GetRawText();
         if (checkSize && Encoding.UTF8.GetByteCount(json) > MaxBytes)
         {
@@ -77,6 +82,27 @@ internal static class MetadataRules
         JsonValueKind.Array => 1 + element.EnumerateArray().Select(Depth).DefaultIfEmpty(0).Max(),
         _ => 0,
     };
+
+    // What jsonb refuses in well formed JSON: U+0000, and an escape that names half of a surrogate pair, which has no text.
+    private static bool IsStorable(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject().All(p => IsStorable(() => p.Name) && IsStorable(p.Value)),
+        JsonValueKind.Array => element.EnumerateArray().All(IsStorable),
+        JsonValueKind.String => IsStorable(() => element.GetString()!),
+        _ => true,
+    };
+
+    private static bool IsStorable(Func<string> read)
+    {
+        try
+        {
+            return !read().Contains('\0', StringComparison.Ordinal);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
     private static FieldError TooLarge() =>
         new("body", "metadata", "too_large", $"metadata is at most {MaxBytes} bytes of JSON.");
