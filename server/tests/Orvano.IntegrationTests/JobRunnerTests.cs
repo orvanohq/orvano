@@ -219,6 +219,31 @@ public sealed class JobRunnerTests(PostgresFixture postgres) : IClassFixture<Pos
     }
 
     [Fact]
+    public async Task A_kind_with_no_cap_takes_every_free_slot_while_others_of_it_run()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        await using var factory = await PipelineTestHost.Create(owner, settings: new Dictionary<string, string> { ["Jobs:Concurrency"] = "8" }).StartAsync(Cancel);
+        for (var i = 0; i < 4; i++)
+        {
+            await factory.EnqueueAsync(PipelineProbes.Block, $"first {i}", Cancel);
+        }
+
+        var started = (await factory.Jobs().StartJobsOnceAsync(Cancel)).ToList();
+        Assert.Equal(4, started.Count);
+        for (var i = 0; i < 6; i++)
+        {
+            await factory.EnqueueAsync(PipelineProbes.Block, $"second {i}", Cancel);
+        }
+
+        var more = await factory.Jobs().StartJobsOnceAsync(Cancel);
+
+        Assert.Equal(4, more.Count);
+        Assert.Equal(8L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs WHERE state = 'running'", Cancel));
+        factory.Probe().Block.TrySetResult();
+        await Task.WhenAll([.. started, .. more]);
+    }
+
+    [Fact]
     public async Task A_kind_capped_at_one_runs_one_at_a_time()
     {
         var owner = await postgres.CreateDatabaseAsync();

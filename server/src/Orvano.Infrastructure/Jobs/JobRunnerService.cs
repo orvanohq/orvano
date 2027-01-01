@@ -300,8 +300,9 @@ internal sealed partial class JobRunnerService(
         foreach (var kind in registry.Kinds)
         {
             registry.TryGet(kind, out var registration);
-            var cap = registration.Definition.Options.MaxConcurrency ?? free;
-            var room = Math.Min(free, cap - perKind.GetValueOrDefault(kind));
+
+            // free already leaves out every running job, so only a cap counts the kind's own running ones.
+            var room = registration.Definition.Options.MaxConcurrency is { } cap ? Math.Min(free, cap - perKind.GetValueOrDefault(kind)) : free;
             if (room > 0)
             {
                 kinds.Add(kind);
