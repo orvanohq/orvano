@@ -143,6 +143,21 @@ public sealed class GitHubLinkTests(PostgresFixture postgres, GitHubStubFixture 
         Assert.Equal(HttpStatusCode.Forbidden, deleted.StatusCode);
     }
 
+    // covers: AC-8
+    [Fact]
+    public async Task Linking_again_after_a_rename_stores_the_new_name()
+    {
+        await using var s = await StartAsync();
+        await JsonAsync(await s.Client.SendAsync(Set(s, new { repository = "acme/api", branch = "main", folder = "fn" }), Cancel), HttpStatusCode.OK, Cancel);
+        s.Repository.FullName = "acme/renamed";
+
+        var link = await JsonAsync(await s.Client.SendAsync(Set(s, new { repository = "acme/renamed", branch = "main", folder = "fn" }), Cancel), HttpStatusCode.OK, Cancel);
+
+        Assert.Equal("acme/renamed", link.GetProperty("repository").GetString());
+        Assert.Equal(["function_github_link.created", "function_github_link.updated"], await LinkEventsAsync(s));
+        await JsonAsync(await s.Client.SendAsync(Fn(HttpMethod.Post, "/hello/github/deploy", s.Admin, s.Project), Cancel), HttpStatusCode.Created, Cancel);
+    }
+
     // covers: AC-10
     [Fact]
     public async Task Deploy_now_builds_the_branch_head_and_refuses_a_missing_branch_or_a_moved_repository()
