@@ -2,6 +2,7 @@ using System.Formats.Tar;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Orvano.Contracts;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Backups.Engine;
@@ -159,5 +160,65 @@ public sealed class BackupEngineTests(PostgresFixture postgres) : IClassFixture<
         Assert.False(Directory.Exists(Path.Combine(host.BackupsRoot, id.ToString())));
         Assert.Equal(["backup.started", "backup.failed"],
             await ColumnAsync(owner, "SELECT type FROM core.outbox_events WHERE type LIKE 'backup.%' ORDER BY seq", Cancel));
+    }
+
+    [Fact]
+    public async Task A_project_backup_whose_project_has_no_schema_fails_and_dumps_nothing()
+    {
+        var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var _ = host;
+        var id = BackupId.New();
+
+        var outcome = await RunAsync(host, new BackupRequest(id, BackupKinds.Project, ProjectId.New(), Queued: false, RequestedBy: null));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("dump_failed", outcome.Run!.FailureReason);
+        Assert.False(Directory.Exists(Path.Combine(host.BackupsRoot, id.ToString())));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM backups.run_projects", Cancel));
+    }
+
+    [Fact]
+    public async Task A_table_changed_just_before_the_dump_reads_it_leaves_a_fingerprint_that_fits_the_dump()
+    {
+        var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var _ = host;
+        using var client = host.CreateClient();
+        var (project, _) = await client.RowsProjectAsync(admin, CreateTable("notes"), AddColumn("notes", "body", "text"));
+        var projectId = ProjectId.Parse(project, null);
+        var schema = Orvano.Infrastructure.Database.ProjectSchema.SchemaName(projectId, DatabaseId.DefaultOf(projectId));
+        var real = host.Services.GetRequiredService<ISchemaFingerprint>();
+        var changing = new ChangingFingerprint(real, () => ExecuteAsync(owner, $"ALTER TABLE \"{schema}\".notes ALTER COLUMN body SET NOT NULL", Cancel));
+        var id = BackupId.New();
+
+        var outcome = await RunAsync(host, new BackupRequest(id, BackupKinds.Project, projectId, Queued: false, RequestedBy: null), changing);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal(await real.ComputeAsync(projectId, Cancel), await ScalarAsync<string>(owner, "SELECT fingerprint FROM backups.run_projects WHERE run_id = $1", Cancel, id.Value));
+        Assert.Equal([BackupManifest.DatabaseFile, BackupManifest.FileName],
+            Directory.EnumerateFiles(Path.Combine(host.BackupsRoot, id.ToString())).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal));
+    }
+
+    private static async Task<BackupOutcome> RunAsync(OrvanoAppFactory host, BackupRequest request, params object[] services)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
+        return await ActivatorUtilities.CreateInstance<BackupRunner>(scope.ServiceProvider, services).RunAsync(request, Cancel);
+    }
+
+    /// <summary>The real fingerprints, with one change made right after the first is read, before <c>pg_dump</c> starts.</summary>
+    private sealed class ChangingFingerprint(ISchemaFingerprint real, Func<Task> change) : ISchemaFingerprint
+    {
+        private int _reads;
+
+        public async Task<string> ComputeAsync(ProjectId projectId, CancellationToken cancellationToken)
+        {
+            var fingerprint = await real.ComputeAsync(projectId, cancellationToken);
+            if (Interlocked.Increment(ref _reads) == 1)
+            {
+                await change();
+            }
+
+            return fingerprint;
+        }
     }
 }
