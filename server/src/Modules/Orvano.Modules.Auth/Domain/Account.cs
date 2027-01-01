@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
-using System.Text;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Wire.Ids;
 
@@ -24,7 +23,7 @@ internal sealed record AccountEmail
     public string Normalized { get; }
 
     /// <summary>The normalized form of any text, valid or not: the throttle key of a sign in attempt.</summary>
-    public static string Normalize(string? text) => (text ?? "").Trim().Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+    public static string Normalize(string? text) => NormalForm.OfAny((text ?? "").Trim()).ToLowerInvariant();
 
     public static bool TryCreate(string? text, [NotNullWhen(true)] out AccountEmail? email, [NotNullWhen(false)] out string? reason)
     {
@@ -33,6 +32,7 @@ internal sealed record AccountEmail
         reason = trimmed.Length is < 3 or > 254 ? "An email is 3 to 254 characters."
             : trimmed.Count(c => c == '@') != 1 || trimmed.StartsWith('@') || trimmed.EndsWith('@') ? "An email has exactly one @ with text on both sides."
             : trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) ? "An email has no spaces or control characters."
+            : !NormalForm.Exists(trimmed) ? "An email holds only valid characters."
             : null;
         if (reason is not null)
         {

@@ -1,5 +1,6 @@
 using System.Text;
 using Orvano.Infrastructure.Secrets;
+using Orvano.Modules.Auth.Domain;
 
 namespace Orvano.Modules.Auth.Passwords;
 
@@ -8,7 +9,8 @@ internal sealed record PasswordRefusal(string Code, string Reason);
 
 /// <summary>
 /// The rules for every new password (spec 0010 AC-5, spec 0018 AC-2): <c>minLength</c> to 256 Unicode scalars (code
-/// points) after NFKC normalization, never trimmed or cut; not only white space; no control character; and not equal
+/// points) after NFKC normalization, never trimmed or cut; not only white space; no control
+/// character and nothing without a normal form (<see cref="NormalForm"/>); and not equal
 /// to the email, both trimmed, ignoring case. Console accounts need 12, end users 8. No outside call: the breach check
 /// runs in <see cref="PasswordPolicy"/>.
 /// </summary>
@@ -31,7 +33,10 @@ internal static class PasswordRules
         return password.Reveal().Length > MaxTypedLength;
     }
 
-    /// <summary>The form every password is hashed and checked in.</summary>
+    /// <summary>Whether a hash of the typed password can exist: it is not oversized and it has a normal form.</summary>
+    public static bool CanBeHashed(SecretValue password) => !IsOversized(password) && NormalForm.Exists(password.Reveal());
+
+    /// <summary>The form every password is hashed and checked in. Only for one that <see cref="CanBeHashed"/>.</summary>
     public static string Normalize(SecretValue password)
     {
         ArgumentNullException.ThrowIfNull(password);
@@ -47,6 +52,11 @@ internal static class PasswordRules
         if (IsOversized(password))
         {
             return TooLong();
+        }
+
+        if (!CanBeHashed(password))
+        {
+            return new PasswordRefusal("invalid", "A password holds only valid characters.");
         }
 
         var normalized = Normalize(password);

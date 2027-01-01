@@ -86,7 +86,7 @@ internal static class UpdateAccountEndpoint
             {
                 errors.Add(new FieldError("body", "current_password", "required", "The current password is required to set a new one."));
             }
-            else if (!PasswordRules.IsOversized(request.NewPassword.Value!) && !PasswordRules.IsOversized(request.CurrentPassword.Value!)
+            else if (PasswordRules.CanBeHashed(request.NewPassword.Value!) && PasswordRules.CanBeHashed(request.CurrentPassword.Value!)
                 && PasswordRules.Normalize(request.NewPassword.Value!) == PasswordRules.Normalize(request.CurrentPassword.Value!))
             {
                 errors.Add(new FieldError("body", "new_password", "invalid", "The new password must differ from the current one."));
