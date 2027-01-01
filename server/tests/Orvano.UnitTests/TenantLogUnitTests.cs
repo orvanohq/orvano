@@ -168,6 +168,10 @@ public sealed class TenantLogUnitTests
             string.Concat(Enumerable.Repeat("secret_access_", 8 * 1024 / 14)),
             "password=\"" + string.Concat(Enumerable.Repeat("\\\"", 8 * 1024 / 2)),
             string.Concat(Enumerable.Repeat("token='", 8 * 1024 / 7)),
+            "password" + new string('\\', 8 * 1024),
+            "password:" + new string('\\', 8 * 1024),
+            "token\\\":\\\"" + new string('\\', 8 * 1024),
+            string.Concat(Enumerable.Repeat("\\\"token\\\":\\\"", 8 * 1024 / 12)),
         ];
         foreach (var line in lines)
         {

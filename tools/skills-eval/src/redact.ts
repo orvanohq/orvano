@@ -15,7 +15,15 @@ function rule(source: string, flags: string): RegExp {
 
 // The names whose value is hidden, as the end of a longer name too, up to the = or :. The lookbehind tries
 // each run of name characters once, since this engine backtracks and .NET's NonBacktracking does not.
-const pairLead = String.raw`(\b(?<!\b[A-Za-z0-9_\-]+?)[A-Za-z0-9_\-]*(password|passwd|pwd|passphrase|secret|token|api[_\-]?key|private[_\-]?key|secret[_\-]?(access[_\-]?)?key)["']?\s*[=:]\s*)`;
+const pairLead = String.raw`(\b(?<!\b[A-Za-z0-9_\-]+?)[A-Za-z0-9_\-]*(password|passwd|pwd|passphrase|secret|token|api[_\-]?key|private[_\-]?key|secret[_\-]?(access[_\-]?)?key)(\\*["'])?\s*[=:]\s*)`;
+
+// A value inside a JSON string, its quotes (Q) escaped once, and deeper.
+const escapedOnce = String.raw`\\Q([^Q\\]|\\+[^Q\\]|(\\{4})*\\{3}Q)+((\\{4})*\\Q)?`;
+const escapedMore = String.raw`(?<open>\\{2,}Q)([^Q\\]|\\+[^Q\\]|\\{4,}Q)+(\\+Q)?`;
+
+function escaped(value: string, quote: string): RegExp {
+  return rule(pairLead + value.replaceAll("Q", quote), "gi");
+}
 
 /** CredentialPatterns.Rules, in order. Each pattern is global; the C# IgnoreCase rules carry the i flag. */
 export const credentialRules: readonly (readonly [RegExp, string])[] = [
@@ -43,8 +51,16 @@ export const credentialRules: readonly (readonly [RegExp, string])[] = [
   // "secret": "...", password='...': a quoted value to its closing quote, or to the end.
   [rule(pairLead + String.raw`"([^"\\]|\\[\s\S])+"?`, "gi"), `$1"${redacted}"`],
   [rule(pairLead + String.raw`'([^'\\]|\\[\s\S])+'?`, "gi"), `$1'${redacted}'`],
-  // password=..., api_key: ... with no quotes.
-  [rule(pairLead + String.raw`[^\s"',;&#]+`, "gi"), `$1${redacted}`],
+  // \"secret\": \"...\": the same pairs inside a JSON string.
+  [escaped(escapedOnce, '"'), `$1\\"${redacted}\\"`],
+  [escaped(escapedOnce, "'"), `$1\\'${redacted}\\'`],
+  [escaped(escapedMore, '"'), `$1$<open>${redacted}$<open>`],
+  [escaped(escapedMore, "'"), `$1$<open>${redacted}$<open>`],
+  // password=..., api_key: ... with no quotes, escaped ones included.
+  [
+    rule(pairLead + String.raw`\\*[^\s"',;&#\\][^\s"',;&#]*`, "gi"),
+    `$1${redacted}`,
+  ],
   // The password in a URL's user info: the user may be empty, and the last @ before the path ends it.
   [rule(String.raw`(:\/\/[^\/?#\s:@]*:)[^\/?#\s]+@`, "g"), `$1${redacted}@`],
   // Secret query parameters (signed file links carry signature, spec 0043).
