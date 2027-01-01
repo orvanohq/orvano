@@ -25,6 +25,9 @@ internal sealed class EgressProxy(
     private static readonly TimeSpan ResolveTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
 
+    // How long a client may go on sending a body that was answered before its end, so that it reads the answer.
+    private static readonly TimeSpan LingerTimeout = TimeSpan.FromSeconds(10);
+
     private readonly byte[] _sourceKey = SandboxSource.DeriveKey(options.Value.Token!);
     private readonly SemaphoreSlim _resolves = new(32, 32);
     private readonly ConcurrentDictionary<string, int> _perProject = new();
@@ -310,34 +313,81 @@ internal sealed class EgressProxy(
         await ForwardPlainAsync(from, to, client, up, ApiRoute.UpstreamHead(request, upstreamUri, signed), request.ContentLength, extra, idle, lifetime.Token);
     }
 
-    /// <summary>Sends a plain request's head and its body by its one <c>Content-Length</c>, then copies the answer back.</summary>
+    /// <summary>
+    /// Sends a plain request's head and its body by its one <c>Content-Length</c>, and copies the answer back as it comes:
+    /// a <c>100 Continue</c> the client waits for, and an answer that comes before the body's end, pass at once.
+    /// </summary>
     private static async Task ForwardPlainAsync(
         Stream from, Stream to, Socket client, NetworkStream up, byte[] head, long contentLength, byte[] extra, IdleWatch idle, CancellationToken ct)
     {
         await up.WriteAsync(head, ct);
-        var remaining = contentLength;
-        if (extra.Length > 0)
+        using var sending = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var answer = CopyAsync(up, to, client, idle, ct);
+        var body = SendBodyAsync(from, up, contentLength, extra, answer, idle, sending.Token);
+        if (await Task.WhenAny(body, answer) == answer)
         {
-            var take = (int)Math.Min(extra.Length, remaining);
-            await up.WriteAsync(extra.AsMemory(0, take), ct);
-            remaining -= take;
+            sending.CancelAfter(LingerTimeout);
         }
 
-        var buffer = new byte[81920];
-        while (remaining > 0)
+        if (!await body && !answer.IsCompleted)
         {
-            var n = await from.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), ct);
-            if (n == 0)
+            // The client left in its body: nobody waits for an answer.
+            idle.Stop();
+        }
+
+        await answer;
+    }
+
+    /// <summary>
+    /// Sends the body and answers whether the client sent all of it. Once the upstream takes no more, the rest is read and
+    /// dropped: closing on a client that still sends would cost it the answer.
+    /// </summary>
+    private static async Task<bool> SendBodyAsync(
+        Stream from, NetworkStream up, long length, byte[] extra, Task answer, IdleWatch idle, CancellationToken ct)
+    {
+        var taken = true;
+        async Task SendAsync(ReadOnlyMemory<byte> bytes)
+        {
+            if (!taken || answer.IsCompleted)
             {
                 return;
             }
 
-            idle.Touch();
-            await up.WriteAsync(buffer.AsMemory(0, n), ct);
-            remaining -= n;
+            try
+            {
+                await up.WriteAsync(bytes, ct);
+            }
+            catch (IOException)
+            {
+                taken = false;
+            }
         }
 
-        await CopyAsync(up, to, client, idle, ct);
+        try
+        {
+            var first = (int)Math.Min(extra.Length, length);
+            await SendAsync(extra.AsMemory(0, first));
+            var remaining = length - first;
+            var buffer = new byte[81920];
+            while (remaining > 0)
+            {
+                var n = await from.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), ct);
+                if (n == 0)
+                {
+                    return false;
+                }
+
+                idle.Touch();
+                await SendAsync(buffer.AsMemory(0, n));
+                remaining -= n;
+            }
+
+            return true;
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException)
+        {
+            return false;
+        }
     }
 
     private async Task DenyAsync(Stream stream, AddressLease source, EgressRefusal refusal, string host, int port)
