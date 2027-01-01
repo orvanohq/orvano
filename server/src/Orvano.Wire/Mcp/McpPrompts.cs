@@ -268,7 +268,7 @@ public static class McpPrompts
 
             Steps:
             1. Call explain_error with that request ID and read its summary, its error's hint and any function lines.
-            2. For a db. error code, call describe_schema to check the table, its columns and its rules.
+            2. For a db. error code, call describe_schema (it needs the scope database.read) to check the table, its columns and its rules.
             3. For auth.scope_required or auth.role_required, the token or its issuer lacks the right: tell the person which one.
             4. Call get_logs around the request's time to see what came before it.
             5. Fix the cause, then retry the call once. Never retry a change that may have committed without reading first.

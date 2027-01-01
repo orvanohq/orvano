@@ -221,6 +221,8 @@ public sealed class McpUnitTests
     [InlineData("""{"thing":"a\u0001b","name":"a"}""", "thing")]
     [InlineData("""{"thing":3,"name":"a"}""", "thing")]
     [InlineData("""{"thing":"x","name":"a","dry_run":"yes"}""", "dry_run")]
+    [InlineData("""{"thing":"x","name":"a","dry_run":null}""", "dry_run")]
+    [InlineData("""{"thing":"x","name":"a","idempotency_key":null}""", "idempotency_key")]
     [InlineData("""{"thing":"x","name":"a","idempotency_key":""}""", "idempotency_key")]
     [InlineData("""{"thing":"x","name":"a","idempotency_key":"café"}""", "idempotency_key")]
     public void A_bad_argument_is_refused_by_name(string json, string argument)
@@ -263,6 +265,7 @@ public sealed class McpUnitTests
         var list = McpToolOutcome.From(200, "application/json", Headers(("Idempotency-Replayed", "true")), "[1,2]"u8, false, Docs);
         Assert.Equal("[1,2]", list.Structured["result"]!.ToJsonString());
         Assert.EndsWith("\n" + McpToolOutcome.ReplayedLine, list.Text, StringComparison.Ordinal);
+        Assert.Equal("Done.\n" + McpToolOutcome.ReplayedLine, McpToolOutcome.From(204, null, Headers(("Idempotency-Replayed", "true")), [], false, Docs).Text);
 
         var done = McpToolOutcome.From(204, null, Headers(), [], false, Docs);
         Assert.Equal(("Done.", 0), (done.Text, done.Structured.Count));
