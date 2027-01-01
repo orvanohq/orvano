@@ -24,6 +24,8 @@ internal sealed class SourceTar : IAsyncDisposable
     private readonly FileStream _staging;
     private readonly TarWriter _writer;
     private string? _finalPath;
+    private long _maxBytes = long.MaxValue;
+    private Func<long, Exception>? _tooLarge;
 
     public SourceTar(SiteFiles files)
     {
@@ -49,6 +51,12 @@ internal sealed class SourceTar : IAsyncDisposable
             ModificationTime = DateTimeOffset.UnixEpoch,
             DataStream = data,
         }, cancellationToken);
+
+    /// <summary>
+    /// Caps the final tar, entry headers and padding included: that is the size the executor counts when it reads the
+    /// source for a build. <see cref="FinishAsync"/> throws what <paramref name="tooLarge"/> answers for a larger one.
+    /// </summary>
+    public void LimitTo(long maxBytes, Func<long, Exception> tooLarge) => (_maxBytes, _tooLarge) = (maxBytes, tooLarge);
 
     /// <summary>Writes the final tar to a temporary file, with <paramref name="strip"/> (a top folder and <c>/</c>) cut from every name.</summary>
     public async Task FinishAsync(string? strip, CancellationToken cancellationToken)
@@ -97,6 +105,10 @@ internal sealed class SourceTar : IAsyncDisposable
 
             Size = hashing.Written;
             Sha256 = Convert.ToHexStringLower(hash.GetHashAndReset());
+            if (Size > _maxBytes)
+            {
+                throw _tooLarge!(_maxBytes);
+            }
         }
     }
 

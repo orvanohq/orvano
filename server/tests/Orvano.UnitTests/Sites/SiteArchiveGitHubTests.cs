@@ -81,6 +81,28 @@ public sealed class SiteArchiveGitHubTests : IDisposable
         return error;
     }
 
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(1, false)]
+    public async Task A_source_s_tar_counts_against_the_source_cap_entry_headers_included(int files, bool refused)
+    {
+        var limits = Limits with { MaxSiteBytes = 4096, SiteBytesSetting = "Sites:Builds:MaxSourceMb" };
+        await using var tar = new SourceTar(_files);
+        var reader = new SiteArchive(_files, Project, Site, new HashSet<string>(StringComparer.Ordinal), 0, limits, dryRun: false, tar);
+        var commit = Commit([Folder(Top), File(Top + "package.json", "{}"), .. Enumerable.Range(0, files).Select(i => File($"{Top}f{i}.js", "1"))]);
+        await reader.ReadGitHubAsync(new MemoryStream(commit), "", 10 * 1024 * 1024, 1000, Cancel);
+
+        if (refused)
+        {
+            var error = await Assert.ThrowsAsync<SiteArchiveTooLargeException>(() => tar.FinishAsync(reader.Strip, Cancel));
+            Assert.Contains("Sites:Builds:MaxSourceMb", error.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        await tar.FinishAsync(reader.Strip, Cancel);
+        Assert.InRange(tar.Size, 1, 4096);
+    }
+
     [Fact]
     public async Task The_linked_folder_becomes_the_root_and_the_rest_is_skipped()
     {

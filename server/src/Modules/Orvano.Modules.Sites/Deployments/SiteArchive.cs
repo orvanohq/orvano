@@ -35,7 +35,7 @@ internal sealed record ArchiveLimits(long MaxUploadBytes, long MaxSiteBytes, int
 /// <see cref="DeleteFresh"/> before it releases the site's file lock.
 /// In source mode (spec 0082, AC-2: a <c>nextjs</c> upload, <paramref name="source"/> set) the same rules apply but no
 /// blob is written: every folder and file goes into <paramref name="source"/>, file modes kept, and the root must hold
-/// <c>package.json</c>; the caller then finishes the tar with <see cref="Strip"/>.
+/// <c>package.json</c>; the caller then finishes the tar with <see cref="Strip"/>, which refuses one over the site cap.
 /// In GitHub mode (spec 0087, AC-7, <see cref="ReadGitHubAsync"/>) the input is a commit's archive: one gzip tar with
 /// exactly one top folder, read only below the linked folder, which becomes the root (nothing is stripped again).
 /// </summary>
@@ -268,6 +268,9 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
         {
             throw new SiteArchiveRefusedException("A Next.js upload holds package.json at its root (after its single top folder, if any, is stripped).");
         }
+
+        source?.LimitTo(limits.MaxSiteBytes, max => new SiteArchiveTooLargeException(
+            $"The source is over {max / SiteUploadOptions.Mib} MiB as the tar its build reads, about 1 KiB for each entry included ({limits.SiteBytesSetting})."));
 
         return result;
     }
