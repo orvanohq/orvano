@@ -11,6 +11,7 @@ using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Orvano.Wire.Api;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.AgentTestSupport;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.DbTestSupport;
@@ -361,6 +362,27 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
             Assert.DoesNotContain(marker, host.Logs.AllText, StringComparison.Ordinal);
             Assert.DoesNotContain(calls, c => c.Contains(marker, StringComparison.Ordinal));
         }
+    }
+
+    // covers: AC-3, AC-7
+    [Fact]
+    public async Task A_list_of_databases_over_the_result_cap_says_so()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel, new Dictionary<string, string> { ["Ai:Mcp:MaxResultBytes"] = "16384" });
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var (_, token) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: [ApiScopes.DatabaseRead], name: "Lister");
+        await using var mcp = await host.McpAsync(token, Cancel);
+        Assert.Contains("\"default\"", await ReadAsync(mcp, "orvano://databases"), StringComparison.Ordinal);
+
+        await TenancyTestHelpers.ExecuteAsync(owner, """
+            INSERT INTO db_meta.databases (id, project_id, name, type, created_at, created_by_type)
+            SELECT gen_random_uuid(), $1, 'a_database_with_a_long_name_' || g, 'postgres', now(), 'system' FROM generate_series(1, 99) g
+            """, Cancel, ProjectId.Parse(project, null).Value);
+        var refused = await RefusedAsync(() => ReadAsync(mcp, "orvano://databases"));
+        Assert.Equal(McpErrorCode.InvalidRequest, refused.ErrorCode);
+        Assert.Equal("The list of databases is too large for one resource read. Call list_databases to read it in pages.", Said(refused));
     }
 
     // covers: AC-21
