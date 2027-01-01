@@ -201,6 +201,8 @@ REVOKE ALL ON FUNCTION projects.list_web_origins() FROM PUBLIC;
 | `ios` | A bundle id: 1 to 155 characters matching `^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$` | As written, trimmed |
 | `android` | A package name: 1 to 255 characters matching `^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$` | As written, trimmed |
 
+> Amended 2027-01-01 (AC-10): a `web` host whose last label is a number (digits only, or `0x` and hexadecimal digits) must be an IPv4 address in its usual dotted form, such as `192.168.1.10`; `127.1`, `2130706433` or `192.168.001.010` is refused, since a browser sends the dotted form and would never match it.
+
 Ports on a `web` identifier:
 - A loopback host is `localhost`, a name that ends in `.localhost`, `127.0.0.1` or `[::1]`.
 - On a loopback host, no port means any port, and a written port is kept as written, even `80` or `443`, and means that port only.

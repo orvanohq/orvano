@@ -40,6 +40,8 @@ public sealed class DomainUnitTests
     [InlineData("shop.example.com:443")]
     [InlineData("shop.example.com/path")]
     [InlineData("shop.123")]
+    [InlineData("127.1")]
+    [InlineData("999.1.1.1")]
     [InlineData("shop.local")]
     [InlineData("shop.test")]
     [InlineData("shop.example")]

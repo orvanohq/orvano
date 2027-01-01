@@ -225,9 +225,21 @@ internal sealed record WebOrigin
             return false;
         }
 
+        // A browser reads a host whose last label is a number as an IPv4 address and sends it in the dotted form, so
+        // another way of writing one would be stored and never match.
+        if (IsNumber(labels[^1]) && !(System.Net.IPAddress.TryParse(ascii, out var ipv4) && ipv4.ToString() == ascii))
+        {
+            reason = "An IPv4 host is four numbers from 0 to 255 joined by dots, with no leading zeros, such as 192.168.1.10.";
+            return false;
+        }
+
         host = ascii;
         return true;
     }
+
+    /// <summary>Digits only, or <c>0x</c> and hexadecimal digits, as browsers tell an IPv4 address from a name.</summary>
+    private static bool IsNumber(string label) =>
+        label.All(char.IsAsciiDigit) || (label.StartsWith("0x", StringComparison.Ordinal) && label.Skip(2).All(char.IsAsciiHexDigit));
 
     private static bool IsLoopbackHost(string host) =>
         host is "localhost" or "127.0.0.1" or "[::1]" || host.EndsWith(".localhost", StringComparison.Ordinal);
