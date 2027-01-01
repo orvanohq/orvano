@@ -77,6 +77,12 @@ public sealed class GitHubWebhookTests(PostgresFixture postgres, GitHubStubFixtu
         otherApp.Headers.TryAddWithoutValidation("X-GitHub-Hook-Installation-Target-ID", "1");
         Assert.Equal("github.signature_invalid", (await JsonAsync(await s.Client.SendAsync(otherApp, Cancel), HttpStatusCode.Unauthorized, Cancel)).GetProperty("code").GetString());
 
+        // JSON whose text cannot be read, half of a surrogate pair, is no delivery.
+        foreach (var broken in new[] { """{"ref":"\ud800","commits":[],"repository":{}}""", """{"\udc00":1}""" })
+        {
+            Assert.Equal("github.delivery_invalid", (await DeliverAsync(s, broken, HttpStatusCode.BadRequest)).GetProperty("code").GetString());
+        }
+
         // A body changed after signing.
         var tampered = s.Stub.Delivery("push", body);
         tampered.Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body.Replace("main", "prod", StringComparison.Ordinal)));

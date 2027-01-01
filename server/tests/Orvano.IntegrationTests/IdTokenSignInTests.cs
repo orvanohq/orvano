@@ -96,6 +96,22 @@ public sealed class IdTokenSignInTests(PostgresFixture postgres, OidcStubFixture
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.used_id_tokens", Cancel));
     }
 
+    // A token whose JSON cannot be read, half of a surrogate pair, fails as any token nobody signed does.
+    [Theory]
+    [InlineData("""{"alg":"RS256","typ":"JWT","kid":"\ud800"}""", "{}")]
+    [InlineData("""{"\udc00":1,"alg":"RS256"}""", "{}")]
+    [InlineData("""{"alg":"RS256","typ":"JWT","kid":"a"}""", """{"sub":"\ud800","\udc00":1}""")]
+    public async Task A_token_of_unreadable_json_fails_the_signature(string header, string payload)
+    {
+        var (host, _, client, project, _, stub) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        var (_, nonce) = NativeToken(stub, "google");
+        var token = string.Join('.', new[] { header, payload, "sig" }.Select(part => System.Buffers.Text.Base64Url.EncodeToString(System.Text.Encoding.UTF8.GetBytes(part))));
+
+        await ProblemDetailAsync(client, IdTokenSignIn(project, "google", token, nonce), "signature");
+    }
+
     [Fact]
     public async Task The_time_subject_and_nonce_checks_hold()
     {

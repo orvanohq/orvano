@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Outbound;
+using Orvano.Wire.Json;
 
 namespace Orvano.Modules.GitHub.Client;
 
@@ -286,7 +287,7 @@ internal sealed partial class GitHubClient : IDisposable
             {
                 try
                 {
-                    using var document = JsonDocument.Parse(buffer.AsMemory(0, read), new JsonDocumentOptions { MaxDepth = 64 });
+                    using var document = JsonText.Parse(buffer.AsMemory(0, read), new JsonDocumentOptions { MaxDepth = 64 });
                     json = document.RootElement.Clone();
                 }
                 catch (JsonException)

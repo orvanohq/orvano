@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Requests;
+using Orvano.Wire.Json;
 
 namespace Orvano.Modules.Ai.OAuth;
 
@@ -86,7 +87,7 @@ internal static partial class RegisterEndpoint
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 16 });
+            document = JsonText.Parse(body, new JsonDocumentOptions { MaxDepth = 16 });
         }
         catch (JsonException)
         {

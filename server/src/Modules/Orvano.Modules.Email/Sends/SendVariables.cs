@@ -4,6 +4,7 @@ using Orvano.Infrastructure.Api.Contract;
 using Orvano.Modules.Email.AppTemplates;
 using Orvano.Modules.Email.AuthEmails;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Json;
 
 namespace Orvano.Modules.Email.Sends;
 
@@ -25,7 +26,7 @@ internal sealed class EmailVariablesConverter : JsonConverter<EmailVariables>
 {
     public override EmailVariables Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        var value = JsonElement.ParseValue(ref reader);
+        var value = JsonText.ParseValue(ref reader);
         return value.ValueKind == JsonValueKind.Object ? new EmailVariables(value) : throw new JsonException("variables is a JSON object of strings.");
     }
 

@@ -129,6 +129,8 @@ public sealed class DockerGuardTests
         { "GET", $"{Api}/containers/json?all=true;filters=x" },
         { "GET", $"{Api}/containers/json?all=true+" },
         { "GET", $"{Api}/containers/json?filters=%7B%22name%22%3A%5B%22x%22%5D%7D" },
+        // A filter name that is half of a surrogate pair, which is no text.
+        { "GET", $"{Api}/containers/json?filters=%7B%22%5Cud800%22%3A%5B%22x%22%5D%7D" },
         { "GET", $"{Api}/containers/{Run}/logs?tail=1" },
         { "POST", $"{Api}/containers/{Run}/kill?signal=KILL" },
         { "POST", $"{Api}/containers/{Run}/start?detachKeys=a" },
@@ -380,6 +382,17 @@ public sealed class DockerGuardTests
         Assert.Equal(403, (await AskAsync("POST", $"{Api}/images/create?fromImage=node%3A22-alpine", "x")).Status);
         Assert.Equal(403, (await AskAsync("POST", $"{Api}/images/create?fromImage=node%3A22-alpine", null, ("X-Registry-Auth", "e30="))).Status);
         Assert.Equal(403, (await AskAsync("POST", $"{Api}/networks/create", new string(' ', (2 << 20) + 1))).Status);
+    }
+
+    [Theory]
+    [InlineData("""{"\ud800":1}""")]
+    [InlineData("""{"Name":"\udc00"}""")]
+    public async Task A_body_of_text_nobody_can_read_is_refused(string body)
+    {
+        var (status, sent) = await AskAsync("POST", $"{Api}/networks/create", body);
+
+        Assert.Equal(403, status);
+        Assert.Null(sent);
     }
 
     [Fact]

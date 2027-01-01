@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Npgsql;
 using NpgsqlTypes;
 using Orvano.Wire.Ids;
+using Orvano.Wire.Json;
 
 namespace Orvano.Modules.Database.Rows;
 
@@ -41,7 +42,7 @@ internal static partial class RowValues
                     return false;
                 }
 
-                if (HoldsNul(value))
+                if (JsonText.HoldsNull(value))
                 {
                     code = "invalid_value";
                     detail = "A json value cannot hold the character \\u0000; Postgres refuses it.";
@@ -399,14 +400,6 @@ internal static partial class RowValues
         JsonValueKind.Array => 1 + value.EnumerateArray().Select(Depth).DefaultIfEmpty(0).Max(),
         JsonValueKind.Object => 1 + value.EnumerateObject().Select(p => Depth(p.Value)).DefaultIfEmpty(0).Max(),
         _ => 0,
-    };
-
-    private static bool HoldsNul(JsonElement value) => value.ValueKind switch
-    {
-        JsonValueKind.String => value.GetString()!.Contains('\0', StringComparison.Ordinal),
-        JsonValueKind.Array => value.EnumerateArray().Any(HoldsNul),
-        JsonValueKind.Object => value.EnumerateObject().Any(p => p.Name.Contains('\0', StringComparison.Ordinal) || HoldsNul(p.Value)),
-        _ => false,
     };
 
     [GeneratedRegex("^-?(0|[1-9][0-9]*)\\z", RegexOptions.CultureInvariant)]

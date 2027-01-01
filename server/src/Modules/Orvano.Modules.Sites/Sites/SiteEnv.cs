@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Orvano.Infrastructure.Api.Contract;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Json;
 
 namespace Orvano.Modules.Sites.Sites;
 
@@ -35,7 +36,7 @@ internal sealed class SiteEnvVarsConverter : JsonConverter<SiteEnvVars>
 {
     public override SiteEnvVars Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        var value = JsonElement.ParseValue(ref reader);
+        var value = JsonText.ParseValue(ref reader);
         return value.ValueKind == JsonValueKind.Object ? new SiteEnvVars(value) : throw new JsonException("An environment is a JSON object of strings.");
     }
 
@@ -113,6 +114,11 @@ internal static partial class SiteEnv
             if (bytes > MaxValueBytes)
             {
                 return $"{field} has a value of {name} over {MaxValueBytes} bytes.";
+            }
+
+            if (value.Contains('\0', StringComparison.Ordinal))
+            {
+                return $"{field} has a value of {name} with a null character (\\u0000), which no environment holds.";
             }
 
             total += Encoding.UTF8.GetByteCount(name) + bytes;

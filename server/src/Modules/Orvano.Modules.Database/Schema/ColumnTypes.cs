@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Orvano.Modules.Database.Changes;
+using Orvano.Wire.Json;
 
 namespace Orvano.Modules.Database.Schema;
 
@@ -228,7 +229,7 @@ internal static partial class DefaultValues
                     return false;
                 }
 
-                if (HoldsNul(value))
+                if (JsonText.HoldsNull(value))
                 {
                     detail = "A json default cannot hold the character \\u0000; Postgres refuses it.";
                     return false;
@@ -279,21 +280,6 @@ internal static partial class DefaultValues
 
     private static string Checked(string digits) =>
         DecimalText().IsMatch(digits) ? digits : throw new InvalidOperationException("A decimal default reached SQL without passing the decimal rule.");
-
-    private static bool HoldsNul(JsonElement value)
-    {
-        switch (value.ValueKind)
-        {
-            case JsonValueKind.String:
-                return value.GetString()!.Contains('\0', StringComparison.Ordinal);
-            case JsonValueKind.Array:
-                return value.EnumerateArray().Any(HoldsNul);
-            case JsonValueKind.Object:
-                return value.EnumerateObject().Any(p => p.Name.Contains('\0', StringComparison.Ordinal) || HoldsNul(p.Value));
-            default:
-                return false;
-        }
-    }
 
     private static bool NumbersFit(JsonElement value) => value.ValueKind switch
     {
