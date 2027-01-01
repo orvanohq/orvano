@@ -106,6 +106,9 @@ internal sealed partial class BackupRunner(
     TimeProvider time,
     ILogger<BackupRunner> logger)
 {
+    // How often the dump starts again because a project's tables changed just before it read them.
+    private const int DumpTries = 3;
+
     private static readonly string[] RoleOrder = ["storage", "functions", "sites"];
 
     /// <summary>Runs one backup to its end. Answers the row as it ended, or a null row when a queued request was no longer queued.</summary>
@@ -213,10 +216,9 @@ internal sealed partial class BackupRunner(
 
     private async Task<BackupManifest> WriteContentAsync(BackupRequest request, DateTimeOffset createdAt, IBackupWriter writer, BackupKey key, CancellationToken cancellationToken)
     {
-        var settings = options.Value;
         var files = new List<ManifestFile>();
         long skipped = 0;
-        List<ManifestProject> held;
+        (ManifestFile File, List<ManifestProject> Held)? dump = null;
         IReadOnlyList<KeyValuePair<string, string>> migrations;
         StoreFacts facts;
 
@@ -224,35 +226,16 @@ internal sealed partial class BackupRunner(
         await using (handle.ConfigureAwait(false))
         {
             await CheckServerAsync(cancellationToken).ConfigureAwait(false);
-            held = await FingerprintsAsync(request.ProjectId, cancellationToken).ConfigureAwait(false);
             migrations = await platform.NewestMigrationsAsync(cancellationToken).ConfigureAwait(false);
             facts = await store.ReadAsync(cancellationToken).ConfigureAwait(false);
 
-            List<string> arguments = ["--format=custom", "--compress=zstd:3", "--no-password"];
-            if (request.ProjectId is { } projectId)
+            var databaseSize = await DatabaseSizeAsync(cancellationToken).ConfigureAwait(false);
+            for (var attempt = 1; dump is null; attempt++)
             {
-                arguments.AddRange(held.Single().Schemas.Select(schema => $"--schema={schema}"));
-            }
-            else
-            {
-                arguments.Add("--exclude-table-data-and-children=logs.entries");
-
-                // Rights on Postgres's own functions (spec 0101, AC-2) belong to a server, not to its data: startup sets
-                // them, and a dump that carried them would name logins the target may not have.
-                arguments.Add("--exclude-schema=pg_catalog");
+                dump = await DumpAsync(request, writer, key, databaseSize, last: attempt == DumpTries, cancellationToken).ConfigureAwait(false);
             }
 
-            files.Add(await WriteFileAsync(writer, key, BackupManifest.DatabaseFile, "database", await DatabaseSizeAsync(cancellationToken).ConfigureAwait(false), async (output, token) =>
-            {
-                var exit = await tools.RunAsync(settings.PgToolsPath, "pg_dump", arguments, null,
-                    (stdout, t) => stdout.CopyToAsync(output, 1024 * 1024, t), token).ConfigureAwait(false);
-                if (exit != 0)
-                {
-                    LogToolExit(logger, request.Id, "pg_dump", exit);
-                    throw new BackupFailedException(FailureReasons.DumpFailed, $"pg_dump ended with exit code {exit}.");
-                }
-            }, cancellationToken).ConfigureAwait(false));
-
+            files.Add(dump.Value.File);
             if (BackupKinds.IsInstance(request.Kind, request.ProjectId))
             {
                 foreach (var root in roots.OrderBy(r => Array.IndexOf(RoleOrder, r.Role)))
@@ -277,7 +260,7 @@ internal sealed partial class BackupRunner(
 
         return new BackupManifest(BackupManifest.CurrentFormat, request.Id, request.Kind, request.ProjectId, createdAt, time.GetUtcNow(), OrvanoVersion.Current,
             [.. migrations.Select(m => new ManifestMigration(m.Key, m.Value))], key.MasterKeyId, key.WrappedKey, facts.Backend, facts.StoreId,
-            held, files, skipped);
+            dump.Value.Held, files, skipped);
     }
 
     private async Task<HeldLock> TakeFenceAsync(CancellationToken cancellationToken)
@@ -315,6 +298,71 @@ internal sealed partial class BackupRunner(
         await using var command = database.CreateCommand("SELECT pg_database_size(current_database())");
         return (long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
     }
+
+    // The dump with the fingerprints that fit it, or null when a project's tables changed between the two. pg_dump writes
+    // its first byte once it has its snapshot, its locks and the whole catalog, so the fingerprints are read again there,
+    // before anything is stored. The last try keeps what it has: one project that may not restore alone is better than no backup.
+    private async Task<(ManifestFile File, List<ManifestProject> Held)?> DumpAsync(BackupRequest request, IBackupWriter writer, BackupKey key, long expected, bool last,
+        CancellationToken cancellationToken)
+    {
+        var held = await FingerprintsAsync(request.ProjectId, cancellationToken).ConfigureAwait(false);
+        List<string> arguments = ["--format=custom", "--compress=zstd:3", "--no-password"];
+        if (request.ProjectId is { } projectId)
+        {
+            var schemas = held.Single().Schemas;
+            if (schemas.Count == 0)
+            {
+                // With no --schema, pg_dump would dump every project.
+                throw new BackupFailedException(FailureReasons.DumpFailed, $"The project {projectId} has no database any more, so there is nothing to back up.");
+            }
+
+            arguments.AddRange(schemas.Select(schema => $"--schema={schema}"));
+        }
+        else
+        {
+            arguments.Add("--exclude-table-data-and-children=logs.entries");
+
+            // Rights on Postgres's own functions (spec 0101, AC-2) belong to a server, not to its data: startup sets
+            // them, and a dump that carried them would name logins the target may not have.
+            arguments.Add("--exclude-schema=pg_catalog");
+        }
+
+        ManifestFile? file = null;
+        try
+        {
+            var exit = await tools.RunAsync(options.Value.PgToolsPath, "pg_dump", arguments, null, async (stdout, token) =>
+            {
+                var first = new byte[1];
+                var read = await stdout.ReadAsync(first, token).ConfigureAwait(false);
+                if (read > 0 && !last && !Same(held, await FingerprintsAsync(request.ProjectId, token).ConfigureAwait(false)))
+                {
+                    throw new TablesChangedException();
+                }
+
+                file = await WriteFileAsync(writer, key, BackupManifest.DatabaseFile, "database", expected, async (output, t) =>
+                {
+                    await output.WriteAsync(first.AsMemory(0, read), t).ConfigureAwait(false);
+                    await stdout.CopyToAsync(output, 1024 * 1024, t).ConfigureAwait(false);
+                }, token).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
+            if (exit != 0)
+            {
+                LogToolExit(logger, request.Id, "pg_dump", exit);
+                throw new BackupFailedException(FailureReasons.DumpFailed, $"pg_dump ended with exit code {exit}.");
+            }
+        }
+        catch (TablesChangedException)
+        {
+            return null;
+        }
+
+        return (file!, held);
+    }
+
+    private static bool Same(List<ManifestProject> before, List<ManifestProject> after) =>
+        before.Count == after.Count && before.Zip(after).All(pair => pair.First.Id == pair.Second.Id
+            && string.Equals(pair.First.Fingerprint, pair.Second.Fingerprint, StringComparison.Ordinal)
+            && pair.First.Schemas.SequenceEqual(pair.Second.Schemas, StringComparer.Ordinal));
 
     // A project's tenant schemas, prj_<s> and every prj_<s>_<d>, from the catalog lookup a project delete uses (spec 0094, AC-21).
     private async Task<IReadOnlyList<string>> TenantSchemasAsync(ProjectId projectId, CancellationToken cancellationToken)
@@ -424,6 +472,8 @@ internal sealed partial class BackupRunner(
         IOException io when LocalTarget.IsOutOfSpace(io) => FailureReasons.OutOfSpace,
         _ => FailureReasons.Internal,
     };
+
+    private sealed class TablesChangedException : Exception;
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Backup {BackupId} ({Kind}) started")]
     private static partial void LogStarted(ILogger logger, BackupId backupId, string kind);
