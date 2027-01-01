@@ -38,9 +38,9 @@ public sealed class PipelineFaultTests(PostgresFixture postgres) : IClassFixture
         await Task.Delay(TimeSpan.FromSeconds(3), Cancel);
         await SetReadOnlyAsync(owner, readOnly: false);
 
-        // The write below is the test's own: it must not get a pooled connection the switch just cut.
-        factory.Services.GetRequiredService<NpgsqlDataSource>().Clear();
-        await factory.WriteNotesAsync(Cancel, "after");
+        // The write below is the test's own. It can get a pooled connection the switch just cut, so it tries again, as any
+        // client would after a failover.
+        await WriteOnceReachableAsync(factory, "after");
         await PipelineTestHost.WaitUntilAsync(
             () => new[] { ProbeConsumer.ConsumerName, "probe_second", "probe_third" }.All(n => probe.Seen.TryGetValue(n, out var seen) && seen.Any(e => e.Position == 2)),
             Within, "every consumer to see the event written after the outage");
@@ -126,6 +126,22 @@ public sealed class PipelineFaultTests(PostgresFixture postgres) : IClassFixture
         mine.Value = false;
 
         Assert.Equal("2|9", await ScalarAsync<string>(owner, "SELECT attempts || '|' || single_until FROM core.event_cursors WHERE consumer = $1", Cancel, Name));
+    }
+
+    private static async Task WriteOnceReachableAsync(OrvanoAppFactory factory, string note)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await factory.WriteNotesAsync(Cancel, note);
+                return;
+            }
+            catch (NpgsqlException) when (attempt < 20)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100), Cancel);
+            }
+        }
     }
 
     private async Task SetReadOnlyAsync(string owner, bool readOnly)
