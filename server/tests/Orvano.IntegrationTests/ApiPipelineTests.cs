@@ -438,6 +438,21 @@ public sealed class ApiPipelineTests : IAsyncDisposable
         Assert.Equal(0, _factory.Services.GetService(typeof(ProbeCounters)) is ProbeCounters counters ? counters["secret"] : -1);
     }
 
+    // Spec 0045, AC-1: every answer of a tus operation carries the protocol version, one that started as an exception too.
+    [Fact]
+    public async Task A_tus_operation_that_throws_still_answers_with_the_protocol_version()
+    {
+        using var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/storage/photos/uploads");
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer ork_" + new string('2', 48));
+        request.Headers.TryAddWithoutValidation("Tus-Resumable", "1.0.0");
+
+        using var response = await client.SendAsync(request, Cancel);
+
+        await ProblemAsync(response, HttpStatusCode.ServiceUnavailable, "service.unavailable");
+        Assert.Equal("1.0.0", Header(response, "Tus-Resumable"));
+    }
+
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
 
     private static string? Header(HttpResponseMessage response, string name) =>
