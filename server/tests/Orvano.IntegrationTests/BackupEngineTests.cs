@@ -104,6 +104,42 @@ public sealed class BackupEngineTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
+    public async Task A_backup_whose_fence_was_lost_on_the_way_fails_and_keeps_nothing()
+    {
+        var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var _ = host;
+
+        // Ends the connection that holds the fence as soon as it does, as an idle limit or a firewall would.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var cut = Task.Run(async () =>
+        {
+            while (await ScalarAsync<long>(postgres.SuperuserFor(owner), """
+                SELECT count(pg_terminate_backend(pid)) FROM pg_locks
+                WHERE locktype = 'advisory' AND granted AND mode = 'ExclusiveLock' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                  AND ((classid::bigint << 32) | objid::bigint) = hashtextextended('orvano.backups.files', 0)
+                """, stop.Token) == 0)
+            {
+                await Task.Delay(5, stop.Token);
+            }
+        }, stop.Token);
+
+        var id = BackupId.New();
+        BackupOutcome outcome;
+        using (var scope = host.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
+            outcome = await scope.ServiceProvider.GetRequiredService<BackupRunner>()
+                .RunAsync(new BackupRequest(id, BackupKinds.Manual, null, Queued: false, RequestedBy: null), Cancel);
+        }
+
+        stop.CancelAfter(TimeSpan.FromSeconds(5));
+        await cut;
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("fence_busy", outcome.Run!.FailureReason);
+        Assert.False(Directory.Exists(Path.Combine(host.BackupsRoot, id.ToString())));
+    }
+
+    [Fact]
     public async Task A_failing_dump_deletes_what_it_wrote_and_records_the_reason()
     {
         var tools = Path.Combine(Path.GetTempPath(), "orvano-missing-pgtools", Guid.NewGuid().ToString("N"));

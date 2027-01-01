@@ -14,18 +14,18 @@ public sealed class BackupFence(NpgsqlDataSource dataSource) : IBackupFence
     public const string LockName = "orvano.backups.files";
 
     /// <inheritdoc />
-    public Task<IAsyncDisposable?> TryEnterSharedAsync(CancellationToken cancellationToken) =>
-        TryTakeAsync(dataSource, LockName, shared: true, cancellationToken);
+    public async Task<IAsyncDisposable?> TryEnterSharedAsync(CancellationToken cancellationToken) =>
+        await TryTakeAsync(dataSource, LockName, shared: true, cancellationToken).ConfigureAwait(false);
 
     /// <summary>Takes the fence exclusively without waiting; <see langword="null"/> while any delete holds it.</summary>
-    public Task<IAsyncDisposable?> TryEnterExclusiveAsync(CancellationToken cancellationToken) =>
+    public Task<HeldLock?> TryEnterExclusiveAsync(CancellationToken cancellationToken) =>
         TryTakeAsync(dataSource, LockName, shared: false, cancellationToken);
 
     /// <summary>
     /// Takes the session advisory lock <paramref name="name"/> on a connection of its own without waiting. The handle
     /// releases it and closes the connection; a lost connection releases it too.
     /// </summary>
-    public static async Task<IAsyncDisposable?> TryTakeAsync(NpgsqlDataSource dataSource, string name, bool shared, CancellationToken cancellationToken)
+    public static async Task<HeldLock?> TryTakeAsync(NpgsqlDataSource dataSource, string name, bool shared, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
         var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -36,7 +36,7 @@ public sealed class BackupFence(NpgsqlDataSource dataSource) : IBackupFence
             command.Parameters.Add(new NpgsqlParameter { Value = name, NpgsqlDbType = NpgsqlDbType.Text });
             if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true)
             {
-                return new Held(connection, name, shared);
+                return new HeldLock(connection, name, shared);
             }
         }
         catch
@@ -48,34 +48,64 @@ public sealed class BackupFence(NpgsqlDataSource dataSource) : IBackupFence
         await connection.DisposeAsync().ConfigureAwait(false);
         return null;
     }
+}
 
-    private sealed class Held(NpgsqlConnection connection, string name, bool shared) : IAsyncDisposable
+/// <summary>A session advisory lock and the connection it lives on. Disposing it releases both.</summary>
+public sealed class HeldLock : IAsyncDisposable
+{
+    private readonly NpgsqlConnection _connection;
+    private readonly string _name;
+    private readonly bool _shared;
+    private int _released;
+
+    internal HeldLock(NpgsqlConnection connection, string name, bool shared)
     {
-        private int _released;
+        _connection = connection;
+        _name = name;
+        _shared = shared;
+    }
 
-        public async ValueTask DisposeAsync()
+    /// <summary>
+    /// Whether the lock was held all the time until now: it lives as long as its connection, which never connects again on
+    /// its own, so one answer on it proves it.
+    /// </summary>
+    public async Task<bool> IsHeldAsync(CancellationToken cancellationToken)
+    {
+        try
         {
-            if (Interlocked.Exchange(ref _released, 1) == 1)
-            {
-                return;
-            }
+            await using var command = new NpgsqlCommand("SELECT 1", _connection);
+            await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
-            try
-            {
-                await using var command = new NpgsqlCommand(
-                    shared ? "SELECT pg_advisory_unlock_shared(hashtextextended($1, 0))" : "SELECT pg_advisory_unlock(hashtextextended($1, 0))", connection);
-                command.Parameters.Add(new NpgsqlParameter { Value = name, NpgsqlDbType = NpgsqlDbType.Text });
-                await command.ExecuteScalarAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException)
-            {
-                // A broken connection already released its locks; clearing the pool drops it.
-                NpgsqlConnection.ClearPool(connection);
-            }
-            finally
-            {
-                await connection.DisposeAsync().ConfigureAwait(false);
-            }
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _released, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var command = new NpgsqlCommand(
+                _shared ? "SELECT pg_advisory_unlock_shared(hashtextextended($1, 0))" : "SELECT pg_advisory_unlock(hashtextextended($1, 0))", _connection);
+            command.Parameters.Add(new NpgsqlParameter { Value = _name, NpgsqlDbType = NpgsqlDbType.Text });
+            await command.ExecuteScalarAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException)
+        {
+            // A broken connection already released its locks; clearing the pool drops it.
+            NpgsqlConnection.ClearPool(_connection);
+        }
+        finally
+        {
+            await _connection.DisposeAsync().ConfigureAwait(false);
         }
     }
 }
