@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.SecretsTestHelpers;
@@ -179,6 +180,45 @@ public sealed class MasterKeyRotationTests(PostgresFixture postgres) : IClassFix
         Assert.Contains(host.Logs.Entries, e => e.Level == LogLevel.Error && e.Message == $"Master key rotation finished with 1 damaged data keys: {damaged:D}. Keep the previous master keys until they are dealt with.");
         Assert.Contains(host.Logs.Entries, e => e.Level == LogLevel.Error && e.Message.StartsWith($"Data key {damaged} could not be rewrapped", StringComparison.Ordinal));
         Assert.Equal($"value of {seeded[1].Scope}", await host.UnprotectAsync(seeded[1].Scope, seeded[1].Bytes));
+    }
+
+    [Fact]
+    public async Task A_locked_row_is_retried_even_when_a_damaged_one_was_deleted_meanwhile()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        var superuser = postgres.SuperuserFor(owner);
+        var (a, b) = (OrvanoAppFactory.NewMasterKey(), OrvanoAppFactory.NewMasterKey());
+        await SeedAsync(owner, a);
+        var ids = (await ColumnAsync(superuser, "SELECT id::text FROM core.data_keys ORDER BY id", Cancel)).Select(id => Guid.Parse(id!)).ToList();
+        var (damaged, locked) = (ids[0], ids[^1]);
+        await ExecuteAsync(superuser, "UPDATE core.data_keys SET wrapped_key = set_byte(wrapped_key, 40, get_byte(wrapped_key, 40) # 1) WHERE id = $1", Cancel, damaged);
+
+        await using var host = await PipelineTestHost.Create(owner, settings: Rotating(b, a)).StartAsync(Cancel);
+        var batches = 0;
+        host.Services.GetRequiredService<RewrapJobHooks>().AfterBatch = async (_, ct) =>
+        {
+            if (batches++ == 0)
+            {
+                await ExecuteAsync(superuser, "DELETE FROM core.data_keys WHERE id = $1", ct, damaged);
+            }
+        };
+
+        await using (var other = new NpgsqlConnection(superuser))
+        {
+            await other.OpenAsync(Cancel);
+            await using var transaction = await other.BeginTransactionAsync(Cancel);
+            await using var hold = new NpgsqlCommand("SELECT 1 FROM core.data_keys WHERE id = $1 FOR UPDATE", other, transaction);
+            hold.Parameters.Add(new NpgsqlParameter { Value = locked });
+            await hold.ExecuteScalarAsync(Cancel);
+            await host.Jobs().RunJobsOnceAsync(Cancel);
+            await transaction.RollbackAsync(Cancel);
+        }
+
+        // The job waits for its next try, and that one finishes the row.
+        Assert.Equal("queued", await ScalarAsync<string>(superuser, "SELECT state FROM core.jobs WHERE kind = 'secrets.rewrap'", Cancel));
+        await ExecuteAsync(superuser, "UPDATE core.jobs SET run_at = now() - interval '1 second' WHERE kind = 'secrets.rewrap'", Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Equal(0L, await ScalarAsync<long>(superuser, "SELECT count(*) FROM core.data_keys WHERE master_key_id <> $1", Cancel, IdOf(b)));
     }
 
     // Records the Orvano.Secrets instruments: "name:tag:tag" per measurement, and "name=value" for the gauge.
