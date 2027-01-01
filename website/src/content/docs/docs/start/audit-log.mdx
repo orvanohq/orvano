@@ -31,7 +31,7 @@ The examples use `https://orvano.example.com`. Put your own server's address in 
 }
 ```
 
-- **`actor`** says who made the change. Its `type` is `account` (a person in the console), `api_key`, `agent`, `user` (an end user of a project), `system` (Orvano itself, such as a scheduled job) or `anonymous` (nobody identified, such as a failed sign in). `system` and `anonymous` have no `id` or `name`.
+- **`actor`** says who made the change. Its `type` is `account` (a person in the console), `api_key`, `agent`, `function` (one of a project's functions, calling with its own key), `user` (an end user of a project), `system` (Orvano itself, such as a scheduled job) or `anonymous` (nobody identified, such as a failed sign in). `system` and `anonymous` have no `id` or `name`.
 - **`actor.name`** is the name the actor had at the time. It stays on the event after a member is removed or a key is gone.
 - **`action`** is the event type, such as `api_key.created`.
 - **`project_id`** stays on the event after the project is deleted, so you can still find its history.
@@ -54,7 +54,7 @@ Only **admins** read the audit log: on the **Audit log** page of the console, an
 | --------------------------------- | -------------------------------- | ----------------------------------------------------------------------------- |
 | `project_id`                      | `prj_01jf8k2m4q0000000000000000` | Events of one project, deleted or not                                         |
 | `actor_type`                      | `api_key`                        | Events made by one kind of actor                                              |
-| `actor_id`                        | `acc_01jf8k2m4q0000000000000000` | Events made by one account, user, key or agent                                |
+| `actor_id`                        | `acc_01jf8k2m4q0000000000000000` | Events made by one account, user, key, agent or function                      |
 | `action`                          | `api_key.created` or `api_key.*` | One action, or every action that starts with the parts before `.*`            |
 | `target_type`, `target_id`        | `project`, `prj_01jf8k…`         | Events about one kind of thing, or one thing. `target_id` needs `target_type` |
 | `occurred_from`, `occurred_until` | `2026-12-01T00:00:00Z`           | From is included, until is not. RFC 3339 with an offset                       |

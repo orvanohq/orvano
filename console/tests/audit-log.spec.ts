@@ -12,6 +12,7 @@ import {
   type ApiMock,
 } from "./fixtures";
 import { hydrated, path } from "./helpers";
+import { actorTypeOfId, parseFilters } from "../src/audit-log/filters";
 
 const list = "GET /v1/audit_events";
 
@@ -218,6 +219,53 @@ test.describe("audit log as an admin", () => {
     expect(listQueries(api).at(-1)).toContain(
       "request_id=req_01jf8k2m4q0000000000000000",
     );
+  });
+
+  test("a function's ID is a good actor ID, of the function kind only", () => {
+    const id = "fnc_01jf8k2m4q0000000000000000";
+    const errorsOf = (query: string) =>
+      parseFilters(new URLSearchParams(query)).errors;
+
+    expect(actorTypeOfId(id)).toBe("function");
+    expect(errorsOf(`actor_id=${id}`)).toEqual({});
+    expect(errorsOf(`actor_type=function&actor_id=${id}`)).toEqual({});
+    expect(errorsOf(`actor_type=agent&actor_id=${id}`)).toEqual({
+      actor_id: "This ID belongs to another kind of actor.",
+    });
+    expect(errorsOf("actor_id=run_01jf8k2m4q0000000000000000")).toEqual({
+      actor_id:
+        "Use an account, user, API key, agent or function ID (acc_, usr_, key_, agt_ or fnc_).",
+    });
+  });
+
+  test("a function's changes show its name and filter by type and by ID", async ({
+    page,
+    api,
+  }) => {
+    const id = "fnc_01jf8k2m4q0000000000000000";
+    api.set(list, {
+      status: 200,
+      body: listPage([
+        event(1, {
+          action: "user.updated",
+          actor: { type: "function", id, name: "welcome" },
+        }),
+      ]),
+    });
+    await open(page);
+    await expect(
+      page.getByRole("row").filter({ hasText: "user.updated" }),
+    ).toContainText("Functionwelcome");
+
+    await page.getByRole("combobox", { name: "Actor type" }).click();
+    await page.getByRole("option", { name: "Function" }).click();
+    await expect
+      .poll(() => listQueries(api).at(-1))
+      .toBe("actor_type=function");
+
+    await page.getByRole("link", { name: "user.updated" }).click();
+    await page.getByRole("button", { name: "Filter by this actor" }).click();
+    await expect.poll(() => listQueries(api).at(-1)).toBe(`actor_id=${id}`);
   });
 
   test("a custom range is sent as UTC with Z", async ({ page, api }) => {
