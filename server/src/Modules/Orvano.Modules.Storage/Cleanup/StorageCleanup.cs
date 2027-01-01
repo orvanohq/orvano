@@ -167,6 +167,15 @@ internal sealed class StorageProjectsConsumer(IJobQueue queue) : IEventConsumer
 internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, IBlobStore blobs, TransformCache cache, IBackupFence fence, ILogger<ForgetProjectJob> logger)
     : IJobHandler<StorageProjectRef>
 {
+    /// <summary>The most rows one transaction deletes.</summary>
+    public const int BatchSize = 10_000;
+
+    private const string DeleteFiles = "DELETE FROM storage.files WHERE id IN (SELECT id FROM storage.files WHERE project_id = $1 LIMIT $2)";
+
+    private const string DeleteUploads = "DELETE FROM storage.uploads WHERE id IN (SELECT id FROM storage.uploads WHERE project_id = $1 LIMIT $2)";
+
+    private const string DeleteBuckets = "DELETE FROM storage.buckets WHERE id IN (SELECT id FROM storage.buckets WHERE project_id = $1 LIMIT $2)";
+
     public async Task HandleAsync(JobContext<StorageProjectRef> job, CancellationToken cancellationToken)
     {
         // Spec 0092, AC-5: no file bytes are deleted while a backup holds the fence; the job comes back in 5 minutes.
@@ -182,37 +191,43 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, IBlobS
         ArgumentNullException.ThrowIfNull(job);
         var projectId = job.Payload.ProjectId;
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await StorageSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        int files;
-        await using (var delete = new NpgsqlCommand("DELETE FROM storage.files WHERE project_id = $1", connection, transaction))
-        {
-            delete.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
-            files = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
 
-        // Spec 0045, AC-18: the project's resumable uploads, whose bytes leave with the project's folder.
-        await using (var delete = new NpgsqlCommand("DELETE FROM storage.uploads WHERE project_id = $1", connection, transaction))
-        {
-            delete.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
-            await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        int buckets;
-        await using (var delete = new NpgsqlCommand("DELETE FROM storage.buckets WHERE project_id = $1", connection, transaction))
-        {
-            delete.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
-            buckets = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        // Small transactions, so a project with millions of files never holds one long delete. A stop at any point leaves
+        // rows the next run deletes, and the folder goes last, when no row names a file in it. The uploads' bytes leave
+        // with the folder too (spec 0045, AC-18).
+        var files = await DeleteAllAsync(connection, projectId, DeleteFiles, cancellationToken).ConfigureAwait(false);
+        await DeleteAllAsync(connection, projectId, DeleteUploads, cancellationToken).ConfigureAwait(false);
+        var buckets = await DeleteAllAsync(connection, projectId, DeleteBuckets, cancellationToken).ConfigureAwait(false);
         await blobs.DeletePrefixAsync(BucketPrefix.Of(projectId), cancellationToken).ConfigureAwait(false);
         cache.DeletePrefix(BucketPrefix.Of(projectId));
         LogForgot(logger, projectId, buckets, files);
     }
 
+    private static async Task<long> DeleteAllAsync(NpgsqlConnection connection, ProjectId projectId, string batch, CancellationToken cancellationToken)
+    {
+        var total = 0L;
+        int deleted;
+        do
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await StorageSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+            await using (var delete = new NpgsqlCommand(batch, connection, transaction))
+            {
+                delete.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+                delete.Parameters.Add(new NpgsqlParameter { Value = BatchSize, NpgsqlDbType = NpgsqlDbType.Integer });
+                deleted = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            total += deleted;
+        }
+        while (deleted == BatchSize);
+
+        return total;
+    }
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Forgot project {ProjectId}: {Buckets} buckets and {Files} files")]
-    private static partial void LogForgot(ILogger logger, ProjectId projectId, int buckets, int files);
+    private static partial void LogForgot(ILogger logger, ProjectId projectId, long buckets, long files);
 }
 
 /// <summary>
