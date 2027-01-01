@@ -2,12 +2,15 @@ using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orvano.Infrastructure.Executor;
+using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Backups.Engine;
+using Orvano.Modules.Backups.Jobs;
 using Orvano.Modules.Backups.Persistence;
 using Orvano.Wire;
 using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.AuthTestSupport;
+using static Orvano.IntegrationTests.DbTestSupport;
 using static Orvano.IntegrationTests.FunctionsTestSupport;
 using static Orvano.IntegrationTests.GitHubTestSupport;
 using static Orvano.IntegrationTests.SitesTestSupport;
@@ -135,6 +138,46 @@ public sealed class UnclearCommitTests(PostgresFixture postgres, GitHubStubFixtu
         Assert.Equal(commits, File.Exists(Path.Combine(run.Host.BackupsRoot, id.ToString(), BackupManifest.FileName)));
         Assert.Equal(["backup.started", commits ? "backup.succeeded" : "backup.failed"],
             await ColumnAsync(run.Owner, "SELECT type FROM core.outbox_events WHERE type LIKE 'backup.%' ORDER BY seq", Cancel));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_project_restore_whose_success_gets_no_answer_says_what_happened_to_the_rows(bool commits)
+    {
+        await using var run = await StartAsync();
+        var (project, key) = await run.Client.RowsProjectAsync(run.Admin, CreateTable("notes"), AddColumn("notes", "body", "text"));
+        await run.Client.InsertAsync(key, project, "notes", new { body = "backed up" });
+        await ExecuteAsync(postgres.SuperuserConnectionString,
+            $"GRANT SET ON PARAMETER session_replication_role TO \"{new Npgsql.NpgsqlConnectionStringBuilder(run.Owner).Username}\"", Cancel);
+        var projectId = ProjectId.Parse(project, null);
+        var backup = BackupId.New();
+        using (var scope = run.Host.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
+            Assert.True((await scope.ServiceProvider.GetRequiredService<BackupRunner>()
+                .RunAsync(new BackupRequest(backup, BackupKinds.Project, projectId, Queued: false, RequestedBy: null), Cancel)).Succeeded);
+        }
+
+        var schema = Orvano.Infrastructure.Database.ProjectSchema.SchemaName(projectId, DatabaseId.DefaultOf(projectId));
+        await ExecuteAsync(run.Owner, $"UPDATE \"{schema}\".notes SET body = 'later'", Cancel);
+        var restore = RestoreId.New();
+        await ExecuteAsync(run.Owner, "INSERT INTO backups.restores (id, project_id, backup_id, status, requested_by, created_at) VALUES ($1, $2, $3, 'queued', $4, now())", Cancel,
+            restore.Value, projectId.Value, backup.Value, Guid.NewGuid());
+        run.Breaker.Arm("UPDATE backups.restores SET status = 'succeeded'", commits);
+
+        await using (var scope = run.Host.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
+            await ActivatorUtilities.CreateInstance<RestoreProjectJob>(scope.ServiceProvider)
+                .HandleAsync(new JobContext<RestoreProject>(JobId.New(), new RestoreProject(restore), 1, null, null, DateTimeOffset.UtcNow), Cancel);
+        }
+
+        Assert.Equal(1, run.Breaker.Broken);
+        Assert.Equal([commits ? "backed up" : "later"], await ColumnAsync(run.Owner, $"SELECT body FROM \"{schema}\".notes", Cancel));
+        Assert.Equal(commits ? "succeeded" : "failed", await ScalarAsync<string>(run.Owner, "SELECT status FROM backups.restores", Cancel));
+        Assert.Equal(["db_restore.started", commits ? "db_restore.succeeded" : "db_restore.failed"],
+            await ColumnAsync(run.Owner, "SELECT type FROM core.outbox_events WHERE type LIKE 'db_restore.%' ORDER BY seq", Cancel));
     }
 
     private async Task<Run> StartAsync(IReadOnlyDictionary<string, string>? settings = null)
