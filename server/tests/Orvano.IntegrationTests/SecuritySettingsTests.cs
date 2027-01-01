@@ -163,6 +163,39 @@ public sealed class SecuritySettingsTests(PostgresFixture postgres) : IClassFixt
     }
 
     [Fact]
+    public async Task Resetting_an_override_that_equals_the_default_removes_it_and_writes_one_event()
+    {
+        var (host, owner, admin) = await StartAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+
+        // Each override below holds its default's value, stored beside a real change.
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, Path, admin, project, new
+        {
+            limits = new { email_per_ip = new { max = 20, window_seconds = 3600 } },
+            password_min_length = 8,
+            breached_password_check = false,
+        }), Cancel), HttpStatusCode.OK, Cancel);
+
+        var body = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, Path, admin, project, new { limits = new { email_per_ip = (object?)null }, password_min_length = (int?)null }), Cancel),
+            HttpStatusCode.OK, Cancel);
+
+        Assert.True(body.GetProperty("limits").GetProperty("email_per_ip").GetProperty("is_default").GetBoolean());
+        Assert.True(body.GetProperty("password_min_length").GetProperty("is_default").GetBoolean());
+        Assert.Equal("""{"breached_password_check": false}""", await ScalarAsync<string>(owner, "SELECT overrides::text FROM auth.security_settings", Cancel));
+        var payloads = await ColumnAsync(owner, "SELECT payload::text FROM core.outbox_events WHERE type = 'security_settings.updated' ORDER BY occurred_at", Cancel);
+        Assert.Equal(2, payloads.Count);
+        var payload = JsonDocument.Parse(payloads[1]).RootElement;
+        Assert.Equal(["email_per_ip", "password_min_length"], payload.GetProperty("changed").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal((8, 8), (payload.GetProperty("before").GetProperty("password_min_length").GetInt32(), payload.GetProperty("after").GetProperty("password_min_length").GetInt32()));
+
+        // Resetting what is already the default changes nothing and writes nothing.
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, Path, admin, project, new { password_min_length = (int?)null }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'security_settings.updated'", Cancel));
+    }
+
+    [Fact]
     public async Task The_breach_check_shows_unavailable_while_the_instance_check_is_off()
     {
         var (host, _, admin) = await StartAsync();

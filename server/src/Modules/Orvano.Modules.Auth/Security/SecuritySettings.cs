@@ -265,7 +265,10 @@ internal sealed record SecuritySettings(
         return fields;
     }
 
-    /// <summary>The names of the settings whose effective value differs between two settings.</summary>
+    /// <summary>
+    /// The names of the settings whose effective value differs between two settings, or whose override went away: one that
+    /// held the default's value changes nothing today, but from then on the project follows the default.
+    /// </summary>
     public static IReadOnlyList<string> Changed(SecuritySettings before, SecuritySettings after)
     {
         ArgumentNullException.ThrowIfNull(before);
@@ -275,7 +278,7 @@ internal sealed record SecuritySettings(
         var changed = new List<string>();
         for (var i = 0; i < old.Count; i++)
         {
-            if (!Same(old[i].Value, now[i].Value))
+            if (!Same(old[i].Value, now[i].Value) || (!before.IsDefault(old[i].Name) && after.IsDefault(old[i].Name)))
             {
                 changed.Add(old[i].Name);
             }
@@ -283,6 +286,14 @@ internal sealed record SecuritySettings(
 
         return changed;
     }
+
+    private bool IsDefault(string name) => name switch
+    {
+        "sign_in_lock" => SignInLock.IsDefault,
+        "password_min_length" => PasswordMinLengthIsDefault,
+        "breached_password_check" => BreachedPasswordCheckIsDefault,
+        _ => Limits[name].IsDefault,
+    };
 
     private static bool Same(object? a, object? b) =>
         a is JsonNode left && b is JsonNode right ? JsonNode.DeepEquals(left, right) : Equals(a, b);

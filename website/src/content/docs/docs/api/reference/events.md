@@ -303,7 +303,7 @@ You meet these names in four places:
 
 | Type | When | Payload fields |
 | --- | --- | --- |
-| `security_settings.updated` | Sent when a member changes the project's auth limits, failed sign in lock or password rules on the console's Auth Security page, including a reset to the instance default. Only the settings whose effective value changed are named, with their values before and after. | `project_id`, `changed`, `before`, `after` |
+| `security_settings.updated` | Sent when a member changes the project's auth limits, failed sign in lock or password rules on the console's Auth Security page, including a reset to the instance default. Only the settings whose effective value changed or whose own value was reset are named, with their values before and after (equal when the value reset was the default's). | `project_id`, `changed`, `before`, `after` |
 
 ## sign_in_methods
 
