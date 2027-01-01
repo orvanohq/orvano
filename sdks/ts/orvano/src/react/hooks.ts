@@ -82,6 +82,47 @@ function release(realtime: OrvanoRealtime, key: string): void {
   }, 0);
 }
 
+/** The states the hooks of one room track, newest last, and whose state the room shows. */
+type RoomStates = {
+  readonly states: Map<object, Readonly<Record<string, unknown>>>;
+  shown: object | null;
+};
+
+const roomStates = new WeakMap<PresenceChannel, RoomStates>();
+
+/** Shows `state` in the room for the hook `owner`. The hooks of one room share its one state: the last one wins. */
+function show(
+  handle: PresenceChannel,
+  owner: object,
+  state: Readonly<Record<string, unknown>>,
+): void {
+  handle.track(state);
+  let room = roomStates.get(handle);
+  if (room === undefined) {
+    room = { states: new Map(), shown: null };
+    roomStates.set(handle, room);
+  }
+  room.states.delete(owner);
+  room.states.set(owner, state);
+  room.shown = owner;
+}
+
+/** Forgets the state of `owner`. When the room showed it, another hook's takes its place, or the room is left. */
+function withdraw(handle: PresenceChannel, owner: object): void {
+  const room = roomStates.get(handle);
+  room?.states.delete(owner);
+  if (room?.shown !== owner) {
+    return;
+  }
+  room.shown = null;
+  const next = [...room.states].at(-1);
+  if (next === undefined) {
+    handle.untrack();
+  } else {
+    show(handle, ...next);
+  }
+}
+
 /** The filter as JSON with its keys sorted, so `{ a, b }` and `{ b, a }` name the same channel. */
 function filterKey(filter: ChannelFilter | undefined): string {
   if (filter === undefined) {
@@ -198,6 +239,8 @@ export function usePresence(
   const [members, setMembers] = useState<readonly PresenceMember[]>([]);
   const [opened, setOpened] = useState<OpenRoom | null>(null);
   const key = `presence|${room}`;
+  // The room this hook is in, and the hook's identity among the hooks of that room.
+  const current = useRef<PresenceChannel | null>(null);
 
   useEffect(() => {
     if (!enabled || realtime === null || realtime === undefined) {
@@ -213,6 +256,7 @@ export function usePresence(
     sync();
     setMembers(handle.members);
     setOpened({ handle, realtime, key });
+    current.current = handle;
     const offs = [
       handle.on("change", (change) => {
         setMembers(change.members);
@@ -225,7 +269,14 @@ export function usePresence(
         off();
       }
       setOpened(null);
+      current.current = null;
       release(realtime, key);
+      // As late as the close, so a remount keeps its state; only matters when another component holds the room.
+      setTimeout(() => {
+        if (current.current !== handle) {
+          withdraw(handle, current);
+        }
+      }, 0);
     };
   }, [realtime, room, key, enabled]);
 
@@ -240,14 +291,17 @@ export function usePresence(
   const handle =
     opened?.realtime === realtime && opened?.key === key ? opened.handle : null;
   useEffect(() => {
-    if (handle === null || tracked === undefined) {
+    if (handle === null) {
       return;
     }
-    const current = stateRef.current;
-    if (current === null || current === undefined) {
+    const latest = stateRef.current;
+    if (latest === undefined) {
+      withdraw(handle, current);
+    } else if (latest === null) {
+      roomStates.delete(handle);
       handle.untrack();
     } else {
-      handle.track(current);
+      show(handle, current, latest);
     }
   }, [handle, tracked, stateRef]);
 
