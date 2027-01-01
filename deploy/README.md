@@ -102,7 +102,7 @@ All of them live in `deploy/.env`, which git ignores. The ones you are most like
 |---|---|---|
 | `POSTGRES_PASSWORD` | yes | The password of the bundled Postgres. Letters and digits only, because it goes inside a connection string |
 | `ORVANO_EXECUTOR_TOKEN` | yes | The secret `orvano` and the executor share, 32 characters or more: `openssl rand -base64 32` |
-| `ORVANO_VERSION` | yes | The image tag to run, such as `0.3.0-beta.2`. `.env.example` in a clone carries `0.3.0-dev` (an image you build yourself); the release bundle carries its own version |
+| `ORVANO_VERSION` | yes | The image tag to run, such as `0.3.0-beta.3`. `.env.example` in a clone carries `0.3.0-dev` (an image you build yourself); the release bundle carries its own version |
 | `ORVANO_DOMAIN` | no | The domain Caddy serves. Default `localhost` |
 | `ORVANO_CONSOLE_DOMAIN` | no | A domain of its own for the console, such as `console.example.com`. Empty keeps the console on `ORVANO_DOMAIN`. See [The console's own address](https://orvano.dev/docs/operate/console-address/) |
 | `ORVANO_CONSOLE_URL` | no | The console's full address, when it is not `https://` and `ORVANO_CONSOLE_DOMAIN` (your own proxy on another port) |
