@@ -262,16 +262,17 @@ internal sealed class SiteInvoker(
                 new SandboxSiteHead(status, headers, coldStart, naming.SandboxId(container.Name)), SandboxJsonContext.Default.SandboxSiteHead);
             try
             {
-                await context.Response.Body.WriteAsync(line, aborted);
-                await context.Response.Body.WriteAsync("\n"u8.ToArray(), aborted);
-                await context.Response.Body.FlushAsync(aborted);
+                // A caller that reads slowly holds the instance no longer than the request may last in all.
+                await context.Response.Body.WriteAsync(line, whole.Token);
+                await context.Response.Body.WriteAsync("\n"u8.ToArray(), whole.Token);
+                await context.Response.Body.FlushAsync(whole.Token);
                 await using var body = await response.Content.ReadAsStreamAsync(whole.Token);
                 var buffer = new byte[16 * 1024];
                 int read;
                 while ((read = await body.ReadAsync(buffer, whole.Token)) > 0)
                 {
-                    await context.Response.Body.WriteAsync(buffer.AsMemory(0, read), aborted);
-                    await context.Response.Body.FlushAsync(aborted);
+                    await context.Response.Body.WriteAsync(buffer.AsMemory(0, read), whole.Token);
+                    await context.Response.Body.FlushAsync(whole.Token);
                 }
 
                 Finish(request, container, "ok", watch, coldStart);
