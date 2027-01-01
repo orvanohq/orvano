@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Npgsql;
 using static Orvano.IntegrationTests.ApiTestHost;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.DomainsTestSupport;
@@ -276,5 +277,126 @@ public sealed class DomainTests(PostgresFixture postgres) : IClassFixture<Postgr
         Assert.Equal("verified", (await JsonAsync(await client.SendAsync(Domains(HttpMethod.Get, "/shop.example.test", admin, first), Cancel),
             HttpStatusCode.OK, Cancel)).GetProperty("status").GetString());
         Assert.Equal(["domain.created", "domain.verified"], await DomainOutboxAsync(owner, first));
+    }
+
+    [Fact]
+    public async Task A_slow_lookup_never_undoes_a_newer_check()
+    {
+        var dns = new FakeDomainDns();
+        var (host, owner, admin) = await StartWithDomainsAsync(postgres, dns);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Slow", Cancel);
+        var added = await client.AddDomainAsync(admin, project, "shop.example.test");
+
+        // The first verify asks before the record is there, and its answer comes back after a second verify found the record.
+        var hold = dns.HoldNext("shop.example.test");
+        var slow = client.VerifyDomainAsync(admin, project, "shop.example.test");
+        await hold.Reached;
+        dns.PublishFor(added);
+        Assert.Equal("verified", (await client.VerifyDomainAsync(admin, project, "shop.example.test")).GetProperty("status").GetString());
+        hold.Release();
+
+        var late = await slow;
+        Assert.Equal("verified", late.GetProperty("status").GetString());
+        Assert.Equal("verified", late.GetProperty("verification").GetProperty("result").GetString());
+        Assert.Equal(JsonValueKind.Null, late.GetProperty("verification").GetProperty("failing_since").ValueKind);
+        var now = await JsonAsync(await client.SendAsync(Domains(HttpMethod.Get, "/shop.example.test", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("verified", now.GetProperty("verification").GetProperty("result").GetString());
+        Assert.Equal(["domain.created", "domain.verified"], await DomainOutboxAsync(owner, project));
+    }
+
+    [Fact]
+    public async Task A_release_whose_lookup_is_older_than_the_holders_last_check_changes_nothing()
+    {
+        var dns = new FakeDomainDns();
+        var (host, owner, admin) = await StartWithDomainsAsync(postgres, dns);
+        await using var _h = host;
+        using var client = host.Client();
+        var first = await client.CreateProjectIdAsync(admin, "First", Cancel);
+        var second = await client.CreateProjectIdAsync(admin, "Second", Cancel);
+        var holder = await client.AddDomainAsync(admin, first, "shop.example.test");
+        dns.PublishFor(holder);
+        await client.VerifyDomainAsync(admin, first, "shop.example.test");
+        dns.PublishFor(await client.AddDomainAsync(admin, second, "shop.example.test"));
+        Assert.Equal("held_elsewhere", (await client.VerifyDomainAsync(admin, second, "shop.example.test"))
+            .GetProperty("verification").GetProperty("result").GetString());
+
+        // The release misses the holder's record, which is back and checked again before the answer arrives.
+        var hold = dns.HoldNext("shop.example.test");
+        var release = host.RunDueJobsAsync();
+        await hold.Reached;
+        dns.PublishFor(holder);
+        await host.ExpireVerifyCooldownAsync(owner, first);
+        Assert.Equal("verified", (await client.VerifyDomainAsync(admin, first, "shop.example.test")).GetProperty("verification").GetProperty("result").GetString());
+        hold.Release();
+        await release;
+
+        var after = await JsonAsync(await client.SendAsync(Domains(HttpMethod.Get, "/shop.example.test", admin, first), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("verified", after.GetProperty("status").GetString());
+        Assert.Equal(["domain.created", "domain.verified"], await DomainOutboxAsync(owner, first));
+    }
+
+    [Fact]
+    public async Task An_attach_waits_for_its_site_before_it_locks_the_domain_as_a_site_delete_does()
+    {
+        var (host, owner, admin) = await StartWithDomainsAsync(postgres, new FakeDomainDns());
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Order", Cancel);
+        await client.CreateSiteAsync(admin, project);
+        await client.AddDomainAsync(admin, project, "shop.example.test");
+
+        var superuser = postgres.SuperuserFor(owner);
+        await using var delete = new NpgsqlConnection(superuser);
+        await delete.OpenAsync(Cancel);
+        await using var transaction = await delete.BeginTransactionAsync(Cancel);
+        await using (var site = new NpgsqlCommand("SELECT id FROM sites.sites WHERE name = 'blog' FOR UPDATE", delete, transaction))
+        {
+            Assert.NotNull(await site.ExecuteScalarAsync(Cancel));
+        }
+
+        var attach = client.SendAsync(Domains(HttpMethod.Patch, "/shop.example.test", admin, project, new { target = new { site = "blog" } }), Cancel);
+        for (var i = 0; await ScalarAsync<long>(superuser,
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()", Cancel) == 0; i++)
+        {
+            Assert.True(i < 400, "The attach never waited on the site row.");
+            await Task.Delay(25, Cancel);
+        }
+
+        // A site delete holds the site and takes its domains next: the waiting attach must not hold one already.
+        await using (var domain = new NpgsqlCommand("SELECT id FROM sites.domains WHERE domain = 'shop.example.test' FOR UPDATE NOWAIT", delete, transaction))
+        {
+            Assert.NotNull(await domain.ExecuteScalarAsync(Cancel));
+        }
+
+        await transaction.CommitAsync(Cancel);
+        var attached = await JsonAsync(await attach, HttpStatusCode.OK, Cancel);
+        Assert.Equal("blog", attached.GetProperty("target").GetProperty("site").GetString());
+    }
+
+    [Fact]
+    public async Task A_name_whose_txt_record_name_would_not_fit_dns_is_refused_and_one_added_before_can_still_be_deleted()
+    {
+        var (host, owner, admin) = await StartWithDomainsAsync(postgres, new FakeDomainDns());
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Long", Cancel);
+        var label = new string('a', 59);
+        var tooLong = $"{label}.{label}.{label}.{new string('b', 43)}.example.test";
+        var longest = $"{label}.{label}.{label}.{new string('b', 42)}.example.test";
+        Assert.Equal((236, 235), (tooLong.Length, longest.Length));
+
+        var refused = await ProblemAsync(await client.SendAsync(Domains(HttpMethod.Post, "", admin, project, new { domain = tooLong }), Cancel),
+            HttpStatusCode.UnprocessableEntity, "domain.invalid");
+        Assert.Contains("235", refused.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        var added = await client.AddDomainAsync(admin, project, longest);
+        Assert.Equal(253, added.GetProperty("verification").GetProperty("record_name").GetString()!.Length);
+
+        // A name an older version took stays readable and deletable.
+        await ExecuteAsync(postgres.SuperuserFor(owner), "UPDATE sites.domains SET domain = $1", Cancel, tooLong);
+        await JsonAsync(await client.SendAsync(Domains(HttpMethod.Get, "/" + tooLong, admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        using var deleted = await client.SendAsync(Domains(HttpMethod.Delete, "/" + tooLong, admin, project), Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
     }
 }

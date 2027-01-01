@@ -131,8 +131,8 @@ internal sealed partial class DomainCheckJob(NpgsqlDataSource database, DomainCh
         await SitesSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         var locked = await DomainStore.FindByIdAsync(connection, transaction, projectId, id, cancellationToken, "FOR UPDATE").ConfigureAwait(false);
 
-        // A verify on another request checked it meanwhile: it is no longer due.
-        if (locked is null || locked.NextCheckAt is not { } next || next > now || locked.Token != row.Token)
+        // A verify on another request checked it meanwhile: it is no longer due, or this lookup is the older one.
+        if (locked is null || locked.NextCheckAt is not { } next || next > now || locked.Token != row.Token || locked.CheckedAt != row.CheckedAt)
         {
             return false;
         }
@@ -182,7 +182,9 @@ internal sealed class DomainReleaseJob(NpgsqlDataSource database, DomainChecks c
             await SitesSql.UseProjectAsync(connection, transaction, payload.HolderProjectId, cancellationToken).ConfigureAwait(false);
             var locked = await DomainStore.FindByIdAsync(connection, transaction, payload.HolderProjectId, payload.HolderId, cancellationToken, "FOR UPDATE")
                 .ConfigureAwait(false);
-            if (locked is not { IsVerified: true } || locked.Token != row.Token)
+
+            // A check that ended while this lookup ran is the newer one: the claimant may verify again.
+            if (locked is not { IsVerified: true } || locked.Token != row.Token || locked.CheckedAt != row.CheckedAt)
             {
                 return;
             }
