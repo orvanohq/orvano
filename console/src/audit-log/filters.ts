@@ -5,6 +5,7 @@ export const actorTypes = [
   "account",
   "api_key",
   "agent",
+  "function",
   "user",
   "system",
   "anonymous",
@@ -72,6 +73,7 @@ const actorPrefixes: Record<string, AuditActorType> = {
   usr: "user",
   key: "api_key",
   agt: "agent",
+  fnc: "function",
 };
 
 // The grammars of spec 0014's filter table, so a bad value shows before any call.
@@ -83,8 +85,8 @@ const rules: Record<FilterField, z.ZodType<string>> = {
   actor_id: z
     .string()
     .regex(
-      new RegExp(`^(acc|usr|key|agt)_${suffix}$`),
-      "Use an account, user, API key or agent ID (acc_, usr_, key_ or agt_).",
+      new RegExp(`^(acc|usr|key|agt|fnc)_${suffix}$`),
+      "Use an account, user, API key, agent or function ID (acc_, usr_, key_, agt_ or fnc_).",
     ),
   action: z
     .string()
