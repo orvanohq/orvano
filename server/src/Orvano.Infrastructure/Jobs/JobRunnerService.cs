@@ -279,7 +279,7 @@ internal sealed partial class JobRunnerService(
         {
             return [];
         }
-        catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or TimeoutException)
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             LogRoundFailed(logger, exception);
             return [];
@@ -539,7 +539,7 @@ internal sealed partial class JobRunnerService(
             {
                 return;
             }
-            catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or TimeoutException)
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogRoundFailed(logger, exception);
             }

@@ -59,7 +59,7 @@ internal sealed partial class OutboxRelayService(
             }
             while (moved == batch);
         }
-        catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or TimeoutException)
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             LogRelayFailed(logger, exception);
         }

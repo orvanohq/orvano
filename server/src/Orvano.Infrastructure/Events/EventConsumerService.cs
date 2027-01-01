@@ -79,7 +79,7 @@ internal sealed partial class EventConsumerService(
         """;
 
     private const string EnterSingle = """
-        UPDATE core.event_cursors SET single_until = $2, last_error = $3, updated_at = $4 WHERE consumer = $1
+        UPDATE core.event_cursors SET single_until = GREATEST(single_until, $2), last_error = $3, updated_at = $4 WHERE consumer = $1
         """;
 
     private const string CountFailure = """
@@ -114,12 +114,19 @@ internal sealed partial class EventConsumerService(
     private async Task LoopAsync(string name, CancellationToken stoppingToken)
     {
         var poll = Settings.PollInterval;
+        var backoff = new LoopBackoff(poll);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 var seen = signals.Generation(PipelineSignal.Events);
-                switch (await RunConsumerOnceAsync(name, stoppingToken).ConfigureAwait(false))
+                var round = await RunConsumerOnceAsync(name, stoppingToken).ConfigureAwait(false);
+                if (round != ConsumerRound.DatabaseFailure)
+                {
+                    backoff.Reset();
+                }
+
+                switch (round)
                 {
                     case ConsumerRound.Handled:
                     case ConsumerRound.Failed:
@@ -135,6 +142,21 @@ internal sealed partial class EventConsumerService(
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 return;
+            }
+#pragma warning disable CA1031 // No error ends a consumer's loop: nothing was counted, and the same events come again.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                var wait = backoff.Next();
+                LogRoundFailed(logger, exception, name, wait.TotalSeconds);
+                try
+                {
+                    await Task.Delay(wait, stoppingToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
             }
         }
     }
@@ -225,7 +247,6 @@ internal sealed partial class EventConsumerService(
 
         long position;
         long? singleUntil;
-        int attempts;
         await using (var lockCursor = new NpgsqlCommand(Lock, connection, transaction))
         {
             lockCursor.Parameters.Add(Text(name));
@@ -237,7 +258,6 @@ internal sealed partial class EventConsumerService(
 
             position = reader.GetInt64(0);
             singleUntil = reader.IsDBNull(1) ? null : reader.GetInt64(1);
-            attempts = reader.GetInt32(2);
             if (!reader.IsDBNull(3) && reader.GetFieldValue<DateTimeOffset>(3) > now)
             {
                 return ConsumerRound.Waiting;
@@ -284,7 +304,7 @@ internal sealed partial class EventConsumerService(
                 commitSignals.Clear();
                 await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
                 metrics.HandlerFailed(name);
-                await RecordFailureAsync(name, position, upper, single, attempts, events, exception, cancellationToken).ConfigureAwait(false);
+                await RecordFailureAsync(name, position, upper, single, events, exception, cancellationToken).ConfigureAwait(false);
                 return ConsumerRound.Failed;
             }
 
@@ -297,14 +317,17 @@ internal sealed partial class EventConsumerService(
         return ConsumerRound.Handled;
     }
 
-    private async Task RecordFailureAsync(string name, long position, long upper, bool single, int attempts, IReadOnlyList<RecordedEvent> events, Exception exception, CancellationToken cancellationToken)
+    private async Task RecordFailureAsync(string name, long position, long upper, bool single, IReadOnlyList<RecordedEvent> events, Exception exception, CancellationToken cancellationToken)
     {
         var error = JobRunnerService.Describe(exception);
         var now = time.GetUtcNow();
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        // The bookmark must still be where this round read it.
+        int attempts;
+
+        // The bookmark must still be where this round read it. Another instance may have failed on the same event since
+        // this round's transaction ended, so the tries are counted from the row as it is now.
         await using (var relock = new NpgsqlCommand(Lock, connection, transaction))
         {
             relock.Parameters.Add(Text(name));
@@ -313,6 +336,8 @@ internal sealed partial class EventConsumerService(
             {
                 return;
             }
+
+            attempts = reader.GetInt32(2);
         }
 
         if (!single)
@@ -395,4 +420,7 @@ internal sealed partial class EventConsumerService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The event consumer {Consumer} could not reach the database; nothing was counted")]
     private static partial void LogDatabaseFailure(ILogger logger, Exception exception, string consumer);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A round of the event consumer {Consumer} failed outside its handler; nothing was counted and it tries again in {Seconds} seconds")]
+    private static partial void LogRoundFailed(ILogger logger, Exception exception, string consumer, double seconds);
 }
