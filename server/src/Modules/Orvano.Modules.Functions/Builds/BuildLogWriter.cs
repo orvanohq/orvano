@@ -1,3 +1,5 @@
+using System.Data.Common;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Builds;
@@ -15,7 +17,7 @@ namespace Orvano.Modules.Functions.Builds;
 /// final status and the last batch commit together. When the build is no longer active (canceled, deleted) it cancels
 /// <see cref="Stopped"/>, which ends the executor call.
 /// </summary>
-internal sealed class BuildLogWriter : IAsyncDisposable
+internal sealed partial class BuildLogWriter : IAsyncDisposable
 {
     public const int BatchLines = 500;
 
@@ -27,6 +29,7 @@ internal sealed class BuildLogWriter : IAsyncDisposable
     private readonly IProjectDirectory _projects;
     private readonly BuildLogSignals<BuildId> _signals;
     private readonly TimeProvider _time;
+    private readonly ILogger _logger;
     private readonly long _maxLogBytes;
     private readonly ProjectId _projectId;
     private readonly BuildId _buildId;
@@ -39,13 +42,14 @@ internal sealed class BuildLogWriter : IAsyncDisposable
     private DateTimeOffset _lastCheck;
     private int _ownPulses;
 
-    public BuildLogWriter(FunctionsDbContext db, IProjectDirectory projects, BuildLogSignals<BuildId> signals, TimeProvider time, long maxLogBytes,
-        ProjectId projectId, BuildId buildId)
+    public BuildLogWriter(FunctionsDbContext db, IProjectDirectory projects, BuildLogSignals<BuildId> signals, TimeProvider time, ILogger logger,
+        long maxLogBytes, ProjectId projectId, BuildId buildId)
     {
         _db = db;
         _projects = projects;
         _signals = signals;
         _time = time;
+        _logger = logger;
         _maxLogBytes = maxLogBytes;
         _projectId = projectId;
         _buildId = buildId;
@@ -93,39 +97,48 @@ internal sealed class BuildLogWriter : IAsyncDisposable
             var pending = Take();
             var wrote = false;
             T result;
-            await using (var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+            try
             {
-                var (connection, raw) = FunctionsSql.Raw(_db, transaction);
-                BuildRow? build = null;
-                if (await _projects.HoldAsync(connection, raw, _projectId, cancellationToken).ConfigureAwait(false))
+                await using (var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    await FunctionsSql.UseProjectAsync(connection, raw, _projectId, cancellationToken).ConfigureAwait(false);
-                    if (lockFunction is { } functionId)
+                    var (connection, raw) = FunctionsSql.Raw(_db, transaction);
+                    BuildRow? build = null;
+                    if (await _projects.HoldAsync(connection, raw, _projectId, cancellationToken).ConfigureAwait(false))
                     {
-                        await using var lockRow = FunctionsSql.Command("SELECT 1 FROM functions.functions WHERE id = $1 FOR UPDATE", connection, raw,
-                            FunctionsSql.Uuid(functionId.Value));
-                        await lockRow.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                        await FunctionsSql.UseProjectAsync(connection, raw, _projectId, cancellationToken).ConfigureAwait(false);
+                        if (lockFunction is { } functionId)
+                        {
+                            await using var lockRow = FunctionsSql.Command("SELECT 1 FROM functions.functions WHERE id = $1 FOR UPDATE", connection, raw,
+                                FunctionsSql.Uuid(functionId.Value));
+                            await lockRow.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                        }
+
+                        build = await BuildStore.FindAsync(connection, raw, _projectId, _buildId, null, cancellationToken, "FOR UPDATE").ConfigureAwait(false);
                     }
 
-                    build = await BuildStore.FindAsync(connection, raw, _projectId, _buildId, null, cancellationToken, "FOR UPDATE").ConfigureAwait(false);
-                }
-
-                if (build is { IsActive: true })
-                {
-                    if (pending.Count > 0)
+                    if (build is { IsActive: true })
                     {
-                        var before = build.LogLines;
-                        build = await BuildLogs.AppendAsync(connection, raw, build, pending, _maxLogBytes, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
-                        wrote = build.LogLines != before;
+                        if (pending.Count > 0)
+                        {
+                            var before = build.LogLines;
+                            build = await BuildLogs.AppendAsync(connection, raw, build, pending, _maxLogBytes, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+                            wrote = build.LogLines != before;
+                        }
                     }
-                }
-                else
-                {
-                    _stopped.Cancel();
-                }
+                    else
+                    {
+                        _stopped.Cancel();
+                    }
 
-                result = await work(connection, raw, build).ConfigureAwait(false);
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    result = await work(connection, raw, build).ConfigureAwait(false);
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch
+            {
+                // The batch was not stored (an answer lost after the commit may repeat its lines, never drop them): it waits for the next one.
+                PutBack(pending);
+                throw;
             }
 
             _lastCheck = _time.GetUtcNow();
@@ -181,6 +194,14 @@ internal sealed class BuildLogWriter : IAsyncDisposable
         }
     }
 
+    private void PutBack(List<PendingLine> taken)
+    {
+        lock (_bufferGate)
+        {
+            _pending.InsertRange(0, taken);
+        }
+    }
+
     private int PendingCount()
     {
         lock (_bufferGate)
@@ -217,7 +238,16 @@ internal sealed class BuildLogWriter : IAsyncDisposable
                 next = _time.GetUtcNow() + BatchInterval;
                 if (check || PendingCount() > 0 || _time.GetUtcNow() - _lastCheck >= StatusInterval)
                 {
-                    await LockedAsync((_, _, _) => Task.FromResult(true), cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        await LockedAsync((_, _, _) => Task.FromResult(true), cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (exception is DbException || exception.InnerException is DbException)
+                    {
+                        // The next batch stores the lines; the build goes on, and a cancel still shows.
+                        LogBatchFailed(_logger, _projectId, _buildId, exception.GetType().Name);
+                        await Task.Delay(BatchInterval, _time, cancellationToken).ConfigureAwait(false);
+                    }
                 }
             }
         }
@@ -226,4 +256,7 @@ internal sealed class BuildLogWriter : IAsyncDisposable
             _signals.Unwatch(_buildId);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A batch of log lines of build {BuildId} in project {ProjectId} was not stored ({Error}); it is tried again")]
+    private static partial void LogBatchFailed(ILogger logger, ProjectId projectId, BuildId buildId, string error);
 }

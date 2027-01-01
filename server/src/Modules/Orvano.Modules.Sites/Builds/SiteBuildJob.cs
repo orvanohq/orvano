@@ -118,7 +118,7 @@ internal sealed partial class SiteBuildJob(
         }
 
         var settings = options.Value.Builds;
-        await using var writer = new SiteBuildLogWriter(db, projects, signals, time, settings.MaxLogBytes, projectId, deploymentId);
+        await using var writer = new SiteBuildLogWriter(db, projects, signals, time, logger, settings.MaxLogBytes, projectId, deploymentId);
         var run = new Run(this, job, project.OrganizationId, writer);
         var start = await writer.LockedAsync<Start?>(null, async (connection, raw, deployment) =>
         {

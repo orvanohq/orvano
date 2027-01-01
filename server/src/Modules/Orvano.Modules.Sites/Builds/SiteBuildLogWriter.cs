@@ -1,3 +1,5 @@
+using System.Data.Common;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Builds;
@@ -16,7 +18,7 @@ namespace Orvano.Modules.Sites.Builds;
 /// <c>LockedAsync</c>, so the final status and the last batch commit together. When the deployment is gone (its site was
 /// deleted) or no longer active it cancels <see cref="Stopped"/>, which ends the executor call.
 /// </summary>
-internal sealed class SiteBuildLogWriter : IAsyncDisposable
+internal sealed partial class SiteBuildLogWriter : IAsyncDisposable
 {
     public const int BatchLines = 500;
 
@@ -28,6 +30,7 @@ internal sealed class SiteBuildLogWriter : IAsyncDisposable
     private readonly IProjectDirectory _projects;
     private readonly BuildLogSignals<SiteDeploymentId> _signals;
     private readonly TimeProvider _time;
+    private readonly ILogger _logger;
     private readonly long _maxLogBytes;
     private readonly ProjectId _projectId;
     private readonly SiteDeploymentId _deploymentId;
@@ -40,13 +43,14 @@ internal sealed class SiteBuildLogWriter : IAsyncDisposable
     private DateTimeOffset _lastCheck;
     private int _ownPulses;
 
-    public SiteBuildLogWriter(SitesDbContext db, IProjectDirectory projects, BuildLogSignals<SiteDeploymentId> signals, TimeProvider time, long maxLogBytes,
-        ProjectId projectId, SiteDeploymentId deploymentId)
+    public SiteBuildLogWriter(SitesDbContext db, IProjectDirectory projects, BuildLogSignals<SiteDeploymentId> signals, TimeProvider time, ILogger logger,
+        long maxLogBytes, ProjectId projectId, SiteDeploymentId deploymentId)
     {
         _db = db;
         _projects = projects;
         _signals = signals;
         _time = time;
+        _logger = logger;
         _maxLogBytes = maxLogBytes;
         _projectId = projectId;
         _deploymentId = deploymentId;
@@ -86,41 +90,50 @@ internal sealed class SiteBuildLogWriter : IAsyncDisposable
             var pending = Take();
             var wrote = false;
             T result;
-            await using (var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+            try
             {
-                var (connection, raw) = SitesSql.Raw(_db, transaction);
-                DeploymentRow? deployment = null;
-                if (await _projects.HoldAsync(connection, raw, _projectId, cancellationToken).ConfigureAwait(false))
+                await using (var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    await SitesSql.UseProjectAsync(connection, raw, _projectId, cancellationToken).ConfigureAwait(false);
-                    if (lockSite is { } siteId)
+                    var (connection, raw) = SitesSql.Raw(_db, transaction);
+                    DeploymentRow? deployment = null;
+                    if (await _projects.HoldAsync(connection, raw, _projectId, cancellationToken).ConfigureAwait(false))
                     {
-                        await using var lockRow = SitesSql.Command("SELECT 1 FROM sites.sites WHERE id = $1 FOR UPDATE", connection, raw, SitesSql.Uuid(siteId.Value));
-                        await lockRow.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                    }
+                        await SitesSql.UseProjectAsync(connection, raw, _projectId, cancellationToken).ConfigureAwait(false);
+                        if (lockSite is { } siteId)
+                        {
+                            await using var lockRow = SitesSql.Command("SELECT 1 FROM sites.sites WHERE id = $1 FOR UPDATE", connection, raw, SitesSql.Uuid(siteId.Value));
+                            await lockRow.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                        }
 
-                    deployment = await DeploymentStore.FindInProjectAsync(connection, raw, _projectId, _deploymentId, cancellationToken, "FOR UPDATE")
-                        .ConfigureAwait(false);
-                }
-
-                Gone = deployment is null;
-                if (deployment is { IsActive: true })
-                {
-                    if (pending.Count > 0)
-                    {
-                        var before = deployment.LogLines;
-                        deployment = await SiteBuildLogs.AppendAsync(connection, raw, deployment, pending, _maxLogBytes, _time.GetUtcNow(), cancellationToken)
+                        deployment = await DeploymentStore.FindInProjectAsync(connection, raw, _projectId, _deploymentId, cancellationToken, "FOR UPDATE")
                             .ConfigureAwait(false);
-                        wrote = deployment.LogLines != before;
                     }
-                }
-                else
-                {
-                    _stopped.Cancel();
-                }
 
-                result = await work(connection, raw, deployment).ConfigureAwait(false);
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    Gone = deployment is null;
+                    if (deployment is { IsActive: true })
+                    {
+                        if (pending.Count > 0)
+                        {
+                            var before = deployment.LogLines;
+                            deployment = await SiteBuildLogs.AppendAsync(connection, raw, deployment, pending, _maxLogBytes, _time.GetUtcNow(), cancellationToken)
+                                .ConfigureAwait(false);
+                            wrote = deployment.LogLines != before;
+                        }
+                    }
+                    else
+                    {
+                        _stopped.Cancel();
+                    }
+
+                    result = await work(connection, raw, deployment).ConfigureAwait(false);
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch
+            {
+                // The batch was not stored (an answer lost after the commit may repeat its lines, never drop them): it waits for the next one.
+                PutBack(pending);
+                throw;
             }
 
             _lastCheck = _time.GetUtcNow();
@@ -176,6 +189,14 @@ internal sealed class SiteBuildLogWriter : IAsyncDisposable
         }
     }
 
+    private void PutBack(List<PendingSiteLine> taken)
+    {
+        lock (_bufferGate)
+        {
+            _pending.InsertRange(0, taken);
+        }
+    }
+
     private int PendingCount()
     {
         lock (_bufferGate)
@@ -208,7 +229,16 @@ internal sealed class SiteBuildLogWriter : IAsyncDisposable
                 next = _time.GetUtcNow() + BatchInterval;
                 if (check || PendingCount() > 0 || _time.GetUtcNow() - _lastCheck >= StatusInterval)
                 {
-                    await LockedAsync<bool>(null, (_, _, _) => Task.FromResult(true), cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        await LockedAsync<bool>(null, (_, _, _) => Task.FromResult(true), cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (exception is DbException || exception.InnerException is DbException)
+                    {
+                        // The next batch stores the lines; the build goes on, and a cancel still shows.
+                        LogBatchFailed(_logger, _projectId, _deploymentId, exception.GetType().Name);
+                        await Task.Delay(BatchInterval, _time, cancellationToken).ConfigureAwait(false);
+                    }
                 }
             }
         }
@@ -217,4 +247,7 @@ internal sealed class SiteBuildLogWriter : IAsyncDisposable
             _signals.Unwatch(_deploymentId);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A batch of log lines of site deployment {DeploymentId} in project {ProjectId} was not stored ({Error}); it is tried again")]
+    private static partial void LogBatchFailed(ILogger logger, ProjectId projectId, SiteDeploymentId deploymentId, string error);
 }
