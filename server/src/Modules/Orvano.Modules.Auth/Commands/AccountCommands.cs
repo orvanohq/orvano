@@ -274,14 +274,20 @@ internal static class AccountCommands
         }
 
         var hash = services.GetRequiredService<IPasswordHasher>().Hash(PasswordRules.Normalize(password));
-        var ended = await ApplyResetAsync(services, AccountId.From(accountId), emailKey, hash, cancellationToken).ConfigureAwait(false);
+        if (await ApplyResetAsync(services, AccountId.From(accountId), emailKey, hash, cancellationToken).ConfigureAwait(false) is not { } ended)
+        {
+            await console.Error.WriteLineAsync("The account was deleted in the meantime. Nothing was changed.").ConfigureAwait(false);
+            return UnknownEmail;
+        }
+
         await console.Out.WriteLineAsync($"Set a new password for {email}. Ended {ended} {(ended == 1 ? "session" : "sessions")} and cleared the sign in lock.").ConfigureAwait(false);
         return Done;
     }
 
     // One raw Npgsql transaction through ChangeCommitter: the hash, every session, the throttle, the event and the
-    // audit row (actor system). The running orvano picks the event up on its next poll.
-    private static async Task<int> ApplyResetAsync(IServiceProvider services, AccountId accountId, string emailKey, string hash, CancellationToken cancellationToken)
+    // audit row (actor system). The running orvano picks the event up on its next poll. Null, with nothing written, when the
+    // account is gone.
+    private static async Task<int?> ApplyResetAsync(IServiceProvider services, AccountId accountId, string emailKey, string hash, CancellationToken cancellationToken)
     {
         var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
         await using var connection = await services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -289,7 +295,11 @@ internal static class AccountCommands
 
         // Spec 0024: lock the account first, so a reset by email or a password change cannot interleave, and drop its
         // reset row, so an older emailed link stops working.
-        await AccountReset.AccountResetStore.LockAccountAsync(connection, transaction, accountId, cancellationToken).ConfigureAwait(false);
+        if (await AccountReset.AccountResetStore.LockAccountAsync(connection, transaction, accountId, cancellationToken).ConfigureAwait(false) is null)
+        {
+            return null;
+        }
+
         await AccountReset.AccountResetStore.DeleteAsync(connection, transaction, accountId, cancellationToken).ConfigureAwait(false);
 
         await using (var update = new NpgsqlCommand("UPDATE auth.accounts SET password_hash = $2, password_changed_at = $3, updated_at = $3 WHERE id = $1", connection, transaction))

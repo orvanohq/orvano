@@ -28,6 +28,8 @@
 > Amended 2026-12-31: the default of `Auth:Password:MaxConcurrentHashes` stops at 64, the most the setting takes, so a server with more than 64 processors starts on its defaults.
 
 > Amended 2026-12-31: the HTTPS guard takes every loopback address (`127.0.0.0/8`, `::1` and the IPv4 mapped form), as the `Api:PublicUrl` check does, so a local server that starts on one can be claimed. A credential or project lookup that Postgres refuses for good (a missing column or right) still answers `503` and is now logged as `Error`; an outage stays a `Warning`.
+>
+> Amended 2026-12-31: the `account reset-password` command answers exit code 1 and writes nothing when the account was deleted while the password was typed.
 
 ## Summary
 
