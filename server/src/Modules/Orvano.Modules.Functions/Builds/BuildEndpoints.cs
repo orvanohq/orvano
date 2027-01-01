@@ -20,6 +20,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Functions.Functions;
 using Orvano.Modules.Functions.Persistence;
@@ -278,8 +279,9 @@ internal static class BuildEndpoints
             {
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch
+            catch (Exception exception) when (CommitFailure.ProvesRollback(exception))
             {
+                // Any other failed commit may have gone through: the source stays, and the trim removes it if no build names it.
                 if (placed)
                 {
                     q.Sources.Delete(projectId, build.Id);

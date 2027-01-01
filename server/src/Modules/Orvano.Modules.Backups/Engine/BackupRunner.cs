@@ -84,7 +84,8 @@ internal sealed class BackupFailedException(string reason, string message, Excep
 /// project restore's safety backup and feature 95's upgrade. The caller holds the run lock (<see cref="BackupLocks.Run"/>).
 /// It marks the row running, takes the fence, records the projects' fingerprints and the migrations, dumps the database
 /// with <c>pg_dump</c>, archives the three folders (instance kinds), releases the fence, writes the manifest last and marks
-/// the row succeeded; any failure deletes what it wrote and marks the row failed with a stable reason. Every row change
+/// the row succeeded; any failure deletes what it wrote and marks the row failed with a stable reason, except that a
+/// complete backup is deleted only after its row says it did not succeed. Every row change
 /// writes its event and audit row in the same transaction.
 /// </summary>
 internal sealed partial class BackupRunner(
@@ -125,15 +126,26 @@ internal sealed partial class BackupRunner(
         var token = linked.Token;
         var clock = Stopwatch.StartNew();
         IBackupWriter? writer = null;
+        var complete = false;
         try
         {
             writer = await target.BeginAsync(request.Id, token).ConfigureAwait(false);
             var manifest = await WriteContentAsync(request, started, writer, key, token).ConfigureAwait(false);
             await writer.WriteManifestAsync(manifest.Sign(key), token).ConfigureAwait(false);
+            complete = true;
             return await SucceedAsync(request, manifest, clock.Elapsed, BackupKinds.RetentionDaysOf(request.Kind, settings.RetentionDays), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception) when (Classify(exception, timeout, cancellationToken) is { } reason)
         {
+            // Once the manifest is written only the last transaction is left, and a commit with no answer may have gone
+            // through. So the row decides first: marking it failed changes a running row only and waits for an open commit.
+            BackupOutcome? ended = null;
+            if (complete && (ended = await FailAsync(request, reason, CancellationToken.None).ConfigureAwait(false)).Succeeded)
+            {
+                LogCommittedUnseen(logger, request.Id, request.Kind);
+                return ended;
+            }
+
             LogFailed(logger, request.Id, request.Kind, reason, exception is PostgresException postgres ? $"{nameof(PostgresException)} {postgres.SqlState}" : exception.GetType().Name);
             if (writer is not null)
             {
@@ -147,7 +159,7 @@ internal sealed partial class BackupRunner(
                 }
             }
 
-            return await FailAsync(request, reason, CancellationToken.None).ConfigureAwait(false);
+            return ended ?? await FailAsync(request, reason, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
@@ -405,6 +417,9 @@ internal sealed partial class BackupRunner(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Backup {BackupId} ({Kind}) succeeded: {Bytes} bytes in {DurationMs} ms")]
     private static partial void LogSucceeded(ILogger logger, BackupId backupId, string kind, long bytes, long durationMs);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Backup {BackupId} ({Kind}) succeeded: the database did not answer its last commit, but the row says it went through")]
+    private static partial void LogCommittedUnseen(ILogger logger, BackupId backupId, string kind);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Backup {BackupId} ({Kind}) failed: {Reason} ({ErrorType})")]
     private static partial void LogFailed(ILogger logger, BackupId backupId, string kind, string reason, string errorType);

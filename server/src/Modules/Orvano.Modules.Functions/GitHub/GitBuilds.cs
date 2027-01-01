@@ -3,6 +3,7 @@ using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Functions.Builds;
 using Orvano.Modules.Functions.Functions;
@@ -146,8 +147,9 @@ internal sealed class GitBuilds(
             {
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch
+            catch (Exception exception) when (CommitFailure.ProvesRollback(exception))
             {
+                // Any other failed commit may have gone through: the source stays, and the trim removes it if no build names it.
                 sources.Delete(projectId, build.Id);
                 throw;
             }
