@@ -44,6 +44,8 @@ A backup on the same disk as the server does not survive that disk. Copy the fol
 
 Any S3 compatible service works: AWS S3, Cloudflare R2, Backblaze B2, MinIO and others. Give backups **their own bucket**, never the one `ORVANO_S3_BUCKET` names for storage.
 
+Leave versioning off for the backup bucket. With it on, a backup Orvano deletes stays there as an old version and keeps using space, so add a lifecycle rule that removes old versions after a few days. A rule that aborts unfinished multipart uploads does no harm either.
+
 ```dotenv
 ORVANO_BACKUP_TARGET=s3
 ORVANO_BACKUP_S3_ENDPOINT=https://s3.eu-central-1.example.com
@@ -108,6 +110,8 @@ sudo orvano server restore --from /srv/old-backups
 ```
 
 When the backups are in S3, point the new server's `.env` at the same bucket instead and leave out `--from`.
+
+A backup restored with `--from` is not in the new server's list of backups, because its files are not where this server keeps them. Keep that folder until the new server has made a backup of its own.
 
 The new server comes back with every project, user, key, function and site of the old one. Sign in with the old admin account. If the domain changed, update `ORVANO_DOMAIN` and the DNS records; the [setup check](/docs/start/setup-check/) shows what is left. On a Postgres of your own whose owner login is not a superuser, turn the SQL console on again with [its one statement](/docs/database/sql-console/#a-postgres-of-your-own): a restore makes a new database, and no backup carries that.
 
