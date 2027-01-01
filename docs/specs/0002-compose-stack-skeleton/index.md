@@ -163,7 +163,7 @@ No third party health check package and no Aspire client package in the host.
 
 ### Contributor AppHost
 
-- `AddPostgres("postgres")` with image tag `17`, then `AddDatabase("orvano-db", databaseName: "orvano")`. The resource is not named `orvano`, because Aspire resource names must be unique and the project already uses it. No data volume yet, since there is no data worth keeping until feature 7.
+- `AddPostgres("postgres")` with image tag `17`, then `AddDatabase("orvano-db", databaseName: "orvano")`. The resource is not named `orvano`, because Aspire resource names must be unique and the project already uses it. It keeps its data in a volume named after the checkout's path (amended 2027-01-01; there was none until the platform had data worth keeping), so the dev database outlives the AppHost like the keys and files beside it.
 - `orvano`: `WithReference(db, connectionName: "orvano")` (which keeps the `ConnectionStrings__orvano` key) and `WaitFor(db)`, `WithHttpHealthCheck("/readyz")`, and `Executor__BaseUrl` set from the executor's `http` endpoint.
 - `orvano-executor`: `WithHttpHealthCheck("/healthz")`.
 - No Caddy. Aspire gives contributors endpoints and a dashboard. The Caddyfile is exercised by the Compose smoke test.
@@ -288,7 +288,7 @@ Ordered as a tracer bullet: step 1 is the thinnest thread from the internet edge
 
 - [ ] At build time, confirm and pin the exact tags and versions: the .NET 10 SDK image (a `10.0.4xx` tag), the .NET 10 chiseled `extra` ASP.NET runtime image, the current stable Caddy 2.x minor, the new NuGet packages, and the commit SHAs of the Docker build actions. No web check ran for this spec.
 - [ ] Feature 5 (console shell): add the Node stage that builds the console into `deploy/orvano.Dockerfile`, and serve it at `/console`.
-- [ ] Feature 7 (platform data model): separate database logins for schema changes and runtime, migrations at startup, and whether the AppHost Postgres gets a data volume.
+- [ ] Feature 7 (platform data model): separate database logins for schema changes and runtime, migrations at startup, and whether the AppHost Postgres gets a data volume (it has one since 2027-01-01).
 - [ ] Feature 8 (API conventions): forwarded headers and which proxy is trusted (nothing reads the client address or scheme yet), and rate limits on the public health endpoints.
 - [x] Feature 40 (release pipeline, spec 0029): publish both images, set `VERSION` from the git tag, and keep `ORVANO_VERSION` in `.env.example` in step.
 - [ ] Feature 54 (function sandbox): `docker-socket-proxy`, how the `orvano` to executor channel is authenticated, the real protocol, and the executor's outbound network access (the `executor` network is closed to the outside today).
