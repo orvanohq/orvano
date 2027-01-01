@@ -722,6 +722,29 @@ void main() {
       }
     });
 
+    test(
+      'a listener that heard a failed read gets initial once a read works',
+      () async {
+        final storage = TestStorage(
+          stored(1, world.now.add(const Duration(minutes: 10))),
+        )..readError = const FileSystemException('locked');
+        final orvano = client(FakeHttp(), world: world, storage: storage);
+        final heard = <Object>[];
+        orvano.session.changes.listen(heard.add, onError: heard.add);
+        await pumpEventQueue();
+        expect(heard.single, isA<OrvanoSessionStorageException>());
+
+        storage.readError = null;
+        final late = await listen(orvano);
+        await orvano.session.restore();
+        await pumpEventQueue();
+        final initial = AuthState(AuthEvent.initial, orvano.session.current);
+        expect(initial.session, isNotNull);
+        expect(heard.skip(1), [initial]);
+        expect(late, [initial]);
+      },
+    );
+
     test('close closes the stream', () async {
       final orvano = client(FakeHttp(), world: world);
       final done = Completer<void>();
