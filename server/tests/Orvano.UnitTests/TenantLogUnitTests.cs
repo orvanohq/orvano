@@ -442,6 +442,17 @@ public sealed class TenantLogUnitTests
         Assert.Equal(["warn", "error"], filters.LevelSet!);
         Assert.True(filters.Ascending);
 
+        // A time before 1970 is refused, so taking the default range off it can never leave the calendar.
+        foreach (var name in new[] { "since", "until" })
+        {
+            context.Request.QueryString = new QueryString($"?{name}=0001-01-01T00:00:00Z");
+            var early = Assert.Throws<ApiException>(() => LogFilters.Parse(context.Request.Query));
+            Assert.Equal((name, "invalid_value"), (early.Errors!.Single().Field, early.Errors!.Single().Code));
+        }
+
+        context.Request.QueryString = new QueryString("?until=1970-01-01T00:00:00Z");
+        Assert.Equal(DateTimeOffset.UnixEpoch, LogFilters.Parse(context.Request.Query).Until);
+
         context.Request.QueryString = new QueryString("?service=db&level=loud&request_id=nope&function=req_x&since=yesterday&q=");
         var error = Assert.Throws<ApiException>(() => LogFilters.Parse(context.Request.Query));
         Assert.Equal(6, error.Errors!.Count);
