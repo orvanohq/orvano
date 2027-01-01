@@ -453,6 +453,118 @@ void main() {
     expect(world.waits, [for (var i = 1; i < pieces; i++) Duration.zero]);
   });
 
+  for (final refused in [false, true]) {
+    test(
+      'a stream upload lets go of its source once ${refused ? 'refused' : 'sent'}',
+      () async {
+        var canceled = false;
+        final source = StreamController<List<int>>(
+          onCancel: () => canceled = true,
+        );
+        final data = bytes(chunk * 2);
+        source
+          ..add(data.sublist(0, chunk))
+          ..add(data.sublist(chunk));
+        final fake = FakeHttp([
+          created(),
+          if (refused)
+            problem(413, 'storage.file_too_large')
+          else ...[
+            append(0, chunk),
+            append(chunk, chunk, done: true),
+            finished(chunk * 2),
+          ],
+        ]);
+        await server(fake).file
+            .upload(
+              'photos',
+              file: OrvanoUpload.stream(
+                source.stream,
+                length: data.length,
+                fileName: 'big.bin',
+              ),
+              resumable: OrvanoResumable.always,
+              chunkSize: chunk,
+            )
+            .then<void>((_) {}, onError: (Object _) {});
+        expect(canceled, isTrue);
+        await source.close().timeout(const Duration(seconds: 2));
+      },
+    );
+  }
+
+  test('the last chunk of a stream is sent again after a cut', () async {
+    const size = chunk;
+    final fake = FakeHttp([
+      created(),
+      fails(),
+      head(0, size),
+      append(0, size, done: true),
+      finished(size),
+    ]);
+    await server(fake).file.upload(
+      'photos',
+      file: OrvanoUpload.stream(
+        Stream.value(bytes(size)),
+        length: size,
+        fileName: 'big.bin',
+      ),
+      resumable: OrvanoResumable.always,
+      chunkSize: chunk,
+    );
+    expect(methods(fake), ['POST', 'PATCH', 'HEAD', 'PATCH', 'GET']);
+  });
+
+  test('a lost create is sent again, and a refused one is not', () async {
+    const size = chunk;
+    final world = TestWorld();
+    final fake = FakeHttp([
+      fails(),
+      raw(503),
+      created(),
+      append(0, size, done: true),
+      finished(size),
+    ]);
+    await server(fake, world: world).file.upload(
+      'photos',
+      file: upload(size),
+      resumable: OrvanoResumable.always,
+      chunkSize: chunk,
+    );
+    expect(methods(fake), ['POST', 'POST', 'POST', 'PATCH', 'GET']);
+    expect(world.waits, [Duration.zero, const Duration(seconds: 1)]);
+
+    final refused = FakeHttp([problem(403, 'auth.forbidden')]);
+    await expectLater(
+      server(refused).file.upload(
+        'photos',
+        file: upload(size),
+        resumable: OrvanoResumable.always,
+        chunkSize: chunk,
+      ),
+      throwsA(isA<OrvanoApiException>()),
+    );
+    expect(methods(refused), ['POST']);
+  });
+
+  test('a kept upload is asked for again after a lost HEAD', () async {
+    const size = chunk;
+    final fake = FakeHttp([
+      fails(),
+      head(7, size),
+      append(7, size - 7, done: true),
+      finished(size),
+    ]);
+    await server(fake).file.upload(
+      'photos',
+      file: upload(size),
+      resumable: OrvanoResumable.always,
+      chunkSize: chunk,
+      uploadUrl: location,
+    );
+    expect(methods(fake), ['HEAD', 'HEAD', 'PATCH', 'GET']);
+  });
+
   test('an upload stays with the user who started it', () async {
     final world = TestWorld()..holdWaits = Completer<void>();
     final fake = FakeHttp([

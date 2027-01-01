@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../core/core.dart';
+import '../core/upload.dart' show releaseUpload;
 import '../generated/client/models.dart';
 import '../generated/client/services/file.dart';
 import '../generated/client/services/upload.dart';
@@ -169,6 +170,50 @@ final class ResumableSender {
     void Function(String uploadUrl)? onUploadCreated,
     String? uploadUrl,
   }) async {
+    try {
+      return await _send(
+        file,
+        name: name,
+        metadata: metadata,
+        ownerId: ownerId,
+        chunkSize: chunkSize,
+        onProgress: onProgress,
+        onUploadCreated: onUploadCreated,
+        uploadUrl: uploadUrl,
+      );
+    } finally {
+      releaseUpload(file);
+    }
+  }
+
+  /// Waits before the next try after [failure], the [attempt]th in a row (from 0), or throws it when it is not worth
+  /// one.
+  Future<void> _pause(OrvanoException failure, int attempt) async {
+    if (!isResumable(failure) || attempt >= resumeWaits.length) {
+      throw failure;
+    }
+    final retryAfter = failure is OrvanoApiException
+        ? failure.retryAfter
+        : null;
+    if (retryAfter != null && retryAfter > const Duration(seconds: 10)) {
+      throw failure;
+    }
+    final planned = Duration(seconds: resumeWaits[attempt]);
+    await seams.delay(
+      retryAfter != null && retryAfter > planned ? retryAfter : planned,
+    );
+  }
+
+  Future<String> _send(
+    OrvanoUpload file, {
+    String? name,
+    Map<String, Object?>? metadata,
+    String? ownerId,
+    required int chunkSize,
+    void Function(int sent, int total)? onProgress,
+    void Function(String uploadUrl)? onUploadCreated,
+    String? uploadUrl,
+  }) async {
     final total = file.length;
     final owner = CallOwner();
 
@@ -220,20 +265,41 @@ final class ResumableSender {
           : longest;
     }
 
+    // The first request of an upload has no offset to ask for, so it is simply sent again after the same waits. A
+    // create that was stored but not answered leaves an upload that expires unused (AC-16).
+    Future<TusAnswer> first(Future<TusAnswer> Function() send) async {
+      OrvanoException? failure;
+      for (var attempt = 0; ; attempt++) {
+        try {
+          return await send();
+        } on OrvanoAbortedException {
+          rethrow;
+        } on OrvanoException catch (error) {
+          if (owner.changed) {
+            throw failure ?? error;
+          }
+          failure = error;
+          await _pause(error, attempt);
+        }
+      }
+    }
+
     Future<String> create() async {
-      final answer = await request(
-        'create',
-        'POST',
-        uploadsPath,
-        headers: {
-          'Upload-Length': '$total',
-          'Upload-Metadata': uploadMetadata({
-            'name': name ?? file.fileName,
-            'filetype': file.contentType,
-            'metadata': metadata == null ? null : jsonEncode(metadata),
-            'owner_id': ownerId,
-          }),
-        },
+      final answer = await first(
+        () => request(
+          'create',
+          'POST',
+          uploadsPath,
+          headers: {
+            'Upload-Length': '$total',
+            'Upload-Metadata': uploadMetadata({
+              'name': name ?? file.fileName,
+              'filetype': file.contentType,
+              'metadata': metadata == null ? null : jsonEncode(metadata),
+              'owner_id': ownerId,
+            }),
+          },
+        ),
       );
       final location = answer.headers['location'];
       if (location == null || !location.startsWith('$uploadsPath/')) {
@@ -259,7 +325,7 @@ final class ResumableSender {
           r'^upl_[0-9a-z]+$',
         ).hasMatch(uploadUrl.substring(uploadsPath.length + 1))) {
       try {
-        final found = await head(uploadUrl);
+        final found = await first(() => head(uploadUrl));
         if (found.headers['upload-length'] == '$total') {
           earlier = uploadUrl;
           offset = offsetOf(found);
@@ -284,7 +350,7 @@ final class ResumableSender {
       final next = offset + chunkSize < total ? offset + chunkSize : total;
       final end = !file.canSeek && offset < sentEnd ? sentEnd : next;
       sentEnd = end;
-      Object? failure;
+      OrvanoException failure;
       try {
         final bytes = await file.range(offset, end);
         final answer = await request(
@@ -313,19 +379,7 @@ final class ResumableSender {
       } on OrvanoException catch (error) {
         failure = error;
       }
-      if (!isResumable(failure) || attempt >= resumeWaits.length) {
-        throw failure;
-      }
-      final retryAfter = failure is OrvanoApiException
-          ? failure.retryAfter
-          : null;
-      if (retryAfter != null && retryAfter > const Duration(seconds: 10)) {
-        throw failure;
-      }
-      final planned = Duration(seconds: resumeWaits[attempt]);
-      await seams.delay(
-        retryAfter != null && retryAfter > planned ? retryAfter : planned,
-      );
+      await _pause(failure, attempt);
       attempt++;
 
       // Ask where the upload stands, and go on from there.

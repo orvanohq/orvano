@@ -161,7 +161,23 @@ final class OrvanoUpload {
     }
     _heldStart = start;
     _held = builder.takeBytes();
+    if (end == length) {
+      // Everything was read, and the last chunk stays held for a retry.
+      releaseUpload(this);
+    }
     return _held;
+  }
+}
+
+/// Lets go of the source of a stream upload that was read in part over tus, so its producer can finish. Not exported.
+void releaseUpload(OrvanoUpload upload) {
+  final iterator = upload._iterator;
+  if (iterator != null) {
+    unawaited(
+      Future<void>.sync(iterator.cancel).catchError((Object _) {
+        // The upload has its own outcome; a source that fails to close does not change it.
+      }),
+    );
   }
 }
 
