@@ -184,6 +184,20 @@ public sealed class GitHubLinkTests(PostgresFixture postgres, GitHubStubFixture 
         Assert.Equal("github.repository_not_found", await CodeAsync(await s.Client.SendAsync(deploy(), Cancel), HttpStatusCode.UnprocessableEntity));
     }
 
+    // covers: AC-11
+    [Fact]
+    public async Task A_deleted_branch_is_gone_even_when_a_tag_has_its_name()
+    {
+        await using var s = await StartAsync();
+        await JsonAsync(await s.Client.SendAsync(Set(s, new { repository = "acme/api", branch = "main", folder = "fn" }), Cancel), HttpStatusCode.OK, Cancel);
+        s.Repository.Tags["main"] = s.Repository.Branches["main"];
+        s.Repository.Branches.Clear();
+
+        using var deploy = await s.Client.SendAsync(Fn(HttpMethod.Post, "/hello/github/deploy", s.Admin, s.Project), Cancel);
+        Assert.Equal("github.branch_not_found", await CodeAsync(deploy, HttpStatusCode.UnprocessableEntity));
+        Assert.Equal(0L, await ScalarAsync<long>(s.Owner, "SELECT count(*) FROM functions.builds", Cancel));
+    }
+
     // covers: AC-3
     [Fact]
     public async Task The_callback_and_the_webhook_are_the_only_github_routes_and_stay_out_of_the_contract()
