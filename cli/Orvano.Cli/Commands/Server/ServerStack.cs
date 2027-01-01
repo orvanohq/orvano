@@ -311,6 +311,19 @@ internal sealed class ServerStack(CliContext context, ServerFolder folder, Redac
         return Outcome(run, lines);
     }
 
+    /// <summary>The name of a restore's container in a plan; a run puts a new ID in its place.</summary>
+    public const string RestoreName = "orvano-restore-<id>";
+
+    /// <summary>
+    /// <c>backup restore</c> in a one off container with a name of its own, removed when the command is stopped (Ctrl-C): it
+    /// would go on without its client, and a second restore could start beside it. A rerun finishes what it left.
+    /// </summary>
+    public Task<BackupOutcome> RunRestoreAsync(IReadOnlyList<string> command, string? source, Action<string> onStage, CancellationToken cancellationToken)
+    {
+        var name = RestoreName.Replace("<id>", Guid.NewGuid().ToString("N"), StringComparison.Ordinal);
+        return RunTimedCommandAsync(RunArguments(command, source, withDependencies: false, name), name, Timeout.InfiniteTimeSpan, onStage, cancellationToken);
+    }
+
     /// <summary>
     /// <see cref="RunBackupCommandAsync"/> with a deadline (spec 0095, AC-13): past <paramref name="timeout"/> the one off
     /// container named <paramref name="name"/> is killed, and the outcome has no result and <see cref="TimedOutExitCode"/>.

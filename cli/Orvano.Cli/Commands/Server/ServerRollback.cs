@@ -23,7 +23,7 @@ internal static class ServerRollback
         var stack = session.Stack;
         var pinned = ServerUpgrade.Pinned(session);
         var record = UpgradeFiles.ReadRecord(folder)
-            ?? throw UpgradeErrors.RollbackUnavailable("no_upgrade", $"{folder.Dir} holds no upgrade record (upgrade.json).", "Only an upgrade made by orvano server upgrade can be rolled back. A backup can still be restored with sudo orvano server restore.");
+            ?? throw UpgradeErrors.RollbackUnavailable("no_upgrade", $"{folder.Dir} holds no upgrade record (upgrade.json).", $"Only an upgrade made by orvano server upgrade can be rolled back. A backup can still be restored with {session.Command("restore")}.");
 
         // A rollback cut short goes on from where it stopped.
         var again = UpgradeState.GoingBack(record)
@@ -64,17 +64,17 @@ internal static class ServerRollback
 
         if (!again && !UpgradeFiles.HasPrevious(folder, from))
         {
-            throw UpgradeErrors.RollbackUnavailable("files_missing", $"{UpgradeFiles.PreviousDir(folder, from)} does not hold the {from} compose.yaml and Caddyfile.", "Restore them from your own copy, or install the old version afresh and restore the backup with sudo orvano server restore.");
+            throw UpgradeErrors.RollbackUnavailable("files_missing", $"{UpgradeFiles.PreviousDir(folder, from)} does not hold the {from} compose.yaml and Caddyfile.", $"Restore them from your own copy, or install the old version afresh and restore the backup with {session.Command("restore")}.");
         }
 
         if (record.BackupId is not { } id || !BackupLines.IsBackupId(id))
         {
-            throw UpgradeErrors.RollbackUnavailable("backup_missing", "the upgrade record names no backup.", "Restore a backup made by the old version with sudo orvano server restore.");
+            throw UpgradeErrors.RollbackUnavailable("backup_missing", "the upgrade record names no backup.", $"Restore a backup made by the old version with {session.Command("restore")}.");
         }
 
         if (DateTimeOffset.TryParse(record.BackupExpiresAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var expires) && expires <= context.Host.Time.GetUtcNow())
         {
-            throw UpgradeErrors.RollbackUnavailable("backup_expired", $"backup {id} expired on {record.BackupExpiresAt}.", "Restore another backup made by the old version with sudo orvano server restore, if one is kept.");
+            throw UpgradeErrors.RollbackUnavailable("backup_expired", $"backup {id} expired on {record.BackupExpiresAt}.", $"Restore another backup made by the old version with {session.Command("restore")}, if one is kept.");
         }
 
         // The old version's stack, read from previous/<from>/ (or the folder itself once the files are back).
@@ -87,7 +87,7 @@ internal static class ServerRollback
         if (context.DryRun)
         {
             ServerUpgrade.PrintPlan(context, folder, to, from,
-                [old.PullArguments, old.RunArguments(verify, null, withDependencies: false), stack.StopOrvanoArguments, stack.RunArguments(restore, null, withDependencies: false), stack.UpArguments],
+                [old.PullArguments, old.RunArguments(verify, null, withDependencies: false), stack.StopOrvanoArguments, stack.RunArguments(restore, null, withDependencies: false, ServerStack.RestoreName), stack.UpArguments],
                 [
                     $"verify backup {id} with the {from} image",
                     "ask for the typed word rollback, unless --yes",
@@ -126,7 +126,7 @@ internal static class ServerRollback
             {
                 var reason = failure.Reason == "not_found" ? "backup_missing" : failure.Reason == "expired" ? "backup_expired" : "backup_missing";
                 throw UpgradeErrors.RollbackUnavailable(reason, $"backup {id} cannot be restored: {BackupLines.Printable(failure.Message ?? failure.Reason ?? "it did not verify")}",
-                    "Restore another backup made by the old version with sudo orvano server restore.");
+                    $"Restore another backup made by the old version with {session.Command("restore")}.");
             }
 
             var verified = ServerBackups.Expect(session, verifyOutcome, ServerJsonContext.Default.BackupVerified, "The backup verify command");
@@ -168,8 +168,7 @@ internal static class ServerRollback
             }
 
             var rerunRestore = session.Command($"restore --backup {id}");
-            var outcome = await stack.RunBackupCommandAsync(stack.RunArguments(restore, null, withDependencies: false), stage => ServerBackups.Progress(context, stage), cancellationToken)
-                .ConfigureAwait(false);
+            var outcome = await stack.RunRestoreAsync(restore, null, stage => ServerBackups.Progress(context, stage), cancellationToken).ConfigureAwait(false);
             if (outcome.Failure is { } restoreFailure)
             {
                 var safety = BackupLines.IsBackupId(restoreFailure.SafetyBackupId) ? $" Safety backup: {restoreFailure.SafetyBackupId}." : "";

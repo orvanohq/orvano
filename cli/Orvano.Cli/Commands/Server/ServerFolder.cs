@@ -33,7 +33,10 @@ internal sealed partial class ServerFolder(CliHost host, string dir)
     public CliHost Host => host;
 
     /// <summary>An <c>orvano server</c> command for this folder, with <c>--dir</c> only when it is not the default.</summary>
-    public string Command(string rest) => $"sudo orvano server {rest}{(Dir == DefaultDir ? "" : $" --dir {Dir}")}";
+    public string Command(string rest) => Command(rest, Dir);
+
+    /// <summary><see cref="Command(string)"/> for the folder <paramref name="dir"/>.</summary>
+    public static string Command(string rest, string dir) => $"sudo orvano server {rest}{(dir == DefaultDir ? "" : $" --dir {dir}")}";
 
     public string EnvPath => Path.Combine(Dir, EnvFile);
 

@@ -565,4 +565,50 @@ public sealed partial class ServerUpgradeCommandTests
         Assert.Contains("the rollback to 0.3.0 did not finish", _cli.Out, StringComparison.Ordinal);
         Assert.Contains($"sudo orvano server upgrade --dir {Dir}", _cli.Out, StringComparison.Ordinal);
     }
+
+    /// <summary>A way back stopped with Ctrl-C: the restore's container goes too, so the rerun's is the only one.</summary>
+    [Theory]
+    [InlineData("upgrade")]
+    [InlineData("rollback")]
+    public async Task A_way_back_stopped_with_ctrl_c_removes_its_container(string command)
+    {
+        Write(UpgradeStages.RollingBack, command == "upgrade" ? UpgradeStatuses.Running : UpgradeStatuses.Succeeded);
+        UpgradeFiles.SavePrevious(Folder, "0.3.0");
+        _cli.Docker.Running = false;
+        ScriptVerify();
+        _cli.Docker.On("backup restore bkp_", _ =>
+        {
+            _cli.Interrupt();
+            throw new OperationCanceledException();
+        });
+
+        Assert.NotEqual(0, await RunAsync("server", command, "--yes"));
+
+        Assert.Matches("^rm --force orvano-restore-[0-9a-f]{32}$", Lines[^1]);
+    }
+
+    [Theory]
+    [InlineData("backup_missing")]
+    [InlineData("backup_expired")]
+    [InlineData("files_missing")]
+    [InlineData("no_upgrade")]
+    public async Task A_rollback_that_cannot_run_names_a_restore_for_this_folder(string reason)
+    {
+        if (reason != "no_upgrade")
+        {
+            Swap();
+            UpgradeFiles.WriteRecord(Folder, new UpgradeRecord(1, "0.3.0", "0.4.0", reason == "backup_missing" ? null : Backup,
+                reason == "backup_expired" ? "2000-01-01T00:00:00Z" : null, UpgradeStages.Started, UpgradeStatuses.Succeeded, null, "2026-12-08T11:00:00Z", null, null));
+        }
+
+        if (reason == "files_missing")
+        {
+            Directory.Delete(Path.Combine(Dir, "previous"), recursive: true);
+        }
+
+        Assert.Equal(ExitCodes.Conflict, await RunAsync("server", "rollback", "--yes", "--json"));
+
+        Assert.Contains(reason, ErrorText, StringComparison.Ordinal);
+        Assert.Contains($"sudo orvano server restore --dir {Dir}", ErrorText, StringComparison.Ordinal);
+    }
 }

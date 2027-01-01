@@ -7,13 +7,13 @@ internal static class UpgradeErrors
 {
     public const string DocsUrl = "https://orvano.dev/docs/operate/upgrades/";
 
-    public static CliException Downgrade(string current, string target) =>
+    public static CliException Downgrade(string current, string target, ServerFolder folder) =>
         new("cli.upgrade_downgrade", $"This server runs Orvano {current}, which is newer than this CLI's {target}. An upgrade only moves forward.",
-            "Update the CLI to the version you want, or go back to the version before the last upgrade with sudo orvano server rollback.", ExitCodes.Invalid, docsUrl: DocsUrl);
+            $"Update the CLI to the version you want, or go back to the version before the last upgrade with {folder.Command("rollback")}.", ExitCodes.Invalid, docsUrl: DocsUrl);
 
-    public static CliException VersionSkip(string current, string target, string minimum) =>
+    public static CliException VersionSkip(string current, string target, string minimum, ServerFolder folder) =>
         new("cli.upgrade_version_skip", $"Orvano {target} cannot take a database from {current} directly: it needs {minimum} or newer.",
-            $"Upgrade to {minimum} first (install that CLI with curl -fsSL https://get.orvano.dev | sudo sh -s -- --version {minimum} --no-init, then run sudo orvano server upgrade), then to {target}.",
+            $"Upgrade to {minimum} first (install that CLI with curl -fsSL https://get.orvano.dev | sudo sh -s -- --version {minimum} --no-init, then run {folder.Command("upgrade")}), then to {target}.",
             ExitCodes.Invalid, docsUrl: DocsUrl);
 
     public static CliException BaselineChanged(string current, string target, string message) =>
