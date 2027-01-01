@@ -571,6 +571,53 @@ public sealed class ServerBackupCommandTests : IDisposable
         Assert.DoesNotContain(Lines, line => line.Contains("backup create", StringComparison.Ordinal));
     }
 
+    /// <summary>The backup folder is handed to the orvano user, so it is one that holds nothing else of the server.</summary>
+    [Theory]
+    [InlineData("backup", ".")]
+    [InlineData("backup", "..")]
+    [InlineData("backup", "{dir}/")]
+    [InlineData("backup", "{dir}/../orvano")]
+    [InlineData("backup", "../..")]
+    [InlineData("backup", "previous")]
+    [InlineData("backup", "previous/0.3.0")]
+    [InlineData("backup", ".upgrade")]
+    [InlineData("backups", ".")]
+    [InlineData("restore", ".")]
+    [InlineData("upgrade", ".")]
+    [InlineData("rollback", ".")]
+    public async Task A_backup_path_that_holds_the_servers_own_files_is_refused_before_anything_runs(string command, string path)
+    {
+        File.AppendAllText(Path.Combine(Dir, ".env"), $"ORVANO_BACKUP_PATH={path.Replace("{dir}", Dir, StringComparison.Ordinal)}\n");
+        _cli.Docker.Containers = _cli.Docker.Running = true;
+        ScriptList();
+        ScriptVerify(Newest);
+        ScriptRestore(Newest, null);
+
+        var code = await RunAsync(command is "backup" or "backups" ? ["server", command, "--json"] : ["server", command, "--yes", "--json"]);
+
+        Assert.Equal(ExitCodes.Invalid, code);
+        Assert.Equal("cli.input_invalid", (string?)_cli.ErrorJson["error"]!["code"]);
+        Assert.Contains("ORVANO_BACKUP_PATH", (string?)_cli.ErrorJson["error"]!["hint"], StringComparison.Ordinal);
+        Assert.DoesNotContain(_cli.Docker.Runs, r => r.File == "chown");
+        Assert.DoesNotContain(Lines, line => line.StartsWith("compose --project-name", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("backups")]
+    [InlineData("backups/daily")]
+    [InlineData("previous-backups")]
+    [InlineData("{dir}-backups")]
+    public async Task A_backup_path_of_its_own_is_taken_inside_or_beside_the_server_folder(string path)
+    {
+        File.AppendAllText(Path.Combine(Dir, ".env"), $"ORVANO_BACKUP_PATH={path.Replace("{dir}", Dir, StringComparison.Ordinal)}\n");
+        _cli.Docker.Containers = _cli.Docker.Running = true;
+        _cli.Docker.On("backup create", 0, $$$"""{"result":{"backup_id":"{{{Newest}}}","status":"succeeded","total_bytes":1}}""" + "\n");
+
+        Assert.True(await RunAsync("server", "backup", "--json") == 0, _cli.Error);
+
+        Assert.Single(_cli.Docker.Runs, r => r.File == "chown");
+    }
+
     [Theory]
     [InlineData("old-backups", ExitCodes.Usage, "cli.usage")]
     [InlineData("/srv/old:backups", ExitCodes.Invalid, "cli.input_invalid")]

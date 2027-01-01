@@ -199,6 +199,20 @@ public sealed class ServerInitCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_rerun_refuses_a_backup_path_that_holds_the_servers_own_files()
+    {
+        FreshApi();
+        Assert.Equal(0, await RunAsync([.. Flags("--no-smtp"), "--json"]));
+        await File.AppendAllTextAsync(EnvPath, "ORVANO_BACKUP_PATH=.\n", TestContext.Current.CancellationToken);
+        _cli.Docker.Runs.Clear();
+
+        Assert.Equal(ExitCodes.Invalid, await RunAsync([.. Flags("--no-smtp"), "--json"]));
+
+        Assert.Contains("ORVANO_BACKUP_PATH", (string?)_cli.ErrorJson["error"]!["hint"], StringComparison.Ordinal);
+        Assert.DoesNotContain(_cli.Docker.Runs, r => r.File == "chown" || r.Arguments.Contains("up"));
+    }
+
+    [Fact]
     public async Task A_folder_holding_only_a_backups_folder_is_still_a_fresh_install()
     {
         Directory.CreateDirectory(Path.Combine(Dir, "backups", "bkp_copied"));

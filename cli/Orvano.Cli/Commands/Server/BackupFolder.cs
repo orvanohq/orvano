@@ -27,6 +27,25 @@ internal static class BackupFolder
     }
 
     /// <summary>
+    /// Refuses a backup folder that is the server folder, one above it, or one the CLI keeps files in: it belongs to the
+    /// image's user (<see cref="Owner"/>), and those files belong to root.
+    /// </summary>
+    public static void RefuseShared(ServerFolder folder, IReadOnlyDictionary<string, string> env)
+    {
+        var path = Resolve(folder, env);
+        string[] own = [UpgradeFiles.PreviousFolder, UpgradeFiles.StagingFolder];
+        if (Holds(path, folder.Dir) || own.Any(name => Holds(Path.Combine(folder.Dir, name), path)))
+        {
+            throw CliErrors.InputInvalid($"The backup folder {path} is not a folder of its own: this server's own files are kept there.",
+                $"Set {ServerEnv.BackupPath} in {folder.EnvPath} to a folder that holds only backups, such as {Path.Combine(folder.Dir, ServerFolder.BackupsFolder)}, and move any bkp_... folders into it.");
+        }
+    }
+
+    /// <summary>Whether <paramref name="path"/> is <paramref name="parent"/> or lies under it.</summary>
+    private static bool Holds(string parent, string path) =>
+        path == parent || path.StartsWith(Path.EndsInDirectorySeparator(parent) ? parent : parent + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+
+    /// <summary>
     /// Makes the folder when it is missing and sets its mode (<c>0700</c>, whatever the umask) and its owner
     /// (<see cref="Owner"/>) every time, so a rerun repairs them: the folder is Orvano's own. A link is refused. Answers whether it made the folder.
     /// </summary>

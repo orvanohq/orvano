@@ -25,14 +25,14 @@ Built function and Next.js images are not backed up either. After a restore Orva
 
 You need to change nothing: backups are on from the first start.
 
-| Setting in `.env`              | Default               | What it does                                                                                                |
-| ------------------------------ | --------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `ORVANO_BACKUPS_ENABLED`       | `true`                | Turns the nightly backup on or off. You can still back up by hand while it is off.                          |
-| `ORVANO_BACKUP_SCHEDULE`       | `0 2 * * *`           | When the nightly backup runs, a five field cron line.                                                       |
-| `ORVANO_BACKUP_TIME_ZONE`      | `UTC`                 | The time zone of the schedule, an IANA name such as `Europe/Berlin`.                                        |
-| `ORVANO_BACKUP_RETENTION_DAYS` | `7`                   | How many days a backup is kept, 1 to 365. The newest good backup is always kept.                            |
-| `ORVANO_BACKUP_TARGET`         | `local`               | `local` for the folder below, `s3` for a bucket.                                                            |
-| `ORVANO_BACKUP_PATH`           | `/opt/orvano/backups` | A folder of its own on the server: the CLI makes it owned by uid 1654 (the user Orvano runs as), mode 0700. |
+| Setting in `.env`              | Default               | What it does                                                                                                                                            |
+| ------------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_BACKUPS_ENABLED`       | `true`                | Turns the nightly backup on or off. You can still back up by hand while it is off.                                                                      |
+| `ORVANO_BACKUP_SCHEDULE`       | `0 2 * * *`           | When the nightly backup runs, a five field cron line.                                                                                                   |
+| `ORVANO_BACKUP_TIME_ZONE`      | `UTC`                 | The time zone of the schedule, an IANA name such as `Europe/Berlin`.                                                                                    |
+| `ORVANO_BACKUP_RETENTION_DAYS` | `7`                   | How many days a backup is kept, 1 to 365. The newest good backup is always kept.                                                                        |
+| `ORVANO_BACKUP_TARGET`         | `local`               | `local` for the folder below, `s3` for a bucket.                                                                                                        |
+| `ORVANO_BACKUP_PATH`           | `/opt/orvano/backups` | A folder of its own on the server, never `/opt/orvano` itself or one above it: the CLI makes it owned by uid 1654 (the user Orvano runs as), mode 0700. |
 
 After you change `.env`, run `sudo docker compose up -d` in `/opt/orvano` so Orvano picks the new values up.
 
