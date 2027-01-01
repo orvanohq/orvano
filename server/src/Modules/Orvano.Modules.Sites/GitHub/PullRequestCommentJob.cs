@@ -188,7 +188,7 @@ internal sealed partial class PullRequestCommentJob(
             if (await projects.HoldAsync(connection, raw, p.ProjectId, cancellationToken).ConfigureAwait(false))
             {
                 await SitesSql.UseProjectAsync(connection, raw, p.ProjectId, cancellationToken).ConfigureAwait(false);
-                await AliasStore.SetCommentAsync(connection, raw, p.SiteId, p.Number, commentId, cancellationToken).ConfigureAwait(false);
+                await AliasStore.SetCommentAsync(connection, raw, p.SiteId, p.Number, repository.RepositoryId, commentId, cancellationToken).ConfigureAwait(false);
             }
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

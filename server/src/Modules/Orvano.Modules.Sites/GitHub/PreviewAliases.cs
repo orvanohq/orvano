@@ -157,11 +157,15 @@ internal static class AliasStore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Writes an alias read under the site row lock. Never its <c>comment_id</c>: the comment job stores that without the
+    /// lock (<see cref="SetCommentAsync"/>), so the value read here may be out of date.
+    /// </summary>
     public static async Task UpdateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, AliasRow alias, CancellationToken cancellationToken)
     {
         await using var command = SitesSql.Command("""
             UPDATE sites.aliases
-               SET branch = $5, deployment_id = $7, closed_at = $8, event_at = $9, installation_id = $10, repository = $11, comment_id = $12, updated_at = $14
+               SET branch = $5, deployment_id = $7, closed_at = $8, event_at = $9, installation_id = $10, repository = $11, updated_at = $14
              WHERE site_id = $1 AND label = $2 AND project_id = $3 AND kind = $4 AND pull_request IS NOT DISTINCT FROM $6 AND created_at = $13
             """, connection, transaction, Parameters(alias));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -174,12 +178,18 @@ internal static class AliasStore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Records a pull request comment's ID (a named exception of spec 0087, AC-17: no event).</summary>
-    public static async Task SetCommentAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, SiteId siteId, int number, long commentId,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// Records a pull request comment's ID (a named exception of spec 0087, AC-17: no event), only while the site is still
+    /// linked to <paramref name="repositoryId"/>, where the comment is.
+    /// </summary>
+    public static async Task SetCommentAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, SiteId siteId, int number, long repositoryId,
+        long commentId, CancellationToken cancellationToken)
     {
-        await using var command = SitesSql.Command("UPDATE sites.aliases SET comment_id = $3 WHERE site_id = $1 AND kind = 'pull_request' AND pull_request = $2",
-            connection, transaction, SitesSql.Uuid(siteId.Value), SitesSql.Int(number), SitesSql.Long(commentId));
+        await using var command = SitesSql.Command("""
+            UPDATE sites.aliases SET comment_id = $3
+             WHERE site_id = $1 AND kind = 'pull_request' AND pull_request = $2
+               AND EXISTS (SELECT 1 FROM sites.github_links WHERE site_id = $1 AND repository_id = $4)
+            """, connection, transaction, SitesSql.Uuid(siteId.Value), SitesSql.Int(number), SitesSql.Long(commentId), SitesSql.Long(repositoryId));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

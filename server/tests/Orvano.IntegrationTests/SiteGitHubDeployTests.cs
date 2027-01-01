@@ -641,6 +641,77 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         Assert.Contains(head[..7], Assert.Single(github.Stub.Comments.Values).Body, StringComparison.Ordinal);
     }
 
+    // covers: AC-11 (the comment of a pull request whose alias ended meanwhile)
+    [Fact]
+    public async Task A_comment_made_while_the_site_moved_to_another_repository_is_not_kept_for_its_pull_request()
+    {
+        await using var world = await StartAsync(DefaultLink);
+        var head = await PushAsync(world, "feature", "pr v1");
+        var commit = GitHubStub.NewCommit();
+        var other = github.Stub.AddRepository("acme/other", 9102, Installation, "main", commit, Source(commit, "other main"));
+        var otherHead = GitHubStub.NewCommit();
+        other.Branches["feature"] = otherHead;
+        other.Archives[otherHead] = Source(otherHead, "other pr");
+        github.Stub.OnComment = async () =>
+        {
+            // The first repository's comment is being made while the link changes and the other one's pull request 7 opens.
+            github.Stub.OnComment = null;
+            await LinkAsync(world, new { repository = "acme/other", production_branch = "main", folder = "site" });
+            await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(other, "opened", 7, "feature", otherHead));
+            await world.Host.RunDueJobsAsync();
+        };
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "opened", 7, "feature", head));
+        await RunAsync(world);
+        Assert.Null(github.Stub.OnComment);
+        await RunAsync(world);
+
+        Assert.Equal(["acme/other", "acme/web"], github.Stub.Comments.Values.Select(c => c.Repository).Order(StringComparer.Ordinal));
+        var kept = github.Stub.Comments.Values.Single(c => c.Repository == "acme/other");
+        Assert.Contains(otherHead[..7], kept.Body, StringComparison.Ordinal);
+        Assert.Equal(kept.Id, await ScalarAsync<long>(world.Owner, "SELECT comment_id FROM sites.aliases WHERE kind = 'pull_request'", Cancel));
+    }
+
+    // covers: AC-11 (one comment, whatever changes the alias while its ID is being stored)
+    [Fact]
+    public async Task A_deploy_that_moves_the_alias_while_the_comment_is_being_stored_keeps_the_comment()
+    {
+        await using var world = await StartAsync(new { repository = Repo, production_branch = "main", folder = "site", previews = "pull_requests" });
+        var head = GitHubStub.NewCommit();
+        world.Repository.Branches["topic"] = head;
+        world.Repository.Archives[head] = Source(head, "from pr");
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "opened", 12, "topic", head));
+        await world.Host.RunDueJobsAsync();
+        await HoldJobsAsync(world, "sites.deploy_push", "topic");
+        await world.Host.RunDueJobsAsync();
+        var comment = Assert.Single(github.Stub.Comments.Values);
+        Assert.Contains("Waiting", comment.Body, StringComparison.Ordinal);
+
+        // Back to the moment before the comment's ID is stored, then store it without committing: the deploy has read the
+        // alias with no comment by the time it waits for this row.
+        await ExecuteAsync(world.Owner, "UPDATE sites.aliases SET comment_id = NULL", Cancel);
+        await using var storing = new Npgsql.NpgsqlConnection(world.Owner);
+        await storing.OpenAsync(Cancel);
+        await using var stored = await storing.BeginTransactionAsync(Cancel);
+        await using (var store = new Npgsql.NpgsqlCommand($"UPDATE sites.aliases SET comment_id = {comment.Id}", storing, stored))
+        {
+            Assert.Equal(1, await store.ExecuteNonQueryAsync(Cancel));
+        }
+
+        await HoldJobsAsync(world, "sites.deploy_push", "topic", hold: false);
+        var deploy = world.Host.RunDueJobsAsync();
+        await PipelineTestHost.WaitUntilAsync(
+            async () => await ScalarAsync<long>(postgres.SuperuserFor(world.Owner),
+                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() AND query LIKE '%UPDATE sites.aliases%'", Cancel) == 1,
+            TimeSpan.FromSeconds(20), "the deploy to wait for the alias row");
+        await stored.CommitAsync(Cancel);
+        await deploy;
+        await RunAsync(world);
+
+        var only = Assert.Single(github.Stub.Comments.Values);
+        Assert.Equal(comment.Id, only.Id);
+        Assert.Contains("Ready", only.Body, StringComparison.Ordinal);
+    }
+
     // covers: AC-6 (the preview share of the deployment cap, limit_reached)
     [Fact]
     public async Task Previews_stop_at_ninety_percent_of_the_cap_and_leave_production_its_room()
