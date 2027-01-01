@@ -87,7 +87,7 @@ internal static class ServerUpgrade
         {
             if (target < current)
             {
-                throw UpgradeErrors.Downgrade(current.ToString(), to);
+                throw UpgradeErrors.Downgrade(current.ToString(), to, folder);
             }
 
             if (target == current && record is { Status: UpgradeStatuses.StartFailed } failed && !UpgradeState.GoingBack(failed) && ReleaseVersion.Parse(failed.ToVersion) == current)
@@ -303,7 +303,7 @@ internal static class ServerUpgrade
 
         if (ReleaseVersion.TryParse(status.MinimumUpgradeFrom) is { } minimum && current < minimum)
         {
-            throw UpgradeErrors.VersionSkip(current.ToString(), target.ToString(), minimum.ToString());
+            throw UpgradeErrors.VersionSkip(current.ToString(), target.ToString(), minimum.ToString(), session.Folder);
         }
 
         if (status.Migrations?.State is "baseline_changed" or "newer_database")
@@ -627,7 +627,7 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
             PutOldFilesBack();
             await Stack.PostgresUpAsync(cancellationToken).ConfigureAwait(false);
             string[] restore = ["backup", "restore", id, .. ranSince ? Array.Empty<string>() : ["--skip-safety-backup"]];
-            var outcome = await Stack.RunBackupCommandAsync(Stack.RunArguments(restore, null, withDependencies: false), Progress, cancellationToken).ConfigureAwait(false);
+            var outcome = await Stack.RunRestoreAsync(restore, null, Progress, cancellationToken).ConfigureAwait(false);
             var restored = ServerBackups.Parse(outcome, ServerJsonContext.Default.BackupRestored);
             if (outcome.Failure is not null || restored is null)
             {

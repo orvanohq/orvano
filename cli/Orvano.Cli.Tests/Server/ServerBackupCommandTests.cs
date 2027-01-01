@@ -280,7 +280,7 @@ public sealed class ServerBackupCommandTests : IDisposable
         var verify = At(RunNoDeps($"backup verify {Newest}"));
         var postgres = At($"{Prefix(Dir)} up --detach --wait postgres");
         var stop = At($"{Prefix(Dir)} stop orvano");
-        var restore = At(RunNoDeps($"backup restore {Newest}"));
+        var restore = lines.FindIndex(line => line.EndsWith($" --name {RestoreName()} --entrypoint dotnet orvano Orvano.Host.dll backup restore {Newest}", StringComparison.Ordinal));
         var up = At($"{Prefix(Dir)} up --detach --remove-orphans");
         Assert.True(list < verify && verify < postgres && postgres < stop && stop < restore && restore < up, string.Join('\n', lines));
         Assert.Single(_cli.Api.To(HttpMethod.Get, "/readyz"));
@@ -337,7 +337,7 @@ public sealed class ServerBackupCommandTests : IDisposable
 
         Assert.True(code == 0, _cli.Error);
         Assert.Contains(RunNoDeps($"backup verify {Older} --source /restore-source", Source), Lines);
-        Assert.Contains(RunNoDeps($"backup restore {Older} --source /restore-source --into-empty", Source), Lines);
+        Assert.Contains($"{Prefix(Dir)} run --rm --no-deps -T --name {RestoreName()} --volume {Source}:/restore-source:ro --entrypoint dotnet orvano Orvano.Host.dll backup restore {Older} --source /restore-source --into-empty", Lines);
         Assert.DoesNotContain(Lines, line => line.Contains("backup list", StringComparison.Ordinal));
         var result = _cli.OutJson;
         Assert.Equal(Older, (string?)result["backup_id"]);
@@ -486,9 +486,72 @@ public sealed class ServerBackupCommandTests : IDisposable
 
         Assert.Equal(0, code);
         Assert.True((bool)_cli.OutJson["dry_run"]!);
-        Assert.Contains(_cli.OutJson["commands"]!.AsArray(), c => (string?)c == $"docker {RunNoDeps($"backup restore {Older}")}");
+        Assert.Contains(_cli.OutJson["commands"]!.AsArray(), c => (string?)c == $"docker {Prefix(Dir)} run --rm --no-deps -T --name orvano-restore-<id> --entrypoint dotnet orvano Orvano.Host.dll backup restore {Older}");
         Assert.DoesNotContain(Lines, line => line.EndsWith(" stop orvano", StringComparison.Ordinal) || line.Contains("backup restore", StringComparison.Ordinal));
         Assert.False(Directory.Exists(BackupPath));
+    }
+
+    /// <summary>The name of the one container that restores.</summary>
+    private string RestoreName()
+    {
+        var run = Assert.Single(_cli.Docker.Runs, r => r.Arguments.Contains("restore") && r.Arguments.Contains("--name"));
+        var name = run.Arguments[run.Arguments.ToList().IndexOf("--name") + 1];
+        Assert.Matches("^orvano-restore-[0-9a-f]{32}$", name);
+        return name;
+    }
+
+    /// <summary>Without its client the container would go on, and a second restore could start beside it.</summary>
+    [Fact]
+    public async Task A_restore_stopped_with_ctrl_c_removes_its_container()
+    {
+        _cli.Docker.Containers = _cli.Docker.Running = true;
+        ScriptVerify(Older);
+        _cli.Docker.On("backup restore bkp_", _ =>
+        {
+            _cli.Interrupt();
+            throw new OperationCanceledException();
+        });
+
+        Assert.NotEqual(0, await RunAsync("server", "restore", "--backup", Older, "--yes"));
+
+        Assert.Equal($"rm --force {RestoreName()}", Lines[^1]);
+    }
+
+    /// <summary>A printed command works as it stands: it names the folder, and the source the backup was found in.</summary>
+    [Fact]
+    public async Task Every_printed_command_names_the_folder_and_the_source()
+    {
+        Directory.CreateDirectory(Source);
+        _cli.Docker.Containers = _cli.Docker.Running = true;
+        ScriptList();
+
+        Assert.Equal(0, await RunAsync("server", "backups", "--from", Source));
+        Assert.Contains($"Restore one with: sudo orvano server restore --backup {Newest} --from {Source} --dir {Dir}\n", _cli.Out, StringComparison.Ordinal);
+
+        ScriptVerify(Older);
+        foreach (var (reason, safety, hint) in new[]
+        {
+            ("restore_failed", $"\"{Safety}\"", $"sudo orvano server restore --backup {Safety} --dir {Dir}"),
+            ("restore_failed", "null", $"sudo orvano server restore --abandon --dir {Dir}"),
+            ("in_progress", "null", $"sudo orvano server init --dir {Dir}"),
+        })
+        {
+            _cli.Docker.On("backup restore bkp_", 1, $$$"""{"error":{"reason":"{{{reason}}}","message":"It stopped.","safety_backup_id":{{{safety}}}}}""" + "\n");
+            Assert.NotEqual(0, await RunAsync("server", "restore", "--backup", Older, "--from", Source, "--yes", "--json"));
+            Assert.Contains(hint, (string?)_cli.ErrorJson["error"]!["hint"], StringComparison.Ordinal);
+        }
+
+        _cli.Docker.On("backup verify", 1, """{"error":{"reason":"not_found","message":"No such backup."}}""" + "\n");
+        Assert.NotEqual(0, await RunAsync("server", "restore", "--backup", Older, "--from", Source, "--yes", "--json"));
+        Assert.Contains($"sudo orvano server backups --from {Source} --dir {Dir}", (string?)_cli.ErrorJson["error"]!["hint"], StringComparison.Ordinal);
+
+        _cli.Docker.On("backup list", 0, """{"result":{"backups":[]}}""" + "\n");
+        Assert.NotEqual(0, await RunAsync("server", "restore", "--from", Source, "--yes", "--json"));
+        Assert.Contains($"sudo orvano server backups --from {Source} --dir {Dir}", (string?)_cli.ErrorJson["error"]!["hint"], StringComparison.Ordinal);
+
+        _cli.Os = "macos";
+        Assert.NotEqual(0, await RunAsync("server", "backup", "--json"));
+        Assert.Contains($"sudo orvano server backup --dir {Dir}", (string?)_cli.ErrorJson["error"]!["hint"], StringComparison.Ordinal);
     }
 
     [Fact]

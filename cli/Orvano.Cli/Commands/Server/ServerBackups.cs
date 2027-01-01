@@ -74,6 +74,9 @@ internal static class ServerBackups
 
         /// <summary>The command again, with <c>--dir</c> only when it is not the default.</summary>
         public string Command(string rest) => Folder.Command(rest);
+
+        /// <summary><see cref="Command(string)"/> with the <c>--from</c> the backups were read from, when one was given.</summary>
+        public string Command(string rest, string? source) => Command(source is null ? rest : $"{rest} --from {source}");
     }
 
     /// <summary>
@@ -90,7 +93,7 @@ internal static class ServerBackups
 
         if (host.Os != "linux")
         {
-            throw BackupErrors.Unsupported(command, host.Os);
+            throw BackupErrors.Unsupported(command, host.Os, dirFlag);
         }
 
         var folder = new ServerFolder(host, Path.TrimEndingDirectorySeparator(Path.GetFullPath(dirFlag)));
@@ -167,12 +170,12 @@ internal static class ServerBackups
     internal static void Progress(CliContext context, string stage) => context.Output.Notice($"  {BackupLines.StageText(stage)}");
 
     /// <summary>The result of a command that changes nothing on the host, or its failure as <c>cli.backup_&lt;reason&gt;</c>.</summary>
-    internal static T Expect<T>(Session session, BackupOutcome outcome, JsonTypeInfo<T> typeInfo, string what)
+    internal static T Expect<T>(Session session, BackupOutcome outcome, JsonTypeInfo<T> typeInfo, string what, string? source = null)
         where T : class
     {
         if (outcome.Failure is { } failure)
         {
-            throw BackupErrors.Failed(failure, session.Folder.Dir);
+            throw BackupErrors.Failed(failure, session.Folder.Dir, session.Command("backups", source));
         }
 
         return Parse(outcome, typeInfo) ?? throw BackupErrors.NoAnswer(what, outcome.LastError, outcome.ExitCode, session.Folder.Dir);
@@ -252,7 +255,7 @@ internal static class ServerBackups
             ? []
             : await ListBackupsAsync(session, source, cancellationToken).ConfigureAwait(false);
         var result = new ServerBackupsResult(location, backups);
-        context.Output.Result(result, ServerJsonContext.Default.ServerBackupsResult, text => PrintList(text, session, result));
+        context.Output.Result(result, ServerJsonContext.Default.ServerBackupsResult, text => PrintList(text, session, source, result));
     }
 
     /// <summary><c>backup list</c>, newest first by <c>created_at</c>, every entry checked and made printable.</summary>
@@ -262,7 +265,7 @@ internal static class ServerBackups
         string[] command = ["backup", "list", .. source is null ? [] : SourceArgument];
         var arguments = stack.RunArguments(command, source, withDependencies: false);
         var outcome = await stack.RunBackupCommandAsync(arguments, stage => Progress(session.Context, stage), cancellationToken).ConfigureAwait(false);
-        var listed = Expect(session, outcome, ServerJsonContext.Default.BackupListed, "The backup list command");
+        var listed = Expect(session, outcome, ServerJsonContext.Default.BackupListed, "The backup list command", source);
         return [.. (listed.Backups ?? []).Where(b => BackupLines.IsBackupId(b?.Id)).Select(b => b with
         {
             Kind = BackupLines.Printable(b.Kind ?? ""),
@@ -275,7 +278,7 @@ internal static class ServerBackups
     private static DateTimeOffset Created(string text) =>
         DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : DateTimeOffset.MinValue;
 
-    private static void PrintList(TextWriter text, Session session, ServerBackupsResult result)
+    private static void PrintList(TextWriter text, Session session, string? source, ServerBackupsResult result)
     {
         var usable = result.Backups.Where(b => b.Usable).ToList();
         if (usable.Count == 0)
@@ -301,7 +304,7 @@ internal static class ServerBackups
 
         if (usable.Count > 0)
         {
-            text.WriteLine($"Restore one with: {session.Command($"restore --backup {usable[0].Id}")}");
+            text.WriteLine($"Restore one with: {session.Command($"restore --backup {usable[0].Id}", source)}");
         }
     }
 
@@ -320,12 +323,12 @@ internal static class ServerBackups
     {
         if (flags.Abandon && (flags.Backup is not null || flags.From is not null || flags.IntoEmpty))
         {
-            throw CliErrors.Usage("--abandon restores nothing, so it takes no --backup, --from or --into-empty.", "Run sudo orvano server restore --abandon on its own.");
+            throw CliErrors.Usage("--abandon restores nothing, so it takes no --backup, --from or --into-empty.", $"Run {ServerFolder.Command("restore --abandon", dir)} on its own.");
         }
 
         if (flags.Backup is { } named && !BackupLines.IsBackupId(named))
         {
-            throw CliErrors.Usage($"--backup {named} is not a backup ID.", "Pass an ID such as bkp_01jf...; list them with sudo orvano server backups.");
+            throw CliErrors.Usage($"--backup {named} is not a backup ID.", $"Pass an ID such as bkp_01jf...; list them with {ServerFolder.Command("backups", dir)}.");
         }
 
         var session = await OpenAsync(context, redactor, dir, "restore", cancellationToken).ConfigureAwait(false);
@@ -347,7 +350,7 @@ internal static class ServerBackups
             IReadOnlyList<BackupEntry> backups = source is null && !session.UsesS3 && !Directory.Exists(session.BackupPath)
                 ? []
                 : await ListBackupsAsync(session, source, cancellationToken).ConfigureAwait(false);
-            var newest = backups.FirstOrDefault(b => b.Usable) ?? throw BackupErrors.NoUsableBackup(where, backups.Count);
+            var newest = backups.FirstOrDefault(b => b.Usable) ?? throw BackupErrors.NoUsableBackup(where, backups.Count, session.Command("backups", source));
             id = newest.Id;
             context.Output.Notice($"The newest backup you can restore is {newest.Id} ({newest.Kind}, made {newest.CreatedAt} by Orvano {newest.OrvanoVersion}, {Size(newest.TotalBytes)}).");
         }
@@ -356,10 +359,10 @@ internal static class ServerBackups
         string[] verify = ["backup", "verify", id, .. sourceArguments];
         var verifyArguments = stack.RunArguments(verify, source, withDependencies: false);
         var verifyOutcome = await stack.RunBackupCommandAsync(verifyArguments, stage => Progress(context, stage), cancellationToken).ConfigureAwait(false);
-        var verified = Expect(session, verifyOutcome, ServerJsonContext.Default.BackupVerified, "The backup verify command");
+        var verified = Expect(session, verifyOutcome, ServerJsonContext.Default.BackupVerified, "The backup verify command", source);
 
         string[] restore = ["backup", "restore", id, .. sourceArguments, .. flags.IntoEmpty ? ["--into-empty"] : Array.Empty<string>()];
-        var restoreArguments = stack.RunArguments(restore, source, withDependencies: false);
+        var restoreArguments = stack.RunArguments(restore, source, withDependencies: false, ServerStack.RestoreName);
         var rerun = session.Command($"restore --backup {id}{(source is null ? "" : $" --from {source}")}{(flags.IntoEmpty ? " --into-empty" : "")}");
         if (context.DryRun)
         {
@@ -396,17 +399,17 @@ internal static class ServerBackups
         await stack.PostgresUpAsync(cancellationToken).ConfigureAwait(false);
         await stack.StopOrvanoAsync(cancellationToken).ConfigureAwait(false);
         context.Output.Notice($"Restoring backup {id}. Orvano is stopped until it is done.");
-        var outcome = await stack.RunBackupCommandAsync(restoreArguments, stage => Progress(context, stage), cancellationToken).ConfigureAwait(false);
+        var outcome = await stack.RunRestoreAsync(restore, source, stage => Progress(context, stage), cancellationToken).ConfigureAwait(false);
         if (outcome.Failure is { } failure)
         {
-            throw BackupErrors.RestoreFailed(failure, rerun, session.Folder.Dir);
+            throw BackupErrors.RestoreFailed(failure, rerun, session.Folder.Dir, session.Command("backups", source));
         }
 
         var restored = Parse(outcome, ServerJsonContext.Default.BackupRestored);
         if (restored is null)
         {
             var why = $"The restore container stopped with exit code {outcome.ExitCode} and no result{(outcome.LastError is null ? "." : $": {outcome.LastError}")}";
-            throw BackupErrors.RestoreFailed(new BackupFailure("restore_failed", why, null), rerun, session.Folder.Dir);
+            throw BackupErrors.RestoreFailed(new BackupFailure("restore_failed", why, null), rerun, session.Folder.Dir, session.Command("backups", source));
         }
 
         // 5. Start the stack and wait for /readyz, as server init does.

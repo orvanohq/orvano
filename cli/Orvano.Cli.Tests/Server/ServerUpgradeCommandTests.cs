@@ -768,7 +768,8 @@ public sealed partial class ServerUpgradeCommandTests : IDisposable
         Assert.Equal(Safety, (string?)_cli.OutJson["safety_backup_id"]);
         var oldStack = Prefix(Dir, $"{Dir}/previous/0.3.0/compose.yaml", $"{Dir}/.upgrade/rollback-0.3.0/upgrade.env");
         var verify = IndexOf($"{oldStack} run --rm --no-deps -T --entrypoint dotnet orvano Orvano.Host.dll backup verify {Backup}");
-        var restore = IndexOf($"{Prefix(Dir)} run --rm --no-deps -T --entrypoint dotnet orvano Orvano.Host.dll backup restore {Backup}");
+        var restore = Lines.FindIndex(line => line.StartsWith($"{Prefix(Dir)} run --rm --no-deps -T --name orvano-restore-", StringComparison.Ordinal)
+            && line.EndsWith($" --entrypoint dotnet orvano Orvano.Host.dll backup restore {Backup}", StringComparison.Ordinal));
         Assert.True(IndexOf($"{oldStack} pull") >= 0 && verify >= 0 && verify < restore && restore < IndexOf("up --detach --remove-orphans"), string.Join('\n', Lines));
         Assert.DoesNotContain("--skip-safety-backup", Lines[restore], StringComparison.Ordinal);
 

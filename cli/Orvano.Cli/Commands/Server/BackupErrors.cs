@@ -16,12 +16,12 @@ internal static class BackupErrors
         "not_found", "key_missing", "verify_failed", "newer_version", "out_of_space", "in_progress", "target_unavailable",
     };
 
-    public static CliException Unsupported(string command, string os) =>
+    public static CliException Unsupported(string command, string os, string dir) =>
         new("cli.server_unsupported", $"orvano server {command} runs on the Linux server Orvano runs on; this is {os}.",
-            "Run the command on the server, as root: sudo orvano server " + command, ExitCodes.Unavailable);
+            $"Run the command on the server, as root: {ServerFolder.Command(command, dir)}", ExitCodes.Unavailable);
 
     public static CliException NeedsRoot(string command, string dir) =>
-        new("cli.server_needs_root", $"Reading {Path.Combine(dir, ServerFolder.EnvFile)} needs root.", $"Run sudo orvano server {command}.", ExitCodes.Forbidden);
+        new("cli.server_needs_root", $"Reading {Path.Combine(dir, ServerFolder.EnvFile)} needs root.", $"Run {ServerFolder.Command(command, dir)}.", ExitCodes.Forbidden);
 
     public static CliException NotSetUp(string dir) =>
         new("cli.server_not_set_up", $"{dir} holds no .env, so no Orvano was set up there.",
@@ -35,9 +35,12 @@ internal static class BackupErrors
         new("cli.server_backup_folder", $"The backup folder {path} could not be given to uid {BackupFolder.Owner}{(reason is null ? "." : $": {reason}")}",
             $"Run sudo chown {BackupFolder.Owner} {path}, then run the command again.", ExitCodes.Failed);
 
-    public static CliException NoUsableBackup(string where, int unusable) =>
+    /// <param name="where">The folder or bucket that was read.</param>
+    /// <param name="unusable">How many backups it holds that cannot be restored here.</param>
+    /// <param name="list">The command that lists them.</param>
+    public static CliException NoUsableBackup(string where, int unusable, string list) =>
         new("cli.backup_not_found", unusable == 0 ? $"There is no backup in {where}." : $"None of the {unusable} backups in {where} can be restored here.",
-            "List them and why with sudo orvano server backups, or name one with --backup.", ExitCodes.NotFound, docsUrl: DocsUrl);
+            $"List them and why with {list}, or name one with --backup.", ExitCodes.NotFound, docsUrl: DocsUrl);
 
     public static CliException Confirmation(string command) =>
         new("cli.confirmation_required", "A restore replaces every table and file of this Orvano, so it needs your confirmation.",
@@ -61,32 +64,35 @@ internal static class BackupErrors
         _ => ExitCodes.Failed,
     };
 
-    /// <summary>A failure of <c>backup create</c>, <c>list</c> or <c>verify</c>, which change nothing on the host.</summary>
-    public static CliException Failed(BackupFailure failure, string dir)
+    /// <summary>
+    /// A failure of <c>backup create</c>, <c>list</c> or <c>verify</c>, which change nothing on the host; <paramref name="list"/>
+    /// is the command that lists the backups there are.
+    /// </summary>
+    public static CliException Failed(BackupFailure failure, string dir, string list)
     {
         var reason = Reason(failure.Reason);
-        return new($"cli.backup_{reason}", Message(failure, reason), HintFor(reason, dir), ExitFor(reason), docsUrl: DocsUrl);
+        return new($"cli.backup_{reason}", Message(failure, reason), HintFor(reason, dir, list), ExitFor(reason), docsUrl: DocsUrl);
     }
 
     /// <summary>
     /// A failure of <c>backup restore</c> (AC-16): Orvano stays stopped, and the hint names what to run next, the safety
     /// backup's restore when one was taken.
     /// </summary>
-    public static CliException RestoreFailed(BackupFailure failure, string rerun, string dir)
+    public static CliException RestoreFailed(BackupFailure failure, string rerun, string dir, string list)
     {
         var reason = Reason(failure.Reason);
         string hint;
         if (failure.SafetyBackupId is { } safety && BackupLines.IsBackupId(safety))
         {
-            hint = $"Orvano stays stopped. Run {rerun} again to finish the restore, or go back to how it was with the safety backup {safety}: sudo orvano server restore --backup {safety}";
+            hint = $"Orvano stays stopped. Run {rerun} again to finish the restore, or go back to how it was with the safety backup {safety}: {ServerFolder.Command($"restore --backup {safety}", dir)}";
         }
         else if (NothingChanged.Contains(reason))
         {
-            hint = $"Nothing was changed, and Orvano stays stopped. {HintFor(reason, dir)} Start Orvano again with sudo orvano server init (safe to run again).";
+            hint = $"Nothing was changed, and Orvano stays stopped. {HintFor(reason, dir, list)} Start Orvano again with {ServerFolder.Command("init", dir)} (safe to run again).";
         }
         else
         {
-            hint = $"Orvano stays stopped. Run {rerun} again to finish the restore, or remove the restore marker without restoring with sudo orvano server restore --abandon.";
+            hint = $"Orvano stays stopped. Run {rerun} again to finish the restore, or remove the restore marker without restoring with {ServerFolder.Command("restore --abandon", dir)}.";
         }
 
         var message = Message(failure, reason);
@@ -104,9 +110,9 @@ internal static class BackupErrors
     private static string Message(BackupFailure failure, string reason) =>
         failure.Message is { Length: > 0 } message ? BackupLines.Printable(message) : $"The backup command failed ({reason}).";
 
-    private static string HintFor(string reason, string dir) => reason switch
+    private static string HintFor(string reason, string dir, string list) => reason switch
     {
-        "not_found" => "List the backups with sudo orvano server backups.",
+        "not_found" => $"List the backups with {list}.",
         "key_missing" => "Put the master key the backup was made under in .env (ORVANO_MASTER_KEY, or ORVANO_PREVIOUS_MASTER_KEYS beside the current one), then run the command again.",
         "verify_failed" => "The backup is damaged or was changed. Pick another one with --backup.",
         "newer_version" => "Install the Orvano version that made the backup, restore, then upgrade.",
