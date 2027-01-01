@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -27,6 +28,7 @@ internal sealed partial class SendAccountEmailJob(
     EmailMetrics metrics,
     IOptions<EmailOptions> options,
     TimeProvider time,
+    IHostApplicationLifetime lifetime,
     ILogger<SendAccountEmailJob> logger) : IJobHandler<SendAccountEmailPayload>
 {
     public const string NotCurrent = "Not sent: the link was replaced, used or revoked.";
@@ -35,6 +37,22 @@ internal sealed partial class SendAccountEmailJob(
     public async Task HandleAsync(JobContext<SendAccountEmailPayload> job, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
+        try
+        {
+            await RunAsync(job, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (job.Attempt >= EmailJobs.SendAccount.Options.MaxAttempts
+            && exception is not JobRetryException
+            && !(cancellationToken.IsCancellationRequested && lifetime.ApplicationStopping.IsCancellationRequested))
+        {
+            // The last try: whatever ended it, the row never stays queued. A clean stop gives the try back instead.
+            await GiveUpAsync(job.Payload).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task RunAsync(JobContext<SendAccountEmailPayload> job, CancellationToken cancellationToken)
+    {
         var payload = job.Payload;
         if (!AccountEmailKinds.TryParse(payload.Kind, out var kind))
         {
@@ -80,7 +98,9 @@ internal sealed partial class SendAccountEmailJob(
         }
 
         var duration = Stopwatch.GetElapsedTime(started);
-        var retry = await RecordAsync(connection, job, failure, duration, cancellationToken).ConfigureAwait(false);
+        // The server may have the message by now, so a stop of this job no longer stops the write of its outcome.
+        using var recording = new CancellationTokenSource(SendAuthEmailJob.RecordTimeout);
+        var retry = await RecordAsync(connection, job, failure, duration, recording.Token).ConfigureAwait(false);
         if (retry is { } wait)
         {
             throw new JobRetryException(wait);
@@ -175,6 +195,24 @@ internal sealed partial class SendAccountEmailJob(
         metrics.Sent(metricKind, final ? "failed" : "retry", duration);
         LogFailed(logger, payload.EmailId, attempts, failure.Step, failure.StatusCode, final);
         return final ? null : wait;
+    }
+
+    /// <summary>The job's last try ended in an error: marks the row <c>failed</c>, on a connection and a time limit of its own.</summary>
+    private async Task GiveUpAsync(SendAccountEmailPayload payload)
+    {
+        using var limit = new CancellationTokenSource(SendAuthEmailJob.RecordTimeout);
+        await using var connection = await database.OpenConnectionAsync(limit.Token).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(limit.Token).ConfigureAwait(false);
+        var row = await AccountMessageStore.LockAsync(connection, transaction, payload.EmailId, limit.Token).ConfigureAwait(false);
+        if (row is null || row.Status != EmailStatus.Queued)
+        {
+            return;
+        }
+
+        await AccountMessageStore.UpdateAsync(connection, transaction, payload.EmailId, EmailStatus.Failed, row.Attempts, SendAuthEmailJob.LastTryFailed, time.GetUtcNow(), limit.Token).ConfigureAwait(false);
+        await transaction.CommitAsync(limit.Token).ConfigureAwait(false);
+        metrics.Sent(AccountEmailKinds.MetricKind(payload.Kind), "failed", TimeSpan.Zero);
+        LogGaveUp(logger, payload.EmailId, payload.Kind, "the last try ended in an error");
     }
 
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Sent account email {EmailId} ({Kind})")]
