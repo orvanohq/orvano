@@ -1182,3 +1182,263 @@ test("an error thrown is an OrvanoRealtimeError with the realtime fields", () =>
   assert.equal(error.hint, null);
   assert.equal(error.closeCode, 4029);
 });
+
+test("a renew that cannot reach the server is no refusal: the next 4001 asks again (AC-8)", async () => {
+  const { realtime, auth, clock } = rig();
+  realtime.channel("db.default.notes");
+  await connect(FakeSocket.last);
+  auth.renewWith = () => Promise.reject(new Error("offline"));
+  FakeSocket.last.serverClose(4001);
+  await flush();
+  assert.equal(realtime.status, "reconnecting");
+
+  clock.advance(clock.next() ?? 0);
+  FakeSocket.last.open();
+  await flush();
+  auth.renewWith = () => {
+    auth.current = "tok_2";
+    return Promise.resolve("tok_2");
+  };
+  FakeSocket.last.serverClose(4001);
+  await flush();
+  assert.equal(auth.renewCalls.length, 2);
+  FakeSocket.last.open();
+  await flush();
+  assert.deepEqual(FakeSocket.last.take(), [{ type: "auth", token: "tok_2" }]);
+});
+
+test("a stopped client connects again when its session gets a new token (AC-8)", async () => {
+  // Once after it was connected, once when no connection was ever ready.
+  for (const connected of [true, false]) {
+    const { realtime, auth } = rig();
+    realtime.channel("db.default.notes");
+    if (connected) {
+      await connect(FakeSocket.last);
+    } else {
+      FakeSocket.last.open();
+      await flush();
+    }
+    FakeSocket.last.serverClose(4001);
+    await flush();
+    assert.equal(realtime.status, "failed");
+    const before = FakeSocket.all.length;
+
+    auth.emit({ kind: "updated", userId: "usr_1" });
+    assert.equal(realtime.status, "failed");
+    auth.current = "tok_2";
+    auth.emit({ kind: "refreshed", userId: "usr_1" });
+    assert.equal(FakeSocket.all.length, before + 1);
+    await connect(FakeSocket.last);
+    assert.equal(FakeSocket.last.take()[0]?.token, "tok_2");
+    assert.equal(realtime.status, "connected");
+  }
+});
+
+test("a status listener that closes or disconnects is obeyed (AC-16)", async () => {
+  for (const end of ["close", "disconnect"] as const) {
+    const first = rig();
+    first.realtime.on("status", (status) => {
+      if (status === "connecting") {
+        first.realtime[end]();
+      }
+    });
+    first.realtime.channel("db.default.notes");
+    assert.equal(FakeSocket.all.length, 0);
+    assert.equal(
+      first.realtime.status,
+      end === "close" ? "idle" : "disconnected",
+    );
+
+    const second = rig();
+    second.realtime.on("status", (status) => {
+      if (status === "reconnecting") {
+        second.realtime[end]();
+      }
+    });
+    second.realtime.channel("db.default.notes");
+    await connect(FakeSocket.last);
+    FakeSocket.last.serverClose(1006);
+    second.clock.advance(120_000);
+    assert.equal(FakeSocket.all.length, 1);
+  }
+});
+
+test("a status listener that opens a channel while connecting makes no second socket", () => {
+  const { realtime } = rig();
+  const off = realtime.on("status", () => {
+    off();
+    realtime.channel("account");
+  });
+  realtime.channel("db.default.notes");
+  assert.equal(FakeSocket.all.length, 1);
+});
+
+test("a filter value must be a finite number (AC-2)", () => {
+  const { realtime } = rig();
+  for (const score of [NaN, Infinity, -Infinity]) {
+    assert.throws(
+      () => realtime.channel("db.default.notes", { filter: { score } }),
+      TypeError,
+    );
+  }
+  assert.equal(FakeSocket.all.length, 0);
+});
+
+test("every waiting next() of an iterator settles, in order (AC-3)", async () => {
+  const { realtime } = rig();
+  const channel = realtime.channel("db.default.notes");
+  const closing = channel[Symbol.asyncIterator]();
+  const waiting = [closing.next(), closing.next(), closing.next()];
+  await connect(FakeSocket.last);
+  FakeSocket.last.receive(event(["s1"], { id: "evt_a" }));
+  channel.close();
+  const settled = await Promise.race([Promise.all(waiting), flush()]);
+  assert.deepEqual(
+    settled?.map((result) => result.done),
+    [false, true, true],
+  );
+
+  // On a failure the first one throws, and the others find the iterator done.
+  const other = realtime.channel("db.default.notes");
+  const failing = other[Symbol.asyncIterator]();
+  const both = Promise.allSettled([failing.next(), failing.next()]);
+  FakeSocket.last.receive({
+    type: "unsubscribed",
+    id: other.id,
+    reason: "realtime.channel_gone",
+  });
+  const results = await Promise.race([both, flush()]);
+  assert.deepEqual(
+    results?.map((result) => result.status),
+    ["rejected", "fulfilled"],
+  );
+});
+
+/** A live room on a fresh client, with what it sent so far read. */
+async function room() {
+  const made = rig();
+  const cursors = made.realtime.broadcast("cursors");
+  await connect(FakeSocket.last);
+  const socket = FakeSocket.last;
+  socket.receive({ type: "subscribed", id: cursors.id });
+  socket.take();
+  return { ...made, cursors, socket };
+}
+
+test("send answers false once a whole window of room messages waits (AC-14)", async () => {
+  const { realtime, clock, cursors, socket } = await room();
+  const answers = Array.from({ length: 200 }, (_, i) =>
+    cursors.send("move", i),
+  );
+  // 90 a window: auth and subscribe took two, then 88 went out and 90 wait.
+  assert.equal(socket.take().length, 88);
+  assert.equal(answers.filter((answer) => answer).length, 178);
+  assert.equal(answers.indexOf(false), 178);
+
+  // The client's own frames go before the waiting room messages, within one window.
+  const notes = realtime.channel("db.default.notes");
+  realtime.channel("account").close();
+  clock.advance(10_000);
+  const frames = socket.take();
+  assert.deepEqual(
+    frames.slice(0, 4).map((frame) => [frame.type, frame.payload]),
+    [
+      ["subscribe", undefined],
+      ["subscribe", undefined],
+      ["unsubscribe", undefined],
+      ["broadcast", 88],
+    ],
+  );
+  assert.equal(frames[0]?.id, notes.id);
+  assert.equal(cursors.send("move", "later"), true);
+});
+
+test("a closed room's accepted broadcasts go before its unsubscribe (AC-14)", async () => {
+  const { realtime, clock, cursors, socket } = await room();
+  realtime.channel("db.default.notes");
+  socket.take();
+  for (let i = 0; i < 90; i++) {
+    cursors.send("move", i);
+  }
+  cursors.close();
+  assert.equal(socket.take().length, 87);
+  clock.advance(10_000);
+  assert.deepEqual(
+    socket.take().map((frame) => [frame.type, frame.payload]),
+    [
+      ["broadcast", 87],
+      ["broadcast", 88],
+      ["broadcast", 89],
+      ["unsubscribe", undefined],
+    ],
+  );
+});
+
+test("a presence room keeps only its newest waiting state (AC-14)", async () => {
+  const { realtime, clock, cursors, socket } = await room();
+  const doc = realtime.presence("doc");
+  socket.receive({ type: "subscribed", id: doc.id });
+  for (let i = 0; i < 87; i++) {
+    cursors.send("move", i);
+  }
+  socket.take();
+  for (let i = 0; i < 50; i++) {
+    doc.track({ i });
+  }
+  clock.advance(10_000);
+  assert.deepEqual(socket.take(), [
+    { type: "presence", id: doc.id, state: { i: 49 } },
+  ]);
+});
+
+test("a ping goes out while room messages wait, and its answer limit starts then (AC-5, AC-14)", async () => {
+  const { realtime, clock, cursors, socket } = await room();
+  FakeSocket.autoPong = true;
+  let pings = 0;
+  const send = socket.send.bind(socket);
+  socket.send = (data) => {
+    pings += data === '{"type":"ping"}' ? 1 : 0;
+    send(data);
+  };
+  for (let second = 0; second < 120; second++) {
+    for (let i = 0; i < 20; i++) {
+      cursors.send("move", i);
+    }
+    clock.advance(1_000);
+  }
+  assert.equal(realtime.status, "connected");
+  assert.equal(FakeSocket.all.length, 1);
+  assert.equal(pings, 6);
+});
+
+test("a renewal that comes due during a resume still refreshes, after resumed (AC-6)", async () => {
+  const { realtime, auth, clock } = rig();
+  realtime.channel("db.default.notes");
+  await connect(FakeSocket.last, ready({ cursor: "rsm_a" }));
+  FakeSocket.last.receive({ type: "subscribed", id: "s1" });
+  FakeSocket.last.serverClose(1006);
+  clock.advance(clock.next() ?? 0);
+  // 100 seconds left: the renew timer fires after 10.
+  await connect(
+    FakeSocket.last,
+    ready({ expiresAt: new Date(clock.now + 100_000).toISOString() }),
+  );
+  clock.advance(10_000);
+  await flush();
+  assert.deepEqual(auth.renewCalls, []);
+
+  auth.renewWith = () => {
+    auth.current = "tok_2";
+    return Promise.resolve("tok_2");
+  };
+  FakeSocket.last.take();
+  FakeSocket.last.receive({
+    type: "resumed",
+    complete: true,
+    replayed: 0,
+    cursor: "rsm_b",
+  });
+  await flush();
+  assert.deepEqual(auth.renewCalls, [["tok_1", "sdk.renew"]]);
+  assert.deepEqual(FakeSocket.last.take(), [{ type: "auth", token: "tok_2" }]);
+});

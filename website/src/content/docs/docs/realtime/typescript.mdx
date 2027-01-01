@@ -50,9 +50,9 @@ A channel remembers the last 1,000 event IDs it delivered, so a resume that repe
 
 ## Broadcast
 
-`realtime.broadcast(room)` delivers `{ event, payload, from }` on `on("message", fn)` and as a loop. `send(event, payload)` sends at once and answers `true` when the room is subscribed; otherwise it sends nothing and answers `false`, because a broadcast is a signal of the moment and is never queued.
+`realtime.broadcast(room)` delivers `{ event, payload, from }` on `on("message", fn)` and as a loop. `send(event, payload)` answers `true` when the room is subscribed and the message goes out, at once or as soon as the send limit allows. It answers `false`, sending nothing, when the room is not subscribed or when a whole window of messages (90 by default) already waits: a broadcast is a signal of the moment.
 
-A presence state over 1 KiB, a payload over 8 KiB or any message over 16 KiB (the server's limits from `ready`) throws `realtime.payload_too_large` before anything is sent. The client also paces what it sends to 90 messages per 10 seconds, so reconnecting with many rooms never trips the rate limit. Refused room messages (`realtime.room_rate_limited`, `realtime.send_forbidden`, `realtime.room_full`) reach the room's `error` listeners and leave it subscribed.
+A presence state over 1 KiB, a payload over 8 KiB or any message over 16 KiB (the server's limits from `ready`) throws `realtime.payload_too_large` before anything is sent. The client also paces what it sends to 90 messages per 10 seconds, so reconnecting with many rooms never trips the rate limit. Subscriptions and sign in go before waiting room messages, and a presence room sends only the newest state that waits. An app that sends a cursor position should send it about 5 times a second, not on every move. Refused room messages (`realtime.room_rate_limited`, `realtime.send_forbidden`, `realtime.room_full`) reach the room's `error` listeners and leave it subscribed.
 
 ## Status
 
