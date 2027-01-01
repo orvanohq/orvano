@@ -332,5 +332,5 @@ AC-21. A lane logs each try as spec 0057 does (host and outcome); an automatic o
 
 ## Follow-up
 
-- [ ] Unify `OutboundAddressRule` with the executor's `DeniedRanges` and Email's `PrivateAddresses` (from spec 0057).
+- [x] Unify `OutboundAddressRule` with the executor's `DeniedRanges` and Email's `PrivateAddresses` (from spec 0057, done 2026-12-31).
 - [ ] Parallel lanes per endpoint and `Retry-After` handling, if receivers need them.
