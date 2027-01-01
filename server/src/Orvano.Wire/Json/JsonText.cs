@@ -112,32 +112,41 @@ public static class JsonText
     /// <summary>
     /// Whether <paramref name="value"/>, with every number's exponent written out, takes at most
     /// <see cref="MaxWrittenGrowth"/> times <paramref name="maxBytes"/>, so what is read stays in proportion to the limit on
-    /// what is sent. A number that is too long for <see cref="NumbersFit"/> counts as the longest that is not.
+    /// what is sent (<see cref="WrittenLength"/>).
     /// </summary>
     /// <param name="value">A parsed value.</param>
     /// <param name="maxBytes">The limit on the value as sent, in bytes.</param>
     /// <returns>False when it takes more.</returns>
-    public static bool WrittenFits(JsonElement value, long maxBytes)
+    public static bool WrittenFits(JsonElement value, long maxBytes) =>
+        WrittenLength(JsonMarshal.GetRawUtf8Value(value), maxBytes * MaxWrittenGrowth) <= maxBytes * MaxWrittenGrowth;
+
+    /// <summary>
+    /// The length of <paramref name="json"/> with every number's exponent written out, never less than as sent. A number that
+    /// is too long for <see cref="NumbersFit"/> counts as the longest that is not.
+    /// </summary>
+    /// <param name="json">One valid JSON value as UTF-8.</param>
+    /// <param name="stopAfter">The counting stops at the first length past this.</param>
+    /// <returns>The length in bytes, or one past <paramref name="stopAfter"/>.</returns>
+    public static long WrittenLength(ReadOnlySpan<byte> json, long stopAfter = long.MaxValue)
     {
-        var json = JsonMarshal.GetRawUtf8Value(value);
-        var room = (maxBytes * MaxWrittenGrowth) - json.Length;
-        if (room < 0 || !MayHoldExponent(json))
+        long length = json.Length;
+        if (length > stopAfter || !MayHoldExponent(json))
         {
-            return room >= 0;
+            return length;
         }
 
         var reader = new Utf8JsonReader(json, new JsonReaderOptions { MaxDepth = int.MaxValue });
-        while (room >= 0 && reader.Read())
+        while (length <= stopAfter && reader.Read())
         {
             if (reader.TokenType == JsonTokenType.Number)
             {
                 var number = reader.ValueSpan;
                 var written = Math.Min(Digits(number, out var point), MaxNumberDigits) + (number[0] == '-' ? 1 : 0) + (point ? 1 : 0);
-                room -= Math.Max(0, written - number.Length);
+                length += Math.Max(0, written - number.Length);
             }
         }
 
-        return room >= 0;
+        return length;
     }
 
     // The digits Postgres would write, counted and never built: the exponent moves the point, zeros written after it stay,

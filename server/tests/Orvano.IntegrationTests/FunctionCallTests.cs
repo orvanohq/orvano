@@ -144,6 +144,42 @@ public sealed class FunctionCallTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT sum(function_runs)::bigint FROM usage.hours", Cancel));
     }
 
+    [Theory]
+    [InlineData(1, 400)]
+    [InlineData(400, 16)]
+    public async Task A_runs_log_reads_back_at_most_four_times_its_limit_with_its_long_numbers_as_strings(int lines, int numbers) // covers: AC-13
+    {
+        var line = "{\"message\":\"m\",\"n\":[" + string.Join(',', Enumerable.Repeat("1e999", numbers)) + "],\"ok\":1.5e-7}";
+        var executor = new FakeExecutor
+        {
+            InvokeBehavior = async request => await Echo()(request) with
+            {
+                Logs = [.. Enumerable.Repeat(new SandboxLogLine(DateTimeOffset.UtcNow, "stdout", line), lines)],
+            },
+        };
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Long numbers", Cancel);
+        await client.DeployedAsync(host, admin, project, ["any"]);
+
+        using var response = await client.SendAsync(Call(HttpMethod.Get, project, "hello"), Cancel);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await host.FlushLogsAsync();
+
+        var run = await JsonAsync(await client.SendAsync(Fn(HttpMethod.Get, "/hello/runs/" + response.Headers.GetValues("Orvano-Run").Single(), admin, project), Cancel),
+            HttpStatusCode.OK, Cancel);
+        var logs = run.GetProperty("logs").EnumerateArray().ToList();
+        var entry = await ScalarAsync<int>(owner, "SELECT max(length(fields::text)) FROM logs.entries WHERE service = 'functions' AND stream IS NOT NULL", Cancel);
+        var stored = logs.Sum(l => l.GetProperty("fields").GetRawText().Length);
+        Assert.True(stored <= 4 * 65_536 && entry <= 4 * 4_096, $"The run's fields read back as {stored} characters, one entry's as {entry}.");
+        Assert.Equal(lines, logs.Count);
+        Assert.Equal((long)lines, await ScalarAsync<long>(owner, "SELECT count(*) FROM logs.entries WHERE service = 'functions' AND stream IS NOT NULL AND fields IS NOT NULL", Cancel));
+        Assert.All(logs, l => Assert.Equal("m", l.GetProperty("message").GetString()));
+        Assert.Equal("1e999", logs[0].GetProperty("fields").GetProperty("n")[0].GetString());
+        Assert.Equal(JsonValueKind.Number, logs[0].GetProperty("fields").GetProperty("ok").ValueKind);
+    }
+
     [Fact]
     public async Task A_log_line_that_is_no_text_costs_neither_the_answer_nor_the_run() // covers: AC-13, AC-14
     {

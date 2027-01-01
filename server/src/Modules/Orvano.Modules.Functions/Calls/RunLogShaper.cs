@@ -1,9 +1,9 @@
 using System.Buffers;
-using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Orvano.Infrastructure.Redaction;
+using Orvano.Wire.Json;
 using Orvano.Wire.Sandbox;
 
 namespace Orvano.Modules.Functions.Calls;
@@ -15,16 +15,14 @@ internal sealed record ShapedLogs(string Json, int Dropped);
 /// Turns a call's captured lines into run log entries (spec 0062, AC-13): redact first, in the raw line, every opened secret
 /// value of at least 8 bytes, the function key and the user token, also in their JSON escaped forms; then read a JSON object
 /// line with a string <c>message</c> or <c>msg</c> as a structured line; then keep at most <c>Functions:RunHistory:MaxLogBytes</c>.
-/// Pure.
+/// Postgres answers a number with its exponent written out, so when that takes a line's fields or the whole log past
+/// <see cref="JsonText.MaxWrittenGrowth"/> times its limit, the numbers that grow most are kept as strings. Pure.
 /// </summary>
 internal static class RunLogShaper
 {
     public const int MinSecretBytes = 8;
     public const int MaxJsonLineBytes = 8 * 1024;
     public const int MaxFieldsBytes = 4 * 1024;
-
-    /// <summary>The digits an exponent may add to a number; Postgres stores none past 131,072 before or 16,383 after the point.</summary>
-    public const int MaxExponent = 1000;
 
     // Deeper than this a line stays text: the row, the log stream and an answer each wrap the fields in levels of their own.
     private static readonly JsonDocumentOptions Nesting = new() { MaxDepth = 32 };
@@ -35,8 +33,16 @@ internal static class RunLogShaper
         int maxBytes)
     {
         var needles = Needles(secretValues, key, userToken);
+        var (logs, written) = Shape(lines, executorDropped, needles, maxBytes, growing: true);
+        return written <= (long)maxBytes * JsonText.MaxWrittenGrowth ? logs : Shape(lines, executorDropped, needles, maxBytes, growing: false).Logs;
+    }
+
+    // The log, and its messages and fields' length as Postgres answers them.
+    private static (ShapedLogs Logs, long Written) Shape(IReadOnlyList<SandboxLogLine>? lines, int executorDropped, IReadOnlyList<string> needles, int maxBytes, bool growing)
+    {
         var dropped = executorDropped;
         var used = 0;
+        var written = 0L;
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
         {
@@ -44,7 +50,7 @@ internal static class RunLogShaper
             foreach (var line in lines ?? [])
             {
                 var text = CallAnswers.RedactText(Storable(line.Line), needles);
-                var (level, message, fields, fieldsDropped) = Read(text, line.Stream, needles);
+                var (level, message, fields, fieldsDropped) = Read(text, line.Stream, needles, growing);
                 dropped += fieldsDropped;
                 var size = Encoding.UTF8.GetByteCount(message) + (fields?.Length ?? 0);
                 if (used + size > maxBytes)
@@ -54,6 +60,7 @@ internal static class RunLogShaper
                 }
 
                 used += size;
+                written += Encoding.UTF8.GetByteCount(message) + (fields is null ? 0 : Written(Encoding.UTF8.GetBytes(fields)));
                 writer.WriteStartObject();
                 writer.WriteString("at", line.At);
                 writer.WriteString("stream", line.Stream);
@@ -75,7 +82,7 @@ internal static class RunLogShaper
             writer.WriteEndArray();
         }
 
-        return new ShapedLogs(Encoding.UTF8.GetString(buffer.WrittenSpan), dropped);
+        return (new ShapedLogs(Encoding.UTF8.GetString(buffer.WrittenSpan), dropped), written);
     }
 
     /// <summary>The values to replace, each also as JSON would escape it, longest first.</summary>
@@ -98,7 +105,7 @@ internal static class RunLogShaper
         return [.. all.Where(v => v.Length > 0).OrderByDescending(v => v.Length)];
     }
 
-    private static (string Level, string Message, string? Fields, int Dropped) Read(string text, string stream, IReadOnlyList<string> needles)
+    private static (string Level, string Message, string? Fields, int Dropped) Read(string text, string stream, IReadOnlyList<string> needles, bool growing)
     {
         // The patterns run on the whole line only when it stays text: on a JSON line they run on each value, so they never break its JSON.
         (string, string, string?, int) Plain() => (stream == "stderr" ? "error" : "info", CredentialPatterns.Redact(text), null, 0);
@@ -147,7 +154,7 @@ internal static class RunLogShaper
 
                     any = true;
                     writer.WritePropertyName(Clean(property.Name, needles));
-                    WriteField(writer, property, needles);
+                    WriteField(writer, property, needles, growing);
                 }
 
                 writer.WriteEndObject();
@@ -156,6 +163,11 @@ internal static class RunLogShaper
             if (!any)
             {
                 return (level, message, null, 0);
+            }
+
+            if (growing && Written(buffer.WrittenSpan) > MaxFieldsBytes * JsonText.MaxWrittenGrowth)
+            {
+                return Read(text, stream, needles, growing: false);
             }
 
             return buffer.WrittenCount > MaxFieldsBytes
@@ -169,7 +181,7 @@ internal static class RunLogShaper
         }
     }
 
-    private static void WriteRedacted(Utf8JsonWriter writer, JsonElement element, IReadOnlyList<string> needles)
+    private static void WriteRedacted(Utf8JsonWriter writer, JsonElement element, IReadOnlyList<string> needles, bool growing)
     {
         switch (element.ValueKind)
         {
@@ -181,7 +193,7 @@ internal static class RunLogShaper
                 foreach (var property in element.EnumerateObject())
                 {
                     writer.WritePropertyName(Clean(property.Name, needles));
-                    WriteField(writer, property, needles);
+                    WriteField(writer, property, needles, growing);
                 }
 
                 writer.WriteEndObject();
@@ -190,12 +202,12 @@ internal static class RunLogShaper
                 writer.WriteStartArray();
                 foreach (var item in element.EnumerateArray())
                 {
-                    WriteRedacted(writer, item, needles);
+                    WriteRedacted(writer, item, needles, growing);
                 }
 
                 writer.WriteEndArray();
                 break;
-            case JsonValueKind.Number when !IsStorable(element.GetRawText()):
+            case JsonValueKind.Number when !JsonText.NumbersFit(element) || (!growing && !JsonText.WrittenFits(element, element.GetRawText().Length)):
                 writer.WriteStringValue(element.GetRawText());
                 break;
             default:
@@ -212,15 +224,11 @@ internal static class RunLogShaper
     // out never joins the halves of a value the patterns did not know.
     private static string Storable(string text) => text.Replace('\0', '\uFFFD');
 
-    private static bool IsStorable(string number)
-    {
-        var e = number.AsSpan().IndexOfAny('e', 'E');
-        return e < 0 || (int.TryParse(number.AsSpan(e + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exponent)
-            && exponent is >= -MaxExponent and <= MaxExponent);
-    }
+    // Postgres also writes a space after each comma and colon, and logs.entries refuses fields past this length.
+    private static long Written(ReadOnlySpan<byte> fields) => JsonText.WrittenLength(fields) + fields.Count((byte)',') + fields.Count((byte)':');
 
     // A sensitive member name hides its whole value (spec 0065, AC-4).
-    private static void WriteField(Utf8JsonWriter writer, JsonProperty property, IReadOnlyList<string> needles)
+    private static void WriteField(Utf8JsonWriter writer, JsonProperty property, IReadOnlyList<string> needles, bool growing)
     {
         if (CredentialPatterns.IsSensitiveName(property.Name) && property.Value.ValueKind is not JsonValueKind.Null)
         {
@@ -228,7 +236,7 @@ internal static class RunLogShaper
             return;
         }
 
-        WriteRedacted(writer, property.Value, needles);
+        WriteRedacted(writer, property.Value, needles, growing);
     }
 
     /// <summary>A structured line's level (AC-13).</summary>
