@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using Orvano.Executor.Api;
 using Orvano.Executor.Docker;
@@ -8,7 +9,7 @@ namespace Orvano.Executor.Tests.Unit;
 
 /// <summary>
 /// What a Docker that fails once leaves behind is found again (spec 0053, AC-3, AC-5 and AC-11): containers, networks and
-/// images go in the end.
+/// images go in the end, and a container that still runs is never taken for one that ended.
 /// </summary>
 public sealed class LeftBehindTests
 {
@@ -68,6 +69,36 @@ public sealed class LeftBehindTests
         var refused = await Assert.ThrowsAsync<SandboxProblemException>(() => BuildAsync(sandbox));
 
         Assert.Equal(SandboxErrors.DockerUnavailable, refused.Error);
+    }
+
+    [Fact]
+    public async Task A_container_docker_cannot_speak_for_is_followed_again_not_taken_for_ended()
+    {
+        using var sandbox = new FakeSandbox(FakeApp.Hello());
+        var follows = 0;
+        var inspects = 0;
+        var again = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        sandbox.Docker.Intercept = (request, _) =>
+        {
+            if (request.EndsWith("/logs", StringComparison.Ordinal))
+            {
+                if (Interlocked.Increment(ref follows) == 1)
+                {
+                    // The follow breaks off at once.
+                    return Task.FromResult<HttpResponseMessage?>(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) });
+                }
+
+                again.TrySetResult();
+            }
+
+            return Task.FromResult(follows == 1 && IsInspect(request) && Interlocked.Increment(ref inspects) <= 2 ? FakeSandbox.DockerNames.Failed() : null);
+        };
+
+        await sandbox.SiteAsync(Cancel);
+        await again.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+
+        Assert.Equal((1, 0), sandbox.Pool.Counts());
+        Assert.Single(sandbox.Docker.Running);
     }
 
     [Fact]
@@ -155,4 +186,7 @@ public sealed class LeftBehindTests
 
     private static Func<string, CancellationToken, Task<HttpResponseMessage?>> Fail(string start) =>
         (request, _) => Task.FromResult(request.StartsWith(start, StringComparison.Ordinal) ? FakeSandbox.DockerNames.Failed() : null);
+
+    private static bool IsInspect(string request) =>
+        request.StartsWith("GET /containers/", StringComparison.Ordinal) && request.EndsWith("/json", StringComparison.Ordinal) && request != "GET /containers/json";
 }
