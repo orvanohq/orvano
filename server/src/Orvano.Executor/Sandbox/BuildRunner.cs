@@ -35,11 +35,15 @@ internal sealed class BuildRunner(
 {
     public const int MaxLineBytes = 16 * 1024;
     private const int MaxSpecBytes = 64 * 1024;
+    private static readonly TimeSpan KillAgainAfter = TimeSpan.FromSeconds(1);
 
     private readonly ConcurrentDictionary<string, (string ProjectId, CancellationTokenSource Kill)> _running = new();
     private SemaphoreSlim? _slots;
 
     public int Running => _running.Count;
+
+    /// <summary>How long a build that ended waits for the caller to read the rest of its log.</summary>
+    internal TimeSpan LogDeliveryLimit { get; set; } = TimeSpan.FromMinutes(2);
 
     private BuildSettings Settings => options.Value.Builds;
 
@@ -196,9 +200,11 @@ internal sealed class BuildRunner(
         var reason = (string?)null;
         using var deadline = new CancellationTokenSource(timeout);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(kill.Token, deadline.Token);
-        var killed = stop.Token.Register(() => _ = docker.KillAsync(name, CancellationToken.None));
+        using var ended = new CancellationTokenSource();
+        var killed = stop.Token.Register(() => _ = KillAsync(name, ended.Token));
 
-        var logs = PumpLogsAsync(name, writer, CancellationToken.None);
+        using var delivery = new CancellationTokenSource();
+        var logs = PumpLogsAsync(name, writer, delivery.Token);
         var disk = WatchDiskAsync(name, () => reason ??= "disk_limit", kill, stop.Token);
         long exitCode;
         try
@@ -208,18 +214,28 @@ internal sealed class BuildRunner(
         finally
         {
             await killed.DisposeAsync();
+            await ended.CancelAsync();
             await stop.CancelAsync();
         }
 
+        // Read now: the clock runs on while the caller reads the rest of the log.
+        var late = deadline.IsCancellationRequested;
+        delivery.CancelAfter(LogDeliveryLimit);
         await logs;
+        var unread = delivery.IsCancellationRequested;
         await disk;
+        if (unread)
+        {
+            // A caller that stopped reading holds the build slot no longer, and is not told a result with half a log.
+            context.Abort();
+        }
 
-        if (reason is null && deadline.IsCancellationRequested)
+        if (reason is null && late)
         {
             reason = "timeout";
         }
 
-        if (context.RequestAborted.IsCancellationRequested)
+        if (context.RequestAborted.IsCancellationRequested || unread)
         {
             logger.BuildCancelled(name, spec.ProjectId);
             metrics.Build("cancelled");
@@ -268,6 +284,31 @@ internal sealed class BuildRunner(
         };
         var imageId = await docker.CommitAsync(name, naming.ImageRepo(spec.ProjectId), spec.BuildId, commit, CancellationToken.None);
         return Finish(writer, spec, null, null, imageId, baseImage.Id, watch);
+    }
+
+    /// <summary>Kills the build, again and again until it <paramref name="ended"/>: nothing else ends the wait for it.</summary>
+    private async Task KillAsync(string name, CancellationToken ended)
+    {
+        try
+        {
+            while (!ended.IsCancellationRequested)
+            {
+                try
+                {
+                    await docker.KillAsync(name, ended);
+                }
+                catch (Exception e) when (e is DockerException or DockerUnavailableException)
+                {
+                    logger.BuildKillFailed(name, e.Message);
+                }
+
+                await Task.Delay(KillAgainAfter, ended);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The build ended.
+        }
     }
 
     /// <summary>
