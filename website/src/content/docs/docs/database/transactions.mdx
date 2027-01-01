@@ -133,7 +133,7 @@ The whole body is checked before any row statement runs, in this order, and the 
 ## Limits and the time limit
 
 - 1 to 100 steps, and at most 1,000 rows in all (a `create`, `update` or `delete` counts 1, a `create_many` its row count).
-- The Rows API's limits on each `filter` and `select`, and the 1 MiB body limit.
+- The Rows API's limits on each `filter` and `select`, and the 1 MiB body limit (4 MiB with [every number written out](/docs/database/rows/#values)).
 - The whole run has a time limit, `Database:Transactions:Timeout` (1 second to 2 minutes, 30 seconds by default). Past it the answer is `503` `db.query_timeout` and nothing changed.
 - Waiting too long for a row another request holds, or a deadlock, answers `409` `db.row_locked`. Retry with the same `Idempotency-Key`.
 

@@ -61,14 +61,19 @@ internal static class MetadataRules
 
         if (!JsonText.NumbersFit(value))
         {
-            return new FieldError("body", "metadata", "invalid_value",
-                $"A number in metadata has at most {JsonText.MaxWholeDigits} digits before the point and {JsonText.MaxFractionDigits} after; Postgres refuses more.");
+            return new FieldError("body", "metadata", "invalid_value", $"A number in metadata has at most {JsonText.MaxNumberDigits} digits, its exponent written out.");
         }
 
         json = value.GetRawText();
         if (checkSize && Encoding.UTF8.GetByteCount(json) > MaxBytes)
         {
             return TooLarge();
+        }
+
+        if (!JsonText.WrittenFits(value, MaxBytes))
+        {
+            return new FieldError("body", "metadata", "too_large",
+                $"With every number's exponent written out, metadata is at most {MaxBytes * JsonText.MaxWrittenGrowth} bytes of JSON. Send fewer such numbers, or strings.");
         }
 
         json = JsonNode.Parse(json)!.ToJsonString();

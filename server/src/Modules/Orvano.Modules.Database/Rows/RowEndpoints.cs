@@ -227,7 +227,7 @@ internal static class RowEndpoints
         requests.RunAsync(RowOperation.Create, databaseName, table, async call =>
         {
             var selection = RowRequests.SelectionOf(call.Context.Schema, call.Table, select);
-            using var body = RowBody.Parse(BodyOf(call.Http));
+            using var body = RowBody.Parse(BodyOf(call.Http), requests.MaxBodyBytes);
             var input = RowBody.One(call.Table, body.RootElement, create: true, call.Context.Caller.Bypass);
             var (id, answer) = (await engine.CreateAsync(call.Context, call.Table, [input], selection, bulk: false, cancellationToken).ConfigureAwait(false))[0];
             return ApiResults.Created($"{call.Http.Request.Path}/{id:D}", new DbRow(await links.DecorateAsync(call.Context, selection, answer, cancellationToken).ConfigureAwait(false)));
@@ -244,7 +244,7 @@ internal static class RowEndpoints
         requests.RunAsync(RowOperation.CreateMany, databaseName, table, async call =>
         {
             var selection = RowRequests.SelectionOf(call.Context.Schema, call.Table, select);
-            using var body = RowBody.Parse(BodyOf(call.Http));
+            using var body = RowBody.Parse(BodyOf(call.Http), requests.MaxBodyBytes);
             var inputs = RowBody.Many(call.Table, body.RootElement, call.Context.Caller.Bypass);
             var created = await engine.CreateAsync(call.Context, call.Table, inputs, selection, bulk: true, cancellationToken).ConfigureAwait(false);
             var answers = await links.DecorateAsync(call.Context, selection, [.. created.Select(c => c.Answer)], cancellationToken).ConfigureAwait(false);
@@ -263,7 +263,7 @@ internal static class RowEndpoints
         requests.RunAsync(RowOperation.Update, databaseName, table, async call =>
         {
             var selection = RowRequests.SelectionOf(call.Context.Schema, call.Table, select);
-            using var body = RowBody.Parse(BodyOf(call.Http));
+            using var body = RowBody.Parse(BodyOf(call.Http), requests.MaxBodyBytes);
             var input = RowBody.One(call.Table, body.RootElement, create: false, call.Context.Caller.Bypass);
             var id = RowRequests.RowIdOf(call.Table, rowId);
             var row = await engine.UpdateAsync(call.Context, call.Table, id, input, selection, cancellationToken).ConfigureAwait(false);

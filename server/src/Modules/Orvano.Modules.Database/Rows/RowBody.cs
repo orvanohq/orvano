@@ -41,11 +41,16 @@ internal static class RowBody
         MaxDepth = depth,
     };
 
-    /// <summary>Parses the body. Throws <c>request.invalid</c> for an empty body, bad JSON, a repeated key or text that cannot be read.</summary>
-    public static JsonDocument Parse(ReadOnlyMemory<byte> body) => Parse(body, Options);
+    /// <summary>
+    /// Parses the body. Throws <c>request.invalid</c> for an empty body, bad JSON, a repeated key or text that cannot be read,
+    /// and <c>request.validation_failed</c> when its numbers, written out, take too much (<see cref="JsonText.WrittenFits"/>).
+    /// </summary>
+    /// <param name="body">The body as sent.</param>
+    /// <param name="maxBytes">The limit the body passed.</param>
+    public static JsonDocument Parse(ReadOnlyMemory<byte> body, long maxBytes) => Parse(body, maxBytes, Options);
 
     /// <summary>Parses the body with the given options (a server transaction nests rows deeper, spec 0038).</summary>
-    public static JsonDocument Parse(ReadOnlyMemory<byte> body, JsonDocumentOptions options)
+    public static JsonDocument Parse(ReadOnlyMemory<byte> body, long maxBytes, JsonDocumentOptions options)
     {
         if (body.IsEmpty)
         {
@@ -74,6 +79,14 @@ internal static class RowBody
         {
             document.Dispose();
             throw UnreadableText();
+        }
+
+        // Once over the whole body, so many rows, columns or steps never add up past it.
+        if (!JsonText.WrittenFits(document.RootElement, maxBytes))
+        {
+            document.Dispose();
+            throw RowErrors.Validation([new FieldError("body", "body", "too_large",
+                $"With every number's exponent written out, the body is at most {maxBytes * JsonText.MaxWrittenGrowth} bytes. Send fewer such numbers in one request, or strings.")]);
         }
 
         return document;

@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Database;
@@ -44,8 +46,12 @@ internal sealed partial class RowRequests(
     DatabaseDirectory databases,
     TimeProvider time,
     DatabaseMetrics metrics,
+    IOptions<ApiOptions> api,
     ILogger<RowRequests> logger)
 {
+    /// <summary>The limit on a request's JSON body.</summary>
+    public long MaxBodyBytes => api.Value.MaxJsonBodyBytes;
+
     public async Task<T> RunAsync<T>(RowOperation operation, string databaseName, string tableName, Func<RowCall, Task<T>> work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(operation);

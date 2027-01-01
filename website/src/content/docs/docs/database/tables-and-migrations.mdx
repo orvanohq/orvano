@@ -49,17 +49,19 @@ Row level security is on for every table, and a new table allows nothing to app 
 
 ## Column types
 
-| Type       | Stored as                                                                        | Default you can give                                        |
-| ---------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `text`     | `text`                                                                           | A string up to 1,000 characters                             |
-| `integer`  | `bigint`                                                                         | A whole number, such as `42`                                |
-| `decimal`  | `numeric`, no rounding                                                           | A string of digits, such as `"12.50"`                       |
-| `boolean`  | `boolean`                                                                        | `true` or `false`                                           |
-| `datetime` | `timestamptz`                                                                    | `"now"`, or a time with an offset: `"2026-12-08T10:00:00Z"` |
-| `json`     | `jsonb`                                                                          | Any JSON value except `null`                                |
-| `enum`     | `text` that must be one of `values`                                              | One of its `values`                                         |
-| `file`     | `uuid` of a file in one bucket (see [File columns](/docs/storage/file-columns/)) | None                                                        |
-| `relation` | `uuid` pointing at another table's `id`                                          | None                                                        |
+| Type       | Stored as                                                                        | Default you can give                                                |
+| ---------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `text`     | `text`                                                                           | A string up to 1,000 characters                                     |
+| `integer`  | `bigint`                                                                         | A whole number, such as `42`                                        |
+| `decimal`  | `numeric`, no rounding                                                           | A string of digits, such as `"12.50"`                               |
+| `boolean`  | `boolean`                                                                        | `true` or `false`                                                   |
+| `datetime` | `timestamptz`                                                                    | `"now"`, or a time with an offset: `"2026-12-08T10:00:00Z"`         |
+| `json`     | `jsonb`                                                                          | Any JSON value except `null`, its numbers at most 1,000 digits long |
+| `enum`     | `text` that must be one of `values`                                              | One of its `values`                                                 |
+| `file`     | `uuid` of a file in one bucket (see [File columns](/docs/storage/file-columns/)) | None                                                                |
+| `relation` | `uuid` pointing at another table's `id`                                          | None                                                                |
+
+A `json` default is at most 10,000 characters, and at most 40,000 with every number's exponent written out (`1e20` is 21 digits).
 
 A column is optional unless you set `required: true`. Adding a required column to a table that already holds rows needs a default.
 

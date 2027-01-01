@@ -49,6 +49,13 @@ internal static partial class RowValues
                     return false;
                 }
 
+                if (!JsonText.NumbersFit(value))
+                {
+                    code = "invalid_value";
+                    detail = $"A number in a json value has at most {JsonText.MaxNumberDigits} digits, its exponent written out.";
+                    return false;
+                }
+
                 parsed = value.GetRawText();
                 return true;
 

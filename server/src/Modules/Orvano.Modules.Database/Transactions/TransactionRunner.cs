@@ -41,7 +41,7 @@ internal sealed partial class TransactionRunner(
             var caller = requests.Caller;
             access = caller.Bypass ? "bypass" : "rules";
             CheckQuery(context.Request.Query);
-            using var document = RowBody.Parse(BodyOf(context), TransactionBody.Options);
+            using var document = RowBody.Parse(BodyOf(context), requests.MaxBodyBytes, TransactionBody.Options);
             var steps = TransactionBody.Read(document.RootElement);
             TransactionBody.CheckNames(steps);
 

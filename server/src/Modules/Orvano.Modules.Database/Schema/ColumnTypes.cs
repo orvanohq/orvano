@@ -233,7 +233,7 @@ internal static partial class DefaultValues
 
                 if (!JsonText.NumbersFit(value))
                 {
-                    detail = $"A number in a json default has at most {JsonText.MaxWholeDigits} digits before the point and {JsonText.MaxFractionDigits} after; Postgres refuses more.";
+                    detail = $"A number in a json default has at most {JsonText.MaxNumberDigits} digits, its exponent written out.";
                     return false;
                 }
 
@@ -248,6 +248,13 @@ internal static partial class DefaultValues
                 using (var document = JsonDocument.Parse(json))
                 {
                     canonical = document.RootElement.Clone();
+                }
+
+                if (!JsonText.WrittenFits(canonical, MaxJson))
+                {
+                    code = "too_large";
+                    detail = $"With every number's exponent written out, a json default is at most {MaxJson * JsonText.MaxWrittenGrowth} characters. Use fewer such numbers, or strings.";
+                    return false;
                 }
 
                 return true;
