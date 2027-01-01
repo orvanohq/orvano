@@ -23,6 +23,20 @@ public sealed class SiteServingRulesTests
     public void A_good_base_url_parses(string url) => Base(url);
 
     [Theory]
+    [InlineData("https://sites.example.com:443")]
+    [InlineData("https://sites.example.com:443/")]
+    [InlineData("https://sites.example.com.")]
+    public void A_default_port_and_a_trailing_dot_change_nothing(string url)
+    {
+        var sites = Base(url);
+
+        Assert.Equal("sites.example.com", sites.Host);
+        Assert.Equal("https://shop.sites.example.com", sites.SiteUrl("shop"));
+        Assert.Equal(new SiteLabel("shop", null), sites.Match("shop.sites.example.com"));
+        Assert.True(sites.Overlaps("api.sites.example.com"));
+    }
+
+    [Theory]
     [InlineData("feature-login--shop.sites.example.com", "feature-login")]
     [InlineData("PR-7--shop.sites.example.com", "pr-7")]
     public void An_alias_host_matches_its_alias(string host, string alias) =>
@@ -36,6 +50,9 @@ public sealed class SiteServingRulesTests
     [InlineData("http://sites.example.com")]
     [InlineData("https://sites.example.com/path")]
     [InlineData("https://sites.example.com/?q=1")]
+    [InlineData("https://sites.example.com:443/path")]
+    [InlineData("https://sites.example.com:443?")]
+    [InlineData("https://example.")]
     [InlineData("https://user@sites.example.com")]
     [InlineData("https://localhost")]
     [InlineData("https://127.0.0.1")]
