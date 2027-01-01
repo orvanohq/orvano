@@ -180,7 +180,7 @@ public sealed class FunctionCallUnitTests
         {
             new(Now, "stdout", "raw \0 nul"),
             new(Now, "stdout", """{"message":"a\u0000b","na\u0000me":{"x":["v\u0000"]},"path":"C:\\u0000"}"""),
-            new(Now, "stdout", """{"message":"numbers","big":1e400000,"tiny":-1E-20000,"exponent":1e99999999999999999999,"ok":[1.5,12345678901234567890,2e+30]}"""),
+            new(Now, "stdout", """{"message":"numbers","big":1e400000,"tiny":-1E-20000,"exponent":1e99999999999999999999,"long":1e1000,"ok":[1.5,12345678901234567890,2e+30]}"""),
             new(Now, "stdout", deep),
         };
 
@@ -196,9 +196,37 @@ public sealed class FunctionCallUnitTests
         Assert.Equal("1e400000", numbers.GetProperty("big").GetString());
         Assert.Equal("-1E-20000", numbers.GetProperty("tiny").GetString());
         Assert.Equal("1e99999999999999999999", numbers.GetProperty("exponent").GetString());
+        Assert.Equal("1e1000", numbers.GetProperty("long").GetString());
         Assert.Equal("[1.5,12345678901234567890,2e+30]", numbers.GetProperty("ok").GetRawText());
         Assert.Equal(deep, all[3].GetProperty("message").GetString());
         Assert.Equal(0, shaped.Dropped);
+    }
+
+    [Fact]
+    public void A_line_whose_numbers_written_out_pass_four_times_its_limit_keeps_the_long_ones_as_strings() // covers: AC-13
+    {
+        static string Line(int numbers) => "{\"message\":\"m\",\"n\":[" + string.Join(',', Enumerable.Repeat("1e999", numbers)) + "],\"ok\":[1.5,1.234e-10,7]}";
+        static List<System.Text.Json.JsonElement> Fields(string line, int lines, int maxBytes)
+        {
+            var shaped = RunLogShaper.Shape([.. Enumerable.Repeat(new SandboxLogLine(Now, "stdout", line), lines)], 0, [], "orf_k.t", null, maxBytes);
+            using var doc = System.Text.Json.JsonDocument.Parse(shaped.Json);
+            Assert.Equal(0, shaped.Dropped);
+            return [.. doc.RootElement.EnumerateArray().Select(l => l.GetProperty("fields").Clone())];
+        }
+
+        // A few long numbers stay numbers: a line has 16 KiB, a run four times its own limit.
+        Assert.Equal("1e999", Assert.Single(Fields(Line(10), 1, 65_536)).GetProperty("n")[0].GetRawText());
+        Assert.All(Fields(Line(10), 20, 65_536), f => Assert.Equal("1e999", f.GetProperty("n")[0].GetRawText()));
+
+        // Postgres's own spaces count: these fit 16 KiB without them, and logs.entries refuses a longer one.
+        var dense = "{\"message\":\"m\",\"n\":[" + string.Join(',', Enumerable.Repeat("1e26", 580)) + "]}";
+        Assert.Equal("1e26", Assert.Single(Fields(dense, 1, 65_536)).GetProperty("n")[0].GetString());
+
+        foreach (var fields in Fields(Line(20), 1, 65_536).Concat(Fields(Line(10), 30, 65_536)))
+        {
+            Assert.All(fields.GetProperty("n").EnumerateArray(), n => Assert.Equal("1e999", n.GetString()));
+            Assert.Equal("[1.5,1.234e-10,7]", fields.GetProperty("ok").GetRawText());
+        }
     }
 
     [Fact]
