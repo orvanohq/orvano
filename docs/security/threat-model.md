@@ -118,7 +118,7 @@ What crosses: every `/v1` request on `client`, `server` and `management`, with t
 | T | A replayed `Idempotency-Key` returns another caller's stored answer | the stored answer is keyed by caller and project as well as the key (spec 0007) | `PasswordIdempotencyTests`, `ApiPipelineTests` |
 | I | Error answers leak internals | problem+json with a stable `code` and `hint`, no exception text | `ApiPipelineTests` |
 | E | An agent token on a `/v1` route with no surface tag | `Authorize` refuses an agent there as it refuses every other credential (SR-10, fixed) | `AgentMarkRuleTests` |
-| D | Refused credential lookups flood the database or lock other callers out | per address refusal limits (`RejectionLimiter`), which a credential that worked before passes; a project's sandboxes count under a source the executor signs (spec 0101) (SR-03, fixed) | `ApiKeyEndpointsTests`, `CallerAddressTests`, `CallerAddressUnitTests` |
+| D | Refused credential lookups flood the database or lock other callers out | per address refusal limits (`RejectionLimiter`), which a credential that worked before passes; a project's sandboxes count under a source the executor signs (spec 0101); a count holds for its whole window (SR-03, SR-28, fixed) | `ApiKeyEndpointsTests`, `CallerAddressTests`, `CallerAddressUnitTests`, `LimitWindowTests` |
 | I | One caller sees another's stored idempotent answer | answers keyed by actor and project, an anonymous one by its whole request, withheld when secret (specs 0006, 0101) (SR-14, fixed) | `ApiPipelineTests`, `ApiDatabaseTests` |
 
 ### B5. End users and guests

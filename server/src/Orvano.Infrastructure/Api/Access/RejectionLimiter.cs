@@ -88,7 +88,7 @@ public sealed class RejectionLimiter(TimeProvider time)
     }
 
     private bool HasRoom(IPAddress? address) =>
-        !_counters.TryGetValue(CallerKeys.ForAddress(address), out var counter) || counter.WindowStart != CurrentWindow() || counter.Count < MaxRejectedPerWindow;
+        !_counters.TryGetValue(CallerKeys.ForAddress(address), out var counter) || counter.WindowStart < CurrentWindow() || counter.Count < MaxRejectedPerWindow;
 
     /// <summary>Counts one refused lookup from this address, and forgets the refused credential.</summary>
     public void Rejected(IPAddress? address, ReadOnlySpan<byte> credential = default)
@@ -98,15 +98,17 @@ public sealed class RejectionLimiter(TimeProvider time)
             Forget(credential);
         }
 
+        // A request that read the clock before the window turned counts in the current window and never brings the old one back.
         var window = CurrentWindow();
-        _counters.AddOrUpdate(CallerKeys.ForAddress(address), _ => new Counter(window, 1), (_, old) => old.WindowStart == window ? old with { Count = old.Count + 1 } : new Counter(window, 1));
+        _counters.AddOrUpdate(CallerKeys.ForAddress(address), _ => new Counter(window, 1), (_, old) => old.WindowStart >= window ? old with { Count = old.Count + 1 } : new Counter(window, 1));
         if (_counters.Count > PruneAbove)
         {
             foreach (var (key, counter) in _counters)
             {
-                if (counter.WindowStart != window)
+                if (counter.WindowStart < window)
                 {
-                    _counters.TryRemove(key, out _);
+                    // Only the count read above: another request may have started a new one since.
+                    _counters.TryRemove(new KeyValuePair<string, Counter>(key, counter));
                 }
             }
         }

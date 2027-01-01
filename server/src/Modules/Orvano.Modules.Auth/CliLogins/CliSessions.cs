@@ -113,7 +113,8 @@ internal sealed class CliLoginThrottle(TimeProvider time)
             {
                 if (counter.Start + Window <= now)
                 {
-                    _counters.TryRemove(key, out _);
+                    // Only the count read above: another request may have started a new one since.
+                    _counters.TryRemove(new KeyValuePair<AccountId, Counter>(key, counter));
                 }
             }
         }
