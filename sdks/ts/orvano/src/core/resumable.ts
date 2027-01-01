@@ -319,7 +319,12 @@ export async function resumableUpload<F>(
     // Ask where the upload stands, and go on from there.
     try {
       const found = await head(location);
-      offset = offsetOf(found);
+      const reached = offsetOf(found);
+      if (reached > offset) {
+        // Part of the chunk arrived before the connection dropped: that is progress too.
+        attempt = 0;
+      }
+      offset = reached;
       finished =
         found.headers.get("Orvano-File-Id") !== null || offset === total;
     } catch (error) {
