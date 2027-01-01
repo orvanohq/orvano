@@ -4,8 +4,9 @@ using Orvano.Executor.Docker;
 namespace Orvano.Executor.Sandbox;
 
 /// <summary>
-/// Every <c>Sandbox:ReaperInterval</c>, removes idle containers and networks past the idle timeout (spec 0053, AC-6), idle
-/// site instances past <c>Sandbox:SiteIdleTimeout</c> and idle draining ones (spec 0082, AC-10).
+/// Every <c>Sandbox:ReaperInterval</c>, tries again what an earlier removal left behind, then removes idle containers and
+/// networks past the idle timeout (spec 0053, AC-6), idle site instances past <c>Sandbox:SiteIdleTimeout</c> and idle
+/// draining ones (spec 0082, AC-10).
 /// </summary>
 internal sealed class SandboxReaper(
     RunPool pool,
@@ -39,6 +40,7 @@ internal sealed class SandboxReaper(
     public async Task ReapOnceAsync(CancellationToken ct)
     {
         var sandbox = options.Value.Sandbox;
+        await containers.RetryAsync(ct);
         foreach (var expired in pool.TakeExpired(sandbox.IdleTimeout, sandbox.SiteIdleTimeout))
         {
             await containers.RemoveAsync(expired, expired.Draining ? "drained" : "idle");

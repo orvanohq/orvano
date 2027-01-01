@@ -36,7 +36,7 @@ internal sealed class BuildRunner(
     public const int MaxLineBytes = 16 * 1024;
     private const int MaxSpecBytes = 64 * 1024;
 
-    private readonly ConcurrentDictionary<string, (string ProjectId, CancellationTokenSource Kill)> _running = new();
+    private readonly ConcurrentDictionary<CancellationTokenSource, string> _running = new();
     private SemaphoreSlim? _slots;
 
     public int Running => _running.Count;
@@ -45,12 +45,22 @@ internal sealed class BuildRunner(
 
     private SemaphoreSlim Slots => LazyInitializer.EnsureInitialized(ref _slots, () => new SemaphoreSlim(Settings.MaxConcurrent));
 
-    /// <summary>Stops every running build of a project (a purge).</summary>
+    /// <summary>
+    /// Stops every build of a project (a purge), one that has no container yet included. A build stopped while it is
+    /// committed removes its image itself, so a purge that lists the images after this call misses none.
+    /// </summary>
     public void CancelProject(string projectId)
     {
-        foreach (var (_, build) in _running.Where(r => r.Value.ProjectId == projectId))
+        foreach (var (kill, _) in _running.Where(r => r.Value == projectId))
         {
-            build.Kill.Cancel();
+            try
+            {
+                kill.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The build just ended.
+            }
         }
     }
 
@@ -83,8 +93,15 @@ internal sealed class BuildRunner(
         string? sourcePath = null;
         var created = false;
         var removed = false;
+        using var kill = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+        _running[kill] = spec.ProjectId;
         try
         {
+            if (!await containers.SettleAsync(name, aborted))
+            {
+                throw new SandboxProblemException(SandboxErrors.DockerUnavailable, "An earlier container of this build could not be removed yet.");
+            }
+
             if (await docker.InspectContainerAsync(name, size: false, aborted) is not null
                 || await docker.InspectImageAsync(naming.Image(spec.ProjectId, spec.BuildId), aborted) is not null)
             {
@@ -121,17 +138,8 @@ internal sealed class BuildRunner(
             File.Delete(sourcePath);
             sourcePath = null;
 
-            using var kill = CancellationTokenSource.CreateLinkedTokenSource(aborted);
-            _running[name] = (spec.ProjectId, kill);
-            Func<Task>? finish;
-            try
-            {
-                finish = await StreamAsync(context, spec, name, baseImage, limits.Timeout, watch, kill);
-            }
-            finally
-            {
-                _running.TryRemove(name, out _);
-            }
+            var finish = await StreamAsync(context, spec, name, baseImage, limits.Timeout, watch, kill);
+            _running.TryRemove(kill, out _);
 
             // The build container is gone before the result line goes out, so a caller acting on the result never finds
             // it, or anything the build left running in it (spec 0053, AC-5: the build container is always removed).
@@ -154,6 +162,7 @@ internal sealed class BuildRunner(
         }
         finally
         {
+            _running.TryRemove(kill, out _);
             if (!removed && (created || lease is not null))
             {
                 await containers.RemoveAsync(name, lease);
@@ -188,6 +197,11 @@ internal sealed class BuildRunner(
         {
             logger.BuildStartFailed(name, spec.ProjectId, e.Message);
             return Finish(writer, spec, "start_failed", null, null, null, watch);
+        }
+        catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested)
+        {
+            // The project was purged before the build started.
+            return Finish(writer, spec, "cancelled", null, null, null, watch);
         }
 
         // The caller learns the build was accepted before any log line (spec 0055, AC-16).
@@ -267,6 +281,20 @@ internal sealed class BuildRunner(
             Labels = naming.Labels("image", spec.ProjectId),
         };
         var imageId = await docker.CommitAsync(name, naming.ImageRepo(spec.ProjectId), spec.BuildId, commit, CancellationToken.None);
+        if (kill.IsCancellationRequested)
+        {
+            // Stopped while Docker committed it: a purge has listed the project's images by now, and nobody waits for this one.
+            await docker.RemoveImageAsync(naming.Image(spec.ProjectId, spec.BuildId), CancellationToken.None);
+            if (context.RequestAborted.IsCancellationRequested)
+            {
+                logger.BuildCancelled(name, spec.ProjectId);
+                metrics.Build("cancelled");
+                return null;
+            }
+
+            return Finish(writer, spec, "cancelled", null, null, baseImage.Id, watch);
+        }
+
         return Finish(writer, spec, null, null, imageId, baseImage.Id, watch);
     }
 
