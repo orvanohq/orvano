@@ -664,6 +664,9 @@ public sealed class ImageRebuildTests(PostgresFixture postgres) : IClassFixture<
         await host.Jobs().RunJobsOnceAsync(Cancel);
         Assert.Equal(["sites.rebuild_image", "sites.rebuild_image"], await QueuedKindsAsync(superuser, "sites.rebuild_image"));
 
+        // A project builds one image at a time, and the other waits 20 seconds: with one job left, which one runs is no race.
+        await ExecuteAsync(superuser, $"DELETE FROM core.jobs WHERE kind = 'sites.rebuild_image' AND payload::text LIKE '%{unproven}%'", Cancel);
+        Assert.Equal(["sites.rebuild_image"], await QueuedKindsAsync(superuser, "sites.rebuild_image"));
         await RebuiltAsync(host, client, superuser, executor, pinned, "shop.example.test");
     }
 
