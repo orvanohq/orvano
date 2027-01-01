@@ -168,7 +168,7 @@ A restore answers with these reasons:
 | `key_missing`          | The backup was made under another master key. Put that key in `.env` (`ORVANO_MASTER_KEY`, or `ORVANO_PREVIOUS_MASTER_KEYS` beside the current one). |
 | `verify_failed`        | The backup is damaged or was changed. Pick another one.                                                                                              |
 | `newer_version`        | The backup was made by a newer Orvano. Install that version, restore, then upgrade.                                                                  |
-| `not_empty`            | `--into-empty` was given but the database holds tables.                                                                                              |
+| `not_empty`            | `--into-empty` was given but the database holds tables. After a restore that stopped halfway, empty it and run that again, or `--abandon`.           |
 | `privileges`           | The database login may not create the database. Make an empty one yourself and use `--into-empty`.                                                   |
 | `store_mismatch`       | The storage bucket does not hold the files the backup names, or belongs to another server. Check the S3 settings.                                    |
 | `schema_changed`       | (Project restore) The project's tables changed since the backup. Pick a newer backup.                                                                |

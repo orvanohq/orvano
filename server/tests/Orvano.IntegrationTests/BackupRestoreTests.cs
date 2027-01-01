@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Backups.Commands;
 using Orvano.Wire.Ids;
@@ -168,6 +170,45 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
     }
 
     [Fact]
+    public async Task A_rerun_into_empty_goes_on_once_the_database_was_emptied_by_hand()
+    {
+        var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        var (exit, lines) = await RunAsync(host, "backup", "create");
+        Assert.Equal(0, exit);
+        var backupId = Result(lines).GetProperty("backup_id").GetString()!;
+
+        // A restore that reached the database and stopped there.
+        var marker = Path.Combine(host.BackupsRoot, "tmp", "restore-in-progress.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+        await File.WriteAllTextAsync(marker,
+            $$"""{"backup_id":"{{backupId}}","started_at":"2026-12-15T12:00:00+00:00","safety_backup_id":null,"database_changing":true}""", Cancel);
+
+        (exit, lines) = await RunAsync(host, "backup", "restore", backupId, "--into-empty");
+        Assert.Equal(1, exit);
+        Assert.Equal("not_empty", Error(lines).GetProperty("reason").GetString());
+        Assert.Contains("orvano server restore --abandon", Error(lines).GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.True(File.Exists(marker));
+
+        // The operator empties the database, then runs the same restore again.
+        var emptied = new NpgsqlConnectionStringBuilder(postgres.SuperuserConnectionString) { Database = new NpgsqlConnectionStringBuilder(owner).Database };
+        await ExecuteAsync(emptied.ConnectionString, """
+            DO $$
+            DECLARE s text;
+            BEGIN
+                FOR s IN SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname NOT IN ('information_schema', 'public') LOOP
+                    EXECUTE format('DROP SCHEMA %I CASCADE', s);
+                END LOOP;
+            END $$
+            """, Cancel);
+
+        (exit, lines) = await RunAsync(host, "backup", "restore", backupId, "--into-empty");
+        Assert.True(exit == 0, string.Join('\n', lines));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'instance.restored'", Cancel));
+        Assert.False(File.Exists(marker));
+    }
+
+    [Fact]
     public async Task Orvano_refuses_to_start_while_a_restore_marker_exists_until_it_is_abandoned()
     {
         var (host, _, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
@@ -209,7 +250,7 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
     // The test owner login is no superuser, unlike Compose's: give it what dropping and creating its database needs.
     private async Task MayRecreateDatabaseAsync(string owner)
     {
-        var builder = new Npgsql.NpgsqlConnectionStringBuilder(owner);
+        var builder = new NpgsqlConnectionStringBuilder(owner);
         await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER ROLE \"{builder.Username}\" CREATEDB", Cancel);
         await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER DATABASE \"{builder.Database}\" OWNER TO \"{builder.Username}\"", Cancel);
         await ExecuteAsync(postgres.SuperuserConnectionString, $"GRANT pg_signal_backend TO \"{builder.Username}\"", Cancel);
