@@ -40,7 +40,7 @@ export const quickStarts: readonly QuickStart[] = [
       file: "pubspec.yaml",
       intro:
         "Add the package to your app, with the version that matches your server.",
-      text: "dependencies:\n  orvano_flutter: 0.3.0-beta.2",
+      text: "dependencies:\n  orvano_flutter: 0.3.0-beta.3",
     },
     code: {
       label: "Flutter setup",
