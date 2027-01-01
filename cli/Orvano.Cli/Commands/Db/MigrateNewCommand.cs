@@ -1,6 +1,5 @@
 using System.CommandLine;
 using System.Globalization;
-using System.Text;
 using Orvano.Cli.Core;
 
 namespace Orvano.Cli.Commands.Db;
@@ -40,15 +39,7 @@ internal static class MigrateNewCommand
         if (!context.DryRun)
         {
             Directory.CreateDirectory(folder);
-            try
-            {
-                using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
-                stream.Write(Encoding.UTF8.GetBytes("{\n  \"operations\": []\n}\n"));
-            }
-            catch (IOException) when (File.Exists(path))
-            {
-                throw CliErrors.MigrationExists(path);
-            }
+            Write(path, stream => stream.Write("{\n  \"operations\": []\n}\n"u8));
         }
 
         var result = new MigrateNewResult(context.DryRun ? true : null, path, name);
@@ -56,5 +47,35 @@ internal static class MigrateNewCommand
             ? $"Dry run: would write {path}. Nothing was written."
             : $"Wrote {path}. Add operations to it, then run orvano db migrate up{(database == "default" ? "" : " --database " + database)}."));
         return Task.CompletedTask;
+    }
+
+    /// <summary>Writes a new file whole or not at all, and never over one that is there.</summary>
+    internal static void Write(string path, Action<Stream> write)
+    {
+        var temporary = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+            {
+                write(stream);
+            }
+
+            try
+            {
+                File.Move(temporary, path, overwrite: false);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                throw CliErrors.MigrationExists(path);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw CliErrors.WriteFailed(path, e.Message, "command");
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 }

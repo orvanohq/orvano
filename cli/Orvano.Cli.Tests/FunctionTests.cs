@@ -341,6 +341,38 @@ public sealed class FunctionTests : IDisposable
         Assert.Contains("secret.js", _cli.ErrorJson["error"]!["detail"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_pipe_and_a_socket_in_the_source_are_skipped()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Named pipes and sockets in a folder are a Unix thing.");
+        // A socket's path holds about 100 characters, so this folder is a short one.
+        var folder = Directory.CreateTempSubdirectory("ov").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "index.js"), "export default () => {};");
+            File.WriteAllText(Path.Combine(folder, "empty.js"), "");
+            using (var mkfifo = System.Diagnostics.Process.Start("mkfifo", Path.Combine(folder, "pipe")))
+            {
+                await mkfifo.WaitForExitAsync(TestContext.Current.CancellationToken);
+                Assert.Equal(0, mkfifo.ExitCode);
+            }
+
+            using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+            socket.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(Path.Combine(folder, "sock")));
+
+            // On its own thread: opening the pipe would wait for a writer that never comes.
+            using var packed = await Task.Run(() => SourceZip.PackAsync(folder, "node22", TestContext.Current.CancellationToken), TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+            Assert.Equal(["empty.js", "index.js"], packed.Files);
+            Assert.Equal(["pipe", "sock"], packed.Skipped);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     // ---- builds -------------------------------------------------------------------------------------------------
 
     [Theory]
