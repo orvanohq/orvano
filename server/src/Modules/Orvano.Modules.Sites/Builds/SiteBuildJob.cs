@@ -532,7 +532,7 @@ internal sealed partial class SiteBuildJob(
                 moved |= await owner.Aliases.MoveAsync(connection, raw, organizationId, site, ready, now, cancellationToken).ConfigureAwait(false);
             }
 
-            var expired = new List<DeploymentRow>();
+            var ids = new List<SiteDeploymentId>();
             await using (var expire = SitesSql.Command("""
                 UPDATE sites.deployments d SET status = 'expired'
                  WHERE d.id IN (
@@ -541,34 +541,29 @@ internal sealed partial class SiteBuildJob(
                      ORDER BY x.created_at DESC, x.id DESC OFFSET $2)
                    AND d.id IS DISTINCT FROM $3 AND d.id IS DISTINCT FROM $4
                    AND NOT EXISTS (SELECT 1 FROM sites.aliases a WHERE a.site_id = $1 AND a.deployment_id = d.id)
-                RETURNING d.id, d.started_at, d.finished_at
+                RETURNING d.id
                 """, connection, raw, SitesSql.Uuid(SiteId.Value), SitesSql.Int(owner.Options.Value.Builds.KeepImages), SitesSql.UuidOrNull(site.Production?.Value),
                 SitesSql.UuidOrNull(site.Previous?.Value)))
             await using (var reader = await expire.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
             {
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    expired.Add(ready with
-                    {
-                        Id = SiteDeploymentId.From(reader.GetGuid(0)),
-                        Status = SiteDeploymentStates.Expired,
-                        FailureReason = null,
-                        ExitCode = null,
-                        StartedAt = reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1),
-                        FinishedAt = reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2),
-                    });
+                    ids.Add(SiteDeploymentId.From(reader.GetGuid(0)));
                 }
             }
 
-            foreach (var gone in expired)
+            foreach (var id in ids)
             {
+                // Its own row: the event names where the expired deployment came from, not the one that took its place.
+                var gone = await DeploymentStore.FindAsync(connection, raw, SiteId, id, cancellationToken).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException($"The deployment {id} expired and is gone in one transaction.");
                 await WriteEventAsync(owner.Outbox, owner.Audit, connection, raw, SiteDeploymentBuildChanged.Expired, organizationId, gone, Site,
                     SiteDeploymentStates.Ready, now, cancellationToken).ConfigureAwait(false);
             }
 
-            if (expired.Count > 0)
+            if (ids.Count > 0)
             {
-                await QueueRemovalAsync(connection, raw, [.. expired.Select(e => e.Id)], cancellationToken).ConfigureAwait(false);
+                await QueueRemovalAsync(connection, raw, ids, cancellationToken).ConfigureAwait(false);
                 moved = true;
             }
 

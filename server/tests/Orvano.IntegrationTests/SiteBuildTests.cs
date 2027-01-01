@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using static Orvano.IntegrationTests.ApiTestHost;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.FunctionsTestSupport;
@@ -157,6 +158,38 @@ public sealed class SiteBuildTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Sites(HttpMethod.Delete, "/shop", admin, project), Cancel)).StatusCode);
         await RunImageRemovalsAsync(host, owner);
         Assert.Equal([ids[0], .. ids], [.. executor.DeletedImages]);
+    }
+
+    [Fact]
+    public async Task An_expired_deployment_s_event_names_its_own_source_and_commit()
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor, new Dictionary<string, string>
+        {
+            ["Sites:Builds:KeepImages"] = "1",
+        });
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Shop", Cancel);
+        await client.CreateNextSiteAsync(admin, project);
+        var first = (await client.DeployAsync(admin, project, NextSource("v0"), "shop")).GetProperty("id").GetString()!;
+        await host.RunBuildsAsync();
+
+        // The first deployment came from GitHub; the upload that expires it did not.
+        var commit = new string('c', 40);
+        await ExecuteAsync(postgres.SuperuserFor(owner), """
+            UPDATE sites.deployments SET source = 'github', git_repository = 'octo/shop', git_repository_id = 7, git_branch = 'main',
+                   git_commit = $1, git_pushed_at = now(), git_target = 'production'
+            """, Cancel, commit);
+        await client.DeployAsync(admin, project, NextSource("v1"), "shop", "?promote=true");
+        await host.RunBuildsAsync();
+
+        var expired = Assert.Single(await SitePayloadsAsync(owner, project, "site_deployment.expired"));
+        Assert.Equal(first, expired.GetProperty("deployment_id").GetString());
+        Assert.Equal("github", expired.GetProperty("source").GetString());
+        Assert.Equal(commit, expired.GetProperty("git_commit").GetString());
+        var diff = JsonDocument.Parse((await ScalarAsync<string>(owner, "SELECT diff::text FROM core.audit_events WHERE action = 'site_deployment.expired'", Cancel))!);
+        Assert.DoesNotContain("upload", diff.RootElement.GetRawText(), StringComparison.Ordinal);
     }
 
     [Fact]
