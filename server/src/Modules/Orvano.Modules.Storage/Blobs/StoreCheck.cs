@@ -25,6 +25,9 @@ internal sealed partial class StoreCheck(
     /// <summary>How long the probe keeps trying before startup stops.</summary>
     public static readonly TimeSpan ProbeWindow = TimeSpan.FromSeconds(60);
 
+    /// <summary>How long the store may take to answer one call of the checks after the probe.</summary>
+    public static readonly TimeSpan CallWindow = TimeSpan.FromSeconds(60);
+
     /// <summary>The wait between probe attempts.</summary>
     public static readonly TimeSpan ProbeDelay = TimeSpan.FromSeconds(3);
 
@@ -54,7 +57,7 @@ internal sealed partial class StoreCheck(
         if (marker is null)
         {
             var text = JsonSerializer.Serialize(new StoreMarker(1, identity.Id, identity.CreatedAt), StorageJsonContext.Default.StoreMarker);
-            var written = await StoreCallAsync("write the store marker", () => blobs.TryWriteMarkerAsync(text, cancellationToken)).ConfigureAwait(false);
+            var written = await StoreCallAsync("write the store marker", token => blobs.TryWriteMarkerAsync(text, token), cancellationToken).ConfigureAwait(false);
             var back = await ReadMarkerAsync(cancellationToken).ConfigureAwait(false)
                 ?? throw Stop($"Orvano wrote the store marker {S3BlobStore.MarkerKey} to {blobs.Location} but cannot read it back.");
             CheckMarker(back, identity);
@@ -125,7 +128,7 @@ internal sealed partial class StoreCheck(
 
     private async Task<StoreMarker?> ReadMarkerAsync(CancellationToken cancellationToken)
     {
-        var text = await StoreCallAsync("read the store marker", () => blobs.ReadMarkerAsync(cancellationToken)).ConfigureAwait(false);
+        var text = await StoreCallAsync("read the store marker", blobs.ReadMarkerAsync, cancellationToken).ConfigureAwait(false);
         if (text is null)
         {
             return null;
@@ -182,7 +185,7 @@ internal sealed partial class StoreCheck(
 
         foreach (var key in sample)
         {
-            if (await StoreCallAsync("look for the newest files", () => blobs.ExistsAsync(key, cancellationToken)).ConfigureAwait(false))
+            if (await StoreCallAsync("look for the newest files", token => blobs.ExistsAsync(key, token), cancellationToken).ConfigureAwait(false))
             {
                 return;
             }
@@ -193,11 +196,19 @@ internal sealed partial class StoreCheck(
             + "If you know the bytes are gone, set Storage:AllowMissingFiles to true to start anyway.");
     }
 
-    private async Task<T> StoreCallAsync<T>(string what, Func<Task<T>> call)
+    // Each call gets its own window, so a slow store that answers still starts, and one that falls silent stops startup long
+    // before the S3 client gives the request up.
+    private async Task<T> StoreCallAsync<T>(string what, Func<CancellationToken, Task<T>> call, CancellationToken cancellationToken)
     {
+        using var window = new CancellationTokenSource(CallWindow, time);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, window.Token);
         try
         {
-            return await call().ConfigureAwait(false);
+            return await call(either.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw Stop($"Orvano cannot {what} in {blobs.Location}: it did not answer within {CallWindow.TotalSeconds:0} seconds (Timeout).");
         }
         catch (BlobStoreUnavailableException exception)
         {
