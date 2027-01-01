@@ -19,7 +19,7 @@ namespace Orvano.Modules.Logs.Writing;
 /// flush is one transaction on the app login: per project a savepoint, the wall, and one <c>INSERT ... SELECT FROM
 /// unnest(...)</c> with one array parameter per column. A project whose insert fails with a data or constraint error loses
 /// only its own entries; a flush that fails as a whole drops its batch and waits <c>Logs:Writer:FailureBackoff</c>. At
-/// shutdown it flushes what it holds within <see cref="ShutdownFlush"/>.
+/// shutdown it ends the flush in flight and flushes what it holds within <see cref="ShutdownFlush"/>.
 /// </summary>
 internal sealed partial class TenantLogWriter(
     TenantLogBuffer buffer,
@@ -48,20 +48,24 @@ internal sealed partial class TenantLogWriter(
 
     private readonly SemaphoreSlim _flushGate = new(1, 1);
 
+    // What a flush runs on: a stop cancels it ShutdownFlush later, never at once, so the batch in flight is still stored.
+    // Not disposed, like the base class's own source, because a host may stop a service it has disposed.
+    private readonly CancellationTokenSource _flushing = new();
+
     /// <inheritdoc />
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        _flushing.CancelAfter(ShutdownFlush);
         await base.StopAsync(cancellationToken).ConfigureAwait(false);
         if (!readiness.IsReady)
         {
             return;
         }
 
-        using var timeout = new CancellationTokenSource(ShutdownFlush);
         try
         {
             buffer.OfferNotices();
-            await FlushNowAsync(timeout.Token).ConfigureAwait(false);
+            await FlushNowAsync(_flushing.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -97,6 +101,7 @@ internal sealed partial class TenantLogWriter(
         }
 
         var reader = buffer.Reader;
+        Task<bool>? waiting = null;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -105,7 +110,14 @@ internal sealed partial class TenantLogWriter(
                 buffer.OfferNotices();
                 if (reader.Count == 0)
                 {
-                    await WaitAsync(reader.WaitToReadAsync(stoppingToken).AsTask(), settings.FlushInterval, stoppingToken).ConfigureAwait(false);
+                    // One wait at a time: the channel keeps every wait until the next entry, so one that outlasts the
+                    // interval is waited on again.
+                    if (waiting is null or { IsCompleted: true })
+                    {
+                        waiting = reader.WaitToReadAsync(stoppingToken).AsTask();
+                    }
+
+                    await WaitAsync(waiting, settings.FlushInterval, stoppingToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -117,7 +129,7 @@ internal sealed partial class TenantLogWriter(
                 }
 
                 var batch = Take(settings.BatchSize);
-                if (batch.Count > 0 && await FlushAsync(batch, stoppingToken).ConfigureAwait(false) < 0)
+                if (batch.Count > 0 && await FlushAsync(batch, _flushing.Token).ConfigureAwait(false) < 0)
                 {
                     await Task.Delay(settings.FailureBackoff, time, stoppingToken).ConfigureAwait(false);
                 }
@@ -159,11 +171,16 @@ internal sealed partial class TenantLogWriter(
     // Returns the entries stored, or -1 when the flush failed as a whole.
     private async Task<int> FlushAsync(List<TenantLogEntry> batch, CancellationToken cancellationToken)
     {
-        await _flushGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        // What a failure from here on loses.
+        var unwritten = Accept(batch);
+        var entered = false;
         try
         {
+            await _flushGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            entered = true;
             var started = Stopwatch.GetTimestamp();
-            var (stored, missing) = await WriteAsync(Accept(batch), cancellationToken).ConfigureAwait(false);
+            var (stored, missing) = await WriteAsync(unwritten, cancellationToken).ConfigureAwait(false);
+            unwritten = missing;
             if (missing.Count > 0)
             {
                 // A day with no partition (AC-10): ensure the partitions once and retry those entries once.
@@ -176,19 +193,27 @@ internal sealed partial class TenantLogWriter(
             metrics.Flushed(Stopwatch.GetElapsedTime(started));
             return stored;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (Exception exception)
         {
-            Drop(batch, DropReasons.WriteFailed);
-            foreach (var group in batch.GroupBy(e => e.ProjectId))
+            Drop(unwritten, DropReasons.WriteFailed);
+            foreach (var group in unwritten.GroupBy(e => e.ProjectId))
             {
                 LogFlushFailed(logger, group.Key, group.Count(), exception.GetType().Name);
+            }
+
+            if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
 
             return -1;
         }
         finally
         {
-            _flushGate.Release();
+            if (entered)
+            {
+                _flushGate.Release();
+            }
         }
     }
 
@@ -252,7 +277,8 @@ internal sealed partial class TenantLogWriter(
             }
         }
 
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        // Not canceled: a commit cut short could have gone through, and its entries would count as lost.
+        await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         foreach (var service in stored.GroupBy(e => e.Service))
         {
             metrics.Written(service.Key, service.Count());
