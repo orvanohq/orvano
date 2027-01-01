@@ -39,6 +39,7 @@ public sealed class OwnerDataSource : IAsyncDisposable, IDisposable
 
         var waiting = new NpgsqlDataSourceBuilder(logins.OwnerConnectionString);
         waiting.ConnectionStringBuilder.MaxPoolSize = maxPoolSize;
+        waiting.ConnectionStringBuilder.MinPoolSize = 0; // Deletes are rare: nothing is kept open for them.
         waiting.ConnectionStringBuilder.ApplicationName ??= "orvano-owner";
         configure(waiting.ConnectionStringBuilder);
         waiting.ConnectionStringBuilder.CommandTimeout = 0;
