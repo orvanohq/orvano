@@ -69,56 +69,60 @@ internal sealed class RunInvoker(
         var image = await InspectImageAsync(request.ProjectId, request.ImageId, aborted);
         var warmKey = WarmKey(request);
         var ticket = pool.Acquire(request.ProjectId, request.ImageId, warmKey, request.Limits.MemoryMb, request.Limits.Concurrency);
-        foreach (var victim in ticket.Evicted)
-        {
-            await containers.RemoveAsync(victim, "evicted");
-        }
-
         var container = ticket.Container;
 
-        // Spec 0062, AC-12: the call's own markers, unknown to anything but the shim, and its capture.
-        var nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
-        var capture = new CallLogCapture(nonce, Settings.MaxCallLogBytes, CallLogCapture.MaxLines, keepStartup: !ticket.Warm);
-        container.Logs ??= new RunLogFollower(docker, container.Name, Settings.MaxLogLineBytes, logger);
-        container.Logs.Begin(capture);
-        if (ticket.Warm)
-        {
-            container.Logs.Start();
-        }
-        else
-        {
-            var started = await StartAsync(container, request.ProjectId, request.ImageId, request.Limits.MemoryMb, request.Limits.Cpus, request.Env, image, aborted);
-            if (!started)
-            {
-                container.Logs.Start();
-                var failed = Finish(request, container, SandboxOutcome.StartFailed, null, watch, coldStart: true);
-                return await WithLogsAsync(failed, container, capture, kill: false);
-            }
-        }
-
-        SandboxInvocationResult result;
+        // Whether the container is this call's to give up when it ends, however it ends: not once it is back in the pool,
+        // and not while StartAsync has it, which removes what it could not start itself.
+        var giveUp = true;
         try
         {
-            result = await ForwardAsync(request, container, body, nonce, !ticket.Warm, watch, aborted);
+            foreach (var victim in ticket.Evicted)
+            {
+                await containers.RemoveAsync(victim, "evicted");
+            }
+
+            // Spec 0062, AC-12: the call's own markers, unknown to anything but the shim, and its capture.
+            var nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+            var capture = new CallLogCapture(nonce, Settings.MaxCallLogBytes, CallLogCapture.MaxLines, keepStartup: !ticket.Warm);
+            container.Logs ??= new RunLogFollower(docker, container.Name, Settings.MaxLogLineBytes, logger);
+            container.Logs.Begin(capture);
+            if (ticket.Warm)
+            {
+                container.Logs.Start();
+            }
+            else
+            {
+                giveUp = false;
+                var started = await StartAsync(container, request.ProjectId, request.ImageId, request.Limits.MemoryMb, request.Limits.Cpus, request.Env, image, aborted);
+                if (!started)
+                {
+                    container.Logs.Start();
+                    var failed = Finish(request, container, SandboxOutcome.StartFailed, null, watch, coldStart: true);
+                    return await WithLogsAsync(failed, container, capture, kill: false);
+                }
+
+                giveUp = true;
+            }
+
+            var result = await ForwardAsync(request, container, body, nonce, !ticket.Warm, watch, aborted);
             result = await WithLogsAsync(result, container, capture, kill: result.Outcome != SandboxOutcome.Ok);
+            giveUp = result.Outcome != SandboxOutcome.Ok || !pool.ReturnIdle(container);
+            return result;
         }
-        catch (OperationCanceledException) when (aborted.IsCancellationRequested)
+        catch (OperationCanceledException) when (giveUp && aborted.IsCancellationRequested)
         {
             // orvano went away: the call is cancelled and its container never reused.
-            pool.Forget(container);
-            await containers.RemoveAsync(container.Name, container.Lease);
             logger.InvocationCancelled(request.ProjectId, container.Name);
             throw;
         }
-
-        if (result.Outcome == SandboxOutcome.Ok && pool.ReturnIdle(container))
+        finally
         {
-            return result;
+            if (giveUp)
+            {
+                pool.Forget(container);
+                await containers.RemoveAsync(container.Name, container.Lease);
+            }
         }
-
-        pool.Forget(container);
-        await containers.RemoveAsync(container.Name, container.Lease);
-        return result;
     }
 
     /// <summary>The run image <paramref name="imageId"/> of <paramref name="projectId"/>, or <c>sandbox.image_not_found</c>.</summary>
@@ -152,6 +156,7 @@ internal sealed class RunInvoker(
         RunContainer container, string projectId, string imageId, int memoryMb, double cpus, IReadOnlyDictionary<string, string>? env,
         ImageInspect image, CancellationToken aborted)
     {
+        var ready = false;
         try
         {
             var (network, lease) = await networks.LeaseAsync(projectId, SandboxKind.Run, container.Name, aborted);
@@ -173,39 +178,28 @@ internal sealed class RunInvoker(
             await docker.CreateContainerAsync(container.Name, policy.Container(plan), aborted);
             await docker.StartAsync(container.Name, aborted);
             container.Logs?.Start();
-            if (await WaitReadyAsync(container, lease.Address, aborted))
-            {
-                return true;
-            }
-        }
-        catch (SandboxBusyException)
-        {
-            pool.Forget(container);
-            await containers.RemoveAsync(container.Name, container.Lease);
-            throw;
+            ready = await WaitReadyAsync(container, lease.Address, aborted);
         }
         catch (DockerUnavailableException e)
         {
             logger.DockerUnreachable(e.Message);
             gate.Invalidate();
-            pool.Forget(container);
-            await containers.RemoveAsync(container.Name, container.Lease);
             throw new SandboxProblemException(SandboxErrors.DockerUnavailable);
-        }
-        catch (OperationCanceledException) when (aborted.IsCancellationRequested)
-        {
-            pool.Forget(container);
-            await containers.RemoveAsync(container.Name, container.Lease);
-            throw;
         }
         catch (DockerException e)
         {
             logger.RunStartRefused(projectId, e.Message);
         }
+        finally
+        {
+            if (!ready)
+            {
+                pool.Forget(container);
+                await containers.RemoveAsync(container.Name, container.Lease);
+            }
+        }
 
-        pool.Forget(container);
-        await containers.RemoveAsync(container.Name, container.Lease);
-        return false;
+        return ready;
     }
 
     /// <summary>
