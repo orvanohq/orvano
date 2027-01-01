@@ -103,6 +103,31 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public async Task A_subnet_prefix_is_refused_with_the_number_of_containers_a_network_really_takes()
+    {
+        static void Limits(ExecutorSettings s, int containers)
+        {
+            s.Sandbox.SubnetPrefix = 28;
+            s.Sandbox.MaxContainersPerProject = containers;
+            s.Builds.MaxConcurrent = 2;
+        }
+
+        using var sandbox = new FakeSandbox(FakeApp.Hello(), change: s => Limits(s, 10));
+        var taken = 0;
+        await Assert.ThrowsAsync<SandboxBusyException>(async () =>
+        {
+            for (; ; taken++)
+            {
+                await sandbox.Networks.LeaseAsync(FakeSandbox.Project, SandboxKind.Run, $"c{taken}", TestContext.Current.CancellationToken);
+            }
+        });
+
+        var error = Assert.Single(ExecutorSettingsValidator.Check(Settings.Make(s => Limits(s, 12))));
+        Assert.Contains($"leaves {taken} addresses", error, StringComparison.Ordinal);
+        Assert.Empty(ExecutorSettingsValidator.Check(Settings.Make(s => Limits(s, 11))));
+    }
+
+    [Fact]
     public void A_list_setting_replaces_its_default_instead_of_adding_to_it()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
