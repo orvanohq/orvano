@@ -297,6 +297,36 @@ public sealed class StoragePermissionsTests(PostgresFixture postgres) : IClassFi
     }
 
     [Fact]
+    public async Task Limits_tightened_while_an_upload_streams_refuse_it_at_the_locked_recheck()
+    {
+        var (host, owner, admin) = await StartWithUsersAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.StorageProjectAsync(admin);
+        var file = (await client.UploadAsync(key, project, Png)).GetProperty("id").GetString()!;
+        var before = await StorageOutboxAsync(owner, project);
+
+        foreach (var path in new[] { "photos/files", $"photos/files/{file}/content" })
+        {
+            var size = await SendWhileAsync(client, Files(HttpMethod.Post, path, key, project), () => LimitAsync(Png.Length - 1, []));
+            await ProblemAsync(size, HttpStatusCode.RequestEntityTooLarge, "storage.file_too_large");
+            (await LimitAsync(1024, [])).EnsureSuccessStatusCode();
+
+            var type = await SendWhileAsync(client, Files(HttpMethod.Post, path, key, project), () => LimitAsync(1024, ["application/pdf"]));
+            await ProblemAsync(type, HttpStatusCode.UnsupportedMediaType, "storage.mime_type_not_allowed");
+            (await LimitAsync(1024, [])).EnsureSuccessStatusCode();
+        }
+
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Single(host.Blobs());
+        Assert.Empty(host.Staged());
+        Assert.Equal(before, (await StorageOutboxAsync(owner, project)).Where(e => !e.StartsWith("bucket.updated", StringComparison.Ordinal)));
+
+        Task<HttpResponseMessage> LimitAsync(int size, string[] types) =>
+            client.SendAsync(Console(HttpMethod.Patch, "/photos", admin, project, new { max_file_size = size, allowed_mime_types = types }), Cancel);
+    }
+
+    [Fact]
     public async Task Bypass_callers_keep_full_access_whatever_the_rules()
     {
         var (host, _, admin) = await StartWithUsersAsync(postgres, Cancel);

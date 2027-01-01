@@ -19,6 +19,7 @@ using Orvano.Modules.Storage.Blobs;
 using Orvano.Modules.Storage.Buckets;
 using Orvano.Modules.Storage.Cleanup;
 using Orvano.Modules.Storage.Persistence;
+using Orvano.Modules.Storage.Uploads;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
@@ -187,6 +188,11 @@ internal static partial class FileEndpoints
                 return FileLookup.Denied($"You may not upload files to the bucket '{bucket.Name}'.");
             }
 
+            if (CheckLimits(changes, held.Bucket!, staged.Size, mimeType) is { } over)
+            {
+                return over;
+            }
+
             db.Files.Add(file);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             var body = StoredFile.From(file, bucket);
@@ -274,6 +280,11 @@ internal static partial class FileEndpoints
             if (CheckChange(changes.Caller, held.Bucket!, file, fileId, (rules, caller, owner) => rules.CanUpdate(caller, owner, owner)) is { } late)
             {
                 return late;
+            }
+
+            if (CheckLimits(changes, held.Bucket!, staged.Size, mimeType) is { } over)
+            {
+                return over;
             }
 
             var before = file.Fields();
@@ -467,11 +478,35 @@ internal static partial class FileEndpoints
         if (!MimeTypes.IsAllowed(mimeType, bucket.AllowedMimeTypes))
         {
             changes.Metrics.Upload("type_refused");
-            throw new ApiException(StorageErrors.MimeTypeNotAllowed,
-                $"The file's type is {mimeType}, which the bucket {bucket.Name} does not allow ({string.Join(", ", bucket.AllowedMimeTypes)}).");
+            throw new ApiException(StorageErrors.MimeTypeNotAllowed, TypeRefused(bucket, mimeType));
         }
 
         return mimeType;
+    }
+
+    private static string TypeRefused(BucketRecord bucket, string mimeType) =>
+        $"The file's type is {mimeType}, which the bucket {bucket.Name} does not allow ({string.Join(", ", bucket.AllowedMimeTypes)}).";
+
+    /// <summary>
+    /// The size and type limits of the locked bucket row (AC-15): they may have changed while the body streamed, as they
+    /// may for a resumable upload (spec 0045, AC-8).
+    /// </summary>
+    private static ProblemResult? CheckLimits(Changes changes, BucketRecord held, long size, string mimeType)
+    {
+        var (limit, source) = UploadEndpoints.FileLimit(held, changes.Settings);
+        if (size > limit)
+        {
+            changes.Metrics.Upload("too_large");
+            return UploadEndpoints.TooLarge(limit, source);
+        }
+
+        if (!MimeTypes.IsAllowed(mimeType, held.AllowedMimeTypes))
+        {
+            changes.Metrics.Upload("type_refused");
+            return StorageErrors.MimeTypeNotAllowed.Problem(TypeRefused(held, mimeType));
+        }
+
+        return null;
     }
 
     /// <summary>Moves the staged blob to its key, or in a dry run records the file it would write.</summary>
