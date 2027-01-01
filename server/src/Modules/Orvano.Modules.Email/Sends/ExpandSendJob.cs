@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Orvano.Contracts;
@@ -23,6 +24,7 @@ internal sealed partial class ExpandSendJob(
     IJobQueue queue,
     SendDispatch dispatch,
     TimeProvider time,
+    IHostApplicationLifetime lifetime,
     ILogger<ExpandSendJob> logger) : IJobHandler<ExpandSendPayload>
 {
     public const int BatchSize = 500;
@@ -40,8 +42,10 @@ internal sealed partial class ExpandSendJob(
 
             await ExpandAsync(job.Payload, job.OrganizationId, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (job.Attempt >= EmailJobs.ExpandSend.Options.MaxAttempts && exception is not PermanentJobException)
+        catch (Exception exception) when (job.Attempt >= EmailJobs.ExpandSend.Options.MaxAttempts && exception is not PermanentJobException
+            && !(cancellationToken.IsCancellationRequested && lifetime.ApplicationStopping.IsCancellationRequested))
         {
+            // A clean stop's cancel is not a failure: the runner gives the try back and the next start goes on.
             // The last try: a send never dispatched is canceled (it never stays queued, and nothing checked its creator);
             // a dispatched one ends with what it has. No address reaches the error, and the log holds only the type.
             if (await dispatch.CancelAsync(job.Payload, job.OrganizationId, SendCancel.DispatchFailed, SendDispatch.FailedError, CancellationToken.None)
