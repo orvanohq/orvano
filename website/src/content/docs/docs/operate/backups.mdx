@@ -34,7 +34,7 @@ You need to change nothing: backups are on from the first start.
 | `ORVANO_BACKUP_TARGET`         | `local`               | `local` for the folder below, `s3` for a bucket.                                                            |
 | `ORVANO_BACKUP_PATH`           | `/opt/orvano/backups` | A folder of its own on the server: the CLI makes it owned by uid 1654 (the user Orvano runs as), mode 0700. |
 
-After you change `.env`, run `sudo docker compose up -d` in `/opt/orvano` so Orvano picks the new values up.
+After you change `.env`, run `sudo docker compose up -d` in `/opt/orvano` so Orvano picks the new values up. The `orvano server` backup commands read `.env` as it is now, even before that restart.
 
 If you upgraded a server that was set up before backups existed, Docker makes the folder for you, owned by root, and every backup fails with `target_unwritable` (the [setup check](/docs/start/setup-check/) shows it too). Run `sudo orvano server backup` once: the CLI gives the folder to uid 1654 with mode 0700, then backs up.
 
@@ -109,7 +109,7 @@ To move to a new server, or to recover after losing one:
 sudo orvano server restore --from /srv/old-backups
 ```
 
-When the backups are in S3, point the new server's `.env` at the same bucket instead and leave out `--from`.
+When the backups are in S3, point the new server's `.env` at the same bucket instead (with no restart either) and leave out `--from`.
 
 A backup restored with `--from` is not in the new server's list of backups, because its files are not where this server keeps them. Keep that folder until the new server has made a backup of its own.
 
