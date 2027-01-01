@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Orvano.Infrastructure.Events;
@@ -67,6 +68,19 @@ public sealed class PipelineFaultTests(PostgresFixture postgres) : IClassFixture
         {
             Assert.Single(factory.Logs.Entries, e => e.Level == LogLevel.Error && e.Message.Contains($"The pipeline service {service} ended", StringComparison.Ordinal));
         }
+    }
+
+    [Fact]
+    public async Task A_stop_that_comes_after_the_host_was_disposed_ends_quietly()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        await using var factory = await PipelineTestHost.Create(owner, withPipeline: true).StartAsync(Cancel);
+        var pipeline = factory.Services.GetServices<IHostedService>().OfType<PipelineHost>().Single();
+
+        // Two callers can stop one host at once, and the first to finish disposes it under the other.
+        pipeline.Dispose();
+        await pipeline.StopAsync(Cancel);
+        pipeline.Dispose();
     }
 
     [Fact]
