@@ -19,6 +19,8 @@ public sealed class SqlConsoleUnitTests
     [InlineData("SELECT \"we--ird\" FROM t", "SELECT \"we--ird\" FROM t")]
     [InlineData("SELECT $$--$$ ;", "SELECT $$--$$")]
     [InlineData("SELECT $tag$ ; $$ -- $tag$", "SELECT $tag$ ; $$ -- $tag$")]
+    [InlineData("SELECT 1 -- one\r, 2", "SELECT 1 -- one\r, 2")]
+    [InlineData("SELECT 1 -- one\r\n-- two\r", "SELECT 1")]
     [InlineData("-- lead\n(VALUES (1))", "-- lead\n(VALUES (1))")]
     public void Trailing_white_space_comments_and_semicolons_are_removed_and_nothing_else(string sql, string kept) // covers: AC-9
     {
@@ -28,6 +30,7 @@ public sealed class SqlConsoleUnitTests
     [Theory]
     [InlineData("SELECT 1", "SELECT")]
     [InlineData("/* x */ -- y\n ((with t as (select 1) select * from t))", "WITH")]
+    [InlineData("-- y\rselect 1", "SELECT")]
     [InlineData("values (1)", "VALUES")]
     [InlineData("TABLE notes", "TABLE")]
     [InlineData("delete from notes", "DELETE")]
@@ -54,6 +57,12 @@ public sealed class SqlConsoleUnitTests
         var (text, why) = SqlQueryText.Check(sql);
         Assert.Null(text);
         Assert.Equal(refusal, why);
+    }
+
+    [Fact]
+    public void A_carriage_return_ends_a_line_comment_as_in_postgres() // covers: AC-9
+    {
+        Assert.Equal((null, "Only one statement can run here."), SqlQueryText.Check("SELECT 1 -- one\r; DELETE FROM notes"));
     }
 
     [Fact]
