@@ -44,7 +44,8 @@ public sealed class BackupDatabase
     /// <summary>
     /// Drops and creates Orvano's database, connected to <paramref name="maintenanceDatabase"/> with the owner login
     /// (spec 0092, AC-15 step 2). Throws <see cref="RestorePrivilegesException"/> when the login may not, with nothing
-    /// changed. Clears every pool, whose connections the drop ended.
+    /// changed. The new database keeps the encoding and locale of the old one. Clears every pool, whose connections the drop
+    /// ended.
     /// </summary>
     public async Task RecreateAsync(string maintenanceDatabase, CancellationToken cancellationToken)
     {
@@ -63,6 +64,8 @@ public sealed class BackupDatabase
             }
         }
 
+        var settings = await LocaleAsync(connection, _owner.Logins.Database, cancellationToken).ConfigureAwait(false);
+
         // No command timeout: a stop after the drop would leave no database, and the time both take grows with its size.
         try
         {
@@ -72,7 +75,7 @@ public sealed class BackupDatabase
             }
 
             // From template0: a table or schema an operator keeps in template1 would meet its own copy in the dump.
-            await using var create = new NpgsqlCommand($"CREATE DATABASE {name} TEMPLATE template0", connection) { CommandTimeout = 0 };
+            await using var create = new NpgsqlCommand($"CREATE DATABASE {name} TEMPLATE template0 {settings}", connection) { CommandTimeout = 0 };
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.InsufficientPrivilege)
@@ -86,6 +89,26 @@ public sealed class BackupDatabase
             _app.Clear();
             NpgsqlConnection.ClearAllPools();
         }
+    }
+
+    /// <summary>
+    /// The encoding and locale options that make a database like <paramref name="database"/>, or like <c>template1</c> (what
+    /// CREATE DATABASE copies by itself) when it is gone: <c>template0</c> may have others, where an operator made theirs by hand.
+    /// </summary>
+    private static async Task<string> LocaleAsync(NpgsqlConnection connection, string database, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT format('ENCODING %L LC_COLLATE %L LC_CTYPE %L', pg_catalog.pg_encoding_to_char(encoding), datcollate, datctype)
+                || CASE datlocprovider
+                     WHEN 'i' THEN format(' LOCALE_PROVIDER icu ICU_LOCALE %L', datlocale)
+                       || CASE WHEN daticurules IS NULL THEN '' ELSE format(' ICU_RULES %L', daticurules) END
+                     WHEN 'b' THEN format(' LOCALE_PROVIDER builtin BUILTIN_LOCALE %L', datlocale)
+                     ELSE ' LOCALE_PROVIDER libc'
+                   END
+            FROM pg_catalog.pg_database WHERE datname IN ($1, 'template1') ORDER BY datname = $1 DESC LIMIT 1
+            """, connection);
+        command.Parameters.Add(new NpgsqlParameter { Value = database, NpgsqlDbType = NpgsqlDbType.Text });
+        return (string)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
     }
 
     /// <summary>Makes the app login right again (spec 0092, AC-15 step 3), the same code startup runs.</summary>

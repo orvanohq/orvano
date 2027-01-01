@@ -38,6 +38,28 @@ public sealed class DatabaseEdgeTests(PostgresFixture postgres) : IClassFixture<
         }
     }
 
+    [Theory]
+    [InlineData("ENCODING 'UTF8' LOCALE_PROVIDER libc LC_COLLATE 'C' LC_CTYPE 'C'")]
+    [InlineData("ENCODING 'UTF8' LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8' LC_COLLATE 'C' LC_CTYPE 'C'")]
+    [InlineData("ENCODING 'UTF8' LOCALE_PROVIDER icu ICU_LOCALE 'de-DE' ICU_RULES '&a < b' LC_COLLATE 'C' LC_CTYPE 'C'")]
+    [InlineData("ENCODING 'SQL_ASCII' LOCALE_PROVIDER libc LC_COLLATE 'C' LC_CTYPE 'C'")]
+    public async Task A_recreated_database_keeps_its_encoding_and_locale(string options)
+    {
+        const string Read = "SELECT concat_ws('|', encoding, datlocprovider, datcollate, datctype, datlocale, daticurules) FROM pg_database WHERE datname = $1";
+        var owner = await postgres.CreateDatabaseAsync();
+        var builder = new NpgsqlConnectionStringBuilder(owner);
+        await using var host = await new OrvanoAppFactory(owner).StartAsync(Cancel);
+        await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER ROLE \"{builder.Username}\" CREATEDB", Cancel);
+        await ExecuteAsync(postgres.SuperuserConnectionString, $"GRANT pg_signal_backend TO \"{builder.Username}\"", Cancel);
+        await ExecuteAsync(postgres.SuperuserConnectionString, $"DROP DATABASE \"{builder.Database}\" WITH (FORCE)", Cancel);
+        await ExecuteAsync(postgres.SuperuserConnectionString, $"CREATE DATABASE \"{builder.Database}\" OWNER \"{builder.Username}\" TEMPLATE template0 {options}", Cancel);
+        var before = await ScalarAsync<string>(postgres.SuperuserConnectionString, Read, Cancel, builder.Database!);
+
+        await host.Services.GetRequiredService<BackupDatabase>().RecreateAsync("postgres", Cancel);
+
+        Assert.Equal(before, await ScalarAsync<string>(postgres.SuperuserConnectionString, Read, Cancel, builder.Database!));
+    }
+
     [Fact]
     public async Task The_startup_lock_is_free_after_a_step_failed()
     {
