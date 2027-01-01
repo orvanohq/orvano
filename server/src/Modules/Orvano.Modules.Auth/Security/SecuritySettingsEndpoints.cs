@@ -89,7 +89,7 @@ internal static partial class SecuritySettingsEndpoints
         var changed = SecuritySettings.Changed(before, SecuritySettings.Resolve(overrides, options.Value, now));
         if (changed.Count == 0)
         {
-            // No effective value changes: nothing to write, and a retry with the same key answers the same.
+            // No effective value changes and no override goes away: nothing to write, and a retry with the same key answers the same.
             await idempotency.MarkCommittedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
             await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(SecuritySettingsBody.From(before));
