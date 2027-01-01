@@ -61,14 +61,8 @@ public static class BackupCommands
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
         var lines = new JsonLines(output);
-        if (InstanceCommands.IsRequested(args))
-        {
-            await using var instanceScope = services.CreateAsyncScope();
-            instanceScope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
-            return await InstanceCommands.RunAsync(instanceScope.ServiceProvider, args, lines, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (!Parse(args, out var command))
+        var instance = InstanceCommands.IsRequested(args);
+        if (!Parse(args, out var command) && !instance)
         {
             await Console.Error.WriteLineAsync(Usage).ConfigureAwait(false);
             lines.Error("bad_input", "Unknown command or option. " + Usage.ReplaceLineEndings(" "), null);
@@ -80,6 +74,11 @@ public static class BackupCommands
         var provider = scope.ServiceProvider;
         try
         {
+            if (instance)
+            {
+                return await InstanceCommands.RunAsync(provider, args, lines, cancellationToken).ConfigureAwait(false);
+            }
+
             switch (command.Verb)
             {
                 case "create":
