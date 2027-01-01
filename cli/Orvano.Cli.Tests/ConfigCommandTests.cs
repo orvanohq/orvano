@@ -118,6 +118,26 @@ public sealed class ConfigCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task An_apply_cut_off_by_a_refused_connection_says_what_is_done_too()
+    {
+        Start("""{ "version": 1, "storage": { "buckets": { "a": {}, "b": {} } } }""");
+        _cli.Api.On(HttpMethod.Get, Buckets, 200, Page());
+        _cli.Api.On(HttpMethod.Post, "/v1/storage/buckets", s =>
+        {
+            var name = s.Json!["name"]!.GetValue<string>();
+            return s.Header("Orvano-Dry-Run") is not null ? Json(200, Answers.DryRun(Bucket(name)))
+                : name == "b" ? Refused(s)
+                : Json(201, Bucket(name));
+        });
+
+        Assert.Equal(9, await _cli.RunAsync("apply", "--yes", "--json"));
+
+        Assert.Equal("cli.network", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Equal("a", Assert.Single(_cli.ErrorJson["error"]!["applied"]!.AsArray())!["key"]!.GetValue<string>());
+        Assert.Equal("b", Assert.Single(_cli.ErrorJson["error"]!["left"]!.AsArray())!["key"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task An_apply_that_stops_halfway_says_what_is_done_and_the_next_apply_finishes_the_rest()
     {
         Start("""{ "version": 1, "storage": { "buckets": { "a": {}, "b": {}, "c": {} } } }""");
@@ -135,6 +155,14 @@ public sealed class ConfigCommandTests : IDisposable
         Assert.Contains("Done before this failure: create storage.buckets a, create storage.buckets b.", _cli.Error, StringComparison.Ordinal);
         Assert.Contains("Not done: create storage.buckets c.", _cli.Error, StringComparison.Ordinal);
         Assert.Equal(3, Changes().Count);
+
+        Assert.Equal(7, await _cli.RunAsync("apply", "--yes", "--json"));
+        var error = _cli.ErrorJson["error"]!;
+        Assert.Equal("storage.bucket_exists", error["code"]!.GetValue<string>());
+        Assert.Equal(
+            """[{"change":1,"action":"create","section":"storage.buckets","key":"a"},{"change":2,"action":"create","section":"storage.buckets","key":"b"}]""",
+            error["applied"]!.ToJsonString());
+        Assert.Equal("""[{"change":3,"action":"create","section":"storage.buckets","key":"c","who":"you"}]""", error["left"]!.ToJsonString());
 
         _cli.Api.Requests.Clear();
         _cli.Api.On(HttpMethod.Get, Buckets, 200, Page(Bucket("a"), Bucket("b")));

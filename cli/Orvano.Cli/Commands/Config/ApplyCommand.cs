@@ -216,6 +216,9 @@ internal static class ApplyCommand
         public JsonArray Left { get; } = [];
 
         public JsonArray WebhooksCreated { get; } = [];
+
+        /// <summary>Everything that ran, in order, for the error of a run that stops (AC-13).</summary>
+        public JsonArray Ran { get; } = [];
     }
 
     private static async Task<Outcome> RunChangesAsync(CliContext context, ConfigPlan plan, HashSet<string> confirmed, string? reason, Rerun rerun, CancellationToken cancellationToken)
@@ -235,10 +238,10 @@ internal static class ApplyCommand
                 {
                     await MigrationsAsync(context, plan, confirmed, reason, rerun, outcome, done, cancellationToken).ConfigureAwait(false);
                 }
-                catch (CliException)
+                catch (Exception e) when (e is CliException or NotSentException)
                 {
                     NotDone(context, done, all.Skip(i).Where(c => c.Who != Who.Person));
-                    throw;
+                    throw Stopped(e, plan, outcome);
                 }
             }
 
@@ -257,6 +260,7 @@ internal static class ApplyCommand
             {
                 await RunAsync(context, plan, change, reason, outcome, cancellationToken).ConfigureAwait(false);
                 outcome.Applied.Add(change.Id);
+                outcome.Ran.Add((JsonNode)Named(change));
                 done.Add(Short(change));
             }
             catch (CliException e) when (plan.Agent && change.Who == Who.You && !change.Checked && e is { FromApi: true, Status: 403 })
@@ -266,15 +270,35 @@ internal static class ApplyCommand
                 context.Output.Notice($"This token may not {Short(change)} ({e.Code}). It is left for a person.");
                 outcome.Left.Add((JsonNode)new JsonObject { ["change"] = change.Id, ["who"] = Who.Person });
             }
-            catch (CliException)
+            catch (Exception e) when (e is CliException or NotSentException)
             {
                 NotDone(context, done, all.Skip(i).Where(c => c.Who != Who.Person).Select(Short).Concat(migrationsRan ? [] : PendingNames()));
-                throw;
+                throw Stopped(e, plan, outcome);
             }
         }
 
         return outcome;
     }
+
+    // AC-13: what ran and what did not, for --json: each change as the plan names it, each migration file by its name.
+    private static CliException Stopped(Exception e, ConfigPlan plan, Outcome outcome)
+    {
+        var error = e is NotSentException notSent ? notSent.Error : (CliException)e;
+        var files = outcome.Migrations.Select(m => m.File).ToHashSet(StringComparer.Ordinal);
+        var forPerson = outcome.Left.Select(l => l!["change"]!.GetValue<int>()).ToHashSet();
+        var left = plan.Pending.Select(p => p.Database.Shown(p.File.File.File)).Where(f => !files.Contains(f)).Select(f => (JsonNode)new JsonObject { ["file"] = f })
+            .Concat(plan.Changes.Where(c => !outcome.Applied.Contains(c.Id)).Select(c =>
+            {
+                var named = Named(c);
+                named["who"] = forPerson.Contains(c.Id) ? Who.Person : c.Who;
+                return (JsonNode)named;
+            }));
+        error.Progress = (outcome.Ran, new JsonArray([.. left]));
+        return error;
+    }
+
+    private static JsonObject Named(ConfigChange change) =>
+        new() { ["change"] = change.Id, ["action"] = change.Action, ["section"] = change.Section, ["key"] = change.Key };
 
     private static void NotDone(CliContext context, List<string> done, IEnumerable<ConfigChange> left) => NotDone(context, done, left.Select(Short));
 
@@ -360,6 +384,7 @@ internal static class ApplyCommand
             }
 
             outcome.Migrations.Add(ran! with { File = shown });
+            outcome.Ran.Add(JsonSerializer.SerializeToNode(outcome.Migrations[^1], CliJsonContext.Default.AppliedFile));
             done.Add(shown);
         }
     }

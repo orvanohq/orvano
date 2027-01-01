@@ -85,7 +85,8 @@ internal sealed class Output(CliHost host, bool json)
         if (Json)
         {
             var body = new ErrorBody(error.Code, error.Title, error.Status, error.Detail, error.Hint, error.Errors, error.RequestId, error.DocsUrl,
-                error.Approval?.Applied, error.Approval?.Pending, error.PendingApproval, error.Plan);
+                error.Progress?.Applied ?? (error.Approval is { } approval ? JsonSerializer.SerializeToNode(approval.Applied, CliJsonContext.Default.IReadOnlyListAppliedFile) : null),
+                error.Approval?.Pending, error.PendingApproval, error.Plan, error.Progress?.Left);
             host.Error.WriteLine(JsonSerializer.Serialize(new ErrorOutput(body, error.ExitCode), CliJsonContext.Default.ErrorOutput));
         }
         else
