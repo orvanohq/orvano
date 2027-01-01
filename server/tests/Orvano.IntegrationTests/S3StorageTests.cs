@@ -323,7 +323,7 @@ public sealed class S3StorageTests(PostgresFixture postgres) : IClassFixture<Pos
     [InlineData(true)]
     public async Task A_store_that_stops_answering_ends_the_probe_when_its_minute_is_over(bool takesThePut)
     {
-        await using var store = new SilentStore(takesThePut);
+        await using var store = new SilentStore(request => takesThePut && request.StartsWith("PUT ", StringComparison.Ordinal));
         var settings = await S3TestServer.SettingsAsync("orvano-silent");
         settings["Storage:S3:ServiceUrl"] = store.Url;
         await using var factory = new OrvanoAppFactory(await postgres.CreateDatabaseAsync(), settings: settings,
@@ -336,6 +336,78 @@ public sealed class S3StorageTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(takesThePut ? ["PUT", "GET", "DELETE"] : ["PUT"], store.Methods);
         Assert.Contains("Orvano cannot use the S3 bucket orvano-silent", factory.Logs.AllText, StringComparison.Ordinal);
         Assert.Contains("(Timeout)", factory.Logs.AllText, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("GET orvano-store.json", 1, "read the store marker")]
+    [InlineData("HEAD projects/", 1, "look for the newest files")]
+    [InlineData("PUT orvano-store.json", 1, "write the store marker")]
+    [InlineData("GET orvano-store.json", 2, "read the store marker")]
+    public async Task A_store_that_stops_answering_after_its_probe_ends_startup_a_minute_later(string silent, int time, string what)
+    {
+        var owner = await DatabaseWithAFileAsync();
+        var clock = new MinuteClock();
+        var seen = 0;
+        await using var store = new SilentStore(request =>
+        {
+            if (!request.StartsWith(silent, StringComparison.Ordinal) || ++seen < time)
+            {
+                return true;
+            }
+
+            clock.Pass(StoreCheck.ProbeWindow);
+            return false;
+        });
+        await using var factory = await StartOnAsync(store, owner, clock);
+        AuditCoverage.Skip(factory, "the host never becomes ready");
+
+        await factory.WaitForStopAsync(Cancel);
+
+        Assert.False(factory.Readiness.IsReady);
+        Assert.Contains($"Orvano cannot {what} in the S3 bucket orvano-silent at {store.Url} (Storage:S3:Bucket): it did not answer within 60 seconds (Timeout).",
+            factory.Logs.AllText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Postgres is not reachable", factory.Logs.AllText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_slow_store_that_answers_every_startup_check_still_starts()
+    {
+        var clock = new MinuteClock();
+        await using var store = new SilentStore(request =>
+        {
+            // Each check takes most of a minute, so together they take several.
+            if (!request.Contains(S3BlobStore.ProbeFolder, StringComparison.Ordinal))
+            {
+                clock.Pass(TimeSpan.FromSeconds(50));
+            }
+
+            return true;
+        });
+        await using var factory = await StartOnAsync(store, await DatabaseWithAFileAsync(), clock);
+
+        await factory.StartAsync(Cancel);
+
+        Assert.Equal(["PUT", "GET", "DELETE", "GET", "HEAD", "PUT", "GET"], store.Methods);
+    }
+
+    // A database whose newest file the sample check looks for.
+    private async Task<string> DatabaseWithAFileAsync()
+    {
+        var (host, owner, admin) = await UserTestSupport.StartWithUsersAsync(postgres, Cancel, new Dictionary<string, string> { ["Storage:Backend"] = "local" });
+        await using var _ = host;
+        using var client = host.Client();
+        var (project, key) = await client.StorageProjectAsync(admin);
+        await client.UploadAsync(key, project, Png);
+        return owner;
+    }
+
+    private static async Task<OrvanoAppFactory> StartOnAsync(SilentStore store, string owner, TimeProvider clock)
+    {
+        var settings = await S3TestServer.SettingsAsync("orvano-silent");
+        settings["Storage:S3:ServiceUrl"] = store.Url;
+        settings["Storage:AllowMissingFiles"] = "false";
+        return new OrvanoAppFactory(owner, settings: settings,
+            configureServices: services => services.Replace(ServiceDescriptor.Singleton(clock)));
     }
 
     private async Task<(OrvanoAppFactory Host, string Bucket, TestSession Admin)> StartOnS3Async(IReadOnlyDictionary<string, string>? more = null)
@@ -388,18 +460,74 @@ public sealed class S3StorageTests(PostgresFixture postgres) : IClassFixture<Pos
             base.CreateTimer(callback, state, dueTime == StoreCheck.ProbeWindow ? TimeSpan.FromSeconds(1) : dueTime, period);
     }
 
-    /// <summary>A store that takes every request and answers none, or only the <c>PUT</c>.</summary>
+    /// <summary>A clock whose timers of a minute end only when the test lets that much time pass.</summary>
+    private sealed class MinuteClock : TimeProvider
+    {
+        private readonly ConcurrentQueue<Minute> _minutes = new();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime != StoreCheck.ProbeWindow)
+            {
+                return base.CreateTimer(callback, state, dueTime, period);
+            }
+
+            var minute = new Minute(callback, state);
+            _minutes.Enqueue(minute);
+            return minute;
+        }
+
+        public void Pass(TimeSpan elapsed)
+        {
+            foreach (var minute in _minutes)
+            {
+                minute.Pass(elapsed);
+            }
+        }
+
+        private sealed class Minute(TimerCallback callback, object? state) : ITimer
+        {
+            private TimeSpan _left = StoreCheck.ProbeWindow;
+            private volatile bool _ended;
+
+            public void Pass(TimeSpan elapsed)
+            {
+                _left -= elapsed;
+                if (!_ended && _left <= TimeSpan.Zero)
+                {
+                    _ended = true;
+                    callback(state);
+                }
+            }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period) => !_ended;
+
+            public void Dispose() => _ended = true;
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A store that keeps what it is sent in memory, and takes but never answers a request (<c>PUT</c> and the key, say)
+    /// that <c>answers</c> refuses. Every <c>HEAD</c> it answers finds its object.
+    /// </summary>
     private sealed class SilentStore : IAsyncDisposable
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private readonly CancellationTokenSource _stop = new();
         private readonly ConcurrentQueue<string> _methods = new();
-        private readonly bool _takesThePut;
+        private readonly ConcurrentDictionary<string, string> _objects = new();
+        private readonly Func<string, bool> _answers;
         private readonly Task _accepting;
 
-        public SilentStore(bool takesThePut)
+        public SilentStore(Func<string, bool> answers)
         {
-            _takesThePut = takesThePut;
+            _answers = answers;
             _listener.Start();
             Url = $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}";
             _accepting = AcceptAsync();
@@ -444,15 +572,17 @@ public sealed class S3StorageTests(PostgresFixture postgres) : IClassFixture<Pos
                 while (await reader.ReadLineAsync(_stop.Token) is { Length: > 0 } request)
                 {
                     var method = request.Split(' ')[0];
+                    var key = request.Split(' ')[1].Split('?')[0].Split('/', 3)[2];
                     _methods.Enqueue(method);
-                    var (length, waits) = (0, false);
+                    var (length, decoded, waits) = (0, -1, false);
                     while (await reader.ReadLineAsync(_stop.Token) is { Length: > 0 } header)
                     {
                         length = header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase) ? int.Parse(header[15..], CultureInfo.InvariantCulture) : length;
+                        decoded = header.StartsWith("x-amz-decoded-content-length:", StringComparison.OrdinalIgnoreCase) ? int.Parse(header[29..], CultureInfo.InvariantCulture) : decoded;
                         waits |= header.StartsWith("Expect:", StringComparison.OrdinalIgnoreCase);
                     }
 
-                    if (!_takesThePut || method != "PUT")
+                    if (!_answers($"{method} {key}"))
                     {
                         await Task.Delay(Timeout.Infinite, _stop.Token);
                     }
@@ -462,8 +592,27 @@ public sealed class S3StorageTests(PostgresFixture postgres) : IClassFixture<Pos
                         await stream.WriteAsync("HTTP/1.1 100 Continue\r\n\r\n"u8.ToArray(), _stop.Token);
                     }
 
-                    await reader.ReadBlockAsync(new char[length], _stop.Token);
-                    await stream.WriteAsync("HTTP/1.1 200 OK\r\nETag: \"x\"\r\nContent-Length: 0\r\n\r\n"u8.ToArray(), _stop.Token);
+                    var sent = new char[length];
+                    if (length > 0)
+                    {
+                        // A read of nothing would wait for the next request.
+                        await reader.ReadBlockAsync(sent, _stop.Token);
+                    }
+
+                    var (status, body) = ("200 OK", "");
+                    if (method == "PUT")
+                    {
+                        // A signed chunk starts with a line of its own; these objects fit in one.
+                        var text = new string(sent);
+                        _objects[key] = decoded < 0 ? text : text.Substring(text.IndexOf("\r\n", StringComparison.Ordinal) + 2, decoded);
+                    }
+                    else if (method == "GET")
+                    {
+                        (status, body) = _objects.TryGetValue(key, out var kept) ? (status, kept) : ("404 Not Found", "");
+                    }
+
+                    // The client takes an ETag with no dash for the MD5 of the bytes.
+                    await stream.WriteAsync(Encoding.Latin1.GetBytes($"HTTP/1.1 {status}\r\nETag: \"x-1\"\r\nContent-Length: {body.Length}\r\n\r\n{body}"), _stop.Token);
                 }
             }
             catch (Exception exception) when (exception is OperationCanceledException or IOException)

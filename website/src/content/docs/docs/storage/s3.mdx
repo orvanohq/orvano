@@ -24,7 +24,7 @@ ORVANO_S3_REGION=eu-central-1
 # ORVANO_S3_ENDPOINT=https://s3.example.com
 ```
 
-Orvano checks the bucket before it says it is ready: it writes, reads and deletes a small probe object, then writes `orvano-store.json` at the bucket root. If the store cannot be reached, the key lacks a right or the bucket does not exist, Orvano keeps trying for a minute, then stops and logs which setting to check and the store's error code (such as `AccessDenied` or `NoSuchBucket`). It never logs the key.
+Orvano checks the bucket before it says it is ready: it writes, reads and deletes a small probe object, then writes `orvano-store.json` at the bucket root. If the store cannot be reached, the key lacks a right or the bucket does not exist, Orvano keeps trying for a minute, then stops and logs which setting to check and the store's error code (such as `AccessDenied` or `NoSuchBucket`). If the store stops answering after the probe, Orvano waits a minute for that answer, then stops and logs `Timeout`. It never logs the key.
 
 If you already have files on disk, move them first: see [Move existing files](#move-existing-files).
 
