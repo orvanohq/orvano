@@ -103,6 +103,7 @@ public sealed class EmailSendTests(PostgresFixture postgres, MailpitFixture mail
         await Refused(new { user_ids = new[] { ada, ada }, subject = "Hi", text = "Hi" }, HttpStatusCode.BadRequest, "request.validation_failed");
         await Refused(new { user_ids = Array.Empty<string>(), subject = "Hi", text = "Hi" }, HttpStatusCode.BadRequest, "request.validation_failed");
         await Refused(new { user_ids = new[] { ada }, subject = "Two\nlines", text = "Hi" }, HttpStatusCode.BadRequest, "request.validation_failed");
+        await Refused(new { user_ids = new[] { ada }, subject = "Hi", text = "Hi", html = "a\0b" }, HttpStatusCode.BadRequest, "request.validation_failed");
         await Refused(new { user_ids = new[] { ada }, subject = "Hi", text = "Hi", reply_to = "nobody" }, HttpStatusCode.BadRequest, "request.validation_failed");
         var unknown = await Refused(new { user_ids = new[] { ada }, subject = "Hi {{name}}", text = "Hi" }, HttpStatusCode.BadRequest, "request.validation_failed");
         Assert.Contains("missing_variable", unknown.GetRawText(), StringComparison.Ordinal);

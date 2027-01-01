@@ -62,7 +62,18 @@ internal sealed record SmtpFailure(string Text, bool Permanent, SmtpStep Step, i
             }
         }
 
-        return builder.Length > MaxLength ? builder.ToString(0, MaxLength) : builder.ToString();
+        return Cut(builder.ToString(), MaxLength);
+    }
+
+    /// <summary>At most <paramref name="max"/> characters, never ending in half a surrogate pair (Npgsql refuses such text).</summary>
+    public static string Cut(string text, int max)
+    {
+        if (text.Length > max)
+        {
+            text = text[..max];
+        }
+
+        return text.Length > 0 && char.IsHighSurrogate(text[^1]) ? text[..^1] : text;
     }
 }
 

@@ -113,5 +113,15 @@ public sealed class EmailTemplateUnitTests
     {
         Assert.Equal("no <recipient> for bob", RecipientRedaction.Apply("no bob@x.io for bob", "bob@x.io"));
         Assert.Equal(RecipientRedaction.MaxError, RecipientRedaction.Apply(new string('e', 2000), "ada@example.com").Length);
+        Assert.Equal(new string('e', 999), RecipientRedaction.Apply(new string('e', 999) + "\U0001F600", "ada@example.com"));
+    }
+
+    // covers: AC-1, Postgres stores no NUL, so each field refuses it.
+    [Fact]
+    public void A_nul_character_is_refused_on_its_field()
+    {
+        var errors = new List<FieldError>();
+        AppTemplateRules.CheckContent("a\0b", "a\0b", "a\0b", topicAllowed: true, errors);
+        Assert.Equal([("subject", "invalid_format"), ("text", "invalid_format"), ("html", "invalid_format")], errors.Select(e => (e.Field, e.Code)));
     }
 }

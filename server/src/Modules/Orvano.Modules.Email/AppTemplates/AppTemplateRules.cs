@@ -6,7 +6,7 @@ using Orvano.Wire.Errors;
 namespace Orvano.Modules.Email.AppTemplates;
 
 /// <summary>
-/// The content rules of app email templates and sends (spec 0056, AC-1, AC-2 and AC-7): the sizes, a one line subject,
+/// The content rules of app email templates and sends (spec 0056, AC-1, AC-2 and AC-7): the sizes, a one line subject, no NUL,
 /// the four built in variables, and custom variables of 1 to 40 characters, at most 50 distinct names. The pattern is
 /// spec 0017's <see cref="TemplateRules.Placeholder"/>, so <c>{{OrderId}}</c> or <c>{{order-id}}</c> is not a variable.
 /// </summary>
@@ -115,6 +115,10 @@ internal static partial class AppTemplateRules
         {
             errors.Add(new FieldError("body", "subject", "invalid_format", "The subject must be one line, with no line break."));
         }
+        else if (TemplateRules.HasNul(subject))
+        {
+            errors.Add(TemplateRules.NulError("subject"));
+        }
 
         if (text is null)
         {
@@ -124,10 +128,18 @@ internal static partial class AppTemplateRules
         {
             errors.Add(new FieldError("body", "text", "invalid_length", $"The text must be 1 to {MaxText:N0} characters."));
         }
+        else if (TemplateRules.HasNul(text))
+        {
+            errors.Add(TemplateRules.NulError("text"));
+        }
 
         if (html is not null && html.Length is < 1 or > MaxHtml)
         {
             errors.Add(new FieldError("body", "html", "invalid_length", $"The HTML must be 1 to {MaxHtml:N0} characters, or left out."));
+        }
+        else if (html is not null && TemplateRules.HasNul(html))
+        {
+            errors.Add(TemplateRules.NulError("html"));
         }
 
         if (errors.Count == count)
