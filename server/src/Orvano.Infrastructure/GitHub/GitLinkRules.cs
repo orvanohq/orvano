@@ -43,7 +43,8 @@ public static partial class GitLinkRules
             return false;
         }
 
-        if (branch == "@" || branch.StartsWith('-') || branch.StartsWith('/') || branch.EndsWith('/') || branch.EndsWith('.')
+        // @ and HEAD name the commit checked out, never a branch.
+        if (branch is "@" or "HEAD" || branch.StartsWith('-') || branch.StartsWith('/') || branch.EndsWith('/') || branch.EndsWith('.')
             || branch.EndsWith(".lock", StringComparison.Ordinal) || branch.Contains("..", StringComparison.Ordinal) || branch.Contains("@{", StringComparison.Ordinal)
             || branch.Contains("//", StringComparison.Ordinal))
         {

@@ -58,6 +58,7 @@ public sealed class GitHubSourceTests : IDisposable
     [InlineData(null)]
     [InlineData("")]
     [InlineData("@")]
+    [InlineData("HEAD")]
     [InlineData("-main")]
     [InlineData("/main")]
     [InlineData("main/")]
