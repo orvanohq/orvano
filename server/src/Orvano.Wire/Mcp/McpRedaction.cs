@@ -66,7 +66,8 @@ public static partial class McpRedaction
     public static string Text(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (text.Length < 16)
+        // A token is longer than this; a password in a URL is hidden at any length.
+        if (text.Length < 16 && !text.Contains("://", StringComparison.Ordinal))
         {
             return text;
         }
