@@ -18,6 +18,9 @@ internal sealed class ProjectNetwork(string projectId, string name, IPNetwork su
 
     /// <summary>When the last container left, or null while one is on it.</summary>
     public DateTimeOffset? IdleSince { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Whether its removal began: the executor may have left it already, so no container may join it any more.</summary>
+    public bool Leaving { get; set; }
 }
 
 /// <summary>
@@ -59,7 +62,8 @@ internal sealed class ProjectNetworks(
         await gate.WaitAsync(ct);
         try
         {
-            var network = _networks.TryGetValue(projectId, out var known) ? known : await CreateAsync(projectId, ct);
+            // A network whose removal began and failed is made again, which removes what is left of it first.
+            var network = _networks.TryGetValue(projectId, out var known) && !known.Leaving ? known : await CreateAsync(projectId, ct);
             var last = SubnetPool.Size(network.Subnet.PrefixLength) - 2;
             var offset = Enumerable.Range(FirstContainerOffset, Math.Max(0, last - FirstContainerOffset + 1))
                 .FirstOrDefault(o => !network.Taken.Contains(o));
@@ -132,10 +136,11 @@ internal sealed class ProjectNetworks(
                 return;
             }
 
+            network.Leaving = true;
+            addresses.RemoveNetwork(network.ExecutorAddress);
             await docker.DisconnectAsync(network.Name, SelfContainer, ct);
             await docker.RemoveNetworkAsync(network.Name, ct);
             _networks.TryRemove(projectId, out _);
-            addresses.RemoveNetwork(network.ExecutorAddress);
             logger.NetworkRemoved(projectId);
         }
         finally
