@@ -141,7 +141,7 @@ orvano audit list
 | --- | --- |
 | `--project-id <string>` | Only events of this project (prj\_...), deleted or not. |
 | `--actor-type <enum>` | Only events made by this kind of caller. One of `system`, `account`, `user`, `api_key`, `agent`, `anonymous`, `function`. |
-| `--actor-id <string>` | Only events made by this caller: an account, user, API key or agent ID. |
+| `--actor-id <string>` | Only events made by this caller: an account, user, API key, agent or function ID. |
 | `--action <string>` | One action, such as api\_key.created, or a family ending in .\*, such as api\_key.\*. |
 | `--target-type <string>` | Only events about this kind of thing, such as project or api\_key. |
 | `--target-id <string>` | Only events about this thing, by its ID or name. Needs target\_type. |

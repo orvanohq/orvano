@@ -6,7 +6,7 @@ namespace Orvano.Wire.Events;
 /// <param name="Type">The kind of caller.</param>
 /// <param name="Id">
 /// The prefixed ID that fits the type: <c>acc_</c> for an account, <c>usr_</c> for a user, <c>key_</c> for an API key,
-/// <c>agt_</c> for an agent. <see langword="null"/> for <see cref="ActorType.System"/> and <see cref="ActorType.Anonymous"/> (a guest, spec 0032).
+/// <c>agt_</c> for an agent, <c>fnc_</c> for a function. <see langword="null"/> for <see cref="ActorType.System"/> and <see cref="ActorType.Anonymous"/> (a guest, spec 0032).
 /// </param>
 public sealed record EventActor(ActorType Type, string? Id)
 {

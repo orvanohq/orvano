@@ -38,7 +38,7 @@ envelope:
           type:
             - "string"
             - "null"
-          pattern: "^(acc|usr|key|agt)_[0-9a-hjkmnp-tv-z]{26}$"
+          pattern: "^(acc|usr|key|agt|fnc)_[0-9a-hjkmnp-tv-z]{26}$"
       required:
         - "type"
         - "id"

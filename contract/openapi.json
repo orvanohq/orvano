@@ -6671,9 +6671,9 @@
           {
             "name": "actor_id",
             "in": "query",
-            "description": "Only events made by this caller: an account, user, API key or agent ID.",
+            "description": "Only events made by this caller: an account, user, API key, agent or function ID.",
             "schema": {
-              "pattern": "^(acc|usr|key|agt)_[0-9a-hjkmnp-tv-z]{26}$",
+              "pattern": "^(acc|usr|key|agt|fnc)_[0-9a-hjkmnp-tv-z]{26}$",
               "type": "string"
             }
           },

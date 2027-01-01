@@ -362,7 +362,7 @@ internal static class GeneratedOperations
             [
                 new("project_id", "project-id", FieldKind.String, [], false, "Only events of this project (prj_...), deleted or not."),
                 new("actor_type", "actor-type", FieldKind.Enum, ["system", "account", "user", "api_key", "agent", "anonymous", "function"], false, "Only events made by this kind of caller."),
-                new("actor_id", "actor-id", FieldKind.String, [], false, "Only events made by this caller: an account, user, API key or agent ID."),
+                new("actor_id", "actor-id", FieldKind.String, [], false, "Only events made by this caller: an account, user, API key, agent or function ID."),
                 new("action", "action", FieldKind.String, [], false, "One action, such as api_key.created, or a family ending in .*, such as api_key.*."),
                 new("target_type", "target-type", FieldKind.String, [], false, "Only events about this kind of thing, such as project or api_key."),
                 new("target_id", "target-id", FieldKind.String, [], false, "Only events about this thing, by its ID or name. Needs target_type."),

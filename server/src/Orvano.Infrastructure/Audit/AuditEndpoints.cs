@@ -29,7 +29,7 @@ internal static class AuditEndpoints
     [
         new(AuditFilters.ProjectIdName, "Only events of this project (prj_...), deleted or not.", WireSchemaRules.IdPattern(ProjectId.Prefix)),
         new(AuditFilters.ActorTypeName, "Only events made by this kind of caller.", Values: AuditActorTypeNames.All),
-        new(AuditFilters.ActorIdName, "Only events made by this caller: an account, user, API key or agent ID.", WireSchemaRules.ActorIdPattern),
+        new(AuditFilters.ActorIdName, "Only events made by this caller: an account, user, API key, agent or function ID.", WireSchemaRules.ActorIdPattern),
         new(AuditFilters.ActionName, "One action, such as api_key.created, or a family ending in .*, such as api_key.*.",
             @"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,2}$|^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?\.\*$"),
         new(AuditFilters.TargetTypeName, "Only events about this kind of thing, such as project or api_key.", "^[a-z][a-z0-9_]{0,62}$"),

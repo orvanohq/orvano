@@ -18,7 +18,7 @@ export type AuditEventsListParams = {
     | "agent"
     | "anonymous"
     | "function";
-  /** Only events made by this caller: an account, user, API key or agent ID. */
+  /** Only events made by this caller: an account, user, API key, agent or function ID. */
   actor_id?: string;
   /** One action, such as api_key.created, or a family ending in .*, such as api_key.*. */
   action?: string;

@@ -16,8 +16,8 @@ internal static partial class WireSchemaRules
     /// <summary>The pattern of an ID with this prefix: the prefix, an underscore and 26 lowercase Crockford base32 characters.</summary>
     public static string IdPattern(string prefix) => $"^{prefix}_[0-9a-hjkmnp-tv-z]{{{OrvanoId.SuffixLength}}}$";
 
-    /// <summary>The pattern of <c>actor.id</c> in an event envelope: an account, user, API key or agent ID.</summary>
-    public const string ActorIdPattern = "^(acc|usr|key|agt)_[0-9a-hjkmnp-tv-z]{26}$";
+    /// <summary>The pattern of <c>actor.id</c> in an event envelope: an account, user, API key, agent or function ID.</summary>
+    public const string ActorIdPattern = "^(acc|usr|key|agt|fnc)_[0-9a-hjkmnp-tv-z]{26}$";
 
     /// <summary>Copies the keywords this generator emits from one schema into another.</summary>
     public static void CopyInto(OpenApiSchema source, OpenApiSchema target)
