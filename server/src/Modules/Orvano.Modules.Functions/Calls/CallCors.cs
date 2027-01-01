@@ -50,19 +50,19 @@ internal static class CallCors
         response.Headers.Vary = "Origin";
     }
 
-    /// <summary>Adds the CORS headers to an answer for an allowed origin.</summary>
+    /// <summary>Adds the CORS headers to an answer for an allowed origin, and <c>Vary: Origin</c> to every one, so a cache keeps them apart.</summary>
     public static void AddToAnswer(HttpContext context, IProjectDirectory directory, ProjectId projectId)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(directory);
+        var response = context.Response;
+        response.Headers.Vary = response.Headers.Vary.Count == 0 ? "Origin" : response.Headers.Vary + ", Origin";
         if (context.Request.Headers.Origin is not { Count: 1 } origin || !directory.IsRegisteredWebOrigin(projectId, origin.ToString()))
         {
             return;
         }
 
-        var response = context.Response;
         response.Headers.AccessControlAllowOrigin = origin.ToString();
         response.Headers.AccessControlExposeHeaders = "*";
-        response.Headers.Vary = response.Headers.Vary.Count == 0 ? "Origin" : response.Headers.Vary + ", Origin";
     }
 }

@@ -66,6 +66,16 @@ internal static class FnEndpoint
         var tenant = services.GetRequiredService<TenantContextHolder>();
         var writer = ProblemWriter.For(context);
         var request = context.Request;
+        var directory = services.GetRequiredService<IProjectDirectory>();
+        if (!onDomain && !CallCors.IsPreflight(request))
+        {
+            // AC-21: on whatever answers, a refusal of Orvano's own too.
+            context.Response.OnStarting(() =>
+            {
+                CallCors.AddToAnswer(context, directory, projectId);
+                return Task.CompletedTask;
+            });
+        }
 
         // The caps, before anything is read (AC-2).
         if (Encoding.UTF8.GetByteCount(path) > CallOptions.MaxPathBytes || request.QueryString.Value is { Length: > CallOptions.MaxQueryBytes })
@@ -94,6 +104,15 @@ internal static class FnEndpoint
             return;
         }
 
+        // The header caps need to know whether the credential is forwarded, and come before the project is read (AC-2).
+        var (headers, headerProblem) = CallHeaders.Forwarded(request.Headers.Select(h => new KeyValuePair<string, IReadOnlyList<string>>(h.Key, [.. h.Value.Select(v => v ?? "")])),
+            consumed, settings.MaxHeaderCount, settings.MaxHeaderBytes, validate: false, keepCookie: onDomain);
+        if (headerProblem is not null)
+        {
+            await headerProblem.ExecuteAsync(context).ConfigureAwait(false);
+            return;
+        }
+
         // The rate limit (AC-4), after the credential and before anything about the project is read.
         context.Features.Set(new FunctionCallRateLimit());
         if (!await services.GetRequiredService<IRateLimitGate>().TryEnterAsync(context).ConfigureAwait(false))
@@ -101,7 +120,6 @@ internal static class FnEndpoint
             return;
         }
 
-        var directory = services.GetRequiredService<IProjectDirectory>();
         if (!onDomain && CallCors.IsPreflight(request))
         {
             CallCors.AnswerPreflight(context, directory, projectId);
@@ -142,20 +160,12 @@ internal static class FnEndpoint
             return;
         }
 
-        var (headers, headerProblem) = CallHeaders.Forwarded(request.Headers.Select(h => new KeyValuePair<string, IReadOnlyList<string>>(h.Key, [.. h.Value.Select(v => v ?? "")])),
-            consumed, settings.MaxHeaderCount, settings.MaxHeaderBytes, validate: false, keepCookie: onDomain);
-        if (headerProblem is not null)
-        {
-            await headerProblem.ExecuteAsync(context).ConfigureAwait(false);
-            return;
-        }
-
         var input = new CallInput(request.Method, path, request.QueryString.HasValue ? request.QueryString.Value![1..] : null, headers!, body, onDomain);
         var outcome = await calls.RunAsync(call!, project.OrganizationId, input, tenant.RequestId!.Value, tenant.ClientIp, context.RequestAborted).ConfigureAwait(false);
         switch (outcome)
         {
             case CallAnswer answer:
-                await WriteAnswerAsync(context, directory, projectId, answer, onDomain).ConfigureAwait(false);
+                await WriteAnswerAsync(context, answer, onDomain).ConfigureAwait(false);
                 break;
             case CallProblem failed:
                 await WriteProblemAsync(context, writer, failed).ConfigureAwait(false);
@@ -318,7 +328,7 @@ internal static class FnEndpoint
         return true;
     }
 
-    private static async Task WriteAnswerAsync(HttpContext context, IProjectDirectory directory, ProjectId projectId, CallAnswer answer, bool onDomain)
+    private static async Task WriteAnswerAsync(HttpContext context, CallAnswer answer, bool onDomain)
     {
         var response = context.Response;
         response.StatusCode = answer.Status;
@@ -333,10 +343,6 @@ internal static class FnEndpoint
         }
 
         response.Headers[CallHeaders.Run] = answer.Run.ToString();
-        if (!onDomain)
-        {
-            CallCors.AddToAnswer(context, directory, projectId);
-        }
         if (answer.Body.Length > 0)
         {
             response.ContentLength = answer.Body.Length;

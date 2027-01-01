@@ -375,6 +375,15 @@ public sealed class FunctionCallTests(PostgresFixture postgres) : IClassFixture<
         }
 
         await ProblemAsync(await client.SendAsync(many, Cancel), HttpStatusCode.RequestHeaderFieldsTooLarge, "function_call.headers_too_large");
+
+        // Before the function is looked up, like the other caps.
+        using var nowhere = Call(HttpMethod.Get, project, "missing");
+        for (var i = 0; i < 70; i++)
+        {
+            nowhere.Headers.TryAddWithoutValidation($"X-H{i}", "v");
+        }
+
+        await ProblemAsync(await client.SendAsync(nowhere, Cancel), HttpStatusCode.RequestHeaderFieldsTooLarge, "function_call.headers_too_large");
         Assert.Empty(executor.Invocations);
     }
 
@@ -412,6 +421,85 @@ public sealed class FunctionCallTests(PostgresFixture postgres) : IClassFixture<
         using var answer = await client.SendAsync(actual, Cancel);
         Assert.Equal("https://app.example.com", answer.Headers.GetValues("Access-Control-Allow-Origin").Single());
         Assert.Equal("*", answer.Headers.GetValues("Access-Control-Expose-Headers").Single());
+    }
+
+    [Fact]
+    public async Task A_refusal_carries_cors_for_a_registered_origin_and_every_answer_varies_by_origin() // covers: AC-21
+    {
+        const string App = "https://app.example.com";
+        var executor = new FakeExecutor { InvokeBehavior = Echo() };
+        var (host, _, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Refusals", Cancel);
+        await client.DeployedAsync(host, admin, project, ["any"]);
+        await client.CreatePlatformAsync(admin, project, "web", App, Cancel);
+
+        async Task AnswersAsync(HttpStatusCode status, string? origin, string path = "hello", string? bearer = null)
+        {
+            using var request = Call(HttpMethod.Get, project, path);
+            if (origin is not null)
+            {
+                request.Headers.TryAddWithoutValidation("Origin", origin);
+            }
+
+            if (bearer is not null)
+            {
+                request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + bearer);
+            }
+
+            using var answer = await client.SendAsync(request, Cancel);
+            Assert.Equal(status, answer.StatusCode);
+            Assert.Equal("Origin", Assert.Single(answer.Headers.Vary));
+            string[] allowed = origin == App ? [App] : [];
+            Assert.Equal(allowed, answer.Headers.TryGetValues("Access-Control-Allow-Origin", out var values) ? values : []);
+            Assert.Equal(origin == App, answer.Headers.Contains("Access-Control-Expose-Headers"));
+        }
+
+        await AnswersAsync(HttpStatusCode.NotFound, App, "missing");
+        await AnswersAsync(HttpStatusCode.Unauthorized, App, bearer: "ork_not_one_of_ours");
+        await AnswersAsync(HttpStatusCode.NotFound, "https://evil.example.com", "missing");
+        await AnswersAsync(HttpStatusCode.OK, App);
+        await AnswersAsync(HttpStatusCode.OK, "https://evil.example.com");
+        await AnswersAsync(HttpStatusCode.OK, null);
+    }
+
+    [Fact]
+    public async Task A_range_answer_keeps_its_range() // covers: AC-6
+    {
+        var executor = new FakeExecutor
+        {
+            InvokeBehavior = _ => Task.FromResult(new SandboxInvocationResult(SandboxOutcome.Ok, 206,
+                new Dictionary<string, string> { ["Content-Range"] = "bytes 0-4/10", ["Accept-Ranges"] = "bytes" }, Convert.ToBase64String("hello"u8), 3, false, "sbx_fake")),
+        };
+        var (host, _, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Ranges", Cancel);
+        await client.DeployedAsync(host, admin, project, ["any"]);
+
+        using var part = await client.SendAsync(Call(HttpMethod.Get, project, "hello"), Cancel);
+        Assert.Equal(HttpStatusCode.PartialContent, part.StatusCode);
+        Assert.Equal("bytes 0-4/10", part.Content.Headers.ContentRange?.ToString());
+        Assert.Equal("bytes", Assert.Single(part.Headers.AcceptRanges));
+    }
+
+    [Fact]
+    public async Task A_205_from_a_function_loses_its_body() // covers: AC-6
+    {
+        var executor = new FakeExecutor
+        {
+            InvokeBehavior = _ => Task.FromResult(new SandboxInvocationResult(SandboxOutcome.Ok, 205, null, Convert.ToBase64String("hello"u8), 3, false, "sbx_fake")),
+        };
+        var (host, _, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Reset", Cancel);
+        await client.DeployedAsync(host, admin, project, ["any"]);
+
+        using var reset = await client.SendAsync(Call(HttpMethod.Get, project, "hello"), Cancel);
+        Assert.Equal(HttpStatusCode.ResetContent, reset.StatusCode);
+        Assert.Empty(await reset.Content.ReadAsByteArrayAsync(Cancel));
     }
 
     [Fact]
