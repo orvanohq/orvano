@@ -62,6 +62,27 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Equal(created.AddMinutes(6), await ScalarAsync<DateTime>(owner, "SELECT last_seen_at FROM auth.account_sessions", Cancel));
     }
 
+    // The shortest idle timeout, and one just above the 5 minutes between two writes at the longer ones.
+    [Theory]
+    [InlineData(5, 1)]
+    [InlineData(6, 4)]
+    public async Task A_session_in_use_outlives_a_short_idle_timeout_and_an_idle_one_still_ends(int idleMinutes, int gapMinutes)
+    {
+        var clock = new ManualClock();
+        var (factory, _, session) = await StartClaimedAsync(clock, new Dictionary<string, string> { ["Auth:Sessions:IdleTimeout"] = $"00:0{idleMinutes}:00" });
+        await using var _f = factory;
+        using var client = factory.Client();
+
+        for (var minute = 0; minute < 20; minute += gapMinutes)
+        {
+            clock.Advance(TimeSpan.FromMinutes(gapMinutes));
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Request(HttpMethod.Get, "/v1/account/session", session), Cancel)).StatusCode);
+        }
+
+        clock.Advance(TimeSpan.FromMinutes(idleMinutes));
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Get, "/v1/account/session", session), Cancel), HttpStatusCode.Unauthorized, "auth.required");
+    }
+
     [Theory]
     [InlineData("not-a-token")]
     [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]

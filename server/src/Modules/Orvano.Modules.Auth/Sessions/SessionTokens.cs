@@ -127,10 +127,14 @@ internal sealed class SessionTokens(NpgsqlDataSource database, IOptions<AuthOpti
         return session.ExpiresAt <= now || session.LastSeenAt + options.Value.Sessions.IdleTimeout <= now ? null : session;
     }
 
-    /// <summary>Writes <c>last_seen_at</c> when it is older than <see cref="TouchEvery"/>. Bookkeeping: no event.</summary>
+    /// <summary>
+    /// Writes <c>last_seen_at</c> when it is older than <see cref="TouchEvery"/>, or than a tenth of a short idle timeout,
+    /// so a session in use never looks idle. Bookkeeping: no event.
+    /// </summary>
     public async Task TouchIfStaleAsync(ValidSession session, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (now - session.LastSeenAt < TouchEvery)
+        var tenth = options.Value.Sessions.IdleTimeout / 10;
+        if (now - session.LastSeenAt < (tenth < TouchEvery ? tenth : TouchEvery))
         {
             return;
         }
