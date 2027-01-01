@@ -7,7 +7,8 @@ namespace Orvano.Modules.Backups.Restore;
 /// <summary>
 /// Puts a folder back from its archive (spec 0092, AC-15 step 6): empties the folder's contents except the first level
 /// work folders it excludes (the mount point stays), then extracts every entry through the shared <see cref="SourcePaths"/>
-/// rules: no absolute path, no <c>..</c>, no link, only regular files and folders, owned by the process. Safe to run again.
+/// rules: no absolute path, no <c>..</c>, no link, only regular files and folders, owned by the process, with every entry's
+/// metadata bounded (<see cref="SourceTarReader"/>). Safe to run again.
 /// </summary>
 internal static class ArchiveRestore
 {
@@ -50,10 +51,10 @@ internal static class ArchiveRestore
     public static async Task CheckAsync(IBackedUpRoot root, Stream archive, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(root);
-        var reader = new TarReader(archive, leaveOpen: true);
+        var reader = new SourceTarReader(archive);
         await using (reader.ConfigureAwait(false))
         {
-            while (await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false) is { } entry)
+            while (await reader.GetNextEntryAsync(cancellationToken).ConfigureAwait(false) is { } entry)
             {
                 _ = PathOf(root, entry);
             }
@@ -64,10 +65,10 @@ internal static class ArchiveRestore
     public static async Task ExtractAsync(IBackedUpRoot root, Stream archive, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(root);
-        var reader = new TarReader(archive, leaveOpen: true);
+        var reader = new SourceTarReader(archive);
         await using (reader.ConfigureAwait(false))
         {
-            while (await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false) is { } entry)
+            while (await reader.GetNextEntryAsync(cancellationToken).ConfigureAwait(false) is { } entry)
             {
                 if (PathOf(root, entry) is not { } path)
                 {

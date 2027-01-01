@@ -175,5 +175,10 @@ internal sealed class BackupVerifier(BackupKeys keys, IEnumerable<IBackedUpRoot>
         {
             throw new RestoreException(RestoreReasons.VerifyFailed, $"The file {file.Name} of backup {manifest.Id} cannot be read: it was changed or cut.", inner: exception);
         }
+        catch (NotSupportedException exception)
+        {
+            // An entry type .NET does not read, such as a sparse file.
+            throw new RestoreException(RestoreReasons.VerifyFailed, $"The {root.Role} archive holds an entry that is not a file or a folder.", inner: exception);
+        }
     }
 }
