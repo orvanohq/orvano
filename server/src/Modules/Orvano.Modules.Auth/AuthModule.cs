@@ -100,6 +100,7 @@ public static class AuthModule
         // Spec 0022: Google and Apple sign in. The provider client follows no redirect, sends no trace headers and logs
         // nothing, so no log line or span holds a code, a token or a client secret.
         services.AddSingleton<ProviderClient>();
+        services.AddSingleton<CallbackTurns>();
         services.AddSingleton<OAuthGate>();
         services.AddScoped<OAuthSignIn>();
         services.AddScoped<OAuthIdentityStep>();

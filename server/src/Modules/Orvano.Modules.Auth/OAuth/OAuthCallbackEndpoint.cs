@@ -45,6 +45,7 @@ internal static partial class OAuthCallbackEndpoint
         NpgsqlDataSource database,
         IProjectDirectory projects,
         ProviderClient providers,
+        CallbackTurns turns,
         ISecretProtector secrets,
         IKeyedHash keyedHash,
         [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
@@ -76,6 +77,8 @@ internal static partial class OAuthCallbackEndpoint
             return StateInvalid(limiter, ip, stateHash, metrics, name);
         }
 
+        // A doubled callback waits for the first one, then finds the flow authorized or gone.
+        using var turn = await turns.TakeAsync(stateHash, cancellationToken).ConfigureAwait(false);
         var projectId = where.ProjectId;
         var now = time.GetUtcNow();
         OAuthFlow flow;
