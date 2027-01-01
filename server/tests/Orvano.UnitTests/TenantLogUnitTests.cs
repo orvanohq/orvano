@@ -300,8 +300,15 @@ public sealed class TenantLogUnitTests
         Assert.Equal(DropReasons.DayLimit, limits.Admit(Api(a), Now.AddMinutes(1)));
         Assert.Empty(limits.CollectNotices(Now.AddMinutes(2)));
         Assert.Single(limits.CollectNotices(Now.AddMinutes(62)));
+
+        // An idle spell does not start the day again: the counts stay until the UTC day is over, then go with it.
         limits.CollectNotices(Now.AddMinutes(90));
+        Assert.Equal(DropReasons.DayLimit, limits.Admit(Api(a), Now.AddMinutes(90)));
+        Assert.Null(limits.Admit(Api(b), Now.AddMinutes(90)));
+        Assert.Equal(DropReasons.DayLimit, limits.Admit(Api(b), Now.AddMinutes(101)));
+        limits.CollectNotices(Now.AddDays(1));
         Assert.Equal(0, limits.TrackedProjects);
+        Assert.Null(limits.Admit(Api(a), Now.AddDays(1)));
     }
 
     private sealed class Clock(DateTimeOffset start) : TimeProvider
