@@ -300,12 +300,14 @@ internal sealed partial class DeployPushJob(
                 }
 
                 // A failed deploy of the pull request's own commit is made again when it opens; one of a commit that came
-                // after it had its try through its own push.
+                // after it had its try through its own push. As below, one made for another target or before the link last changed
+                // is not this preview.
                 await using var made = SitesSql.Command("""
                     SELECT EXISTS (SELECT 1 FROM sites.deployments
-                                    WHERE site_id = $1 AND git_branch = $2 AND git_repository_id = $3 AND git_commit = $4 AND ($5 OR status <> 'failed'))
+                                    WHERE site_id = $1 AND git_branch = $2 AND git_repository_id = $3 AND git_commit = $4 AND ($5 OR status <> 'failed')
+                                      AND git_target = $6 AND created_at >= $7)
                     """, connection, raw, SitesSql.Uuid(site.Id.Value), SitesSql.Text(push.Branch), SitesSql.Long(push.RepositoryId), SitesSql.Text(push.Commit),
-                    SitesSql.Bool(_moved));
+                    SitesSql.Bool(_moved), SitesSql.Text(push.Target), SitesSql.Time(link.UpdatedAt));
                 return (link, await made.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true ? SitePushOutcomes.DuplicateCommit : null);
             }
 
