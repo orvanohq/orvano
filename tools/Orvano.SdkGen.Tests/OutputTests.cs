@@ -160,6 +160,15 @@ public sealed partial class OutputTests
     }
 
     [Fact]
+    public void A_Dart_field_named_other_compares_its_own_value()
+    {
+        var models = FixtureFile("dart-client", "models.dart");
+
+        Assert.Contains("this.other == other.other", models, StringComparison.Ordinal);
+        Assert.Contains("  final String? other;", models, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Every_Dart_enum_has_unknown_that_cannot_be_sent()
     {
         var models = FixtureFile("dart-client", "models.dart");

@@ -1306,6 +1306,10 @@
           "count": {
             "type": "integer",
             "format": "int64"
+          },
+          "other": {
+            "type": "string",
+            "description": "Named like the parameter of an equality check."
           }
         },
         "additionalProperties": false,

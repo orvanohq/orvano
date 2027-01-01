@@ -308,24 +308,26 @@ internal sealed class DartTarget
     /// <summary>
     /// How a field takes part in <c>==</c> and <c>hashCode</c> (spec 0020, AC-18): a list, a free JSON value or the
     /// generic dry run result deeply through the seam's <c>jsonEquals</c> and <c>jsonHash</c>, a date by its instant,
-    /// anything else by its own <c>==</c>.
+    /// anything else by its own <c>==</c>. The parameter of <c>==</c> is named <c>other</c> and hides a field of that
+    /// name, which is then read through <c>this</c>.
     /// </summary>
     private (string Equal, string Hash) Equality(TypeRef type, string field, bool isResult)
     {
         var inner = type is NullableType nullable ? nullable.Inner : type;
         var optional = type is NullableType ? "?" : "";
+        var own = field == "other" ? "this.other" : field;
         if (isResult || inner is ArrayType or UnknownType || IsMap(inner))
         {
-            return ($"jsonEquals({field}, other.{field})", $"jsonHash({field})");
+            return ($"jsonEquals({own}, other.{field})", $"jsonHash({field})");
         }
 
         if (IsDateTime(inner))
         {
-            return ($"{field}{optional}.microsecondsSinceEpoch == other.{field}{optional}.microsecondsSinceEpoch",
+            return ($"{own}{optional}.microsecondsSinceEpoch == other.{field}{optional}.microsecondsSinceEpoch",
                 $"{field}{optional}.microsecondsSinceEpoch");
         }
 
-        return ($"{field} == other.{field}", field);
+        return ($"{own} == other.{field}", field);
     }
 
     private bool IsMap(TypeRef type) => type is NamedType named && _model.Schemas[named.SchemaName] is MapSchema;
