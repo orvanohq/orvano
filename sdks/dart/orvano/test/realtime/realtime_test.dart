@@ -210,6 +210,30 @@ void main() {
     );
 
     test(
+      'a socket that opens but is not ready within 25 seconds is dropped (AC-5)',
+      () async {
+        final rig = Rig();
+        rig.realtime.channel('db.default.notes');
+        await pumpEventQueue();
+        final dead = rig.socket;
+        await rig.clock.advance(const Duration(milliseconds: 24999));
+        expect(rig.realtime.status, RealtimeStatus.connecting);
+        await rig.clock.advance(const Duration(milliseconds: 1));
+        expect(rig.realtime.status, RealtimeStatus.reconnecting);
+        expect(rig.realtime.error?.code, 'sdk.open_timeout');
+        expect(dead.closedWith, (1000, 'sdk.open_timeout'));
+
+        await rig.clock.advance(const Duration(seconds: 1));
+        final s = await rig.connect();
+        expect(s, isNot(same(dead)));
+        expect(rig.realtime.status, RealtimeStatus.connected);
+        FakeSocket.autoPong = true;
+        await rig.clock.advance(const Duration(minutes: 1));
+        expect(rig.socket, same(s));
+      },
+    );
+
+    test(
       'backs off 50 to 100% of 1 s doubling to 30 s, at least 5 s after 4029 (AC-7)',
       () async {
         final rig = Rig();

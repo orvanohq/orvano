@@ -42,6 +42,7 @@ abstract final class RealtimeTimings {
   static const int pingJitterMs = 5000;
   static const Duration pongTimeout = Duration(seconds: 25);
   static const Duration openTimeout = Duration(seconds: 10);
+  static const Duration readyTimeout = Duration(seconds: 25);
   static const int backoffBaseMs = 1000;
   static const int backoffMaxMs = 30000;
   static const int rateLimitedMinMs = 5000;
@@ -64,7 +65,18 @@ Uri realtimeUri(String endpoint, String project) {
 
 enum _Phase { none, opening, authing, resuming, live }
 
-enum _TimerName { retry, open, ping, pong, renew, stable, linger, pace, notice }
+enum _TimerName {
+  retry,
+  open,
+  ready,
+  ping,
+  pong,
+  renew,
+  stable,
+  linger,
+  pace,
+  notice,
+}
 
 final RegExp _looksLikeCode = RegExp(r'^[a-z][a-z_]*\.[a-z_.]+$');
 
@@ -499,6 +511,15 @@ final class RealtimeConnection implements ChannelHost {
         );
         _clearTimer(_TimerName.open);
         _phase = _Phase.authing;
+        // Pings start at `ready`, so until then only this notices a connection that died (AC-5).
+        _setTimer(_TimerName.ready, RealtimeTimings.readyTimeout, () {
+          _lose(
+            _sdkError(
+              'sdk.open_timeout',
+              'The realtime server did not answer the sign in within 25 seconds.',
+            ),
+          );
+        });
         unawaited(_signIn(socket));
       },
       onError: (Object _) {
@@ -590,6 +611,7 @@ final class RealtimeConnection implements ChannelHost {
   void _teardown() {
     for (final name in const [
       _TimerName.open,
+      _TimerName.ready,
       _TimerName.ping,
       _TimerName.pong,
       _TimerName.renew,
@@ -853,6 +875,7 @@ final class RealtimeConnection implements ChannelHost {
       return;
     }
 
+    _clearTimer(_TimerName.ready);
     _socketUser = frame.caller.userId;
     _socketKnown = true;
     if (_authKnown && _authUser != frame.caller.userId) {
