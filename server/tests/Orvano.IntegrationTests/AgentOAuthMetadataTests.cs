@@ -138,6 +138,29 @@ public sealed class AgentOAuthMetadataTests(PostgresFixture postgres) : IClassFi
 
     // covers: AC-4
     [Fact]
+    public async Task A_document_cut_off_or_unreadable_is_unavailable_like_any_other_failed_fetch()
+    {
+        await using var stub = new WebhookReceiver();
+        var (host, owner, _) = await StartAsync(postgres, Cancel, Local());
+        await using var _h = host;
+        using var client = host.Client();
+
+        // The connection closes inside a chunk that promised 255 bytes.
+        var cut = stub.Url("/cut.json");
+        stub.Next(200, body: "ff\r\n{\"client_id\":"u8.ToArray(), headers: [("Content-Type", "application/json"), ("Transfer-Encoding", "chunked")]);
+        Assert.Equal("client_metadata_unavailable", await AuthorizeAsync(client, cut));
+
+        // Half a surrogate pair in an escape: the parser takes it and only reading the name fails.
+        var broken = stub.Url("/broken.json");
+        Serve(stub, Document(broken, name: "\\ud800"));
+        Assert.Equal("client_metadata_unavailable", await AuthorizeAsync(client, broken));
+
+        Assert.Equal(2, stub.Requests.Count);
+        Assert.Empty(await ColumnAsync(owner, "SELECT 1::text FROM ai.oauth_clients", Cancel));
+    }
+
+    // covers: AC-4
+    [Fact]
     public async Task One_address_may_cause_a_bounded_number_of_fetches()
     {
         await using var stub = new WebhookReceiver();

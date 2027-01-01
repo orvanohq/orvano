@@ -238,6 +238,12 @@ internal sealed partial class ClientMetadataFetcher : IDisposable
             LogFailed(_logger, host, "address_refused");
             return null;
         }
+        catch (IOException)
+        {
+            // The answer ended inside its body.
+            LogFailed(_logger, host, "cut_off");
+            return null;
+        }
     }
 
     // AC-4's document rules: client_id equals the URL exactly, a valid name, 1 to 20 valid redirect URIs, and a public
@@ -269,8 +275,9 @@ internal sealed partial class ClientMetadataFetcher : IDisposable
 
             return (name, [.. uris.EnumerateArray().Select(u => u.GetString()!).Distinct(StringComparer.Ordinal)]);
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
+            // Reading a string with half a surrogate pair in an escape throws InvalidOperationException.
             return null;
         }
     }
