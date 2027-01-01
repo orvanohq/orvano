@@ -122,6 +122,12 @@ internal static class ServerBackups
             }
         }
 
+        // A status only reads, and stays readable whatever .env says.
+        if (command != "status")
+        {
+            BackupFolder.RefuseShared(folder, env);
+        }
+
         await DockerChecks.CheckAsync(host, $"orvano server {command}", server: true, cancellationToken).ConfigureAwait(false);
         return new Session(context, folder, env, new ServerStack(context, folder, redactor), redactor);
     }

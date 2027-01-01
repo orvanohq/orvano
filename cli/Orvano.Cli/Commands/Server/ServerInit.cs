@@ -107,6 +107,7 @@ internal static class ServerInit
             }
 
             consoleDomain = StoredConsoleDomain(folder, env, domain, consoleDomain);
+            BackupFolder.RefuseShared(folder, env);
 
             version = env.GetValueOrDefault(ServerEnv.Version) is { Length: > 0 } storedVersion ? storedVersion : tagFlag ?? host.Version;
             if (tagFlag is not null && tagFlag != version)

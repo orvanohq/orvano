@@ -185,7 +185,7 @@ The manifest (AC-3) on the target is the truth about a backup's files; the rows 
 - `Backups:Target` (`ORVANO_BACKUP_TARGET`, `local` or `s3`, default `local`), `Backups:LocalPath` (default `/var/lib/orvano/backups`), `Backups:Local:DisplayPath` (Compose passes `${ORVANO_BACKUP_PATH:-/opt/orvano/backups}`)
 - `Backups:S3:ServiceUrl`, `Region`, `Bucket`, `Prefix` (default empty), `AccessKeyId`, `SecretAccessKey`, `ForcePathStyle`, `AllowHttp` (`ORVANO_BACKUP_S3_*`)
 - `Backups:PgToolsPath` (default `/opt/orvano/pgtools`), `Backups:MaintenanceDatabase` (default `postgres`)
-- `ORVANO_BACKUP_PATH` (Compose only): the host folder of the local target, default `/opt/orvano/backups`
+- `ORVANO_BACKUP_PATH` (Compose only): the host folder of the local target, default `/opt/orvano/backups`. Amended 2027-01-01: it is a folder of its own, so every `orvano server` command but `status` refuses one that is the server folder, a folder above it, or its `previous/` or `.upgrade/` (`cli.input_invalid`, before anything runs)
 
 **Critical test scenarios**:
 - Happy path: against Testcontainers Postgres 17 with the pg tools image, a nightly tick makes a backup with a dump and three archives, encrypted (no plaintext marker string from a row or file name found in any byte), with a valid manifest; status, list and get show it; the setup check says `backup_ok`, verifies **AC-1** to **AC-4**, **AC-6**, **AC-9**, **AC-19**.
