@@ -28,7 +28,11 @@ internal sealed class SchemaCache
 
     public int Count => _entries.Count;
 
-    /// <summary>Reads the version in <paramref name="transaction"/> (as the platform, under the project wall) and answers the schema of that version.</summary>
+    /// <summary>
+    /// Reads the version in <paramref name="transaction"/> (as the platform, under the project wall) and answers the schema
+    /// of that version. Only <c>default</c> can lack a row, so another database without one was deleted after its name was
+    /// resolved: <c>404</c> <c>db.database_not_found</c> (spec 0094, AC-11).
+    /// </summary>
     public async Task<RowSchema> ReadAsync(TenantTransaction transaction, TargetDatabase database, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transaction);
@@ -57,7 +61,7 @@ internal sealed class SchemaCache
         if (version is null)
         {
             _entries.TryRemove(key, out _);
-            return RowSchema.Empty;
+            return database.IsDefault ? RowSchema.Empty : throw DatabaseDirectory.NotFound(database.Name);
         }
 
         if (version == 0)

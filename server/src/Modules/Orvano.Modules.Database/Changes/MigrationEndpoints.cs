@@ -157,7 +157,7 @@ internal static partial class MigrationEndpoints
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, target, cancellationToken).ConfigureAwait(false);
         var rows = await MigrationStore.ListAsync(connection, transaction, projectId, target.Id, filter, now, before, page.Limit + 1, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(page.ToPage([.. rows.Select(r => MigrationBody.From(r, now, schema.Version))], m => [m.CreatedAt, m.Id.ToString()]));
@@ -177,7 +177,7 @@ internal static partial class MigrationEndpoints
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, target, cancellationToken).ConfigureAwait(false);
         var record = InDatabase(await MigrationStore.GetAsync(connection, transaction, projectId, migrationId, forUpdate: false, cancellationToken).ConfigureAwait(false), target);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return record is null ? NotFound(migrationId) : TypedResults.Ok(MigrationBody.From(record, time.GetUtcNow(), schema.Version));
@@ -257,7 +257,7 @@ internal static partial class MigrationEndpoints
             return DatabaseErrors.DatabaseNotFound.Problem($"The database {target.Name} was deleted.", "List the project's databases to see what exists.");
         }
 
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, target, cancellationToken).ConfigureAwait(false);
         if (await MigrationStore.CountOpenAsync(connection, transaction, projectId, target.Id, schema.Version, now, cancellationToken).ConfigureAwait(false) >= MaxOpenPlans)
         {
             return DatabaseErrors.LimitReached.Problem($"The database {target.Name} already has {MaxOpenPlans} open plans.");
@@ -337,6 +337,11 @@ internal static partial class MigrationEndpoints
         {
             await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
             record = InDatabase(await MigrationStore.GetAsync(connection, transaction, projectId, migrationId, forUpdate: false, cancellationToken).ConfigureAwait(false), target);
+            if (record is null)
+            {
+                await EnsureExistsAsync(connection, transaction, target, cancellationToken).ConfigureAwait(false);
+            }
+
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -378,6 +383,11 @@ internal static partial class MigrationEndpoints
         // Spec 0051, AC-2: the buckets are asked again before the apply takes the schema lock.
         var buckets = await FindBucketsAsync(files, projectId, MigrationBody.OperationsOf(record.OperationsJson), cancellationToken).ConfigureAwait(false);
         var outcome = await applier.ApplyAsync(target, organizationId, migrationId, buckets, approval: null, cancellationToken).ConfigureAwait(false);
+        if (outcome.Applied is null && await databases.IsGoneAsync(target, cancellationToken).ConfigureAwait(false))
+        {
+            throw DatabaseDirectory.NotFound(target.Name);
+        }
+
         return outcome.Applied is { } applied ? TypedResults.Ok(applied) : outcome.Refusal!;
     }
 
@@ -410,6 +420,7 @@ internal static partial class MigrationEndpoints
         var record = InDatabase(await MigrationStore.GetAsync(connection, transaction, projectId, migrationId, forUpdate: true, cancellationToken).ConfigureAwait(false), target);
         if (record is null)
         {
+            await EnsureExistsAsync(connection, transaction, target, cancellationToken).ConfigureAwait(false);
             return NotFound(migrationId);
         }
 
@@ -460,6 +471,15 @@ internal static partial class MigrationEndpoints
             : null;
     }
 
+    /// <summary>For a migration that is not there: <c>db.database_not_found</c> when its database was deleted after its name was resolved (spec 0094, AC-11).</summary>
+    private static async Task EnsureExistsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, TargetDatabase target, CancellationToken cancellationToken)
+    {
+        if (await DatabaseDirectory.NameOfAsync(connection, transaction, target.Project, target.Id, cancellationToken).ConfigureAwait(false) is null)
+        {
+            throw DatabaseDirectory.NotFound(target.Name);
+        }
+    }
+
     private static ProblemResult NotFound(MigrationId id) =>
         DatabaseErrors.MigrationNotFound.Problem($"This database has no migration {id}.");
 
@@ -480,7 +500,7 @@ internal static partial class MigrationEndpoints
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, target, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return schema.Version;
     }

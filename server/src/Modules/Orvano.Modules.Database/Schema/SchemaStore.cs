@@ -1,4 +1,5 @@
 using Npgsql;
+using Orvano.Modules.Database.Databases;
 using Orvano.Modules.Database.Persistence;
 using Orvano.Wire.Ids;
 
@@ -31,6 +32,17 @@ internal static class SchemaStore
 
     public static async Task<StoredSchema> ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, DatabaseId database, CancellationToken cancellationToken) =>
         await ReadAsync(connection, transaction, projectId, database, Select, cancellationToken).ConfigureAwait(false) ?? StoredSchema.Empty;
+
+    /// <summary>
+    /// The schema of the database a request resolved. Only <c>default</c> can lack a row, so another database without one
+    /// was deleted in between: <c>404</c> <c>db.database_not_found</c> (spec 0094, AC-11).
+    /// </summary>
+    public static async Task<StoredSchema> ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, TargetDatabase target, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return await ReadAsync(connection, transaction, target.Project, target.Id, Select, cancellationToken).ConfigureAwait(false)
+            ?? (target.IsDefault ? StoredSchema.Empty : throw DatabaseDirectory.NotFound(target.Name));
+    }
 
     /// <summary>
     /// Makes the row if missing (version 0, no tables), then locks it (<c>FOR UPDATE</c>, or <c>NOWAIT</c>) and reads
