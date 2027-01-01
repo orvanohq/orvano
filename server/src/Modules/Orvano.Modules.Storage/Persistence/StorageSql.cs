@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
@@ -22,11 +23,12 @@ internal static class StorageSql
 
     /// <summary>
     /// Begins a transaction for a file action with the project wall set from the caller's project, which a guest has
-    /// and the tenant context does not.
+    /// and the tenant context does not. With <paramref name="oneSnapshot"/> every read in it sees the same rows.
     /// </summary>
-    public static async Task<IDbContextTransaction> BeginAsync(StorageDbContext db, ICallerDatabase callers, CancellationToken cancellationToken)
+    public static async Task<IDbContextTransaction> BeginAsync(StorageDbContext db, ICallerDatabase callers, CancellationToken cancellationToken, bool oneSnapshot = false)
     {
-        var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var transaction = await db.Database.BeginTransactionAsync(oneSnapshot ? IsolationLevel.RepeatableRead : IsolationLevel.Unspecified, cancellationToken)
+            .ConfigureAwait(false);
         var (connection, raw) = Raw(db, transaction);
         await UseProjectAsync(connection, raw, callers.Project, cancellationToken).ConfigureAwait(false);
         return transaction;
