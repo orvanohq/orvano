@@ -25,6 +25,8 @@
 
 > Amended 2026-12-08 by [spec 0033](../0033-agent-tokens/index.md): `Identify` gains the agent token stage at order 160 (`ora_`), and `Authorize` adds the agent steps: an agent caller with no scope list is refused (fails closed), it may call `management` endpoints only with `.AllowsAgents`, a project route other than its own answers `404` `project.not_found`, every change needs an issuer with at least the developer role (`auth.role_required`), and a dry run only token needs `Orvano-Dry-Run: true` (`agent_token.dry_run_only`).
 
+> Amended 2026-12-31: the default of `Auth:Password:MaxConcurrentHashes` stops at 64, the most the setting takes, so a server with more than 64 processors starts on its defaults.
+
 ## Summary
 
 This spec decides how a fresh Orvano instance gets its first admin and how people sign in to the console. While nobody has claimed the instance, `orvano` logs a one time setup token. The person who enters it on `/console/setup/` becomes the instance admin, and a stranger who finds the server first cannot. Console sessions are random tokens in a host only cookie, stored in the database only as a hash, so they can be ended at once. Every change also needs a CSRF header (a check that the request came from the console itself, not from another site). For building, this means a new `Auth` module, a members table pulled forward from feature 13, the `Identify` and `Authorize` stages of the `/v1` pipeline (every endpoint now needs a signed in caller unless it is marked anonymous), two console screens, an account menu, a host command that resets a lost password, and one new package (NSec, for Argon2id password hashing).
@@ -379,7 +381,7 @@ Audit actions use the same strings, plus `account.sign_in_failed` (audit only, w
 | `Auth:Sessions:MaxPerAccount` | `50` | 1 to 1,000 |
 | `Auth:SignIn:MaxFailures` | `5` | 1 to 100 |
 | `Auth:SignIn:FailureWindow` | `00:15:00` | 1 minute to 1 day |
-| `Auth:Password:MaxConcurrentHashes` | `max(2, ProcessorCount)` | 1 to 64 |
+| `Auth:Password:MaxConcurrentHashes` | The processor count, at least 2 and at most 64 | 1 to 64 |
 | `Auth:AllowedOrigins` | empty | Each an absolute `http` or `https` origin with no path. Meant for the AppHost's console dev server only |
 
 `AuthOptions` is validated with `ValidateOnStart`, and an error names the setting. `contract export` and the host commands skip the announcer. The console dev server reads `ORVANO_API_URL` (set by the AppHost).
