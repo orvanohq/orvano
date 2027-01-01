@@ -16,6 +16,7 @@ using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.FunctionsTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
 using static Orvano.IntegrationTests.SitesTestSupport;
+using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
 
@@ -188,6 +189,86 @@ public sealed class SiteSsrServingTests(PostgresFixture postgres) : IClassFixtur
 
         Assert.Equal(HttpStatusCode.OK, (await client.SiteGetAsync("shop")).StatusCode);
         Assert.Equal(2, executor.SiteRequests.Count);
+    }
+
+    private static ExecutorProblemException NoImage() =>
+        new(new Problem("about:blank", "Problem", 404, SandboxErrors.ImageNotFound.Code, "x", "h", "/d", RequestId.New(), null));
+
+    [Fact]
+    public async Task A_second_try_never_reaches_a_site_of_another_project()
+    {
+        Func<Task>? between = null;
+        var executor = new FakeExecutor
+        {
+            SiteBehavior = async (_, _) =>
+            {
+                if (between is not { } change)
+                {
+                    return Answer(200);
+                }
+
+                between = null;
+                await change();
+                throw NoImage();
+            },
+        };
+        var (host, owner, admin, client, project, _) = await ReadyAsync(executor);
+        await using var _h = host;
+        using var _c = client;
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/secrets", admin, project, new { name = "FIRST_KEY", value = "sk_first" }), Cancel),
+            HttpStatusCode.OK, Cancel);
+        var other = await client.CreateProjectIdAsync(admin, "Other", Cancel);
+        await client.CreateNextSiteAsync(admin, other, "shop-two");
+        await client.DeployAsync(admin, other, NextSource(), "shop-two", "?promote=true");
+        await host.RunBuildsAsync();
+        between = async () =>
+        {
+            // The first project's site goes, and the other project's holds its name before the second try looks it up.
+            using var deleted = await client.SendAsync(Sites(HttpMethod.Delete, "/shop", admin, project), Cancel);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+            await ExecuteAsync(owner, "UPDATE sites.sites SET name = 'shop' WHERE name = 'shop-two'", Cancel);
+        };
+
+        Assert.Equal(HttpStatusCode.BadGateway, (await client.SiteGetAsync("shop")).StatusCode);
+        Assert.Equal(project, Assert.Single(executor.SiteRequests).Request.ProjectId);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SiteGetAsync("shop")).StatusCode);
+        var sent = executor.SiteRequests.Last().Request;
+        Assert.Equal(other, sent.ProjectId);
+        Assert.DoesNotContain("FIRST_KEY", sent.Env!.Keys);
+    }
+
+    [Fact]
+    public async Task A_second_try_runs_the_new_deployment_with_its_own_environment()
+    {
+        Func<Task>? between = null;
+        var executor = new FakeExecutor
+        {
+            SiteBehavior = async (_, _) =>
+            {
+                if (between is not { } change)
+                {
+                    return Answer(200);
+                }
+
+                between = null;
+                await change();
+                throw NoImage();
+            },
+        };
+        var (host, _, admin, client, project, first) = await ReadyAsync(executor);
+        await using var _h = host;
+        using var _c = client;
+        var second = (await client.DeployAsync(admin, project, NextSource(), "shop")).GetProperty("id").GetString()!;
+        await host.RunBuildsAsync();
+        between = async () => await JsonAsync(await client.SendAsync(Sites(HttpMethod.Post, $"/shop/deployments/{second}/promote", admin, project), Cancel),
+            HttpStatusCode.OK, Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SiteGetAsync("shop")).StatusCode);
+
+        var requests = executor.SiteRequests.Select(r => r.Request).ToArray();
+        Assert.Equal([$"{first}:production", $"{second}:production"], requests.Select(r => r.Key));
+        Assert.Equal([first, second], requests.Select(r => r.Env!["ORVANO_DEPLOYMENT"]));
     }
 
     [Fact]

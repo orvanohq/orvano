@@ -187,9 +187,19 @@ internal sealed partial class SsrForwarder(
             if (!retried && !hasBody)
             {
                 var again = await routes.FindAsync(label, context.RequestAborted).ConfigureAwait(false);
-                if (again is { IsNextJs: true, Status: Wire.Sites.SiteDeploymentStates.Ready, ImageId: not null })
+
+                // The address may name another deployment by now, which gets its own environment; another site, of this
+                // project or not, is never this request's (SR-35).
+                if (again is { IsNextJs: true, Status: Wire.Sites.SiteDeploymentStates.Ready, ImageId: not null }
+                    && again.ProjectId == route.ProjectId && again.SiteId == route.SiteId)
                 {
-                    await SendAsync(context, again, label, http, limits, env, retried: true).ConfigureAwait(false);
+                    if (await EnvironmentAsync(context, again).ConfigureAwait(false) is not { } fresh)
+                    {
+                        await PlainAsync(context, StatusCodes.Status500InternalServerError, "This site could not start").ConfigureAwait(false);
+                        return;
+                    }
+
+                    await SendAsync(context, again, label, http, limits, fresh, retried: true).ConfigureAwait(false);
                     return;
                 }
             }

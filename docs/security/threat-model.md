@@ -246,6 +246,7 @@ What crosses: requests to tenant sites (static and Next.js) and to custom domain
 | S | A domain claimed without proof | verified by the TXT record, through `DomainDns` only, one holder per name (spec 0083) | `DomainTests`, `DomainDnsAllowListTests` |
 | D | Certificate requests for unverified names | the TLS ask answers only for verified names, only to Orvano's own network | `DomainTests` |
 | S | A tenant claims the console's host as a custom domain | it is one of the instance's own names, refused when added and never routed (spec 0105) | `DomainUnitTests`, `ConsoleAddressTests` |
+| I | A site's environment is used for another site | a deployment is only ever sent the environment of its own site and project, on a second try too (SR-35, low, fixed) | `SiteSsrServingTests` |
 | I | Site env values or secrets reach an agent or a log | `env_withheld` for agents (spec 0090), no env value in logs (spec 0082) | `SiteAgentTests`, `SiteEnvTests` |
 
 ### B14. Outbound requests
