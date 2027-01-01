@@ -19,7 +19,7 @@ It does **not** hold your master key (`ORVANO_MASTER_KEY` in `.env`). The backup
 
 When storage uses S3 (`ORVANO_STORAGE_BACKEND=s3`), the uploaded files live in your bucket and are not copied into the backup. Use your provider's versioning or replication for those; a restore checks that the bucket still holds the files the database names.
 
-Built function and Next.js images are not backed up either. After a restore Orvano builds them again from the kept sources, and a function or site answers `503` with `function.rebuilding` or `site.rebuilding` until its image is ready. An older deployment gets its image back the same way when you activate, promote or roll back to it.
+Built function and Next.js images are not backed up either. After a restore Orvano builds them again from the kept sources: each function's active deployment, each Next.js site's production deployment and open previews, and the deployments your custom domains are pinned to. A function or site answers `503` with `function.rebuilding` or `site.rebuilding` until its image is ready. An older deployment gets its image back the same way when you activate, promote or roll back to it, or pin a custom domain to it. If requests still fail after such a change, for example because the executor was not running yet, activate or promote that deployment again, or set the domain's target again: that queues the rebuild.
 
 ## The defaults
 

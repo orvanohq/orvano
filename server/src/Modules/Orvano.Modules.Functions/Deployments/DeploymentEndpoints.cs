@@ -391,7 +391,12 @@ internal static class DeploymentEndpoints
 
         if (row!.Active)
         {
-            // Nothing changes: no event, no audit row, and the answer is the deployment as it is.
+            // Nothing changes: no event, no audit row, and the answer is the deployment as it is. Only an image that is gone is built again.
+            if (imageGone)
+            {
+                await ImageRebuilds.QueueAsync(connection, raw, queue, tenant.OrganizationId, projectId, row.BuildId, now, cancellationToken).ConfigureAwait(false);
+            }
+
             await idempotency.MarkCommittedAsync(connection, raw, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(row.ToWire(function!.Name));
@@ -495,7 +500,7 @@ internal static class DeploymentEndpoints
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        return row is { Active: false } && await executor.IsImageGoneAsync(projectId.ToString(), row.BuildId.ToString(), cancellationToken).ConfigureAwait(false);
+        return row is not null && await executor.IsImageGoneAsync(projectId.ToString(), row.BuildId.ToString(), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

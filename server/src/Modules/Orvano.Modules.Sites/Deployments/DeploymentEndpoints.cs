@@ -759,7 +759,12 @@ internal static class DeploymentEndpoints
 
         if (site.Production == id)
         {
-            // Already in production: nothing changes, no event and no audit row.
+            // Already in production: nothing changes, no event and no audit row. Only an image that is gone is built again.
+            if (gone is { } lost)
+            {
+                await SiteImageRebuilds.QueueAsync(connection, raw, queue, tenant.OrganizationId, projectId, lost, now, cancellationToken).ConfigureAwait(false);
+            }
+
             await idempotency.MarkCommittedAsync(connection, raw, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(site.ToWire(addresses.Base, SiteAgents.IsAgent(tenant)));

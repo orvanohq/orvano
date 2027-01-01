@@ -17,6 +17,9 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Api.Requests;
+using Orvano.Infrastructure.Executor;
+using Orvano.Infrastructure.Jobs;
+using Orvano.Modules.Sites.Builds;
 using Orvano.Modules.Sites.Deployments;
 using Orvano.Modules.Sites.Persistence;
 using Orvano.Modules.Sites.Sites;
@@ -102,6 +105,8 @@ internal static class DomainEndpoints
         DomainRouting routing,
         DomainRoutes routes,
         IDryRunContext dryRun,
+        IExecutorClient executor,
+        IJobQueue queue,
         IOptions<SitesOptions> options,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -130,6 +135,7 @@ internal static class DomainEndpoints
         }
 
         var projectId = SitesSql.ProjectOf(tenant);
+        var gone = await FindGoneAsync(db, executor, projectId, request.Target, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = SitesSql.Raw(db, transaction);
@@ -168,6 +174,11 @@ internal static class DomainEndpoints
         }
 
         await checks.WriteEventAsync(connection, raw, DomainChanged.Created, tenant.OrganizationId, null, row, null, now, cancellationToken).ConfigureAwait(false);
+        if (gone is { } rebuild)
+        {
+            await SiteImageRebuilds.QueueAsync(connection, raw, queue, tenant.OrganizationId, projectId, rebuild, now, cancellationToken).ConfigureAwait(false);
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
@@ -233,6 +244,8 @@ internal static class DomainEndpoints
         DomainRoutes routes,
         IdempotencyClaim idempotency,
         IDryRunContext dryRun,
+        IExecutorClient executor,
+        IJobQueue queue,
         IOptions<SitesOptions> options,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -254,6 +267,7 @@ internal static class DomainEndpoints
         }
 
         var projectId = SitesSql.ProjectOf(tenant);
+        var gone = await FindGoneAsync(db, executor, projectId, request.Target.Value, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = SitesSql.Raw(db, transaction);
@@ -273,7 +287,12 @@ internal static class DomainEndpoints
 
         if (row.SiteId == target.SiteId && row.DeploymentId == target.DeploymentId && row.FunctionId == target.FunctionId)
         {
-            // Nothing changes: no event, no audit row, and the answer is the domain as it is.
+            // Nothing changes: no event, no audit row, and the answer is the domain as it is. Only an image that is gone is built again.
+            if (gone is { } lost)
+            {
+                await SiteImageRebuilds.QueueAsync(connection, raw, queue, tenant.OrganizationId, projectId, lost, now, cancellationToken).ConfigureAwait(false);
+            }
+
             await idempotency.MarkCommittedAsync(connection, raw, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(row.ToWire(routing.Records, target.FunctionName));
@@ -289,6 +308,11 @@ internal static class DomainEndpoints
         };
         await DomainStore.SetTargetAsync(connection, raw, after, cancellationToken).ConfigureAwait(false);
         await checks.WriteEventAsync(connection, raw, DomainChanged.Updated, tenant.OrganizationId, row, after, null, now, cancellationToken).ConfigureAwait(false);
+        if (gone is { } rebuild)
+        {
+            await SiteImageRebuilds.QueueAsync(connection, raw, queue, tenant.OrganizationId, projectId, rebuild, now, cancellationToken).ConfigureAwait(false);
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
@@ -472,6 +496,13 @@ internal static class DomainEndpoints
 
         return null;
     }
+
+    // Spec 0092, AC-18: the deployment the target pins, when its image is gone. Asked before the transaction, so before any lock.
+    private static async Task<SiteDeploymentId?> FindGoneAsync(SitesDbContext db, IExecutorClient executor, ProjectId projectId, DomainTargetRequest? target,
+        CancellationToken cancellationToken) =>
+        target is { Site: { Length: > 0 } site, DeploymentId: { } pinned }
+            ? await SiteImageRebuilds.FindGoneAsync(db, executor, projectId, site, _ => pinned, cancellationToken).ConfigureAwait(false)
+            : null;
 
     private static async Task<ResolvedTarget> ResolveTargetAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IFunctionDirectory functions,
         ProjectId projectId, DomainTargetRequest? target, CancellationToken cancellationToken)
