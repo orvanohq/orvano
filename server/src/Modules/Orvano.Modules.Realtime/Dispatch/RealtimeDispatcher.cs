@@ -103,6 +103,14 @@ internal sealed partial class RealtimeDispatcher(
             metrics.Lag(_position < 0 ? 0 : head - _position);
             if (_position < 0)
             {
+                // Whoever joined before this head was read may have events below it that no round will read.
+                if (!registry.Projects.IsEmpty)
+                {
+                    LogReset(logger, "connections joined before the dispatcher had its place in the log", _position, head);
+                    Reset(head);
+                    return false;
+                }
+
                 SetPosition(head);
                 _failingSince = null;
                 return false;
@@ -497,8 +505,19 @@ internal sealed partial class RealtimeDispatcher(
         _failingSince = null;
     }
 
+    // Also drops every project's rules: a change among the events passed over is never read, and a socket that is slow to
+    // leave keeps its project's entry for the next ones.
     private void CloseAll(Orvano.Wire.Errors.ErrorDefinition error, string message)
     {
+        foreach (var entry in registry.Projects)
+        {
+            lock (entry.Gate)
+            {
+                entry.Bump();
+                entry.BumpRooms();
+            }
+        }
+
         foreach (var connection in registry.All())
         {
             connection.End(error, RealtimeCloseCodes.Restarting, message);
