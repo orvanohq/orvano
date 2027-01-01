@@ -125,15 +125,20 @@ internal static class RowSql
         return string.Join(" AND ", conditions.Select(condition =>
         {
             var column = "r." + condition.Column.Quoted;
+            var infinite = InfiniteTime.Beside(condition.Value);
             return condition.Op switch
             {
+                FilterOp.Eq when infinite is not null => $"{column} = ANY({parameters.AddArray(condition.Column, [condition.Value!, infinite])})",
+                FilterOp.Neq when infinite is not null => $"{column} <> ALL({parameters.AddArray(condition.Column, [condition.Value!, infinite])})",
+                FilterOp.Gte or FilterOp.Lt when infinite == InfiniteTime.Past => $"{column} {(condition.Op == FilterOp.Lt ? "<" : ">=")} {parameters.Add(condition.Column, infinite)}",
+                FilterOp.Gt or FilterOp.Lte when infinite == InfiniteTime.Future => $"{column} {(condition.Op == FilterOp.Gt ? ">" : "<=")} {parameters.Add(condition.Column, infinite)}",
                 FilterOp.Eq => $"{column} = {parameters.Add(condition.Column, condition.Value)}",
                 FilterOp.Neq => $"{column} <> {parameters.Add(condition.Column, condition.Value)}",
                 FilterOp.Gt => $"{column} > {parameters.Add(condition.Column, condition.Value)}",
                 FilterOp.Gte => $"{column} >= {parameters.Add(condition.Column, condition.Value)}",
                 FilterOp.Lt => $"{column} < {parameters.Add(condition.Column, condition.Value)}",
                 FilterOp.Lte => $"{column} <= {parameters.Add(condition.Column, condition.Value)}",
-                FilterOp.In => $"{column} = ANY({parameters.AddArray(condition.Column, condition.List!)})",
+                FilterOp.In => $"{column} = ANY({parameters.AddArray(condition.Column, [.. condition.List!, .. condition.List!.Select(InfiniteTime.Beside).OfType<InfiniteTime>()])})",
                 FilterOp.Contains => $"{column} ILIKE '%' || {parameters.Add(condition.Column, EscapeLike((string)condition.Value!))} || '%' ESCAPE '\\'",
                 FilterOp.IsNull => condition.IsNull ? $"{column} IS NULL" : $"{column} IS NOT NULL",
                 _ => throw new InvalidOperationException("Unknown operator."),

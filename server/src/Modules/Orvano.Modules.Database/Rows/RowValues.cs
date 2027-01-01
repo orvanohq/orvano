@@ -10,8 +10,9 @@ namespace Orvano.Modules.Database.Rows;
 /// <summary>
 /// A column's values between the wire, Npgsql and the event row (spec 0032, AC-3). One representation in memory per
 /// kind: text, enum and decimal as <see cref="string"/> (decimal as Postgres's canonical text once read), integer as
-/// <see cref="long"/>, boolean as <see cref="bool"/>, datetime as a UTC <see cref="DateTimeOffset"/>, json as its JSON
-/// text, IDs and <c>owner_id</c> as <see cref="Guid"/>. <see langword="null"/> is SQL <c>NULL</c>.
+/// <see cref="long"/>, boolean as <see cref="bool"/>, datetime as a UTC <see cref="DateTimeOffset"/> (or an
+/// <see cref="InfiniteTime"/> read from a row), json as its JSON text, IDs and <c>owner_id</c> as <see cref="Guid"/>.
+/// <see langword="null"/> is SQL <c>NULL</c>.
 /// </summary>
 internal static partial class RowValues
 {
@@ -219,6 +220,9 @@ internal static partial class RowValues
                 }
 
                 return false;
+            case JsonValueKind.String when column.Kind == ValueKind.Datetime && InfiniteTime.Of(value.GetString()!) is { } infinite:
+                parsed = infinite;
+                return true;
             case JsonValueKind.String:
                 return column.Kind is not (ValueKind.Integer or ValueKind.Boolean or ValueKind.Json)
                     && TryFromText(column, value.GetString()!, out parsed, out _);
@@ -232,6 +236,7 @@ internal static partial class RowValues
     {
         null => null,
         DateTimeOffset time => FormatTime(time),
+        InfiniteTime infinite => infinite.Text,
         Guid id when column.Kind == ValueKind.Owner => UserId.From(id).ToString(),
         Guid id when column.Kind == ValueKind.File => FileId.From(id).ToString(),
         Guid id => id.ToString("D"),
@@ -244,7 +249,7 @@ internal static partial class RowValues
         Value = value switch
         {
             null => DBNull.Value,
-            DateTimeOffset time => time.UtcDateTime,
+            _ when column.Kind == ValueKind.Datetime => Microseconds(value),
             _ => value,
         },
         NpgsqlDbType = DbType(column.Kind),
@@ -257,7 +262,7 @@ internal static partial class RowValues
         {
             ValueKind.Integer => values.Cast<long>().ToArray(),
             ValueKind.Boolean => values.Cast<bool>().ToArray(),
-            ValueKind.Datetime => values.Cast<DateTimeOffset>().Select(t => t.UtcDateTime).ToArray(),
+            ValueKind.Datetime => values.Select(Microseconds).ToArray(),
             ValueKind.Uuid or ValueKind.Owner or ValueKind.File => values.Cast<Guid>().ToArray(),
             _ => values.Cast<string>().ToArray(),
         },
@@ -284,7 +289,7 @@ internal static partial class RowValues
         {
             ValueKind.Integer => reader.GetInt64(ordinal),
             ValueKind.Boolean => reader.GetBoolean(ordinal),
-            ValueKind.Datetime => new DateTimeOffset(DateTime.SpecifyKind(reader.GetFieldValue<DateTime>(ordinal), DateTimeKind.Utc)),
+            ValueKind.Datetime => ReadTime(reader.GetFieldValue<long>(ordinal)),
             ValueKind.Uuid or ValueKind.Owner or ValueKind.File => reader.GetGuid(ordinal),
             _ => reader.GetString(ordinal),
         };
@@ -308,6 +313,9 @@ internal static partial class RowValues
             case DateTimeOffset time:
                 writer.WriteStringValue(FormatTime(time));
                 break;
+            case InfiniteTime infinite:
+                writer.WriteStringValue(FormatTime(infinite.Nearest));
+                break;
             case Guid id when column.Kind == ValueKind.Owner:
                 writer.WriteStringValue(UserId.From(id).ToString());
                 break;
@@ -329,6 +337,24 @@ internal static partial class RowValues
     }
 
     public static string FormatTime(DateTimeOffset value) => value.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
+
+    // A timestamptz travels as Postgres's own number, microseconds from 2000-01-01: as a DateTime, Npgsql would store the
+    // first time as -infinity and read both infinities as plain times.
+    private static long Microseconds(object value) => value switch
+    {
+        InfiniteTime infinite => infinite.Microseconds,
+        DateTimeOffset time => (time.UtcTicks - PostgresEpoch.Ticks) / TimeSpan.TicksPerMicrosecond,
+        _ => throw new InvalidOperationException($"A value of type {value.GetType().Name} reached a datetime column."),
+    };
+
+    private static object ReadTime(long microseconds) => microseconds switch
+    {
+        long.MinValue => InfiniteTime.Past,
+        long.MaxValue => InfiniteTime.Future,
+        _ => new DateTimeOffset(PostgresEpoch.AddTicks(microseconds * TimeSpan.TicksPerMicrosecond)),
+    };
+
+    private static readonly DateTime PostgresEpoch = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     private static NpgsqlDbType DbType(ValueKind kind) => kind switch
     {
@@ -391,4 +417,21 @@ internal static partial class RowValues
 
     [GeneratedRegex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,6})?)?(Z|[+-][0-9]{2}:[0-9]{2})$", RegexOptions.CultureInvariant)]
     private static partial Regex TimeText();
+}
+
+/// <summary>
+/// A <c>timestamptz</c> that is no time: <c>-infinity</c>, which an earlier version stored for <c>0001-01-01T00:00:00Z</c>,
+/// and <c>infinity</c>. It is answered as the first or last time the API knows, so a filter on that time finds it too; a
+/// cursor keeps it apart, since Postgres sorts it before or after that time.
+/// </summary>
+internal sealed record InfiniteTime(string Text, long Microseconds, DateTimeOffset Nearest)
+{
+    public static readonly InfiniteTime Past = new("-infinity", long.MinValue, DateTimeOffset.MinValue);
+
+    public static readonly InfiniteTime Future = new("infinity", long.MaxValue, DateTimeOffset.MaxValue.AddTicks(-(TimeSpan.TicksPerMicrosecond - 1)));
+
+    public static InfiniteTime? Of(string text) => text == Past.Text ? Past : text == Future.Text ? Future : null;
+
+    /// <summary>The infinite time answered as <paramref name="value"/>, or null for any other value.</summary>
+    public static InfiniteTime? Beside(object? value) => value is not DateTimeOffset time ? null : time == Past.Nearest ? Past : time == Future.Nearest ? Future : null;
 }

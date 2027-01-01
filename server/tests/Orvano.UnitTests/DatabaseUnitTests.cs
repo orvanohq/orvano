@@ -87,6 +87,19 @@ public sealed class DatabaseUnitTests
     public void A_bad_default_is_refused(string typeName, string json) =>
         Assert.False(DefaultValues.TryParse(TypeOf(typeName), Parse(json), out _, out _, out _));
 
+    [Theory]
+    [InlineData("text", "\"\\ud800\"")]
+    [InlineData("enum", "\"\\udc00x\"")]
+    [InlineData("decimal", "\"\\ud800\"")]
+    [InlineData("datetime", "\"\\ud800\"")]
+    [InlineData("json", "{\"a\":[\"\\ud800\"]}")]
+    [InlineData("json", "{\"\\ud800\":1}")]
+    public void A_default_with_a_broken_unicode_escape_is_refused(string typeName, string json)
+    {
+        Assert.False(DefaultValues.TryParse(TypeOf(typeName), Parse(json), out _, out var code, out _));
+        Assert.Equal("invalid_value", code);
+    }
+
     [Fact]
     public void A_text_default_past_1000_characters_is_refused() =>
         Assert.False(DefaultValues.TryParse(ColumnType.Text, Parse(JsonSerializer.Serialize(new string('x', 1001))), out _, out _, out _));

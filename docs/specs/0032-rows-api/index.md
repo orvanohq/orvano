@@ -13,6 +13,8 @@
 
 > Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): handed row 49 is done: realtime checks `db.row.*` with `CanRead` on `row.owner_id`, and uses `old_owner_id` for `db.row.left`.
 
+> Amended 2026-12-31: a body whose string or name holds half a surrogate pair (`"\ud800"`) or bytes that are not UTF-8 is not valid JSON and answers `400` `request.invalid` (AC-3). `0001-01-01T00:00:00Z` is stored as that time, not as `-infinity`; a row an earlier version stored as `-infinity` (and any `infinity`) still answers as the first (last) time, a filter on that time finds it, and its cursor holds `-infinity` (`infinity`), so a page neither skips nor repeats it (`InfiniteTime`). `42P01` on a statement looks the database up again: one deleted under the request answers `404` `db.database_not_found`, not `409` `db.schema_changed` (AC-16, [spec 0094](../0094-multiple-databases/index.md) AC-11).
+
 ## Summary
 
 This spec adds the Rows API: the automatic REST endpoints every table gets, so an app can list, read, create, update and delete rows and insert many at once without writing a server. A list takes a small filter language (`status.eq.published,views.gt.10`), a sort, a `select` that can pull in a related row one level deep, a cursor for paging, and a separate count. Orvano turns all of that into parameterized SQL (values sent apart from the SQL text, never pasted in) against the table's schema document, and runs every statement through the caller runner of spec 0030, so Postgres row level security (the database filtering rows per caller) decides what each caller sees. Each change writes a `db.row.*` event and an audit row; the console, the CLI and later the MCP server and server transactions reuse the same engine.

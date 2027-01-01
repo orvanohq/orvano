@@ -7,6 +7,7 @@ using static Orvano.IntegrationTests.KeyTestSupport;
 using static Orvano.IntegrationTests.PermissionTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
 using static Orvano.IntegrationTests.RowsTestSupport;
+using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
 
@@ -136,6 +137,111 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
         await client.RowsProblemAsync(Rows(HttpMethod.Post, "posts", key, project, new { n = "1; DROP TABLE posts" }), HttpStatusCode.BadRequest, "request.validation_failed");
 
         Assert.Equal(hostile.Length, (await client.RowsJsonAsync(Rows(HttpMethod.Get, "posts/count", key, project))).GetProperty("count").GetInt64());
+    }
+
+    [Fact]
+    public async Task A_broken_unicode_escape_in_a_body_is_a_bad_request() // covers: AC-3
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin, Table("posts", ("title", "text"), ("meta", "json")));
+
+        foreach (var body in (string[])["""{"title":"\ud800"}""", """{"meta":{"a":"\udc00"}}""", """{"\ud800":1}"""])
+        {
+            await client.RowsProblemAsync(RawRows(HttpMethod.Post, "posts", key, project, body), HttpStatusCode.BadRequest, "request.invalid");
+            await client.RowsProblemAsync(RawRows(HttpMethod.Post, "posts/bulk", key, project, $$"""{"rows":[{{body}}]}"""), HttpStatusCode.BadRequest, "request.invalid");
+            await client.RowsProblemAsync(RawRows(HttpMethod.Post, "transactions", key, project,
+                $$"""{"steps":[{"op":"create","table":"posts","data":{{body}}}]}"""), HttpStatusCode.BadRequest, "request.invalid");
+        }
+
+        Assert.Equal(0, (await client.RowsJsonAsync(Rows(HttpMethod.Get, "posts/count", key, project))).GetProperty("count").GetInt64());
+    }
+
+    [Fact]
+    public async Task The_first_and_last_times_are_stored_as_times_and_an_infinite_one_still_reads_filters_and_pages() // covers: AC-3, AC-9, AC-12
+    {
+        const string First = "0001-01-01T00:00:00.000000Z";
+        const string Last = "9999-12-31T23:59:59.999999Z";
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin, Table("marks", ("n", "integer"), ("at", "datetime")));
+        var table = $"\"{Infrastructure.Database.ProjectSchema.SchemaName(Wire.Ids.ProjectId.Parse(project, null), Wire.Ids.DatabaseId.DefaultOf(Wire.Ids.ProjectId.Parse(project, null)))}\".\"marks\"";
+
+        Assert.Equal(First, (await client.InsertAsync(key, project, "marks", new { n = 1, at = First })).GetProperty("at").GetString());
+        Assert.Equal(Last, (await client.InsertAsync(key, project, "marks", new { n = 2, at = Last })).GetProperty("at").GetString());
+        Assert.Equal(["0001-01-01 00:00:00", "9999-12-31 23:59:59.999999"],
+            await ColumnAsync(owner, $"SELECT (at AT TIME ZONE 'UTC')::text FROM {table} ORDER BY n", Cancel));
+
+        // Rows an earlier version stored as -infinity: they read as the first time, match it in a filter, and no page
+        // skips or repeats one.
+        foreach (var n in (int[])[3, 4, 5])
+        {
+            await client.InsertAsync(key, project, "marks", new { n, at = "2026-01-01T00:00:00Z" });
+        }
+
+        await ColumnAsync(owner, $"UPDATE {table} SET at = CASE n WHEN 5 THEN 'infinity' ELSE '-infinity' END::timestamptz WHERE n >= 3 RETURNING n::text", Cancel);
+        Assert.Equal([First, Last, First, First, Last], [.. (await client.ListAsync(key, project, "marks?sort=n")).Select(r => r.GetProperty("at").GetString())]);
+        Assert.Equal([1, 3, 4], await FilterAsync($"at.eq.{First}"));
+        Assert.Equal([2, 5], await FilterAsync($"at.neq.{First}"));
+        Assert.Equal([1, 2, 3, 4, 5], await FilterAsync($"at.gte.{First}"));
+        Assert.Equal([2, 5], await FilterAsync($"at.gt.{First}"));
+        Assert.Equal([], await FilterAsync($"at.lt.{First}"));
+        Assert.Equal([1, 3, 4], await FilterAsync($"at.lte.{First}"));
+        Assert.Equal([1, 3, 4], await FilterAsync($"at.in.({First},2026-01-01T00:00:00Z)"));
+        Assert.Equal([2, 5], await FilterAsync($"at.eq.{Last}"));
+        Assert.Equal([1, 3, 4], await FilterAsync($"at.neq.{Last}"));
+        Assert.Equal([1, 2, 3, 4, 5], await FilterAsync($"at.lte.{Last}"));
+        Assert.Equal([], await FilterAsync($"at.gt.{Last}"));
+        foreach (var sort in (string[])["at", "-at"])
+        {
+            var seen = new List<long>();
+            string? cursor = null;
+            do
+            {
+                var page = await client.RowsJsonAsync(Rows(HttpMethod.Get, $"marks?limit=1&sort={sort}{(cursor is null ? "" : "&cursor=" + cursor)}", key, project));
+                seen.AddRange(page.GetProperty("data").EnumerateArray().Select(r => r.GetProperty("n").GetInt64()));
+                cursor = page.GetProperty("next_cursor").GetString();
+            }
+            while (cursor is not null && seen.Count < 10);
+
+            Assert.Equal(sort == "at" ? [3, 4, 1, 2, 5] : [5, 2, 1, 3, 4], seen);
+        }
+
+        async Task<List<long>> FilterAsync(string filter) =>
+            [.. (await client.ListAsync(key, project, "marks?sort=n&filter=" + Uri.EscapeDataString(filter))).Select(r => r.GetProperty("n").GetInt64())];
+    }
+
+    [Fact]
+    public async Task A_json_default_is_taken_exactly_when_postgres_takes_its_numbers() // covers: spec 0028, "Operations"
+    {
+        var (host, owner, _) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        string[] numbers =
+        [
+            "0", "-0.0", "12.50", "1e131071", "1e131072", "-1e131072", "9.9e131071", "12e131070", "12e131071", "0.1e131072", "0.001e131074", "0.001e131075",
+            "1e-16383", "1e-16384", "1.5e-16382", "1.5E-16383", "1.000e-16381", "10000e-16387", "0e131072", "0e-16383", "0e-16384", "0.0e-16383", "0.00e+99",
+            "0e1073741823", "0e1073741824", "1e2147483647", "1e2147483648", "0e99999999999999999999", "1e-99999999999999999999", "[1,{\"a\":1e200000}]",
+        ];
+
+        foreach (var number in numbers)
+        {
+            using var parsed = JsonDocument.Parse(number);
+            var ours = Modules.Database.Schema.DefaultValues.TryParse(Modules.Database.Schema.ColumnType.Json, parsed.RootElement, out _, out var code, out _);
+            var theirs = true;
+            try
+            {
+                await ColumnAsync(owner, "SELECT length(($1::text)::jsonb::text)::text", Cancel, number);
+            }
+            catch (Npgsql.PostgresException exception) when (exception.SqlState == "22003")
+            {
+                theirs = false;
+            }
+
+            Assert.True(ours == theirs, $"{number}: the check says {ours}, Postgres {theirs}");
+            Assert.True(ours || code == "invalid_value");
+        }
     }
 
     [Fact]

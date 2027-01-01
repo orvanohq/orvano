@@ -118,6 +118,10 @@ internal static partial class DefaultValues
     public const int MaxText = 1_000;
     public const int MaxJson = 10_000;
 
+    // What Postgres's numeric holds, which jsonb keeps its numbers in.
+    private const int MaxWholeDigits = 131_072;
+    private const int MaxFractionDigits = 16_383;
+
     /// <summary>The datetime default meaning the transaction's time.</summary>
     public const string Now = "now";
 
@@ -130,6 +134,12 @@ internal static partial class DefaultValues
         canonical = default;
         code = "invalid_value";
         detail = "";
+        if (!JsonText.IsWhole(value))
+        {
+            detail = "A default holds no \\u escape of half a surrogate pair.";
+            return false;
+        }
+
         switch (type)
         {
             case ColumnType.Text or ColumnType.Enum:
@@ -224,6 +234,12 @@ internal static partial class DefaultValues
                     return false;
                 }
 
+                if (!NumbersFit(value))
+                {
+                    detail = $"A number in a json default has at most {MaxWholeDigits} digits before the point and {MaxFractionDigits} after; Postgres refuses more.";
+                    return false;
+                }
+
                 var json = JsonSerializer.Serialize(value);
                 if (json.Length > MaxJson)
                 {
@@ -277,6 +293,40 @@ internal static partial class DefaultValues
             default:
                 return false;
         }
+    }
+
+    private static bool NumbersFit(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Number => NumberFits(value.GetRawText()),
+        JsonValueKind.Array => value.EnumerateArray().All(NumbersFit),
+        JsonValueKind.Object => value.EnumerateObject().All(p => NumbersFit(p.Value)),
+        _ => true,
+    };
+
+    // A JSON number as Postgres counts it: the exponent moves the point, zeros written after it still count as digits,
+    // and an exponent of 2^30 or more is refused even on zero.
+    private static bool NumberFits(string number)
+    {
+        var mark = number.AsSpan().IndexOfAny('e', 'E');
+        var exponent = 0;
+        if (mark >= 0 && (!int.TryParse(number.AsSpan(mark + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent)
+            || Math.Abs((long)exponent) >= 1 << 30))
+        {
+            return false;
+        }
+
+        var digits = (mark < 0 ? number.AsSpan() : number.AsSpan(0, mark)).TrimStart('-');
+        var point = digits.IndexOf('.');
+        var whole = point < 0 ? digits.Length : point;
+        var fraction = point < 0 ? 0 : digits.Length - point - 1;
+        if ((long)fraction - exponent > MaxFractionDigits)
+        {
+            return false;
+        }
+
+        var first = digits.IndexOfAnyInRange('1', '9');
+        var before = first < whole ? whole - first : whole - first + 1;
+        return first < 0 || (long)before + exponent <= MaxWholeDigits;
     }
 
     [GeneratedRegex("^-?(0|[1-9][0-9]*)$", RegexOptions.CultureInvariant)]

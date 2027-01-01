@@ -1,5 +1,7 @@
 using System.Text.Json;
+using System.Text.Unicode;
 using Orvano.Infrastructure.Api.Errors;
+using Orvano.Modules.Database.Schema;
 using Orvano.Wire.Errors;
 
 namespace Orvano.Modules.Database.Rows;
@@ -39,7 +41,7 @@ internal static class RowBody
         MaxDepth = depth,
     };
 
-    /// <summary>Parses the body. Throws <c>request.invalid</c> for an empty body, bad JSON or a repeated key.</summary>
+    /// <summary>Parses the body. Throws <c>request.invalid</c> for an empty body, bad JSON, a repeated key or text that cannot be read.</summary>
     public static JsonDocument Parse(ReadOnlyMemory<byte> body) => Parse(body, Options);
 
     /// <summary>Parses the body with the given options (a server transaction nests rows deeper, spec 0038).</summary>
@@ -50,9 +52,10 @@ internal static class RowBody
             throw new ApiException(PlatformErrors.RequestInvalid, "A JSON body is required.");
         }
 
+        JsonDocument document;
         try
         {
-            return JsonDocument.Parse(body, options);
+            document = JsonDocument.Parse(body, options);
         }
         catch (JsonException exception)
         {
@@ -61,7 +64,23 @@ internal static class RowBody
                 ? "The body names one field twice."
                 : $"The body is not valid JSON, or a json value in it nests deeper than {RowValues.MaxJsonDepth} levels (line {(exception.LineNumber ?? 0) + 1}, position {(exception.BytePositionInLine ?? 0) + 1}).");
         }
+        catch (InvalidOperationException)
+        {
+            // The repeated key check reads every name.
+            throw UnreadableText();
+        }
+
+        if (!Utf8.IsValid(body.Span) || (body.Span.IndexOf("\\u"u8) >= 0 && !JsonText.IsWhole(document.RootElement)))
+        {
+            document.Dispose();
+            throw UnreadableText();
+        }
+
+        return document;
     }
+
+    private static ApiException UnreadableText() =>
+        new(PlatformErrors.RequestInvalid, "The body is not valid JSON: a string or a name holds half a surrogate pair or bytes that are not UTF-8.");
 
     /// <summary>The rows of a single create or an update: the body is one object.</summary>
     public static RowInput One(RowTable table, JsonElement body, bool create, bool bypass)
