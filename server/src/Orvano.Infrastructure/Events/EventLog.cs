@@ -23,8 +23,11 @@ public sealed record RecordedEvent(long Position, DateTimeOffset RecordedAt, Eve
 /// <summary>Reads the ordered event log. Each call uses its own connection.</summary>
 public interface IEventLog
 {
-    /// <summary>The highest position given out so far, 0 when the log has never held an event.</summary>
-    Task<long> GetHeadAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// The highest position given out so far, 0 when the log has never held an event. A caller that waits longer than
+    /// Npgsql's default of 30 seconds says so with <paramref name="timeout"/>, here and below.
+    /// </summary>
+    Task<long> GetHeadAsync(CancellationToken cancellationToken, TimeSpan? timeout = null);
 
     /// <summary>Up to <paramref name="limit"/> events after <paramref name="afterPosition"/>, in position order.</summary>
     Task<IReadOnlyList<RecordedEvent>> ReadAsync(long afterPosition, int limit, CancellationToken cancellationToken);
@@ -42,21 +45,21 @@ public interface IEventLog
     Task<IReadOnlyList<RecordedEvent>> ReadWindowAsync(long after, long upTo, IReadOnlyCollection<string> types, CancellationToken cancellationToken);
 
     /// <summary>The lowest position still in the log, or 0 when it is empty: a reader behind it lost events to the trim (spec 0042).</summary>
-    Task<long> GetTailAsync(CancellationToken cancellationToken);
+    Task<long> GetTailAsync(CancellationToken cancellationToken, TimeSpan? timeout = null);
 
     /// <summary>
     /// Up to <paramref name="limit"/> events of one project in the position window <c>(after, upTo]</c> whose type is one
     /// of <paramref name="types"/>, in position order (spec 0046): a resume reads only its own project's events.
     /// </summary>
-    Task<IReadOnlyList<RecordedEvent>> ReadProjectWindowAsync(ProjectId projectId, long after, long upTo, IReadOnlyCollection<string> types, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<RecordedEvent>> ReadProjectWindowAsync(ProjectId projectId, long after, long upTo, IReadOnlyCollection<string> types, int limit, CancellationToken cancellationToken, TimeSpan? timeout = null);
 }
 
 internal sealed class EventLog(NpgsqlDataSource database, IPipelineSignals signals) : IEventLog
 {
-    public async Task<long> GetHeadAsync(CancellationToken cancellationToken)
+    public async Task<long> GetHeadAsync(CancellationToken cancellationToken, TimeSpan? timeout = null)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await EventRows.HeadAsync(connection, null, cancellationToken).ConfigureAwait(false);
+        return await EventRows.HeadAsync(connection, null, cancellationToken, timeout).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<RecordedEvent>> ReadAsync(long afterPosition, int limit, CancellationToken cancellationToken)
@@ -86,7 +89,7 @@ internal sealed class EventLog(NpgsqlDataSource database, IPipelineSignals signa
         return await EventRows.ReadAsync(connection, null, after, upTo, [.. types], cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<RecordedEvent>> ReadProjectWindowAsync(ProjectId projectId, long after, long upTo, IReadOnlyCollection<string> types, int limit, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<RecordedEvent>> ReadProjectWindowAsync(ProjectId projectId, long after, long upTo, IReadOnlyCollection<string> types, int limit, CancellationToken cancellationToken, TimeSpan? timeout = null)
     {
         ArgumentNullException.ThrowIfNull(types);
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
@@ -96,9 +99,9 @@ internal sealed class EventLog(NpgsqlDataSource database, IPipelineSignals signa
         }
 
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = new NpgsqlCommand(
+        await using var command = EventRows.Command(
             $"SELECT {EventRows.Columns} FROM core.events WHERE position > $1 AND position <= $2 AND project_id = $3 AND type = ANY($4) ORDER BY position LIMIT $5",
-            connection);
+            connection, null, timeout);
         command.Parameters.Add(new NpgsqlParameter { Value = after, NpgsqlDbType = NpgsqlDbType.Bigint });
         command.Parameters.Add(new NpgsqlParameter { Value = upTo, NpgsqlDbType = NpgsqlDbType.Bigint });
         command.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
@@ -115,10 +118,10 @@ internal sealed class EventLog(NpgsqlDataSource database, IPipelineSignals signa
         return events;
     }
 
-    public async Task<long> GetTailAsync(CancellationToken cancellationToken)
+    public async Task<long> GetTailAsync(CancellationToken cancellationToken, TimeSpan? timeout = null)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = new NpgsqlCommand("SELECT min(position) FROM core.events", connection);
+        await using var command = EventRows.Command("SELECT min(position) FROM core.events", connection, null, timeout);
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is long tail ? tail : 0;
     }
 
@@ -131,9 +134,21 @@ internal static class EventRows
 {
     public const string Columns = "position, id, type, resource, organization_id, project_id, actor_type, actor_id, payload::text, occurred_at, recorded_at, call_run_id, call_depth";
 
-    public static async Task<long> HeadAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken cancellationToken)
+    /// <summary>A command that waits as long as <paramref name="timeout"/> says, or Npgsql's default.</summary>
+    public static NpgsqlCommand Command(string sql, NpgsqlConnection connection, NpgsqlTransaction? transaction, TimeSpan? timeout)
     {
-        await using var command = new NpgsqlCommand("SELECT last_position FROM core.event_log_state WHERE id", connection, transaction);
+        var command = new NpgsqlCommand(sql, connection, transaction);
+        if (timeout is { } longest)
+        {
+            command.CommandTimeout = (int)Math.Ceiling(longest.TotalSeconds);
+        }
+
+        return command;
+    }
+
+    public static async Task<long> HeadAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken cancellationToken, TimeSpan? timeout = null)
+    {
+        await using var command = Command("SELECT last_position FROM core.event_log_state WHERE id", connection, transaction, timeout);
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is long head ? head : 0;
     }
 
