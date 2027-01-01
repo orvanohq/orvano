@@ -870,10 +870,10 @@ void main() {
         final insert = expectLater(
           orvano.db.from('posts').insert({'title': 'mine'}),
           throwsA(
-            isA<OrvanoApiException>().having(
+            isA<OrvanoUserChangedException>().having(
               (e) => e.code,
               'code',
-              'auth.session_ended',
+              'sdk.user_changed',
             ),
           ),
         );
@@ -885,6 +885,34 @@ void main() {
           '/v1/auth/sessions/refresh',
           '/v1/auth/password/sign_in',
         ]);
+        expect(orvano.session.user!.id, 'usr_2');
+      },
+    );
+
+    test(
+      'a sign out that was not sent, as someone else signed in, does not throw',
+      () async {
+        final gate = Completer<void>();
+        final http = FakeHttp([
+          (request) async {
+            await gate.future;
+            return json(tokens(2))(request);
+          },
+          json(second(3)),
+        ]);
+        final orvano = client(
+          http,
+          world: world,
+          storage: TestStorage(
+            stored(1, world.now.subtract(const Duration(seconds: 1))),
+          ),
+        );
+        final signOut = orvano.session.signOut();
+        await Future<void>.delayed(Duration.zero);
+        await signInSecond(orvano);
+        gate.complete();
+        await signOut;
+        expect(http.sent, hasLength(2));
         expect(orvano.session.user!.id, 'usr_2');
       },
     );
