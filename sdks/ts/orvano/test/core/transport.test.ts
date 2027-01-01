@@ -11,7 +11,10 @@ import {
   type ApiCall,
 } from "../../src/index.ts";
 import { createAdminClient } from "../../src/server.ts";
-import { parseRetryAfter } from "../../src/core/create-transport.ts";
+import {
+  createTusSender,
+  parseRetryAfter,
+} from "../../src/core/create-transport.ts";
 import { FakeFetch, json, problem, project, url } from "./fake-fetch.ts";
 
 function call(overrides: Partial<ApiCall> = {}): ApiCall {
@@ -703,4 +706,48 @@ test("a binary call's problem is still an OrvanoApiError", async () => {
       error instanceof OrvanoApiError &&
       error.code === "storage.file_not_found",
   );
+});
+
+test("an abort at any moment before the send is heard, by a call and by a tus request", async () => {
+  const reason = new Error("stop");
+  for (const kind of ["call", "tus"]) {
+    for (let turns = 0; turns < 25; turns++) {
+      // A server that answers after a while, unless the request was aborted.
+      const fake = new FakeFetch(async (request) => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return request.signal?.aborted
+          ? new DOMException("aborted", "AbortError")
+          : json(200, {});
+      });
+      const credential = {
+        headers: () => Promise.resolve({ Authorization: "Bearer t" }),
+      };
+      const controller = new AbortController();
+      const { signal } = controller;
+      const settings = { url, project, fetch: fake.fetch, credential };
+      const sent =
+        kind === "call"
+          ? createTransport(settings).request(read({ authenticated: true }), {
+              signal,
+            })
+          : createTusSender(settings)({
+              method: "PATCH",
+              path: "/v1/storage/uploads/upl_1",
+              operation: "upload.append",
+              headers: {},
+              timeout: 0,
+              signal,
+            });
+      const ended = assert.rejects(
+        sent,
+        (error) => error === reason,
+        `${kind}, ${turns} turns`,
+      );
+      for (let i = 0; i < turns; i++) {
+        await Promise.resolve();
+      }
+      controller.abort(reason);
+      await ended;
+    }
+  }
 });

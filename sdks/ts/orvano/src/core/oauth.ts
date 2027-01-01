@@ -50,8 +50,8 @@ export class OAuthVerifiers {
     await this.#store.setItem(this.#key, JSON.stringify(kept));
   }
 
-  /** The kept verifier, removed from the store, or `null`. */
-  async take(): Promise<KeptVerifier | null> {
+  /** The kept verifier, or `null`. */
+  async read(): Promise<KeptVerifier | null> {
     let text: string | null;
     try {
       text = await this.#store.getItem(this.#key);
@@ -59,7 +59,6 @@ export class OAuthVerifiers {
       text = null;
     }
 
-    await this.forget();
     if (text === null) {
       return null;
     }
@@ -81,7 +80,11 @@ export class OAuthVerifiers {
     return null;
   }
 
-  async forget(): Promise<void> {
+  /** Removes `kept`, unless a newer start replaced it. */
+  async forget(kept: KeptVerifier): Promise<void> {
+    if ((await this.read())?.verifier !== kept.verifier) {
+      return;
+    }
     try {
       await this.#store.removeItem(this.#key);
     } catch {
