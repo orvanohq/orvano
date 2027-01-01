@@ -84,6 +84,11 @@ public sealed class LogSearchTests(PostgresFixture postgres) : IClassFixture<Pos
         var until = Uri.EscapeDataString(now.AddHours(-3).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
         var late = Uri.EscapeDataString(now.AddHours(-2).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
         await ProblemAsync(await client.SendAsync(Logs(admin, project, $"since={late}&until={until}"), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+        foreach (var early in new[] { "until=0001-01-01T00:00:00Z", $"until=0001-01-03T00:00:00Z&request_id={r1}" })
+        {
+            await ProblemAsync(await client.SendAsync(Logs(admin, project, early), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+        }
+
         var bad = await ProblemAsync(await client.SendAsync(ContractCheck.Skip(Logs(admin, project, "level=loud&service=db&request_id=nope")), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
         Assert.Equal(3, bad.GetProperty("errors").EnumerateArray().Count());
     }

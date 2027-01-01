@@ -175,7 +175,14 @@ internal sealed partial class LogFilters
 
         if (Rfc3339().IsMatch(text) && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var time))
         {
-            return time.ToUniversalTime();
+            // No entry is older, and a default range taken off an earlier time could leave the calendar.
+            if (time >= DateTimeOffset.UnixEpoch)
+            {
+                return time.ToUniversalTime();
+            }
+
+            errors.Add(Error(name, "invalid_value", $"{name} is not before 1970."));
+            return null;
         }
 
         errors.Add(Error(name, "invalid_format", $"{name} is an RFC 3339 time with an offset and at most six fraction digits, such as 2026-12-01T09:30:00Z."));
