@@ -469,9 +469,16 @@ internal static class SiteEndpoints
             return refused;
         }
 
-        if (site.Previous is null)
+        if (site.Previous is not { } previous
+            || await Deployments.DeploymentStore.FindAsync(connection, raw, site.Id, previous, cancellationToken, "FOR SHARE").ConfigureAwait(false) is not { } target)
         {
             return SitesErrors.NoPreviousDeployment.Problem($"The site '{name}' has no previous production deployment.");
+        }
+
+        // The deployment keeps the kind it was made with, whatever the site's framework is now (spec 0090, AC-15).
+        if (SiteAgents.NextJsChangeRefused(tenant, http, target.Kind, "Rolling back to a Next.js deployment") is { } kindRefused)
+        {
+            return kindRefused;
         }
 
         var moved = site with { Production = site.Previous, Previous = site.Production, UpdatedAt = now };
