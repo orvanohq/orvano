@@ -31,7 +31,7 @@ internal sealed class SqlParameters
 
     public NpgsqlCommand Command(string sql, Infrastructure.Database.TenantTransaction transaction)
     {
-        var command = new NpgsqlCommand(sql, transaction.Connection, transaction.Transaction);
+        var command = transaction.Command(sql);
         command.Parameters.AddRange(All.ToArray());
         return command;
     }

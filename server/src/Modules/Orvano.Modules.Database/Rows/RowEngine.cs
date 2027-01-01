@@ -443,7 +443,7 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit, IFileR
             """;
         var decimalList = decimals.ToArray();
         var jsonList = jsons.ToArray();
-        await using var command = new NpgsqlCommand(Sql, context.Transaction.Connection, context.Transaction.Transaction);
+        await using var command = context.Transaction.Command(Sql);
         command.Parameters.Add(new NpgsqlParameter { Value = decimalList, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
         command.Parameters.Add(new NpgsqlParameter { Value = jsonList, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);

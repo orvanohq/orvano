@@ -1,9 +1,12 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Orvano.Modules.Logs.Partitions;
 using static Orvano.IntegrationTests.ApiTestHost;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.DbTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
+using static Orvano.IntegrationTests.RowsTestSupport;
 
 namespace Orvano.IntegrationTests;
 
@@ -50,6 +53,55 @@ public sealed class StatementLimitTests(PostgresFixture postgres) : IClassFixtur
 
         await ExecuteAsync(run.Superuser, "DROP EVENT TRIGGER slow_ddl");
         Assert.Equal(2, (await JsonAsync(await run.Client.ApplyAsync(run.Admin, project, plan), HttpStatusCode.OK, Cancel)).GetProperty("version").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_row_statement_runs_to_the_bypass_limit_then_answers_query_timeout()
+    {
+        await using var run = await StartAsync(new() { ["Database:Tenant:BypassStatementTimeout"] = "00:00:06" });
+        var (project, key) = await run.Client.RowsProjectAsync(run.Admin, Table("posts", ("title", "text")));
+        await ExecuteAsync(run.Superuser, $"""
+            CREATE FUNCTION public.slow_row() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS
+                $$ BEGIN PERFORM pg_catalog.pg_sleep(NEW.title::int); RETURN NEW; END $$;
+            CREATE TRIGGER slow_row BEFORE INSERT ON "{project}"."posts" FOR EACH ROW EXECUTE FUNCTION public.slow_row();
+            """);
+
+        await run.Client.InsertAsync(key, project, "posts", new { title = $"{ClientDefault + 1}" });
+        await run.Client.RowsProblemAsync(Rows(HttpMethod.Post, "posts", key, project, new { title = "20" }), HttpStatusCode.ServiceUnavailable, "db.query_timeout");
+
+        Assert.Single(await run.Client.ListAsync(key, project, "posts"));
+    }
+
+    [Fact]
+    public async Task An_audit_query_runs_to_its_own_limit_then_answers_query_timeout()
+    {
+        await using var run = await StartAsync(new() { ["Audit:QueryTimeout"] = "00:00:05" });
+        await using var held = await run.LockAsync("core.audit_events");
+
+        await ProblemAsync(await run.Client.SendAsync(Request(HttpMethod.Get, "/v1/audit_events?action=project.*", run.Admin), Cancel),
+            HttpStatusCode.ServiceUnavailable, "audit_event.query_timeout");
+    }
+
+    [Fact]
+    public async Task A_log_search_runs_to_its_own_limit_then_answers_too_broad()
+    {
+        await using var run = await StartAsync(new() { ["Logs:Search:Timeout"] = "00:00:05" });
+        var project = await run.Client.CreateProjectIdAsync(run.Admin, "Logs", Cancel);
+        await using var held = await run.LockAsync("logs.entries");
+
+        await ProblemAsync(await run.Client.SendAsync(InProject(HttpMethod.Get, "/v1/logs", run.Admin, project), Cancel),
+            (HttpStatusCode)422, "logs.search_too_broad");
+    }
+
+    [Fact]
+    public async Task A_log_partition_drop_may_run_to_its_own_limit()
+    {
+        await using var run = await StartAsync();
+        var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-9);
+        await ExecuteAsync(run.Superuser, $"CREATE TABLE logs.{LogPartitions.NameOf(day)} PARTITION OF logs.entries FOR VALUES FROM ('{day:yyyy-MM-dd}') TO ('{day.AddDays(1):yyyy-MM-dd}')");
+        await run.SlowDdlAsync("DROP TABLE", ClientDefault + 2);
+
+        Assert.Equal(1, await run.Host.Services.GetRequiredService<LogPartitions>().DropExpiredAsync(Cancel));
     }
 
     [Fact]
@@ -107,6 +159,16 @@ public sealed class StatementLimitTests(PostgresFixture postgres) : IClassFixtur
                 $$ BEGIN PERFORM pg_catalog.pg_sleep({seconds}); END $$;
             CREATE EVENT TRIGGER slow_ddl ON ddl_command_start WHEN TAG IN ('{tag}') EXECUTE FUNCTION public.slow_ddl();
             """);
+
+        /// <summary>Holds a table until disposed, so every query on it waits.</summary>
+        public async Task<NpgsqlConnection> LockAsync(string table)
+        {
+            var connection = new NpgsqlConnection(Superuser + ";Pooling=false");
+            await connection.OpenAsync(Cancel);
+            await using var command = new NpgsqlCommand($"BEGIN; LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE", connection);
+            await command.ExecuteNonQueryAsync(Cancel);
+            return connection;
+        }
 
         public async ValueTask DisposeAsync()
         {

@@ -278,7 +278,7 @@ A query parameter this table does not name is ignored, as on the other lists.
 
 **The list query**: `AuditQuery` builds the `WHERE` clause from fixed text fragments, one per sent filter, with every value as a parameter; no value is ever put into the SQL text. It adds the keyset condition `(occurred_at, id) < ($a, $b)` when a cursor came, orders by `occurred_at DESC, id DESC`, and fetches `limit + 1` rows. The cursor carries two keys, `occurred_at` with microseconds and the `aud_` ID; `page.AfterKeys(2)` checks the count and a key of the wrong kind throws `PageRequest.InvalidCursor()`. Because the cursor's fingerprint covers the query string (spec 0006), a cursor never works with other filters.
 
-**Reading**: plain Npgsql on the app login's data source, in a transaction that opens with one `NpgsqlBatch` of `SET TRANSACTION READ ONLY` then `SELECT set_config('statement_timeout', $1, true)` with `Audit:QueryTimeout` in milliseconds. Only a `PostgresException` with SQLSTATE `57014` (the server cancelled the query) maps to `503` `audit_event.query_timeout`; a client that goes away raises `OperationCanceledException`, which is never turned into a `503`.
+**Reading**: plain Npgsql on the app login's data source, in a transaction that opens with `SET TRANSACTION READ ONLY`, then sets `statement_timeout` to `Audit:QueryTimeout` through `StatementLimit`, whose commands wait 5 seconds longer than the server (amended 2026-12-31). Only a `PostgresException` with SQLSTATE `57014` (the server cancelled the query) maps to `503` `audit_event.query_timeout`; a client that goes away raises `OperationCanceledException`, which is never turned into a `503`.
 
 **Errors** (`AuditErrors`, registered with `AddErrors`):
 

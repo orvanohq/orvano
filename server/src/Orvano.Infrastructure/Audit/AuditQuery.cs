@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
 using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Database;
 using Orvano.Wire.Audit;
 using Orvano.Wire.Ids;
 
@@ -125,22 +126,20 @@ internal sealed partial class AuditQuery(NpgsqlDataSource database, IOptions<Aud
 
     private async Task<List<AuditEvent>> ReadAsync(string sql, List<NpgsqlParameter> parameters, IReadOnlyList<string> filterNames, CancellationToken cancellationToken)
     {
-        var timeout = options.Value.QueryTimeout;
+        var limit = new StatementLimit(options.Value.QueryTimeout);
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await using (var setup = new NpgsqlBatch(connection, transaction))
+            await using (var readOnly = new NpgsqlCommand("SET TRANSACTION READ ONLY", connection, transaction))
             {
-                var setTimeout = new NpgsqlBatchCommand("SELECT set_config('statement_timeout', $1, true)");
-                setTimeout.Parameters.Add(Text(((long)timeout.TotalMilliseconds).ToString(CultureInfo.InvariantCulture)));
-                setup.BatchCommands.Add(new NpgsqlBatchCommand("SET TRANSACTION READ ONLY"));
-                setup.BatchCommands.Add(setTimeout);
-                await setup.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                await readOnly.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            await limit.SetAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+
             var events = new List<AuditEvent>();
-            await using (var command = new NpgsqlCommand(sql, connection, transaction))
+            await using (var command = limit.Command(sql, connection, transaction))
             {
                 command.Parameters.AddRange(parameters.ToArray());
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -156,9 +155,9 @@ internal sealed partial class AuditQuery(NpgsqlDataSource database, IOptions<Aud
         catch (PostgresException exception) when (exception.SqlState == QueryCanceled)
         {
             // Only the server's own cancel lands here: a client that went away raises OperationCanceledException.
-            LogTimedOut(logger, timeout, filterNames.Count == 0 ? "none" : string.Join(", ", filterNames));
+            LogTimedOut(logger, limit.Limit, filterNames.Count == 0 ? "none" : string.Join(", ", filterNames));
             throw new ApiException(AuditErrors.QueryTimeout,
-                $"The audit query took longer than {timeout.TotalSeconds.ToString(CultureInfo.InvariantCulture)} seconds and was stopped.");
+                $"The audit query took longer than {limit.Limit.TotalSeconds.ToString(CultureInfo.InvariantCulture)} seconds and was stopped.");
         }
     }
 
