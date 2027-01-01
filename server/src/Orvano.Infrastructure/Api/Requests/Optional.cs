@@ -110,12 +110,12 @@ public sealed class OptionalJsonConverterFactory : JsonConverterFactory
             {
                 return new(JsonSerializer.Deserialize<T>(ref reader, options)!);
             }
-            catch (JsonException exception) when (exception.Path is null or "$")
+            catch (JsonException exception)
             {
-                // The inner read stamps its own root path; a fresh exception with no path lets the outer read name
-                // the field (spec 0006, invalid_type on the field), as it does for a plain property. The message is
-                // dropped on purpose: it may quote the sent value.
-                throw new JsonException("This field has the wrong type or may not be null.");
+                // The inner read stamps a path from its own root; a fresh exception with no path lets the outer read name
+                // the field (spec 0006, invalid_type on the field), as it does for a plain property, and keeps the rest of
+                // the path beside it. The message is dropped on purpose: it may quote the sent value.
+                throw new OptionalJsonException(OptionalJsonException.PathOf(exception).TrimStart('$'));
             }
         }
 
@@ -132,4 +132,15 @@ public sealed class OptionalJsonConverterFactory : JsonConverterFactory
             }
         }
     }
+}
+
+/// <summary>A value inside an <see cref="Optional{T}"/> failed to read: <see cref="JsonException.Path"/> names the field, this the place inside it.</summary>
+[SuppressMessage("Design", "CA1032", Justification = "Made and read only by the JSON body rules.")]
+internal sealed class OptionalJsonException(string innerPath) : JsonException("This field has the wrong type or may not be null.")
+{
+    /// <summary>The whole path of a failed read, such as <c>$.group.max</c>; empty when it has none.</summary>
+    public static string PathOf(JsonException exception) => exception.Path + (exception as OptionalJsonException)?.InnerPath;
+
+    /// <summary>The path below the field, such as <c>.max</c> or <c>[1]</c>; empty when the field itself is wrong.</summary>
+    public string InnerPath { get; } = innerPath;
 }

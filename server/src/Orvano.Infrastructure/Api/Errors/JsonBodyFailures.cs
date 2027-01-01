@@ -63,7 +63,8 @@ internal static class JsonBodyFailures
             }
         }
 
-        var field = exception.Path is { } p ? (p.StartsWith("$.", StringComparison.Ordinal) ? p[2..] : p.TrimStart('$')) : "";
+        var path = OptionalJsonException.PathOf(exception);
+        var field = path.StartsWith("$.", StringComparison.Ordinal) ? path[2..] : path.TrimStart('$');
         return new ApiException(
             PlatformErrors.ValidationFailed,
             ErrorDefinitionExtensions.FieldCountDetail(1),

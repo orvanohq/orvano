@@ -47,7 +47,7 @@ internal sealed class RequestContextMiddleware(RequestDelegate next, IOptions<Ap
             response.Headers[ApiHeaders.RequestId] = text;
 
             // Spec 0045, AC-1: every answer of a tus operation carries the protocol version, a pipeline refusal included.
-            if (context.GetEndpoint()?.Metadata.GetMetadata<Conventions.TusMetadata>() is not null)
+            if (MatchedEndpoint(context)?.Metadata.GetMetadata<Conventions.TusMetadata>() is not null)
             {
                 response.Headers[ApiHeaders.TusResumable] = ApiHeaders.TusProtocolVersion;
             }
@@ -81,13 +81,16 @@ internal sealed class RequestContextMiddleware(RequestDelegate next, IOptions<Ap
             }
             finally
             {
-                // Spec 0093, AC-6: the exception handler clears the endpoint; its feature keeps the one that failed.
-                var matched = context.GetEndpoint() ?? context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Endpoint;
-                RequestTelemetry.SetOperation(matched?.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IEndpointNameMetadata>()?.EndpointName);
+                // Spec 0093, AC-6.
+                RequestTelemetry.SetOperation(MatchedEndpoint(context)?.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IEndpointNameMetadata>()?.EndpointName);
                 TenantLogCapture.Write(context, requestId, at, started, threw);
             }
         }
     }
+
+    // The exception handler clears the endpoint; its feature keeps the one that failed.
+    private static Endpoint? MatchedEndpoint(HttpContext context) =>
+        context.GetEndpoint() ?? context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Endpoint;
 
     internal static IPAddress? Normalize(IPAddress? address) =>
         address is { IsIPv4MappedToIPv6: true } ? address.MapToIPv4() : address;
