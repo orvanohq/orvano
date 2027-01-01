@@ -74,28 +74,25 @@ test("token answers the access token, user and session from fresh cookies, with 
 
 test("token refreshes a stale pair, writes both cookies and never answers the refresh token (AC-9)", async () => {
   const fresh = tokenBody();
-  const fake = new FakeFetch(
-    json(200, fresh),
-    json(200, { user, session: userSession() }),
-  );
+  // No other answer is queued: the refresh already holds the user and the session.
+  const fake = new FakeFetch(json(200, fresh));
 
   const response = await handlers(fake).POST(
     request("token", { [accessName]: jwt(5), [refreshName]: "orr_old" }),
   );
 
+  assert.equal(response.status, 200);
   const text = await response.text();
   assert.ok(!text.includes(fresh.refresh_token));
-  assert.equal(
-    (JSON.parse(text) as { access_token: string }).access_token,
-    fresh.access_token,
-  );
+  const answer = JSON.parse(text) as Record<string, unknown>;
+  assert.equal(answer.access_token, fresh.access_token);
+  assert.ok((answer.expires_in as number) > 890);
+  assert.deepEqual(answer.user, fresh.user);
+  assert.deepEqual(answer.session, fresh.session);
   const set = response.headers.getSetCookie();
   assert.equal(set.length, 2);
   assert.ok(set[1]!.startsWith(`${refreshName}=${fresh.refresh_token}`));
-  assert.equal(
-    fake.requests[1]!.headers["authorization"],
-    `Bearer ${fresh.access_token}`,
-  );
+  assert.equal(fake.requests.length, 1);
 });
 
 test("token without cookies answers nulls and writes nothing (AC-9)", async () => {
@@ -138,12 +135,11 @@ test("token answers 503 and keeps the cookies when the refresh fails otherwise (
   assert.equal(response.headers.getSetCookie().length, 0);
 });
 
-test("token refreshes once after a 401 token_invalid on the read, then reads again (AC-9)", async () => {
+test("token refreshes once after a 401 token_invalid on the read, and answers from that (AC-9)", async () => {
   const fresh = tokenBody();
   const fake = new FakeFetch(
     problem(401, "auth.token_invalid"),
     json(200, fresh),
-    json(200, { user, session: userSession() }),
   );
 
   const response = await handlers(fake).POST(
@@ -151,7 +147,7 @@ test("token refreshes once after a 401 token_invalid on the read, then reads aga
   );
 
   assert.equal((await body(response)).access_token, fresh.access_token);
-  assert.equal(fake.requests.length, 3);
+  assert.equal(fake.requests.length, 2);
   assert.equal(response.headers.getSetCookie().length, 2);
 });
 

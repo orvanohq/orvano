@@ -149,9 +149,8 @@ async function token(
   request: NextRequest,
   config: NextConfig,
 ): Promise<Response> {
-  let { access, refresh: refreshToken } = readPair(request.cookies);
+  const { access, refresh: refreshToken } = readPair(request.cookies);
   const hadCookies = access !== undefined || refreshToken !== undefined;
-  let fresh: Parameters<typeof writePair>[1] | undefined;
 
   const end = () => {
     const response = answer(signedOut);
@@ -160,103 +159,86 @@ async function token(
     }
     return response;
   };
-  const respond = (body: TokenAnswer) => {
-    const response = answer(body);
-    if (fresh !== undefined) {
-      writePair(response.cookies, fresh);
-    }
-    return response;
-  };
 
-  // Refresh when the access token is missing or near its end; at most twice (again after a 401 on the read).
-  const renew = async (): Promise<"ok" | "ended" | "failed"> => {
+  // A refresh answers the user and the session too, so nothing stands between it and the new cookies.
+  const renew = async (): Promise<Response> => {
     if (refreshToken === undefined) {
-      return "ended";
+      return end();
     }
     const outcome = await refresh(request, config, refreshToken);
-    if (outcome.kind === "refreshed") {
-      fresh = outcome.tokens;
-      access = outcome.tokens.access_token;
-      refreshToken = outcome.tokens.refresh_token;
-      return "ok";
+    if (outcome.kind === "ended") {
+      return end();
     }
-    return outcome.kind;
+    if (outcome.kind === "failed") {
+      return unavailable("Orvano could not refresh the session.");
+    }
+    const { tokens } = outcome;
+    const response = answer({
+      access_token: tokens.access_token,
+      expires_in: secondsLeft(tokens.access_token),
+      user: tokens.user,
+      session: tokens.session,
+    });
+    writePair(response.cookies, tokens);
+    return response;
   };
 
   if (!hadCookies) {
     return end();
   }
-  if (!isFresh(access)) {
-    const renewed = await renew();
-    if (renewed === "ended") {
-      return end();
-    }
-    if (renewed === "failed") {
-      return unavailable("Orvano could not refresh the session.");
-    }
+  // Refresh when the access token is missing or near its end.
+  if (access === undefined || !isFresh(access)) {
+    return renew();
   }
 
-  for (let read = 1; ; read++) {
-    if (access === undefined) {
+  try {
+    const { auth } = createClientServices(
+      createTransport({
+        url: config.url,
+        project: config.project,
+        fetch: config.fetch,
+        retries: 1,
+        timeout: readTimeoutMs,
+        credential: {
+          headers: (call) => {
+            const headers: Record<string, string> = forwardingHeaders(
+              config.forwarding,
+              request.headers,
+            );
+            const agent = userAgent(request);
+            if (agent !== null) {
+              headers["User-Agent"] = agent.slice(0, 512);
+            }
+            if (call.authenticated) {
+              headers.Authorization = `Bearer ${access}`;
+            }
+            return headers;
+          },
+        },
+      }),
+    );
+    const current = await auth.getSession();
+    return answer({
+      access_token: access,
+      expires_in: secondsLeft(access),
+      user: current.user,
+      session: current.session,
+    });
+  } catch (error) {
+    if (!(error instanceof OrvanoApiError) || error.status !== 401) {
+      return unavailable("Orvano could not read the session.");
+    }
+    if (
+      error.code === "auth.token_expired" ||
+      error.code === "auth.token_invalid"
+    ) {
+      // A revoked signing key or a clock gap: the refresh token may still be good.
+      return renew();
+    }
+    if (error.code === "auth.session_ended" || refreshToken === undefined) {
       return end();
     }
-    try {
-      const { auth } = createClientServices(
-        createTransport({
-          url: config.url,
-          project: config.project,
-          fetch: config.fetch,
-          retries: 1,
-          timeout: readTimeoutMs,
-          credential: {
-            headers: (call) => {
-              const headers: Record<string, string> = forwardingHeaders(
-                config.forwarding,
-                request.headers,
-              );
-              const agent = userAgent(request);
-              if (agent !== null) {
-                headers["User-Agent"] = agent.slice(0, 512);
-              }
-              if (call.authenticated && access !== undefined) {
-                headers.Authorization = `Bearer ${access}`;
-              }
-              return headers;
-            },
-          },
-        }),
-      );
-      const current = await auth.getSession();
-      return respond({
-        access_token: access,
-        expires_in: secondsLeft(access),
-        user: current.user,
-        session: current.session,
-      });
-    } catch (error) {
-      if (!(error instanceof OrvanoApiError) || error.status !== 401) {
-        return unavailable("Orvano could not read the session.");
-      }
-      if (
-        read === 1 &&
-        (error.code === "auth.token_expired" ||
-          error.code === "auth.token_invalid")
-      ) {
-        // A revoked signing key or a clock gap: the refresh token may still be good.
-        const renewed = await renew();
-        if (renewed === "ok") {
-          continue;
-        }
-        if (renewed === "failed") {
-          return unavailable("Orvano could not refresh the session.");
-        }
-        return end();
-      }
-      if (error.code === "auth.session_ended" || refreshToken === undefined) {
-        return end();
-      }
-      return unavailable("Orvano refused the session token.");
-    }
+    return unavailable("Orvano refused the session token.");
   }
 }
 

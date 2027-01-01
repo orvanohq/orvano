@@ -11,11 +11,15 @@ import {
 import { OrvanoApiError, OrvanoNetworkError } from "../core/errors.ts";
 import { isTokenBody } from "../core/session.ts";
 import { AuthService } from "../generated/client/services/auth.ts";
+import type { UserTokens } from "../generated/client/models.ts";
 import type { TokenPair } from "./cookies.ts";
 
 /** What a refresh ended in. */
 export type RefreshOutcome =
-  | { readonly kind: "refreshed"; readonly tokens: TokenPair }
+  | {
+      readonly kind: "refreshed";
+      readonly tokens: TokenPair & Pick<UserTokens, "user">;
+    }
   /** Orvano ended the session: the cookies go. */
   | { readonly kind: "ended"; readonly code: string }
   /** No answer or an answer that proves nothing: the cookies stay. */
