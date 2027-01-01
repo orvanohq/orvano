@@ -227,6 +227,12 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
         _fresh.Clear();
     }
 
+    /// <summary>
+    /// Keeps the fresh blobs after a commit that may have gone through, so <see cref="DeleteFresh"/> leaves them; the sweep
+    /// removes those no row names.
+    /// </summary>
+    public void KeepFresh() => _fresh.Clear();
+
     private List<ArchiveFile> Finish()
     {
         try

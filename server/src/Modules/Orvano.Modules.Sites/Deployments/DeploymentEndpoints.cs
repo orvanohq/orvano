@@ -22,6 +22,7 @@ using Orvano.Infrastructure.Archives;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Sites.Builds;
 using Orvano.Modules.Sites.Files;
@@ -611,7 +612,16 @@ internal static class DeploymentEndpoints
             u.DryRun.RecordFile(u.Files.BlobsFolder(projectId, site.Id), "create");
         }
 
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (!CommitFailure.ProvesRollback(exception))
+        {
+            archive.KeepFresh();
+            throw;
+        }
+
         if (promote && !u.DryRun.Active)
         {
             u.Routes.Forget(site.Name);

@@ -6,6 +6,7 @@ using Orvano.Contracts;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Sites.Builds;
 using Orvano.Modules.Sites.Deployments;
@@ -336,7 +337,7 @@ internal sealed partial class DeployPushJob(
                             .ConfigureAwait(false);
                     }
 
-                    return new Step(SitePushOutcomes.Ready, null, moved);
+                    return new Step(SitePushOutcomes.Ready, null, moved) { Archive = reader };
                 }, cancellationToken).ConfigureAwait(false);
             }
             finally
@@ -426,6 +427,8 @@ internal sealed partial class DeployPushJob(
             public string? FailLine { get; init; }
 
             public SiteDeploymentId? PlacedSource { get; init; }
+
+            public SiteArchive? Archive { get; init; }
         }
 
         private static Step Refused(string reason, string line) => new(null, null, false) { FailReason = reason, FailLine = line };
@@ -473,9 +476,14 @@ internal sealed partial class DeployPushJob(
                     {
                         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                     }
-                    catch
+                    catch (Exception exception)
                     {
-                        if (step.PlacedSource is { } placed)
+                        // Only a commit Postgres refused takes the files with it; any other may have gone through.
+                        if (!CommitFailure.ProvesRollback(exception))
+                        {
+                            step.Archive?.KeepFresh();
+                        }
+                        else if (step.PlacedSource is { } placed)
                         {
                             owner._files.DeleteSource(push.ProjectId, site.Id, placed);
                         }

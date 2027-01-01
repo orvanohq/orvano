@@ -6,6 +6,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Sites.Files;
 using Orvano.Modules.Sites.Persistence;
@@ -121,8 +122,9 @@ internal static class SourceUpload
             {
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch
+            catch (Exception exception) when (CommitFailure.ProvesRollback(exception))
             {
+                // Any other failed commit may have gone through: the source stays, and the sweep removes it if no deployment names it.
                 s.Files.DeleteSource(projectId, site.Id, deployment.Id);
                 throw;
             }
