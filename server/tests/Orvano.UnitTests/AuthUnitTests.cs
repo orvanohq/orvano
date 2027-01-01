@@ -535,7 +535,10 @@ public sealed partial class AuthUnitTests
     [InlineData("http", "orvano.example.com", false)]
     [InlineData("http", "192.168.1.20", false)]
     [InlineData("http", "localhost.example.com", false)]
-    [InlineData("http", "127.0.0.2", false)]
+    [InlineData("http", "127.0.0.2", true)]
+    [InlineData("http", "[::ffff:127.0.0.1]", true)]
+    [InlineData("http", "[::ffff:192.168.1.20]", false)]
+    [InlineData("http", "[2001:db8::1]", false)]
     public void Plain_http_is_allowed_only_to_a_loopback_host(string scheme, string host, bool allowed)
     {
         var context = new DefaultHttpContext();

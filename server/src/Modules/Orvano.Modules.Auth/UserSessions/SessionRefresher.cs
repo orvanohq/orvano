@@ -69,7 +69,8 @@ internal sealed partial class SessionRefresher(
         catch (Exception exception) when (IdentifyStage.IsDatabaseFailure(exception))
         {
             // Like the access token stage (AC-6): a database that cannot be reached answers 503, never 500.
-            LogRefreshFailed(logger, exception);
+            var level = DatabaseFailures.LevelOf(exception);
+            LogRefreshFailed(logger, level, exception);
             return new SessionRefresh(null, PlatformErrors.ServiceUnavailable.Problem("The refresh token could not be checked.")
                 .WithHeader(ApiHeaders.RetryAfter, "5"));
         }
@@ -232,8 +233,8 @@ internal sealed partial class SessionRefresher(
     [LoggerMessage(Level = LogLevel.Warning, Message = "A refresh token of the session {SessionId} (user {UserId}, project {ProjectId}) came back after the grace; ended the session")]
     private static partial void LogReused(ILogger logger, UserSessionId sessionId, UserId userId, ProjectId projectId);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "A refresh token could not be checked; answering service.unavailable")]
-    private static partial void LogRefreshFailed(ILogger logger, Exception exception);
+    [LoggerMessage(Message = "A refresh token could not be checked; answering service.unavailable")]
+    private static partial void LogRefreshFailed(ILogger logger, LogLevel level, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The grace token of the session {SessionId} could not be opened ({Reason})")]
     private static partial void LogGraceUnreadable(ILogger logger, UserSessionId sessionId, string reason);

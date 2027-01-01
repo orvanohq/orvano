@@ -85,6 +85,7 @@ public sealed class AgentTokenRefusalTests(PostgresFixture postgres) : IClassFix
         using var response = await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/agent_token", token), Cancel);
         await ApiTestHost.ProblemAsync(response, HttpStatusCode.ServiceUnavailable, "service.unavailable");
         Assert.Equal("5", response.Headers.GetValues("Retry-After").Single());
+        Assert.Contains(host.Logs.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Error && e.Message.StartsWith("An agent token could not be checked", StringComparison.Ordinal));
     }
 
     // covers: AC-21

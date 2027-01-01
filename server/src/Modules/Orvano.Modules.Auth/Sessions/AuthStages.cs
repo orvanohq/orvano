@@ -159,7 +159,8 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
         {
             if (!endpoint.IsAnonymous)
             {
-                LogLookupFailed(logger, exception);
+                var level = DatabaseFailures.LevelOf(exception);
+                LogLookupFailed(logger, level, exception);
                 throw new ApiException(PlatformErrors.ServiceUnavailable, "The session could not be checked.",
                     headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
             }
@@ -207,8 +208,8 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
 
     internal static bool IsDatabaseFailure(Exception exception) => DatabaseFailures.IsTransient(exception);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "A session could not be checked; answering service.unavailable")]
-    private static partial void LogLookupFailed(ILogger logger, Exception exception);
+    [LoggerMessage(Message = "A session could not be checked; answering service.unavailable")]
+    private static partial void LogLookupFailed(ILogger logger, LogLevel level, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A session's last use could not be recorded")]
     private static partial void LogTouchFailed(ILogger logger, Exception exception);

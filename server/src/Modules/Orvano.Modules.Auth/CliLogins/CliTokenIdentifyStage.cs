@@ -65,7 +65,8 @@ internal sealed partial class CliTokenIdentifyStage(
         }
         catch (Exception exception) when (IdentifyStage.IsDatabaseFailure(exception))
         {
-            LogLookupFailed(logger, exception);
+            var level = DatabaseFailures.LevelOf(exception);
+            LogLookupFailed(logger, level, exception);
             throw new ApiException(PlatformErrors.ServiceUnavailable, "The CLI login could not be checked.",
                 headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
         }
@@ -122,8 +123,8 @@ internal sealed partial class CliTokenIdentifyStage(
     private static void Reject(HttpContext context, string detail) =>
         context.Features.Set(new RejectedCredential(CredentialErrors.CliTokenInvalid, detail));
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "A CLI login could not be checked; answering service.unavailable")]
-    private static partial void LogLookupFailed(ILogger logger, Exception exception);
+    [LoggerMessage(Message = "A CLI login could not be checked; answering service.unavailable")]
+    private static partial void LogLookupFailed(ILogger logger, LogLevel level, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A CLI login's last use could not be recorded")]
     private static partial void LogTouchFailed(ILogger logger, Exception exception);
