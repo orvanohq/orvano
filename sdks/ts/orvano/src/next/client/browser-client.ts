@@ -10,6 +10,7 @@ import {
 import type { User, UserSession } from "../../generated/client/models.ts";
 import {
   createTransport,
+  userChanged,
   type Credential,
 } from "../../core/create-transport.ts";
 import {
@@ -129,7 +130,11 @@ const refused: ReadonlySet<string> = new Set([
   sessionOperations.endSessions,
 ]);
 
-type Held = { readonly accessToken: string; readonly expiresAtLocal: number };
+type Held = {
+  readonly accessToken: string;
+  readonly expiresAtLocal: number;
+  readonly userId: string;
+};
 
 type TokenAnswer =
   | {
@@ -241,6 +246,7 @@ export function createBrowserClient(
       held = {
         accessToken: answer.access_token,
         expiresAtLocal: Date.now() + answer.expires_in * 1000,
+        userId: answer.user.id,
       };
       const same =
         state.status === "signed_in" && state.session.id === answer.session.id;
@@ -259,21 +265,26 @@ export function createBrowserClient(
     return call;
   };
 
-  const getAccessToken = async (): Promise<string | null> => {
+  const getHeld = async (): Promise<Held | null> => {
     if (held !== null && held.expiresAtLocal - Date.now() >= marginMs) {
-      return held.accessToken;
+      return held;
     }
     try {
       await fetchToken();
     } catch (error) {
       // A failed fetch keeps a token that has not run out yet.
       if (held !== null && held.expiresAtLocal > Date.now()) {
-        return held.accessToken;
+        return held;
       }
       throw error;
     }
-    return held?.accessToken ?? null;
+    return held;
   };
+  const getAccessToken = async (): Promise<string | null> =>
+    (await getHeld())?.accessToken ?? null;
+
+  // The ID of the user each call was first sent as, `null` for a guest. Nobody else sends it again.
+  const users = new WeakMap<ApiCall, string | null>();
 
   const revalidate = (afterInFlight = false) => {
     const ask = () => fetchToken().catch(() => undefined);
@@ -298,8 +309,16 @@ export function createBrowserClient(
       if (!call.authenticated) {
         return {};
       }
-      const token = await getAccessToken();
-      return token === null ? {} : { Authorization: `Bearer ${token}` };
+      const current = await getHeld();
+      const user = current?.userId ?? null;
+      const first = users.get(call);
+      if (first !== undefined && first !== user) {
+        throw userChanged(call.operation);
+      }
+      users.set(call, user);
+      return current === null
+        ? {}
+        : { Authorization: `Bearer ${current.accessToken}` };
     },
 
     recover(error: OrvanoApiError) {

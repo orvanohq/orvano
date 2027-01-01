@@ -93,6 +93,8 @@ The SDK sends a call again when the network fails, the attempt times out, or Orv
 
 A sign in or sign up, whose answer holds new tokens, is retried only after an answer that proves nothing happened (`429`, `503`, `409`), because a replayed answer could not carry the tokens again. The wait follows `Retry-After`; when Orvano asks for more than 10 seconds, the SDK throws at once instead of waiting.
 
+A call is only ever sent as the user who started it. When someone else signs in (or the user signs out) before a retry, the SDK does not retry: the call throws the failure it already had. A call that was not sent yet, such as the next piece of a large upload, throws an `OrvanoError` with the code `sdk.user_changed`.
+
 ## Errors
 
 Every failure is an `OrvanoError`:

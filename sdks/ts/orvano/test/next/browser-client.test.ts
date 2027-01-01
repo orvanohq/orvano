@@ -373,3 +373,32 @@ test("realtime opens nothing outside a browser page and throws sdk.browser_only 
   client.realtime.disconnect();
   client.realtime.close();
 });
+
+test("a call is not sent again as another user (AC-13)", async () => {
+  const other = { ...user, id: "usr_other" };
+  for (const [status, code] of [
+    [401, "auth.token_expired"],
+    [503, "server.unavailable"],
+  ] as const) {
+    const { fake, client } = setup(json(200, tokenAnswer()), async () => {
+      // The app signs another user in while the call is on its way.
+      fake.push(
+        json(200, { ...tokenAnswer(900, "uss_other"), user: other }),
+        json(201, { id: "row_1" }),
+      );
+      if (status === 503) {
+        await client.session.refresh();
+      }
+      return problem(status, code, {}, { "Retry-After": "0" });
+    });
+    await assert.rejects(
+      Promise.resolve(client.db.from("notes").insert({ title: "mine" })),
+      { name: "OrvanoApiError", code },
+    );
+    assert.equal(
+      fake.requests.filter((r) => r.url.startsWith(`${url}/v1/db`)).length,
+      1,
+    );
+    assert.equal(client.session.get()?.user.id, "usr_other");
+  }
+});

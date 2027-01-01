@@ -13,6 +13,8 @@ import {
   maxRetryAfterSeconds,
   sleep,
   untilAborted,
+  userChanged,
+  workOf,
   type Credential,
   type CredentialHeaders,
 } from "./create-transport.ts";
@@ -183,11 +185,21 @@ export class SessionManager implements Credential, OrvanoSession {
   readonly #store: SessionStore;
   readonly #refreshTransport: (timeoutMs: number) => Transport;
   readonly #listeners = new Set<(event: SessionEvent) => void>();
-  readonly #sent = new WeakMap<ApiCall, string>();
+  /** The session each call was last sent with. */
+  readonly #sent = new WeakMap<ApiCall, Stored>();
+  /** The ID of the user who started each call or upload, `null` for a guest. Nobody else sends it again. */
+  readonly #users = new WeakMap<object, string | null>();
+  /** Refresh tokens this client moved on from. The store may still hold one after a write that failed. */
+  readonly #replaced = new Set<string>();
+  /** The last store write or removal; each waits for the one before it. */
+  #changes: Promise<void> = Promise.resolve();
   #current: Stored | null = null;
   #loading: Promise<void> | undefined;
   #refreshing: Promise<Stored | null> | undefined;
-  /** Moves on every sign in, sign out, `clear()` and `storage` event; a refresh started before a move drops its result. */
+  /**
+   * Moves when a sign in starts, and on every switch to other tokens or none. Work that waited for the store or the
+   * server while it moved drops its result.
+   */
   #generation = 0;
   #onStorage:
     | ((event: { key: string | null; newValue: string | null }) => void)
@@ -293,12 +305,21 @@ export class SessionManager implements Credential, OrvanoSession {
       return {};
     }
     await this.#load();
+    const work = workOf(call);
+    let user = this.#users.get(work);
+    if (user === undefined) {
+      user = this.#current?.user.id ?? null;
+      this.#users.set(work, user);
+    }
     const current = await this.#fresh();
+    if ((current?.user.id ?? null) !== user) {
+      throw userChanged(call.operation);
+    }
     if (current === null) {
       return {};
     }
 
-    this.#sent.set(call, current.access_token);
+    this.#sent.set(call, current);
     return { Authorization: `Bearer ${current.access_token}` };
   }
 
@@ -312,56 +333,55 @@ export class SessionManager implements Credential, OrvanoSession {
       error.code === "auth.token_expired" ||
       error.code === "auth.token_invalid"
     ) {
-      if (this.#current === null) {
-        return false;
+      if (this.#current?.access_token === sent.access_token) {
+        await this.#refresh();
       }
-      if (this.#current.access_token !== sent) {
-        return true;
+    } else if (error.code === "auth.session_ended") {
+      if (this.#current?.session.id === sent.session.id) {
+        await this.#ended("session_ended", this.#current.refresh_token);
       }
-      return (await this.#refresh()) !== null;
+    } else {
+      return false;
     }
 
-    if (error.code === "auth.session_ended") {
-      return (
-        this.#current !== null &&
-        (await this.#ended("session_ended", this.#current.refresh_token))
-      );
-    }
-
-    return false;
+    // Only a session of the user who sent the call may send it again.
+    return this.#current?.user.id === sent.user.id;
   }
 
   async observe(call: ApiCall, body: unknown): Promise<void> {
     if (isTokenBody(body)) {
       await this.#load();
-      await this.#set(fromTokens(body), "signed_in");
+      await this.#set(fromTokens(body), "signed_in", ++this.#generation);
       return;
     }
 
     switch (call.operation) {
       case sessionOperations.endSession:
       case sessionOperations.endSessions:
-        await this.#signOut("signed_out");
+        // A late answer about an earlier session says nothing about the one held now.
+        if (this.#current?.session.id === this.#sent.get(call)?.session.id) {
+          await this.#signOut("signed_out");
+        }
         return;
       case sessionOperations.getSession: {
         const answer = body as
-          { session?: UserSession; user?: User } | undefined;
-        if (
-          this.#current !== null &&
-          answer?.session?.id === this.#current.session.id &&
-          answer.user !== undefined
-        ) {
-          await this.#set(
-            { ...this.#current, session: answer.session, user: answer.user },
-            "updated",
+          | { session?: UserSession | null; user?: User | null }
+          | null
+          | undefined;
+        const { session, user } = answer ?? {};
+        if (session && user) {
+          await this.#update((held) =>
+            held.session.id === session.id ? { ...held, session, user } : null,
           );
         }
         return;
       }
       case sessionOperations.verifyEmail: {
-        const user = body as User | undefined;
-        if (this.#current !== null && user?.id === this.#current.user.id) {
-          await this.#set({ ...this.#current, user }, "updated");
+        const user = body as User | null | undefined;
+        if (user) {
+          await this.#update((held) =>
+            held.user.id === user.id ? { ...held, user } : null,
+          );
         }
         return;
       }
@@ -383,6 +403,7 @@ export class SessionManager implements Credential, OrvanoSession {
   }
 
   async #read(): Promise<Stored | null> {
+    const generation = this.#generation;
     let text: string | null;
     try {
       text = await this.#store.getItem(this.#key);
@@ -390,8 +411,8 @@ export class SessionManager implements Credential, OrvanoSession {
       return null;
     }
     const stored = parseStored(text);
-    if (stored === null && text !== null) {
-      await this.#remove();
+    if (stored === null && text !== null && this.#generation === generation) {
+      await this.#inTurn(() => this.#remove());
     }
 
     return stored;
@@ -413,34 +434,84 @@ export class SessionManager implements Credential, OrvanoSession {
     }
   }
 
-  /** Persists, then switches memory, then tells listeners. */
-  async #set(
-    stored: Stored,
-    type: "signed_in" | "refreshed" | "updated",
-  ): Promise<void> {
-    await this.#write(stored);
-    this.#generation++;
-    this.#current = stored;
-    this.#emit({ type, session: toState(stored) });
+  /** Runs `work` after every earlier store change, so the store ends with the last one made. */
+  #inTurn(work: () => Promise<void>): Promise<void> {
+    const done = this.#changes.then(work);
+    this.#changes = done.catch(() => undefined);
+    return done;
   }
 
-  async #signOut(reason: SignOutReason): Promise<void> {
-    const had = this.#current !== null;
-    this.#generation++;
-    this.#current = null;
-    await this.#remove();
-    if (had) {
-      this.#emit({ type: "signed_out", session: null, reason });
+  /** Switches memory to `next`, and remembers the refresh token it leaves behind. */
+  #switch(next: Stored | null): void {
+    const before = this.#current?.refresh_token;
+    if (before !== undefined && before !== next?.refresh_token) {
+      this.#replaced.add(before);
     }
+    this.#generation++;
+    this.#current = next;
+  }
+
+  /** Persists, then switches memory, then tells listeners, unless the generation moved on from `generation`. */
+  #set(
+    stored: Stored,
+    type: "signed_in" | "refreshed",
+    generation: number,
+  ): Promise<void> {
+    return this.#inTurn(async () => {
+      if (this.#generation !== generation) {
+        return;
+      }
+      await this.#write(stored);
+      // A `clear()`, sign out or sign in made during the write changes the store in the next turn.
+      if (this.#generation === generation) {
+        this.#switch(stored);
+        this.#emit({ type, session: toState(stored) });
+      }
+    });
+  }
+
+  /** Persists and shows a change to the session held now; `change` answers `null` when it is not about that one. */
+  #update(change: (held: Stored) => Stored | null): Promise<void> {
+    return this.#inTurn(async () => {
+      const held = this.#current;
+      const next = held === null ? null : change(held);
+      if (next === null) {
+        return;
+      }
+      await this.#write(next);
+      if (this.#current === held) {
+        this.#current = next;
+        this.#emit({ type: "updated", session: toState(next) });
+      }
+    });
+  }
+
+  #signOut(reason: SignOutReason): Promise<void> {
+    const had = this.#current !== null;
+    this.#switch(null);
+    return this.#inTurn(async () => {
+      await this.#remove();
+      if (had) {
+        this.#emit({ type: "signed_out", session: null, reason });
+      }
+    });
   }
 
   /**
    * The session holding `refreshToken` ended on the server: adopt another client's newer session from the store, or
-   * sign out. Answers whether a session was adopted.
+   * sign out. Answers `false` when it signed out.
    */
   async #ended(reason: SignOutReason, refreshToken: string): Promise<boolean> {
+    const generation = this.#generation;
     const stored = await this.#read();
-    if (stored !== null && stored.refresh_token !== refreshToken) {
+    if (this.#generation !== generation) {
+      return true;
+    }
+    if (
+      stored !== null &&
+      stored.refresh_token !== refreshToken &&
+      !this.#replaced.has(stored.refresh_token)
+    ) {
       this.#adopt(stored);
       return true;
     }
@@ -454,8 +525,7 @@ export class SessionManager implements Credential, OrvanoSession {
       this.#current?.session.id === stored.session.id
         ? "refreshed"
         : "signed_in";
-    this.#generation++;
-    this.#current = stored;
+    this.#switch(stored);
     this.#emit({ type, session: toState(stored) });
   }
 
@@ -488,11 +558,15 @@ export class SessionManager implements Credential, OrvanoSession {
 
   /** One refresh at a time per client; every caller shares it. */
   #refresh(): Promise<Stored | null> {
-    this.#refreshing ??= this.#withLock(() => this.#refreshOnce()).finally(
-      () => {
+    if (this.#refreshing === undefined) {
+      // Taken before the wait for the lock, so a change made during that wait counts too.
+      const generation = this.#generation;
+      this.#refreshing = this.#withLock(() =>
+        this.#refreshOnce(generation),
+      ).finally(() => {
         this.#refreshing = undefined;
-      },
-    );
+      });
+    }
     return this.#refreshing;
   }
 
@@ -537,13 +611,18 @@ export class SessionManager implements Credential, OrvanoSession {
     }
   }
 
-  async #refreshOnce(): Promise<Stored | null> {
-    const generation = this.#generation;
-
+  async #refreshOnce(generation: number): Promise<Stored | null> {
     // Another tab or client may have refreshed already: adopt its session when it is fresh.
     let base = this.#current;
     const stored = await this.#read();
-    if (stored !== null && stored.refresh_token !== base?.refresh_token) {
+    if (this.#generation !== generation) {
+      return this.#current;
+    }
+    if (
+      stored !== null &&
+      stored.refresh_token !== base?.refresh_token &&
+      !this.#replaced.has(stored.refresh_token)
+    ) {
       if (stored.access_expires_at - Date.now() >= refreshMarginMs) {
         this.#adopt(stored);
         return stored;
@@ -572,11 +651,9 @@ export class SessionManager implements Credential, OrvanoSession {
             new Error("The refresh answer held no tokens."),
           );
         }
-        if (this.#generation !== generation) {
-          // Signed out, cleared or replaced while this ran: never store an ended session again.
-          return this.#current;
-        }
-        await this.#set(fromTokens(tokens), "refreshed");
+        this.#replaced.add(base.refresh_token);
+        // Signed out, cleared or replaced while this ran: `#set` then stores nothing.
+        await this.#set(fromTokens(tokens), "refreshed", generation);
         return this.#current;
       } catch (error) {
         if (error instanceof OrvanoApiError) {
@@ -618,8 +695,7 @@ export class SessionManager implements Credential, OrvanoSession {
 
     const next = event.key === null ? null : parseStored(event.newValue);
     const before = this.#current;
-    this.#generation++;
-    this.#current = next;
+    this.#switch(next);
     if (next === null) {
       if (before !== null) {
         this.#emit({ type: "signed_out", session: null, reason: "other_tab" });
