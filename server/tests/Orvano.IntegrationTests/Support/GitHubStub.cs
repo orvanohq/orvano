@@ -55,6 +55,9 @@ public sealed class StubRepository(long id, string fullName, long installationId
     /// <summary>Branch name to head commit.</summary>
     public ConcurrentDictionary<string, string> Branches { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Tag name to its commit.</summary>
+    public ConcurrentDictionary<string, string> Tags { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Commit to its gzipped tar archive.</summary>
     public ConcurrentDictionary<string, byte[]> Archives { get; } = new(StringComparer.Ordinal);
 }
@@ -471,8 +474,12 @@ public sealed class GitHubStub : IAsyncDisposable
             return Results.NotFound(new { message = "Not Found" });
         }
 
-        return repository.Branches.TryGetValue(Uri.UnescapeDataString(branch), out var commit)
-            ? Results.Text(commit, "application/vnd.github.sha")
+        // Like GitHub: "heads/<branch>" names only a branch, a bare name a branch, else a tag of that name.
+        var name_ = Uri.UnescapeDataString(branch);
+        var found = name_.StartsWith("heads/", StringComparison.Ordinal) && repository.Branches.TryGetValue(name_["heads/".Length..], out var commit)
+            || repository.Branches.TryGetValue(name_, out commit) || repository.Tags.TryGetValue(name_, out commit);
+        return found
+            ? Results.Text(commit!, "application/vnd.github.sha")
             : Results.UnprocessableEntity(new { message = "No commit found for SHA: " + branch });
     }
 

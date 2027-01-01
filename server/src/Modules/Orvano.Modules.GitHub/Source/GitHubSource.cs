@@ -60,7 +60,8 @@ internal sealed partial class GitHubSource(GitHubApp app) : IGitHubSource
         var row = await app.RequireAsync(cancellationToken).ConfigureAwait(false);
         return await app.WithTokenAsync(row, repository.InstallationId, GitHubApp.ContentsOf(repository.RepositoryId), async token =>
         {
-            var reply = await app.Client.SendAsync(GitHubOperations.BranchHead, HttpMethod.Get, $"repos/{repository.FullName}/commits/{EscapeRef(branch)}", token, null,
+            // "heads/" names a branch only: a bare name also finds a tag or a commit.
+            var reply = await app.Client.SendAsync(GitHubOperations.BranchHead, HttpMethod.Get, $"repos/{repository.FullName}/commits/heads/{EscapeRef(branch)}", token, null,
                 cancellationToken, accept: "application/vnd.github.sha").ConfigureAwait(false);
             if (reply.Status is 404 or 409 or 422)
             {
