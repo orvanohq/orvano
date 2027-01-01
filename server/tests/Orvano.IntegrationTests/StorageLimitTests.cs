@@ -244,6 +244,32 @@ public sealed class StorageLimitTests(PostgresFixture postgres) : IClassFixture<
         Assert.Empty(host.Staged());
     }
 
+    [Theory]
+    [InlineData("""{"a":"x\u0000y"}""")]
+    [InlineData("""{"a":{"b\u0000":[1]}}""")]
+    [InlineData("""{"a":["\ud800"]}""")]
+    [InlineData("""{"\udc00":1}""")]
+    public async Task Metadata_with_text_postgres_cannot_hold_is_a_validation_failure_everywhere(string metadata)
+    {
+        var (host, client, _, project, key) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        var id = (await client.UploadAsync(key, project, Png)).GetProperty("id").GetString();
+
+        var upload = await ProblemAsync(await client.SendAsync(Files(HttpMethod.Post, "photos/files", key, project, content: Form(Png, metadata: metadata)), Cancel),
+            HttpStatusCode.BadRequest, "request.validation_failed");
+        Assert.Contains("\"metadata\"", upload.GetRawText(), StringComparison.Ordinal);
+
+        using var body = new StringContent($$"""{"metadata":{{metadata}}}""", Encoding.UTF8, "application/json");
+        await ProblemAsync(await client.SendAsync(Files(HttpMethod.Patch, $"photos/files/{id}", key, project, content: body), Cancel),
+            HttpStatusCode.BadRequest, "request.validation_failed");
+
+        await ProblemAsync(await client.SendAsync(UploadTestSupport.Create(key, project, 10, UploadTestSupport.Metadata(("filename", "a"), ("metadata", metadata))), Cancel),
+            HttpStatusCode.BadRequest, "request.validation_failed");
+        Assert.Single(host.Blobs());
+        Assert.Empty(host.Staged());
+    }
+
     [Fact]
     public async Task A_replace_takes_only_the_file_part_and_checks_the_limits_again()
     {
