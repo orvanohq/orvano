@@ -83,13 +83,15 @@ internal static class SkillAgents
     /// <summary>
     /// The folders the chosen agents write to, each once (AC-11): Codex and Agents share <c>.agents/skills/</c>, Copilot
     /// and Gemini fall back to a folder they also read when it is already a target, and two folders that resolve to one
-    /// directory count once. Each folder lists every chosen agent that maps to it, in table order.
+    /// directory count once. Each folder lists every chosen agent that maps to it, in table order. With
+    /// <paramref name="ownOnly"/> no agent falls back: an update syncs each folder it found (AC-15).
     /// </summary>
-    public static IReadOnlyList<(string Folder, IReadOnlyList<SkillAgent> Agents)> Folders(string root, IReadOnlyCollection<SkillAgent> agents)
+    public static IReadOnlyList<(string Folder, IReadOnlyList<SkillAgent> Agents)> Folders(string root, IReadOnlyCollection<SkillAgent> agents, bool ownOnly = false)
     {
         var own = agents.Select(a => Of(a).Folder).ToHashSet(StringComparer.Ordinal);
         string FolderOf(SkillAgent agent) => agent switch
         {
+            _ when ownOnly => Of(agent).Folder,
             SkillAgent.Copilot when own.Contains(AgentsFolder) => AgentsFolder,
             SkillAgent.Copilot when own.Contains(ClaudeFolder) => ClaudeFolder,
             SkillAgent.Gemini when own.Contains(AgentsFolder) => AgentsFolder,
@@ -114,6 +116,14 @@ internal static class SkillAgents
 
         return [.. folders.Select(f => (f.Folder, (IReadOnlyList<SkillAgent>)f.Agents))];
     }
+
+    /// <summary>The folders of other agents that <paramref name="agent"/> reads skills from too, the one it prefers first.</summary>
+    public static IReadOnlyList<string> AlsoReads(SkillAgent agent) => agent switch
+    {
+        SkillAgent.Copilot => [AgentsFolder, ClaudeFolder],
+        SkillAgent.Gemini => [AgentsFolder],
+        _ => [],
+    };
 
     /// <summary>The path with every symbolic link along it resolved, so two names for one directory compare equal.</summary>
     public static string RealPath(string path)

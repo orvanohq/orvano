@@ -35,8 +35,19 @@ internal static class SkillOutput
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(result);
+        foreach (var (agent, folder) in result.ReadsElsewhere)
+        {
+            var known = SkillAgents.Of(agent);
+            text.WriteLine($"{known.Name} reads the skills in {folder}, which --agent {known.Id} does not update. Run orvano skills update.");
+        }
+
         if (result.NothingInstalled)
         {
+            if (result.ReadsElsewhere.Count > 0)
+            {
+                return;
+            }
+
             text.WriteLine($"No Orvano skills are installed in {result.Root}. Run orvano skills install.");
             return;
         }

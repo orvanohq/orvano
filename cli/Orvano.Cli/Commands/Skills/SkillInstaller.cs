@@ -60,6 +60,9 @@ internal sealed record SkillInstallResult(
     IReadOnlyList<SkillFolderResult> Folders,
     IReadOnlyList<SkillFileResult> Files)
 {
+    /// <summary>For an update that found nothing for the <c>--agent</c>s given: each one that reads skills from another agent's folder, with that folder.</summary>
+    public IReadOnlyList<(SkillAgent Agent, string Folder)> ReadsElsewhere { get; init; } = [];
+
     /// <summary>An update that found no install (AC-15).</summary>
     public bool NothingInstalled => Mode == SkillInstallMode.Update && Folders.Count == 0 && Files.Count == 0;
 
@@ -90,6 +93,8 @@ internal static class SkillInstaller
         IReadOnlyList<SkillAgent> agents;
         IReadOnlyList<(string Folder, IReadOnlyList<SkillAgent> Agents)> folders;
         bool block;
+        IReadOnlyList<(SkillAgent, string)> elsewhere = [];
+        var files = new List<SkillFileResult>();
         if (request.Mode == SkillInstallMode.Install)
         {
             agents = request.Agents is { Count: > 0 } given ? Ordered(given)
@@ -101,12 +106,25 @@ internal static class SkillInstaller
         else
         {
             var narrow = request.Agents is { Count: > 0 } given ? Ordered(given) : null;
-            var found = SkillAgents.Table
+            var looked = SkillAgents.Table
                 .Where(d => narrow is null || narrow.Contains(d.Agent))
-                .Where(d => HoldsStampedSkill(Path.Combine(root, d.Folder)))
-                .Select(d => d.Agent)
+                .GroupBy(d => d.Folder)
+                .Select(g => (Agents: g.Select(d => d.Agent).ToList(), Look: Look(root, g.Key)))
                 .ToList();
-            block = (narrow is null || narrow.Contains(SkillAgent.Agents)) && HasBlock(Path.Combine(root, AgentsFile));
+            var found = looked.Where(f => f.Look.Stamped).SelectMany(f => f.Agents).ToList();
+
+            // A found folder's sync names its own unreadable files; in any other folder they are named here (AC-13).
+            files.AddRange(looked.Where(f => !f.Look.Stamped).SelectMany(f => f.Look.Unreadable));
+            block = narrow is null || narrow.Contains(SkillAgent.Agents);
+            if (block)
+            {
+                block = HasBlock(root, out var unreadable);
+                if (unreadable is not null)
+                {
+                    files.Add(unreadable);
+                }
+            }
+
             if (block && !found.Contains(SkillAgent.Agents))
             {
                 found.Add(SkillAgent.Agents);
@@ -115,11 +133,14 @@ internal static class SkillInstaller
             agents = Ordered(found);
 
             // The block alone never creates .agents/skills/ (AC-15).
-            var folderAgents = agents.Where(a => a != SkillAgent.Agents || HoldsStampedSkill(Path.Combine(root, SkillAgents.AgentsFolder))).ToList();
-            folders = SkillAgents.Folders(root, folderAgents);
+            var folderAgents = agents.Where(a => a != SkillAgent.Agents || Look(root, SkillAgents.AgentsFolder).Stamped).ToList();
+            folders = SkillAgents.Folders(root, folderAgents, ownOnly: true);
+            elsewhere = [.. (narrow ?? []).Except(found)
+                .Select(a => (Agent: a, Folder: SkillAgents.AlsoReads(a).FirstOrDefault(f => Look(root, f).Stamped)))
+                .Where(a => a.Folder is not null)
+                .Select(a => (a.Agent, a.Folder!))];
         }
 
-        var files = new List<SkillFileResult>();
         foreach (var (folder, _) in folders)
         {
             SyncFolder(root, folder, pack, request, files);
@@ -136,34 +157,52 @@ internal static class SkillInstaller
             summaries.Add(new SkillFolderResult(AgentsFile, [SkillAgent.Agents], pack.Skills.Count));
         }
 
-        return new SkillInstallResult(root, request.Version, request.Mode, request.DryRun, agents, summaries, files);
+        return new SkillInstallResult(root, request.Version, request.Mode, request.DryRun, agents, summaries, files) { ReadsElsewhere = elsewhere };
     }
 
     private static List<SkillAgent> Ordered(IEnumerable<SkillAgent> agents) => [.. agents.Distinct().Order()];
 
-    /// <summary>Whether <paramref name="folder"/> holds an <c>orvano-*/SKILL.md</c> with a valid stamp.</summary>
-    private static bool HoldsStampedSkill(string folder)
+    /// <summary>Whether <paramref name="folder"/> holds an <c>orvano-*/SKILL.md</c> with a valid stamp, and the files there that could not be read.</summary>
+    private static (bool Stamped, IReadOnlyList<SkillFileResult> Unreadable) Look(string root, string folder)
     {
+        var unreadable = new List<SkillFileResult>();
+        var stamped = false;
         try
         {
-            return Directory.Exists(folder) && Directory.EnumerateDirectories(folder, "orvano-*")
-                .Select(d => Path.Combine(d, SkillPack.FileName))
-                .Any(f => File.Exists(f) && SkillStamp.Read(File.ReadAllText(f)).Valid);
+            var full = Path.Combine(root, folder);
+            foreach (var skill in Directory.Exists(full) ? Directory.EnumerateDirectories(full, "orvano-*").Order(StringComparer.Ordinal) : Enumerable.Empty<string>())
+            {
+                var path = Path.Combine(skill, SkillPack.FileName);
+                try
+                {
+                    stamped |= File.Exists(path) && SkillStamp.Read(File.ReadAllText(path)).Valid;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    var name = Path.GetFileName(skill);
+                    unreadable.Add(new SkillFileResult($"{folder}{name}/{SkillPack.FileName}", name, SkillAction.Failed, e.Message));
+                }
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return false;
+            unreadable.Add(new SkillFileResult(folder, null, SkillAction.Failed, e.Message));
         }
+
+        return (stamped, unreadable);
     }
 
-    private static bool HasBlock(string path)
+    private static bool HasBlock(string root, out SkillFileResult? unreadable)
     {
+        unreadable = null;
+        var path = Path.Combine(root, AgentsFile);
         try
         {
             return File.Exists(path) && AgentsBlock.Locate(File.ReadAllText(path)).Shape != BlockShape.Missing;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            unreadable = new SkillFileResult(AgentsFile, null, SkillAction.Failed, e.Message);
             return false;
         }
     }
