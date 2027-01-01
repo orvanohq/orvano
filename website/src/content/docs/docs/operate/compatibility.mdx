@@ -58,6 +58,12 @@ What a beta broke, and what you change, newest first. A version that is not on t
 
 **What to change:** install the whole chain on that server, often a file called `fullchain.pem`, not the certificate alone. To check, run `openssl s_client -connect <host>:443 -servername <host>` (for SMTP with STARTTLS, add `-starttls smtp` and use its port): `Verify return code: 0 (ok)` means the chain is complete. Caddy, and a server set up with Certbot's `fullchain.pem`, already send it.
 
+**A number in stored JSON has at most 1,000 digits, with its exponent written out.** This holds for a `json` column, a `json` default and a file's `metadata`; a longer number now answers `400` `request.validation_failed`. Every number a JavaScript, Dart or C# `double` can hold is far shorter.
+
+**All the numbers together have a limit too.** With every exponent written out (`1e20` is 21 digits), a request that writes rows takes at most four times the limit on its body (4 MiB by default), a `json` default 40,000 characters and `metadata` 32 KiB. More answers the same error with the code `too_large`. Ordinary data stays far below it, and what you stored before still reads.
+
+**What to change:** keep a longer number as a string, and split a write that has very many numbers with a large exponent.
+
 ### From 0.3.0-beta.1 to 0.3.0-beta.2
 
 **`orvano db migrate up` and `orvano apply` no longer run without a yes.** In `0.3.0-beta.1`, a run with no terminal (a script, a CI job, a coding agent) applied its changes without asking, unless they deleted data. From `0.3.0-beta.2` on, such a run without `--yes` applies nothing: it prints what would change and exits `8` with `cli.confirmation_required`, and its hint is the exact command to run. A change that deletes data needs its `--confirm <name>` as well, and `--confirm` alone is not a yes.

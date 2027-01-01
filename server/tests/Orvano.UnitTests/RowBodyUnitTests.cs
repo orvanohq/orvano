@@ -15,7 +15,7 @@ public sealed class RowBodyUnitTests
     [InlineData("""{"meta":{"\ud83d\ud83d":1}}""")]
     public void A_broken_unicode_escape_is_bad_json(string body)
     {
-        var refused = Assert.Throws<ApiException>(() => RowBody.Parse(Encoding.UTF8.GetBytes(body)));
+        var refused = Assert.Throws<ApiException>(() => RowBody.Parse(Encoding.UTF8.GetBytes(body), 1_048_576));
         Assert.Equal("request.invalid", refused.Definition.Code);
     }
 
@@ -23,7 +23,7 @@ public sealed class RowBodyUnitTests
     public void Bytes_that_are_not_utf8_are_bad_json()
     {
         byte[] body = [.. "{\"title\":\""u8, 0xC3, 0x28, .. "\"}"u8];
-        var refused = Assert.Throws<ApiException>(() => RowBody.Parse(body));
+        var refused = Assert.Throws<ApiException>(() => RowBody.Parse(body, 1_048_576));
         Assert.Equal("request.invalid", refused.Definition.Code);
     }
 
@@ -33,7 +33,7 @@ public sealed class RowBodyUnitTests
     [InlineData("""{"title":"\u00e9"}""", "\u00e9")]
     public void A_whole_escape_is_read(string body, string title)
     {
-        using var document = RowBody.Parse(Encoding.UTF8.GetBytes(body));
+        using var document = RowBody.Parse(Encoding.UTF8.GetBytes(body), 1_048_576);
         Assert.Equal(title, document.RootElement.GetProperty("title").GetString());
     }
 }

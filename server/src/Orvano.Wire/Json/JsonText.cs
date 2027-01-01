@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
@@ -9,16 +10,16 @@ namespace Orvano.Wire.Json;
 /// Parses JSON that comes from outside and refuses text nobody can read. The parser takes a <c>\u</c> escape of half a
 /// surrogate pair, and bytes that are not UTF-8 inside a string, and only reading that string or name fails, with an
 /// <see cref="InvalidOperationException"/> far from the parse. Here both are a <see cref="JsonException"/> at the parse,
-/// so the place that refuses bad JSON refuses them too. <see cref="HoldsNull"/> and <see cref="NumbersFit"/> find what is
-/// JSON but what Postgres cannot keep, for a value stored as sent.
+/// so the place that refuses bad JSON refuses them too. <see cref="HoldsNull"/>, <see cref="NumbersFit"/> and
+/// <see cref="WrittenFits"/> find what is JSON but is not stored as sent.
 /// </summary>
 public static class JsonText
 {
-    /// <summary>The most digits before the point of a number in <c>jsonb</c>.</summary>
-    public const int MaxWholeDigits = 131_072;
+    /// <summary>The most digits of a number in stored JSON, before and after the point together, its exponent written out.</summary>
+    public const int MaxNumberDigits = 1_000;
 
-    /// <summary>The most digits after the point of a number in <c>jsonb</c>.</summary>
-    public const int MaxFractionDigits = 16_383;
+    /// <summary>How many times its own limit a body or a value may take once every number in it is written out.</summary>
+    public const int MaxWrittenGrowth = 4;
 
     private const string Unreadable = "A string or a name holds half a surrogate pair or bytes that are not UTF-8.";
 
@@ -94,41 +95,87 @@ public static class JsonText
         _ => false,
     };
 
-    /// <summary>Whether Postgres can keep every number in <paramref name="value"/> in <c>jsonb</c>: its <c>numeric</c> refuses one of more digits.</summary>
+    /// <summary>
+    /// Whether every number in <paramref name="value"/> has at most <see cref="MaxNumberDigits"/> digits once its exponent is
+    /// written out, as <c>jsonb</c> answers it. Every double fits, and Postgres holds every number that does.
+    /// </summary>
     /// <param name="value">A parsed value.</param>
-    /// <returns>False when a number has over <see cref="MaxWholeDigits"/> digits before the point or <see cref="MaxFractionDigits"/> after it, its exponent written out.</returns>
+    /// <returns>False when one is longer.</returns>
     public static bool NumbersFit(JsonElement value) => value.ValueKind switch
     {
-        JsonValueKind.Number => NumberFits(value.GetRawText()),
+        JsonValueKind.Number => Digits(JsonMarshal.GetRawUtf8Value(value), out _) <= MaxNumberDigits,
         JsonValueKind.Array => value.EnumerateArray().All(NumbersFit),
         JsonValueKind.Object => value.EnumerateObject().All(p => NumbersFit(p.Value)),
         _ => true,
     };
 
-    // A JSON number as Postgres counts it: the exponent moves the point, zeros written after it still count as digits,
-    // and an exponent of 2^30 or more is refused even on zero.
-    private static bool NumberFits(string number)
+    /// <summary>
+    /// Whether <paramref name="value"/>, with every number's exponent written out, takes at most
+    /// <see cref="MaxWrittenGrowth"/> times <paramref name="maxBytes"/>, so what is read stays in proportion to the limit on
+    /// what is sent. A number that is too long for <see cref="NumbersFit"/> counts as the longest that is not.
+    /// </summary>
+    /// <param name="value">A parsed value.</param>
+    /// <param name="maxBytes">The limit on the value as sent, in bytes.</param>
+    /// <returns>False when it takes more.</returns>
+    public static bool WrittenFits(JsonElement value, long maxBytes)
     {
-        var mark = number.AsSpan().IndexOfAny('e', 'E');
+        var json = JsonMarshal.GetRawUtf8Value(value);
+        var room = (maxBytes * MaxWrittenGrowth) - json.Length;
+        if (room < 0 || !MayHoldExponent(json))
+        {
+            return room >= 0;
+        }
+
+        var reader = new Utf8JsonReader(json, new JsonReaderOptions { MaxDepth = int.MaxValue });
+        while (room >= 0 && reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.Number)
+            {
+                var number = reader.ValueSpan;
+                var written = Math.Min(Digits(number, out var point), MaxNumberDigits) + (number[0] == '-' ? 1 : 0) + (point ? 1 : 0);
+                room -= Math.Max(0, written - number.Length);
+            }
+        }
+
+        return room >= 0;
+    }
+
+    // The digits Postgres would write, counted and never built: the exponent moves the point, zeros written after it stay,
+    // and a zero has one digit before it. An exponent of 2^30 or more is too long even on zero, as it is for Postgres.
+    private static long Digits(ReadOnlySpan<byte> number, out bool point)
+    {
+        var mark = number.IndexOfAny((byte)'e', (byte)'E');
         var exponent = 0;
-        if (mark >= 0 && (!int.TryParse(number.AsSpan(mark + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent)
+        point = false;
+        if (mark >= 0 && (!int.TryParse(number[(mark + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent)
             || Math.Abs((long)exponent) >= 1 << 30))
         {
-            return false;
+            return long.MaxValue;
         }
 
-        var digits = (mark < 0 ? number.AsSpan() : number.AsSpan(0, mark)).TrimStart('-');
-        var point = digits.IndexOf('.');
-        var whole = point < 0 ? digits.Length : point;
-        var fraction = point < 0 ? 0 : digits.Length - point - 1;
-        if ((long)fraction - exponent > MaxFractionDigits)
-        {
-            return false;
-        }
-
-        var first = digits.IndexOfAnyInRange('1', '9');
+        var digits = (mark < 0 ? number : number[..mark]).TrimStart((byte)'-');
+        var dot = digits.IndexOf((byte)'.');
+        var whole = dot < 0 ? digits.Length : dot;
+        var fraction = dot < 0 ? 0 : digits.Length - dot - 1;
+        var first = digits.IndexOfAnyInRange((byte)'1', (byte)'9');
         var before = first < whole ? whole - first : whole - first + 1;
-        return first < 0 || (long)before + exponent <= MaxWholeDigits;
+        var after = Math.Max(0, (long)fraction - exponent);
+        point = after > 0;
+        return (first < 0 ? 1 : Math.Max(1, (long)before + exponent)) + after;
+    }
+
+    // Only a digit followed by e or E can be an exponent, so most JSON skips the walk.
+    private static bool MayHoldExponent(ReadOnlySpan<byte> json)
+    {
+        for (var rest = json; rest.IndexOfAny((byte)'e', (byte)'E') is >= 0 and var mark; rest = rest[(mark + 1)..])
+        {
+            if (mark > 0 && char.IsAsciiDigit((char)rest[mark - 1]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Plain valid UTF-8 with no escape by number always reads, so most bodies skip the walk.

@@ -23,7 +23,7 @@
 
 > Amended 2026-12-14 by [spec 0075](../0075-config-as-code/index.md): `orvano plan` and `orvano apply` do not diff `orvano.json` against `schema.get`: tables are the migration history in `orvano/migrations/`, and plan and apply run those files as `db migrate up` does. `orvano db pull` writes the applied history the files lack into files, keeping each migration's description. Handoff row 36's rest is done that way.
 
-> Amended 2026-12-31: a `json` default whose number Postgres's `numeric` cannot hold (over 131,072 digits before the point or 16,383 after) and any default with half a surrogate pair in a `\u` escape are refused at the plan with `invalid_value`, not at the apply.
+> Amended 2026-12-31, and 2027-01-01 for the number: a `json` default with a number of more than 1,000 digits, its exponent written out, or one of more than 40,000 characters, four times its limit, with every number written out (`too_large`) (SR-38; a default stored before stays), and any default with half a surrogate pair in a `\u` escape are refused at the plan with `invalid_value`, not at the apply.
 
 ## Summary
 

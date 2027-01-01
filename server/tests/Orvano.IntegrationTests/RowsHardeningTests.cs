@@ -234,7 +234,7 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
     }
 
     [Fact]
-    public async Task A_json_default_is_taken_exactly_when_postgres_takes_its_numbers() // covers: spec 0028, "Operations"
+    public async Task A_json_default_is_taken_exactly_when_postgres_writes_its_numbers_in_a_thousand_digits() // covers: spec 0028, "Operations"
     {
         var (host, owner, _) = await StartWithRowsAsync(postgres, Cancel);
         await using var _h = host;
@@ -243,6 +243,8 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
             "0", "-0.0", "12.50", "1e131071", "1e131072", "-1e131072", "9.9e131071", "12e131070", "12e131071", "0.1e131072", "0.001e131074", "0.001e131075",
             "1e-16383", "1e-16384", "1.5e-16382", "1.5E-16383", "1.000e-16381", "10000e-16387", "0e131072", "0e-16383", "0e-16384", "0.0e-16383", "0.00e+99",
             "0e1073741823", "0e1073741824", "1e2147483647", "1e2147483648", "0e99999999999999999999", "1e-99999999999999999999", "[1,{\"a\":1e200000}]",
+            "1e999", "1e1000", "9.99e999", "9.99e1000", "0.001e1002", "0.001e1003", "1e-999", "1e-1000", "1.50e-997", "1.50e-998", "0e5000", "0e-999", "0e-1000", "-1.0e-998",
+            "1.7976931348623157e308", "4.9406564584124654e-324", new string('7', 1000), new string('7', 1001), "0." + new string('7', 999), "0." + new string('7', 1000),
         ];
 
         foreach (var number in numbers)
@@ -252,7 +254,7 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
             var theirs = true;
             try
             {
-                await ColumnAsync(owner, "SELECT length(($1::text)::jsonb::text)::text", Cancel, number);
+                theirs = Assert.Single(await ColumnAsync(owner, "SELECT ($1::text)::jsonb::text", Cancel, number)).Count(char.IsAsciiDigit) <= 1000;
             }
             catch (Npgsql.PostgresException exception) when (exception.SqlState == "22003")
             {

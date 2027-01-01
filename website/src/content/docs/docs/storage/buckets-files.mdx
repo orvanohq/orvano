@@ -48,8 +48,10 @@ A project holds up to 100 buckets (`storage.bucket_limit_reached`). Change the l
 | ---------- | -------- | -------------------------------------------------------------------------------------------- |
 | `file`     | yes      | The bytes, with the file's type as the part's `Content-Type`                                 |
 | `name`     | no       | The file's name in the bucket, such as `users/ada/avatar.png`. Default: the part's file name |
-| `metadata` | no       | A JSON object of your own, up to 8 KiB                                                       |
+| `metadata` | no       | A JSON object of your own, up to 8 KiB, its numbers at most 1,000 digits long                |
 | `owner_id` | no       | A `usr_` ID, the user the file belongs to                                                    |
+
+With every number's exponent written out (`1e20` is 21 digits), `metadata` is at most 32 KiB.
 
 With curl:
 

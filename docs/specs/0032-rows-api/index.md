@@ -41,7 +41,7 @@ This spec adds the Rows API: the automatic REST endpoints every table gets, so a
   | `decimal` | string, Postgres's canonical text | a string or number token matching `^-?[0-9]{1,1000}(\.[0-9]{1,1000})?$` |
   | `boolean` | `true` or `false` | a boolean |
   | `datetime` | UTC, six fraction digits (`2026-12-08T10:15:00.000000Z`) | ISO 8601 with an offset or `Z`, at most six fraction digits, years 0001 to 9999, no space |
-  | `json` | the JSON value | any JSON value with no `\u0000` in a string, nesting at most 32 deep (amended by spec 0038: 64 left no room for the row, event and response around the value); JSON `null` stores SQL `NULL`; an update replaces the whole value |
+  | `json` | the JSON value | any JSON value with no `\u0000` in a string, nesting at most 32 deep (amended by spec 0038: 64 left no room for the row, event and response around the value), and no number of more than 1,000 digits, its exponent written out (amended 2027-01-01, SR-38: every double fits, and a value stored before still reads; the whole body, bulk and transactions included, also takes at most four times `Api:MaxJsonBodyBytes` with every number written out, else a `too_large` entry on `body`, so what is read stays in proportion to the limit on what is sent); JSON `null` stores SQL `NULL`; an update replaces the whole value |
   | `enum` | string | one of the column's `values` |
   | `file`, `relation`, and `id` | lowercase UUID string | a UUID string in any case, stored canonical |
   | `owner_id` | `usr_` ID or `null` | a `usr_` ID or `null` (bypass callers only, AC-5) |
