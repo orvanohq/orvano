@@ -7,6 +7,8 @@
 
 > Amended 2026-12-13 by [spec 0067](../0067-mcp-full-tool-set/index.md): agents read sign in methods with `auth.read` and change them with `auth.write`; turning a method or sign up on or off also needs the `admin` scope (`agent.approval_required` otherwise).
 
+> Amended 2026-12-31: `ck_users_labels` also refuses an empty entry and one holding a space, which the app never stored. The migration `UserLabelsCheckEach` first takes such entries out of any row that has them (no rule can name one), so it applies to every database, a restored one included.
+
 ## Summary
 
 This spec lets a project's developers manage their app's users: list and search them, open one, change their email, password and labels, block and unblock them, end their sessions, remove a Google or Apple account from them, and delete them. Every one of these works from a server key (for the app's own backend) and from the console: each user action is mapped twice, once per caller, over one shared handler. Labels are short lowercase tags such as `admin` or `pro`; they ride in the access token as a `labels` claim for the app to read, and Orvano reads them fresh on every request for its own permission checks (feature 29). A new Sign in methods page turns email and password, magic link and passcode on and off, can close new sign ups, and holds the Google and Apple setup.
@@ -124,7 +126,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
-| `labels` | `text[]` | no | Default `'{}'`. New check `ck_users_labels`: at most 20 entries, no `NULL` entry (`array_position(labels, NULL) IS NULL`), and every entry matching AC-4's pattern (checked over `array_to_string(labels, ' ')`); the app keeps them sorted and unique |
+| `labels` | `text[]` | no | Default `'{}'`. New check `ck_users_labels`: at most 20 entries, no `NULL` entry (`array_position(labels, NULL) IS NULL`), and every entry matching AC-4's pattern (checked over `array_to_string(labels, ' ')`, whose split must give the list back); the app keeps them sorted and unique |
 | `blocked_at` | `timestamptz` | yes | New. Set when blocked |
 | `last_sign_in_at` | `timestamptz` | yes | New. Set by every session start |
 
