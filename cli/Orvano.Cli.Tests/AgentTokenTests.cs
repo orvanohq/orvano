@@ -229,6 +229,8 @@ public sealed class AgentTokenTests : IDisposable
     [InlineData("8x")]
     [InlineData("0h")]
     [InlineData("-1h")]
+    [InlineData("307445734561825866m")]
+    [InlineData("9223372036854775807d")]
     public async Task A_bad_lifetime_is_refused_before_any_call(string lifetime)
     {
         _cli.SignIn();

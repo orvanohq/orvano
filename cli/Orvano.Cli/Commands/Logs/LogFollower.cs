@@ -6,16 +6,18 @@ namespace Orvano.Cli.Commands.Logs;
 /// <summary>
 /// The loop of <c>logs --follow</c> (spec 0070, AC-21): every <see cref="LogsCommand.PollInterval"/> it reads from
 /// <see cref="LogsCommand.Overlap"/> before the newest entry it printed, walks every page, and prints each ID once. It
-/// forgets IDs older than the overlap, so its memory stays bounded, and it waits out a busy server.
+/// forgets IDs older than the overlap, so its memory stays bounded, and it waits out a busy server. An entry older than
+/// <paramref name="floor"/> is never printed: the overlap reaches back past what the command was asked for.
 /// </summary>
-internal sealed class LogFollower(CliContext context, DateTimeOffset newest)
+internal sealed class LogFollower(CliContext context, DateTimeOffset newest, DateTimeOffset? floor = null)
 {
     private readonly Dictionary<string, DateTimeOffset> _seen = new(StringComparer.Ordinal);
+    private readonly DateTimeOffset _floor = Cut(floor ?? DateTimeOffset.MinValue);
     private DateTimeOffset _newest = newest;
     private int _busy;
 
-    /// <summary>Where the next poll starts.</summary>
-    public DateTimeOffset From => _newest - LogsCommand.Overlap;
+    /// <summary>Where the next poll starts, to the millisecond the query carries: an ID is remembered as far back as the query reads.</summary>
+    public DateTimeOffset From => Cut(_newest - LogsCommand.Overlap);
 
     /// <summary>How many IDs it remembers (bounded by the overlap window).</summary>
     public int Remembered => _seen.Count;
@@ -26,7 +28,7 @@ internal sealed class LogFollower(CliContext context, DateTimeOffset newest)
         foreach (var entry in entries)
         {
             var id = entry["id"]?.GetValue<string>() ?? "";
-            if (!_seen.TryAdd(id, LogsCommand.At(entry)))
+            if (LogsCommand.At(entry) < _floor || !_seen.TryAdd(id, LogsCommand.At(entry)))
             {
                 continue;
             }
@@ -88,6 +90,8 @@ internal sealed class LogFollower(CliContext context, DateTimeOffset newest)
             }
         }
     }
+
+    private static DateTimeOffset Cut(DateTimeOffset time) => time.AddTicks(-(time.Ticks % TimeSpan.TicksPerMillisecond));
 
     private static bool Busy(CliException e) => e.Status == 429 || e.Code is "logs.busy" or "cli.network" or "cli.timeout";
 }

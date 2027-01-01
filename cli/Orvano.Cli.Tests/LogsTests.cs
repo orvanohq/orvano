@@ -89,6 +89,9 @@ public sealed class LogsTests : IDisposable
     [InlineData("--since", "yesterday")]
     [InlineData("--since", "2026-12-08T12:00:00")]
     [InlineData("--since", "15w")]
+    [InlineData("--since", "900000d")]
+    [InlineData("--since", "999999999d")]
+    [InlineData("--until", "999999999h")]
     [InlineData("--limit", "0")]
     [InlineData("--limit", "201")]
     [InlineData("--search", "")]
@@ -129,6 +132,40 @@ public sealed class LogsTests : IDisposable
         Assert.Equal(["log_1", "log_2", "log_3", "log_4", "log_5"], ids);
         Assert.Equal([LogsCommand.PollInterval, LogsCommand.PollInterval, LogsCommand.PollInterval], _cli.Waits);
         Assert.All(_cli.Api.Requests.Skip(1), r => Assert.Contains("order=asc", r.Path, StringComparison.Ordinal));
+    }
+
+    // The overlap reads what the first page left out again: an entry before --since, or past --limit, stays out.
+    [Theory]
+    [InlineData("--since", "2s")]
+    [InlineData("--limit", "1")]
+    public async Task Follow_never_prints_what_the_first_page_left_out(string flag, string value)
+    {
+        var first = flag == "--since" ? $"/v1/logs?since={Since(TimeSpan.FromSeconds(2))}&order=desc&limit=100" : "/v1/logs?order=desc&limit=1";
+        _cli.Api.On(HttpMethod.Get, first, 200, Page(flag == "--limit" ? "c1" : null, Entry("log_2", "2026-12-08T11:59:59Z")));
+        _cli.Api.On(HttpMethod.Get, $"/v1/logs?since={Uri.EscapeDataString("2026-12-08T11:59:44.000Z")}&order=asc&limit=200", 200,
+            Page(null, Entry("log_1", "2026-12-08T11:59:50Z"), Entry("log_2", "2026-12-08T11:59:59Z"), Entry("log_3", "2026-12-08T11:59:59.5Z")));
+        _cli.StopAfterWaits = 2;
+
+        Assert.Equal(130, await _cli.RunAsync("logs", "--follow", flag, value));
+
+        Assert.DoesNotContain("req_log_1", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains("req_log_2", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains("req_log_3", _cli.Out, StringComparison.Ordinal);
+    }
+
+    // The query's start is cut to milliseconds, so what it remembers must reach as far back.
+    [Fact]
+    public async Task Follow_prints_an_entry_in_the_millisecond_of_the_start_once()
+    {
+        _cli.Api.On(HttpMethod.Get, "/v1/logs?order=desc&limit=100", 200,
+            Page(null, Entry("log_2", "2026-12-08T11:59:20.123900Z"), Entry("log_1", "2026-12-08T11:59:05.123400Z")));
+        _cli.Api.On(HttpMethod.Get, $"/v1/logs?since={Uri.EscapeDataString("2026-12-08T11:59:05.123Z")}&order=asc&limit=200", 200,
+            Page(null, Entry("log_1", "2026-12-08T11:59:05.123400Z"), Entry("log_2", "2026-12-08T11:59:20.123900Z")));
+        _cli.StopAfterWaits = 4;
+
+        Assert.Equal(130, await _cli.RunAsync("logs", "--follow"));
+
+        Assert.Equal(2, _cli.Out.TrimEnd().Split('\n').Length);
     }
 
     [Fact]
