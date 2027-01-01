@@ -185,7 +185,7 @@ public sealed class WebhookDeliveryTests(PostgresFixture postgres) : IClassFixtu
         Assert.Equal(["failed address_not_allowed -"], await MessagesAsync(owner, project));
 
         await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, "/v1/email/project_smtp", admin, project,
-            new { host = "mail.example.com", port = 2525, security = "none", from_address = "a@example.com" }), Cancel), HttpStatusCode.OK, Cancel);
+            new { host = "mail.example.com", port = 2525, security = "starttls", from_address = "a@example.com" }), Cancel), HttpStatusCode.OK, Cancel);
         var problem = await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/email/project_smtp/test", admin, project, new { }), Cancel),
             HttpStatusCode.BadGateway, "email.send_failed");
         Assert.Contains("this server itself", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);

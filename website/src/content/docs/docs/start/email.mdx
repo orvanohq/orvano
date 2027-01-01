@@ -25,7 +25,7 @@ The three security modes:
 
 - **STARTTLS** (`starttls`, port 587): the connection starts plain and switches to TLS before anything is sent. If the server does not offer STARTTLS, the send fails rather than going on without encryption.
 - **TLS** (`tls`, port 465): TLS from the first byte.
-- **None** (`none`): no encryption. Use it only for a relay on your own machine or network, such as a local Postfix or a mail catcher. A server with security `none` takes no username or password, so a password never travels in the clear.
+- **None** (`none`): no encryption. Use it only for a relay on your own machine or network, such as a local Postfix or a mail catcher. A server with security `none` takes no username or password, so a password never travels in the clear. A [project's own settings](/docs/email/sending/#before-you-send) do not take `none`.
 
 Orvano checks the server's certificate against the system's trusted certificates and the host name you saved. The server has to send its whole chain, the intermediate certificate included: Orvano does not download a missing one, and the send fails because the certificate is not trusted.
 

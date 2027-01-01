@@ -794,6 +794,39 @@ test.describe("email page, SMTP (spec 0054, AC-21, AC-27)", () => {
     );
   });
 
+  test("says on the field that a project's server needs encryption", async ({
+    page,
+    api,
+  }) => {
+    api.set(
+      "GET /v1/email/project_smtp",
+      ok({ ...projectSmtp, security: "none" }),
+    );
+    const refusal =
+      "A project's own SMTP server needs an encrypted connection: choose starttls or tls.";
+    api.set(
+      "PATCH /v1/email/project_smtp",
+      problem(400, "request.validation_failed", "The request is not valid.", {
+        errors: [
+          {
+            in: "body",
+            field: "security",
+            code: "encryption_required",
+            detail: refusal,
+          },
+        ],
+      }),
+    );
+    await page.goto(smtpPath);
+    await hydrated(page);
+    const security = page.getByLabel("Security");
+    await expect(security).toHaveAccessibleDescription(/None is refused/);
+    await page.getByLabel("Host").fill("smtp2.recipes.example");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(refusal)).toBeVisible();
+    await expect(security).toHaveAccessibleDescription(/encrypted/);
+  });
+
   test("an admin removes the settings after a confirm", async ({
     page,
     api,
