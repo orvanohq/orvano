@@ -278,8 +278,12 @@ final class ResumableSender {
 
     var attempt = 0;
     var restarted = false;
+    // Where the last chunk ended. A stream cannot be read past it while part of that chunk is still to be sent.
+    var sentEnd = 0;
     while (!finished) {
-      final end = offset + chunkSize < total ? offset + chunkSize : total;
+      final next = offset + chunkSize < total ? offset + chunkSize : total;
+      final end = !file.canSeek && offset < sentEnd ? sentEnd : next;
+      sentEnd = end;
       Object? failure;
       try {
         final bytes = await file.range(offset, end);
@@ -327,7 +331,11 @@ final class ResumableSender {
       // Ask where the upload stands, and go on from there.
       try {
         final found = await head(location);
-        offset = offsetOf(found);
+        final stands = offsetOf(found);
+        if (stands > offset) {
+          attempt = 0;
+        }
+        offset = stands;
         finished = isFinished(found, offset);
       } on OrvanoAbortedException {
         rethrow;
