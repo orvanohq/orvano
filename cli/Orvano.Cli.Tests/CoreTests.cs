@@ -131,10 +131,11 @@ public sealed class CoreTests : IDisposable
         Assert.Equal(1, file["version"]!.GetValue<int>());
         Assert.Equal("http://localhost:5000", file["default_url"]!.GetValue<string>());
         Assert.Equal(2, file["instances"]!.AsObject().Count);
-        Assert.Equal([ConfigStore.FileName], Directory.GetFiles(_cli.ConfigFolder).Select(Path.GetFileName));
+        Assert.Equal([ConfigStore.FileName, ConfigStore.LockFileName], Directory.GetFiles(_cli.ConfigFolder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         if (!OperatingSystem.IsWindows())
         {
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(_cli.CredentialsPath));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(_cli.ConfigFolder, ConfigStore.LockFileName)));
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(_cli.ConfigFolder));
         }
     }

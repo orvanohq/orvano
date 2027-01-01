@@ -173,10 +173,11 @@ internal sealed class DevSeed(CliContext context, DevStack stack, DevState state
         var exchanged = await ExchangeAsync(anonymous, start.DeviceCode, cancellationToken).ConfigureAwait(false);
         var token = exchanged.Token ?? throw CliErrors.Unexpected("The approved sign in answered no token.");
 
-        var file = context.Config.Load();
-        file.Instances[url] = new StoredCredential(token, exchanged.Session.Id, exchanged.Account.Email, exchanged.Session.ExpiresAt, Host.Time.GetUtcNow());
-        file.DefaultUrl ??= url;
-        context.Config.Save(file);
+        context.Config.Update(file =>
+        {
+            file.Instances[url] = new StoredCredential(token, exchanged.Session.Id, exchanged.Account.Email, exchanged.Session.ExpiresAt, Host.Time.GetUtcNow());
+            file.DefaultUrl ??= url;
+        });
 
         try
         {

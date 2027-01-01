@@ -60,10 +60,11 @@ internal static class LoginCommand
             var keep = !context.DryRun && !printToken;
             if (keep)
             {
-                var file = context.Config.Load();
-                file.Instances[instance.Url] = new StoredCredential(token, agent.Id, null, agent.ExpiresAt, context.Host.Time.GetUtcNow());
-                file.DefaultUrl = instance.Url;
-                context.Config.Save(file);
+                context.Config.Update(file =>
+                {
+                    file.Instances[instance.Url] = new StoredCredential(token, agent.Id, null, agent.ExpiresAt, context.Host.Time.GetUtcNow());
+                    file.DefaultUrl = instance.Url;
+                });
             }
 
             var result = new AgentLoginResult(context.DryRun ? true : null, instance.Url, "agent", agent, keep, printToken ? token : null);
@@ -202,13 +203,12 @@ internal static class LoginCommand
     }
 
     /// <summary>Saves the token under the URL and makes the URL the default.</summary>
-    internal static void Save(CliContext context, string url, string token, SessionTimes session, SessionAccount account)
-    {
-        var file = context.Config.Load();
-        file.Instances[url] = new StoredCredential(token, session.Id, account.Email, session.ExpiresAt, context.Host.Time.GetUtcNow());
-        file.DefaultUrl = url;
-        context.Config.Save(file);
-    }
+    internal static void Save(CliContext context, string url, string token, SessionTimes session, SessionAccount account) =>
+        context.Config.Update(file =>
+        {
+            file.Instances[url] = new StoredCredential(token, session.Id, account.Email, session.ExpiresAt, context.Host.Time.GetUtcNow());
+            file.DefaultUrl = url;
+        });
 
     private static void Print(CliContext context, LoginResult result) =>
         context.Output.Result(result, CliJsonContext.Default.LoginResult, text =>

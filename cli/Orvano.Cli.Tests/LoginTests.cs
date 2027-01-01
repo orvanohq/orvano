@@ -58,6 +58,48 @@ public sealed class LoginTests : IDisposable
         Assert.Equal("ses_01jf0000000000000000000000", saved["instances"]![TestCli.Url]!["session_id"]!.GetValue<string>());
     }
 
+    // Spec 0031, Config files: a change touches one entry of the file as it is now, so logins from two terminals both stay.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_login_saved_elsewhere_while_this_one_waits_stays(bool secondLogin)
+    {
+        const string Other = "https://other.example.com";
+        _cli.SignIn("https://first.example.com");
+        Instance();
+        _cli.Api.On(HttpMethod.Post, "/v1/account/cli_logins", 200, Start());
+        _cli.Api.On(HttpMethod.Post, "/v1/account/cli_logins/exchange", _ =>
+        {
+            if (secondLogin)
+            {
+                _cli.SignIn(Other);
+            }
+
+            return Json(200, Exchanged());
+        });
+
+        Assert.Equal(0, await _cli.RunAsync("login", "--url", TestCli.Url));
+
+        Assert.Equal(secondLogin, _cli.Credentials!["instances"]!.AsObject().ContainsKey(Other));
+        Assert.Equal(TestCli.Token, _cli.Credentials!["instances"]![TestCli.Url]!["token"]!.GetValue<string>());
+        Assert.Equal(TestCli.Url, _cli.Credentials!["default_url"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Two_logins_at_once_both_stay()
+    {
+        var urls = Enumerable.Range(0, 20).Select(i => $"https://box{i}.example.com").ToArray();
+        await Parallel.ForEachAsync(urls, TestContext.Current.CancellationToken, (url, _) =>
+        {
+            using var output = new StringWriter();
+            var host = _cli.Host(output, output);
+            new Core.ConfigStore(host, new Core.Output(host, false)).Update(file => file.Instances[url] = new Core.StoredCredential(TestCli.Token, null, null, null, _cli.Time.Now));
+            return ValueTask.CompletedTask;
+        });
+
+        Assert.Equal(urls.Order(StringComparer.Ordinal), _cli.Credentials!["instances"]!.AsObject().Select(i => i.Key).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task With_json_the_prompt_is_one_stderr_line_and_stdout_holds_only_the_result()
     {
