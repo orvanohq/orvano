@@ -29,34 +29,47 @@ internal sealed partial class SiteLogPump(
 
     private readonly Dictionary<SiteDeploymentId, (string? Site, DateTimeOffset At)> _sites = [];
 
-    /// <summary>One drain: answers whether it was full (more may be waiting).</summary>
+    // The lines of the last drain not written yet: the executor no longer holds them, so a failed lookup leaves them here
+    // for the next drain. Never more than one drain's lines.
+    private readonly Queue<SandboxSiteLogLine> _waiting = new();
+
+    /// <summary>One drain, or the lines a failed one left: answers whether more may be waiting.</summary>
     public async Task<bool> DrainOnceAsync(CancellationToken cancellationToken)
     {
-        SandboxSiteLogs logs;
-        await using (var scope = scopes.CreateAsyncScope())
-        {
-            logs = await scope.ServiceProvider.GetRequiredService<IExecutorClient>().DrainSiteLogsAsync(cancellationToken).ConfigureAwait(false);
-        }
-
+        var more = _waiting.Count > 0;
         var now = time.GetUtcNow();
-        foreach (var drop in logs.Dropped)
+        if (!more)
         {
-            if (drop.Count > 0 && ProjectId.TryParse(drop.ProjectId, null, out var project))
+            SandboxSiteLogs logs;
+            await using (var scope = scopes.CreateAsyncScope())
             {
-                tenantLog.Write(TenantLogEntry.SiteLinesDropped(project, now, drop.Count));
+                logs = await scope.ServiceProvider.GetRequiredService<IExecutorClient>().DrainSiteLogsAsync(cancellationToken).ConfigureAwait(false);
             }
+
+            now = time.GetUtcNow();
+            foreach (var drop in logs.Dropped)
+            {
+                if (drop.Count > 0 && ProjectId.TryParse(drop.ProjectId, null, out var project))
+                {
+                    tenantLog.Write(TenantLogEntry.SiteLinesDropped(project, now, drop.Count));
+                }
+            }
+
+            foreach (var line in logs.Lines)
+            {
+                _waiting.Enqueue(line);
+            }
+
+            more = logs.Lines.Count >= SandboxSiteRequests.MaxDrainLines;
         }
 
         var unknown = 0;
-        foreach (var line in logs.Lines)
+        while (_waiting.TryPeek(out var line))
         {
-            if (!ProjectId.TryParse(line.ProjectId, null, out var projectId) || !TryParseKey(line.Key, out var deploymentId, out var production))
-            {
-                unknown++;
-                continue;
-            }
-
-            var site = await SiteOfAsync(projectId, deploymentId, now, cancellationToken).ConfigureAwait(false);
+            var known = ProjectId.TryParse(line.ProjectId, null, out var projectId);
+            known &= TryParseKey(line.Key, out var deploymentId, out var production);
+            var site = known ? await SiteOfAsync(projectId, deploymentId, now, cancellationToken).ConfigureAwait(false) : null;
+            _waiting.Dequeue();
             if (site is null)
             {
                 unknown++;
@@ -76,7 +89,7 @@ internal sealed partial class SiteLogPump(
             LogDropped(logger, unknown);
         }
 
-        return logs.Lines.Count >= SandboxSiteRequests.MaxDrainLines;
+        return more;
     }
 
     /// <summary>Parses a warm key, <c>&lt;deployment ID&gt;:&lt;production|preview&gt;</c>.</summary>

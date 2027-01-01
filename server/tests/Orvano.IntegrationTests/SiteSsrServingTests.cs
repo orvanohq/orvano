@@ -349,6 +349,37 @@ public sealed class SiteSsrServingTests(PostgresFixture postgres) : IClassFixtur
     }
 
     [Fact]
+    public async Task A_failed_lookup_keeps_the_rest_of_the_batch_for_the_next_drain()
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin, client, project, known) = await ReadyAsync(executor);
+        await using var _h = host;
+        using var _c = client;
+        var unseen = (await client.DeployAsync(admin, project, NextSource(), "shop")).GetProperty("id").GetString()!;
+        await host.RunBuildsAsync();
+        var pump = host.Services.GetRequiredService<SiteLogPump>();
+        var at = DateTimeOffset.UtcNow;
+        SandboxSiteLogLine Line(string deployment, int n) =>
+            new(at.AddMilliseconds(n), project, $"{deployment}:production", "r-0123456789ab", "stdout", $"line {n}");
+        executor.SiteLogs.Enqueue(new SandboxSiteLogs([Line(known, 0)], []));
+        await pump.DrainOnceAsync(Cancel);
+
+        // The first line's site is remembered, the second's has to be looked up while the database cannot answer.
+        executor.SiteLogs.Enqueue(new SandboxSiteLogs([Line(known, 1), Line(unseen, 2), Line(known, 3)], [new SandboxSiteLogDrop(project, 5)]));
+        executor.SiteLogs.Enqueue(new SandboxSiteLogs([Line(known, 4)], []));
+        await ExecuteAsync(owner, "ALTER TABLE sites.deployments RENAME TO deployments_away", Cancel);
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => pump.DrainOnceAsync(Cancel));
+        await ExecuteAsync(owner, "ALTER TABLE sites.deployments_away RENAME TO deployments", Cancel);
+
+        Assert.True(await pump.DrainOnceAsync(Cancel)); // what was left goes first, and more may be waiting
+        Assert.False(await pump.DrainOnceAsync(Cancel));
+        await host.FlushLogsAsync();
+        var messages = (await client.SearchLogsAsync(admin, project, "service=sites&order=asc")).Select(e => e.Text("message")!).ToList();
+        Assert.Equal(["line 0", "line 1", "line 2", "line 3", "line 4"], messages.Where(m => m.StartsWith("line ", StringComparison.Ordinal)));
+        Assert.Single(messages, "5 lines of site output dropped");
+    }
+
+    [Fact]
     public async Task An_executor_that_cannot_be_reached_leaves_the_host_running()
     {
         // CI saw a connect timeout escape the loop as a TaskCanceledException, which stopped the whole host (StopHost).
