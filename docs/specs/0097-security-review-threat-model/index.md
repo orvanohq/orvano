@@ -193,6 +193,7 @@ Filled in by `/develop`, one row per confirmed finding. A finding not yet fixed 
 | SR-25 | High | B5, B7 | An agent token without `admin` could give a user a label, a principal in table and bucket rules, on create or update, so a person signing in as a user whose email the agent chose held rule privileges the token never had, after the token ended. Found by the fresh model review. Now an agent without `admin` may remove labels but never add one (`agent.approval_required`) | `Users/UserEndpoints.cs`, `Users/Admin/UserAdmin.cs` | fixed | `AgentEndUserCredentialTests.An_agent_without_admin_never_gives_a_user_a_label_but_may_remove_one`, red before fix |
 | SR-26 | Low | B5, B7 | An agent without `admin` could create a user in a project whose sign up is off. Now it waits for a person (`agent.approval_required`, spec 0101) | `Users/UserEndpoints.cs` | fixed | `AgentEndUserCredentialTests.An_agent_without_admin_creates_no_user_while_sign_ups_are_closed`, red before fix |
 | SR-27 | Medium | B11 | The invariant: the executor reads only a bounded part of what a container answers. A readiness check now reads the status and headers, then ends the connection (added 2026-12-31) | `Sandbox/RunInvoker.cs`, `Sandbox/SiteInvoker.cs` | fixed | `ReadyCheckTests.A_start_reads_only_the_head_of_the_readiness_answer_and_ends_the_connection`, `ReadyCheckTests.The_probe_after_a_head_timeout_reads_only_the_head_and_keeps_an_instance_that_answers`, red before fix |
+| SR-28 | Low | B3, B4, B7, B13 | The invariant: a limit counted per window in memory holds for its whole window, whatever else runs at the same moment. Now a request from an earlier window counts in the current one, and clearing old counts removes only the ones it read (added 2026-12-31) | `Api/Access/RejectionLimiter.cs`, `CliLogins/CliSessions.cs`, `OAuth/ClientMetadataFetcher.cs`, `Domains/DomainEndpoints.cs`, `Serving/SiteNoticeGate.cs` | fixed | `LimitWindowTests.A_refusal_from_an_earlier_window_never_resets_the_current_count`, `LimitWindowTests.Clearing_old_fetch_counts_keeps_one_that_just_started_again`, `LimitWindowTests.A_domain_check_from_an_earlier_minute_never_resets_the_current_count`, red before fix |
 
 ## Build plan
 
@@ -244,6 +245,7 @@ Tracer Bullet: the model first (it is the yardstick), then one review and fix pa
 - [x] SR-24: no known advisory in any dependency.
 - [x] SR-26: an agent never lets in a person the project's own sign up rules would refuse.
 - [x] SR-27: what a container answers never costs the executor more than a fixed amount of memory.
+- [x] SR-28: a limit per window holds for its whole window.
 
 ## Rationale
 

@@ -509,8 +509,9 @@ internal sealed class VerifyRate
             _windows.Clear();
         }
 
-        var window = _windows.AddOrUpdate(project, _ => new Window(minute, 1), (_, w) => w.Start == minute ? w with { Count = w.Count + 1 } : new Window(minute, 1));
-        wait = minute.AddMinutes(1) - now;
+        // A call that read the clock before the minute turned counts in the current window and never brings the old one back.
+        var window = _windows.AddOrUpdate(project, _ => new Window(minute, 1), (_, w) => w.Start >= minute ? w with { Count = w.Count + 1 } : new Window(minute, 1));
+        wait = window.Start.AddMinutes(1) - now;
         return window.Count <= max;
     }
 

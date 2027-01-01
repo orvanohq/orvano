@@ -31,32 +31,47 @@ internal sealed class SiteNoticeGate(ITenantLog tenantLog, TimeProvider time)
         {
             foreach (var (key, value) in _sites)
             {
-                if (now - value.LastSent > Window)
+                // Checked and removed under its lock, so a site that is writing its notice stays.
+                lock (value)
                 {
-                    _sites.TryRemove(key, out _);
+                    if (now - value.LastSent > Window)
+                    {
+                        value.Removed = true;
+                        _sites.TryRemove(new KeyValuePair<SiteId, Pending>(key, value));
+                    }
                 }
             }
         }
 
-        var pending = _sites.GetOrAdd(siteId, _ => new Pending());
         TenantLogEntry? entry = null;
-        lock (pending)
+        while (true)
         {
-            pending.Cookies += cookies;
-            foreach (var name in names)
+            var pending = _sites.GetOrAdd(siteId, _ => new Pending());
+            lock (pending)
             {
-                if (pending.Names.Count < MaxNames)
+                if (pending.Removed)
                 {
-                    pending.Names.Add(name);
+                    continue;
                 }
-            }
 
-            if (now - pending.LastSent >= Window)
-            {
-                entry = TenantLogEntry.SiteServingNotice(projectId, now, site, pending.Cookies, [.. pending.Names]);
-                pending.LastSent = now;
-                pending.Cookies = 0;
-                pending.Names.Clear();
+                pending.Cookies += cookies;
+                foreach (var name in names)
+                {
+                    if (pending.Names.Count < MaxNames)
+                    {
+                        pending.Names.Add(name);
+                    }
+                }
+
+                if (now - pending.LastSent >= Window)
+                {
+                    entry = TenantLogEntry.SiteServingNotice(projectId, now, site, pending.Cookies, [.. pending.Names]);
+                    pending.LastSent = now;
+                    pending.Cookies = 0;
+                    pending.Names.Clear();
+                }
+
+                break;
             }
         }
 
@@ -68,6 +83,9 @@ internal sealed class SiteNoticeGate(ITenantLog tenantLog, TimeProvider time)
 
     private sealed class Pending
     {
+        /// <summary>Taken out of the map; whoever still holds it gets the site's new one.</summary>
+        public bool Removed { get; set; }
+
         public DateTimeOffset LastSent { get; set; } = DateTimeOffset.MinValue;
 
         public long Cookies { get; set; }

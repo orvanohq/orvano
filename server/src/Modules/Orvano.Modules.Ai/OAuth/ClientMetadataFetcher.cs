@@ -323,7 +323,8 @@ internal sealed class AddressWindowCounter(TimeProvider time, TimeSpan window)
             {
                 if (now - v.Start >= window)
                 {
-                    _windows.TryRemove(k, out _);
+                    // Only the count read above: another request may have started a new one since.
+                    _windows.TryRemove(new KeyValuePair<IPAddress, (DateTimeOffset Start, int Count)>(k, v));
                 }
             }
 
