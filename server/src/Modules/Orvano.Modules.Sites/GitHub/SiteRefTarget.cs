@@ -122,7 +122,7 @@ internal sealed partial class SiteRefTarget(
 /// <summary>
 /// <c>sites.pull_request</c> (spec 0087, AC-9): applies one pull request event to the site's alias for that number under
 /// the site row lock, in <c>updated_at</c> order: opens (makes, or clears <c>closed_at</c>) and points it at the head
-/// branch's newest ready preview, or closes it; queues a deploy of the head commit when an opened pull request has none,
+/// branch's newest ready preview, or closes it; queues a deploy of the head commit when the pull request needs one,
 /// and the comment update.
 /// </summary>
 internal sealed class PullRequestJob(
@@ -223,8 +223,9 @@ internal sealed class PullRequestJob(
 
         var production = e.HeadBranch == link.ProductionBranch;
         var ready = production ? null : await DeploymentStore.FindFirstAsync(connection, raw,
-            "WHERE d.site_id = $1 AND d.git_branch = $2 AND d.git_target = 'preview' AND d.status = 'ready' ORDER BY d.git_pushed_at DESC, d.created_at DESC, d.id DESC LIMIT 1",
-            cancellationToken, SitesSql.Uuid(site.Id.Value), SitesSql.Text(e.HeadBranch)).ConfigureAwait(false);
+            "WHERE d.site_id = $1 AND d.git_branch = $2 AND d.git_repository_id = $3 AND d.git_target = 'preview' AND d.status = 'ready' "
+            + "ORDER BY d.git_pushed_at DESC, d.created_at DESC, d.id DESC LIMIT 1",
+            cancellationToken, SitesSql.Uuid(site.Id.Value), SitesSql.Text(e.HeadBranch), SitesSql.Long(link.RepositoryId)).ConfigureAwait(false);
         if (alias is null)
         {
             var created = new AliasRow(site.Id, AliasLabels.ForPullRequest(e.Number), site.ProjectId, AliasRow.PullRequestKind, e.HeadBranch, e.Number, ready?.Id,
@@ -248,7 +249,7 @@ internal sealed class PullRequestJob(
             await aliases.WriteAsync(connection, raw, SiteAliasChanged.Updated, organizationId, site.Name, alias, opened, now, cancellationToken).ConfigureAwait(false);
         }
 
-        if (e.Action is "opened" or "reopened" && !production
+        if (e.Action is "opened" or "reopened" or "synchronize" && !production
             && await NeedsDeployAsync(connection, raw, site, link, e, cancellationToken).ConfigureAwait(false))
         {
             await queue.EnqueueAsync(connection, raw, SitesJobs.DeployPush,
@@ -263,20 +264,21 @@ internal sealed class PullRequestJob(
     }
 
     /// <summary>
-    /// Whether an opened pull request needs a deploy of its head commit (AC-9): none of the head commit but a failed one,
-    /// and either previews only for pull requests or no GitHub deployment of the head branch at all.
+    /// Whether a pull request needs a deploy of its head commit (AC-9): the linked repository has none of the head commit but
+    /// a failed one, and either previews are only for pull requests or it has no deployment of the head branch at all. For
+    /// <c>synchronize</c> only the last counts: the push that caused it deploys the branch, unless it came before the alias.
     /// </summary>
     private static async Task<bool> NeedsDeployAsync(NpgsqlConnection connection, NpgsqlTransaction raw, SiteRow site, SiteLinkRow link, SitePullRequestEvent e,
         CancellationToken cancellationToken)
     {
         await using var command = SitesSql.Command("""
-            SELECT EXISTS (SELECT 1 FROM sites.deployments WHERE site_id = $1 AND git_branch = $2 AND git_commit = $3 AND status <> 'failed'),
-                   EXISTS (SELECT 1 FROM sites.deployments WHERE site_id = $1 AND git_branch = $2)
-            """, connection, raw, SitesSql.Uuid(site.Id.Value), SitesSql.Text(e.HeadBranch), SitesSql.Text(e.HeadCommit));
+            SELECT EXISTS (SELECT 1 FROM sites.deployments WHERE site_id = $1 AND git_branch = $2 AND git_repository_id = $4 AND git_commit = $3 AND status <> 'failed'),
+                   EXISTS (SELECT 1 FROM sites.deployments WHERE site_id = $1 AND git_branch = $2 AND git_repository_id = $4)
+            """, connection, raw, SitesSql.Uuid(site.Id.Value), SitesSql.Text(e.HeadBranch), SitesSql.Text(e.HeadCommit), SitesSql.Long(link.RepositoryId));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
         var (hasCommit, hasAny) = (reader.GetBoolean(0), reader.GetBoolean(1));
-        return !hasCommit && (link.Previews == SitePreviews.PullRequests || !hasAny);
+        return !hasCommit && (!hasAny || (link.Previews == SitePreviews.PullRequests && e.Action != "synchronize"));
     }
 }
 

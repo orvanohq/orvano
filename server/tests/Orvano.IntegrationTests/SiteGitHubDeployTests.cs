@@ -520,6 +520,127 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         Assert.Single(await DeploymentsAsync(world));
     }
 
+    private static async Task LinkAsync(World world, object link) =>
+        await JsonAsync(await world.Client.SendAsync(Sites(HttpMethod.Post, "/blog/github", world.Admin, world.Project, link), Cancel), HttpStatusCode.OK, Cancel);
+
+    private static async Task DeployNowAsync(World world)
+    {
+        await JsonAsync(await world.Client.SendAsync(Sites(HttpMethod.Post, "/blog/github/deploy", world.Admin, world.Project, new { }), Cancel), HttpStatusCode.OK, Cancel);
+        await RunAsync(world);
+    }
+
+    // covers: AC-6 (duplicate_commit after a link change), AC-14
+    [Fact]
+    public async Task A_branch_that_becomes_production_deploys_the_commit_its_preview_already_has()
+    {
+        await using var world = await StartAsync(DefaultLink);
+        await PushAsync(world, "release", "release v1");
+        Assert.Equal(HttpStatusCode.NotFound, (await world.Client.SiteTextAsync("blog")).Status);
+
+        await LinkAsync(world, new { repository = Repo, production_branch = "release", folder = "site" });
+        await DeployNowAsync(world);
+
+        Assert.Equal((HttpStatusCode.OK, "<p>release v1</p>"), await world.Client.SiteTextAsync("blog"));
+        Assert.Equal(2, (await DeploymentsAsync(world)).Length);
+
+        // The link did not change since, so the same commit again is a duplicate.
+        await DeployNowAsync(world);
+        Assert.Equal(2, (await DeploymentsAsync(world)).Length);
+    }
+
+    // covers: AC-6 (duplicate_commit after a link change), AC-14
+    [Fact]
+    public async Task A_changed_folder_deploys_the_same_commit_again()
+    {
+        await using var world = await StartAsync(DefaultLink);
+        await PushAsync(world, "main", "whole site");
+
+        await LinkAsync(world, new { repository = Repo, production_branch = "main", folder = "site/about" });
+        await DeployNowAsync(world);
+
+        Assert.Equal((HttpStatusCode.OK, "<p>about</p>"), await world.Client.SiteTextAsync("blog"));
+    }
+
+    // covers: AC-6 (the folder read again before the insert)
+    [Fact]
+    public async Task A_folder_changed_during_the_download_is_the_one_that_deploys()
+    {
+        await using var world = await StartAsync(DefaultLink);
+        github.Stub.OnArchive = async () =>
+        {
+            github.Stub.OnArchive = null;
+            await LinkAsync(world, new { repository = Repo, production_branch = "main", folder = "site/about" });
+        };
+        await PushAsync(world, "main", "old folder");
+        Assert.Empty(await DeploymentsAsync(world));
+
+        await HoldJobsAsync(world, "sites.deploy_push", "main", hold: false);
+        await RunAsync(world);
+
+        Assert.Single(await DeploymentsAsync(world));
+        Assert.Equal((HttpStatusCode.OK, "<p>about</p>"), await world.Client.SiteTextAsync("blog"));
+    }
+
+    // covers: AC-9 (a push that lands between the opened event and its job)
+    [Fact]
+    public async Task A_push_right_after_the_pull_request_opened_still_gets_its_preview()
+    {
+        await using var world = await StartAsync(new { repository = Repo, production_branch = "main", folder = "site", previews = "pull_requests" });
+        var now = DateTimeOffset.UtcNow;
+        var first = GitHubStub.NewCommit();
+        world.Repository.Branches["topic"] = first;
+        world.Repository.Archives[first] = Source(first, "first");
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "opened", 12, "topic", first, now.AddSeconds(-5)));
+
+        // No alias yet, so the push itself deploys nothing; the opened event's own deploy finds the branch moved on.
+        var second = await DeliverPushAsync(world, "topic", "second");
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "synchronize", 12, "topic", second, now));
+        await RunAsync(world);
+        await RunAsync(world);
+
+        Assert.Equal((HttpStatusCode.OK, "<p>second</p>"), await world.Client.SiteTextAsync("pr-12--blog"));
+        Assert.Equal(second, Assert.Single(await DeploymentsAsync(world)).GetProperty("git").GetProperty("commit").GetString());
+
+        // A later commit is the push's to judge: one that leaves the folder alone deploys nothing, through the event neither.
+        var third = GitHubStub.NewCommit();
+        world.Repository.Branches["topic"] = third;
+        world.Repository.Archives[third] = Source(third, "third");
+        await DeliverAsync(world, "push", GitHubStub.PushBody(world.Repository, "topic", third, ["README.md"]));
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "synchronize", 12, "topic", third, now.AddSeconds(5)));
+        await RunAsync(world);
+        await RunAsync(world);
+        Assert.Single(await DeploymentsAsync(world));
+    }
+
+    // covers: AC-9, AC-11 (only the linked repository's deployments count)
+    [Fact]
+    public async Task A_pull_request_of_a_newly_linked_repository_never_shows_the_old_ones_preview()
+    {
+        await using var world = await StartAsync(DefaultLink);
+        await PushAsync(world, "feature", "old repository");
+        var commit = GitHubStub.NewCommit();
+        var other = github.Stub.AddRepository("acme/other", 9102, Installation, "main", commit, Source(commit, "other main"));
+        await LinkAsync(world, new { repository = "acme/other", production_branch = "main", folder = "site" });
+        var head = GitHubStub.NewCommit();
+        other.Branches["feature"] = head;
+        other.Archives[head] = Source(head, "new repository");
+
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(other, "opened", 7, "feature", head));
+        await world.Host.RunDueJobsAsync();
+        await HoldJobsAsync(world, "sites.deploy_push", "feature");
+        await world.Host.RunDueJobsAsync();
+
+        // Before the new repository's own first deployment there is nothing to serve, and the comment says so.
+        Assert.Equal(HttpStatusCode.NotFound, (await world.Client.SiteTextAsync("pr-7--blog")).Status);
+        Assert.Contains("Waiting", Assert.Single(github.Stub.Comments.Values).Body, StringComparison.Ordinal);
+
+        await HoldJobsAsync(world, "sites.deploy_push", "feature", hold: false);
+        await RunAsync(world);
+
+        Assert.Equal((HttpStatusCode.OK, "<p>new repository</p>"), await world.Client.SiteTextAsync("pr-7--blog"));
+        Assert.Contains(head[..7], Assert.Single(github.Stub.Comments.Values).Body, StringComparison.Ordinal);
+    }
+
     // covers: AC-6 (the preview share of the deployment cap, limit_reached)
     [Fact]
     public async Task Previews_stop_at_ninety_percent_of_the_cap_and_leave_production_its_room()
