@@ -12,6 +12,10 @@ public interface IOutboundDns
 /// <summary>The system resolver. It may read <c>/etc/hosts</c> and search domains, which is safe: the guard checks the answer.</summary>
 public sealed class SystemOutboundDns : IOutboundDns
 {
+    /// <summary>The lookup itself, a seam for the tests.</summary>
+    internal Func<string, CancellationToken, Task<IPAddress[]>> Lookup { get; init; } = Dns.GetHostAddressesAsync;
+
+    // On Linux a lookup that has started does not look at its token, so the wait does.
     /// <inheritdoc />
-    public Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken) => Dns.GetHostAddressesAsync(host, cancellationToken);
+    public Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken) => Lookup(host, cancellationToken).WaitAsync(cancellationToken);
 }
