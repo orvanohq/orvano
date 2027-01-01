@@ -2,6 +2,7 @@
 // retry and resume rules. The tus requests go through `createTusSender`, never through the `Transport` seam.
 
 import {
+  isUserChanged,
   maxRetryAfterSeconds,
   sleep,
   type TusAnswer,
@@ -162,6 +163,8 @@ export async function resumableUpload<F>(
   const chunk = chunkSizeOf(options);
   const wait = deps.wait ?? sleep;
   const operation = (name: string) => `${deps.prefix}.${name}`;
+  // Every request carries it, so all of them go out as the user who started the upload.
+  const upload = {};
 
   // A chunk may take the client's timeout or its size at 32 KiB per second, whichever is longer; the last one adds
   // the file's size at 50 MiB per second for the finish's hash.
@@ -196,6 +199,7 @@ export async function resumableUpload<F>(
       method: "POST",
       path: deps.uploadsPath,
       project: deps.project,
+      upload,
       headers: {
         "Upload-Length": String(total),
         "Upload-Metadata": uploadMetadata({
@@ -227,6 +231,7 @@ export async function resumableUpload<F>(
       method: "HEAD",
       path: location,
       project: deps.project,
+      upload,
       headers: {},
       timeout: deps.timeout,
       signal,
@@ -265,12 +270,14 @@ export async function resumableUpload<F>(
   let restarted = false;
   while (!finished) {
     const end = Math.min(total, offset + chunk);
+    let failed: unknown;
     try {
       const answer = await deps.send({
         operation: operation("append"),
         method: "PATCH",
         path: location,
         project: deps.project,
+        upload,
         headers: { "Upload-Offset": String(offset) },
         body: file.slice(offset, end),
         timeout: chunkTimeout(end - offset, end === total),
@@ -301,6 +308,7 @@ export async function resumableUpload<F>(
       if (retryAfter !== null && retryAfter > maxRetryAfterSeconds) {
         throw error;
       }
+      failed = error;
       await wait(
         Math.max(resumeWaits[attempt] ?? 20, retryAfter ?? 0) * 1000,
         signal,
@@ -316,6 +324,9 @@ export async function resumableUpload<F>(
         found.headers.get("Orvano-File-Id") !== null || offset === total;
     } catch (error) {
       signal?.throwIfAborted();
+      if (isUserChanged(error)) {
+        throw failed;
+      }
       if (
         error instanceof OrvanoApiError &&
         error.status === 404 &&
@@ -334,8 +345,8 @@ export async function resumableUpload<F>(
   }
 
   const uploadId = location.slice(location.lastIndexOf("/") + 1);
-  const upload = await deps.get(uploadId, signal);
-  if (upload.file === null) {
+  const done = await deps.get(uploadId, signal);
+  if (done.file === null) {
     throw new OrvanoError(
       "The upload finished, but its file was deleted before it could be read.",
     );
@@ -343,7 +354,7 @@ export async function resumableUpload<F>(
   if (offset !== total) {
     options?.onProgress?.({ sent: total, total });
   }
-  return upload.file;
+  return done.file;
 }
 
 /** The resumable options, added to whatever options a generated `upload` takes (spec 0045). */

@@ -619,3 +619,363 @@ test("dispose removes every onChange listener", async () => {
   await client.auth.signInWithPassword(signIn);
   assert.equal(events.length, 0);
 });
+
+// ---- One call, one user
+
+const signInAs = (name: string) =>
+  tokens({ user: `usr_${name}`, session: `uss_${name}` });
+
+/** A promise and the function that settles it. */
+function gate<T>() {
+  let open!: (value: T) => void;
+  const wait = new Promise<T>((resolve) => (open = resolve));
+  return { wait, open };
+}
+
+const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
+
+for (const [status, code] of [
+  [503, "server.unavailable"],
+  [401, "auth.token_expired"],
+  [401, "auth.session_ended"],
+] as const) {
+  test(`a call answered ${code} after another user signed in is not sent again`, async () => {
+    const answer = gate<Response>();
+    const { client, fake, events } = setup(
+      json(200, signInAs("a")),
+      () => answer.wait,
+      json(200, signInAs("b")),
+      json(201, { id: "row_1" }),
+    );
+    await client.auth.signInWithPassword(signIn);
+    const insert = client.db.from("notes").insert({ title: "from a" });
+    const failed = assert.rejects(Promise.resolve(insert), (e: unknown) =>
+      isOrvanoError(e, code),
+    );
+    await pause();
+    await client.auth.signInWithPassword(signIn);
+    answer.open(problem(status, code, {}, { "Retry-After": "0" }));
+    await failed;
+    assert.equal(fake.requests.length, 3);
+    // The late answer was about the first user's session: the second user stays signed in.
+    assert.equal((await client.session.get())?.user.id, "usr_b");
+    assert.deepEqual(
+      events.map((e) => e.type),
+      ["signed_in", "signed_in"],
+    );
+  });
+}
+
+test("a call is not sent again after a sign out, nor as the user who signs in after a guest's", async () => {
+  for (const first of ["a", null]) {
+    const answer = gate<Response>();
+    const { client, fake } = setup(
+      ...(first === null ? [] : [json(200, signInAs(first))]),
+      () => answer.wait,
+      json(200, signInAs("b")),
+      json(201, { id: "row_1" }),
+    );
+    if (first !== null) {
+      await client.auth.signInWithPassword(signIn);
+    }
+    const insert = client.db.from("notes").insert({ title: "one" });
+    const failed = assert.rejects(Promise.resolve(insert), (e: unknown) =>
+      isOrvanoError(e, "server.unavailable"),
+    );
+    await pause();
+    if (first === null) {
+      await client.auth.signInWithPassword(signIn);
+    } else {
+      await client.session.clear();
+    }
+    const sent = fake.requests.length;
+    answer.open(problem(503, "server.unavailable", {}, { "Retry-After": "0" }));
+    await failed;
+    assert.equal(fake.requests.length, sent);
+  }
+});
+
+test("a call waiting on a refresh is not sent as a user who signs in meanwhile", async () => {
+  const refreshed = gate<Response>();
+  const { client, store, fake } = setup(
+    () => refreshed.wait,
+    json(200, signInAs("b")),
+    json(201, { id: "row_1" }),
+  );
+  seed(store, 1000, signInAs("a"));
+  const insert = client.db.from("notes").insert({ title: "from a" });
+  const failed = assert.rejects(Promise.resolve(insert), {
+    name: "OrvanoError",
+    code: "sdk.user_changed",
+  });
+  await pause();
+  await client.auth.signInWithPassword(signIn);
+  refreshed.open(json(200, signInAs("a")));
+  await failed;
+  assert.equal(fake.requests.length, 2);
+  assert.equal((await client.session.get())?.user.id, "usr_b");
+});
+
+test("a call is sent again with a new session of the same user", async () => {
+  const answer = gate<Response>();
+  const again = tokens({ user: "usr_a", session: "uss_a2" });
+  const { client, fake } = setup(
+    json(200, signInAs("a")),
+    () => answer.wait,
+    json(200, again),
+    json(201, { id: "row_1", title: "from a" }),
+  );
+  await client.auth.signInWithPassword(signIn);
+  const insert = client.db.from("notes").insert({ title: "from a" });
+  const done = Promise.resolve(insert);
+  await pause();
+  await client.auth.signInWithPassword(signIn);
+  answer.open(problem(401, "auth.session_ended"));
+  await done;
+  assert.equal(
+    fake.requests[3]!.headers["authorization"],
+    `Bearer ${again.access_token as string}`,
+  );
+});
+
+test("a late end_session answer leaves the user who signed in after it", async () => {
+  for (const end of ["endSession", "endSessions"] as const) {
+    const answer = gate<Response>();
+    const { client, store } = setup(
+      json(200, signInAs("a")),
+      () => answer.wait,
+      json(200, signInAs("b")),
+    );
+    await client.auth.signInWithPassword(signIn);
+    const ended = client.auth[end]();
+    await pause();
+    await client.auth.signInWithPassword(signIn);
+    answer.open(new Response(null, { status: 204 }));
+    await ended;
+    assert.equal((await client.session.get())?.user.id, "usr_b");
+    assert.equal((stored(store)?.user as { id: string }).id, "usr_b");
+  }
+});
+
+// ---- A store that takes its time
+
+/** A store each of whose methods takes `ms`. */
+function slowStore(ms = 5) {
+  const items = new Map<string, string>();
+  const later = async <T>(work: () => T): Promise<T> => {
+    await pause(ms);
+    return work();
+  };
+  return {
+    items,
+    getItem: (k: string) => later(() => items.get(k) ?? null),
+    setItem: (k: string, v: string) => later(() => void items.set(k, v)),
+    removeItem: (k: string) => later(() => void items.delete(k)),
+  };
+}
+
+test("clear() while a refresh or a sign in is being stored leaves no session", async () => {
+  for (const seconds of [null, 30]) {
+    const storage = slowStore();
+    const answer = gate<Response>();
+    const fake = new FakeFetch(
+      ...(seconds === null
+        ? []
+        : [json(200, tokens({ user: "usr_a", expiresIn: seconds }))]),
+      () => answer.wait,
+    );
+    const client = createClient({ url, project, fetch: fake.fetch, storage });
+    const events: string[] = [];
+    client.session.onChange((e) => events.push(e.type));
+    await client.session.get();
+    if (seconds !== null) {
+      await client.auth.signInWithPassword(signIn);
+    }
+    const pending =
+      seconds === null
+        ? client.auth.signInWithPassword(signIn)
+        : client.session.getAccessToken();
+    await pause(20);
+    answer.open(json(200, signInAs("a")));
+    await pause(2);
+    await client.session.clear();
+    await pending;
+    await pause(20);
+    assert.equal(await client.session.getAccessToken(), null);
+    assert.equal(await client.session.get(), null);
+    assert.equal(storage.items.size, 0);
+    assert.deepEqual(
+      events,
+      seconds === null ? [] : ["signed_in", "signed_out"],
+    );
+  }
+});
+
+/** A store whose reads, once `hold` is set, answer what they found only when it opens. */
+function heldReads() {
+  const items = new Map<string, string>();
+  return {
+    items,
+    hold: null as Promise<unknown> | null,
+    async getItem(k: string) {
+      const found = items.get(k) ?? null;
+      await this.hold;
+      return found;
+    },
+    setItem: (k: string, v: string) => void items.set(k, v),
+    removeItem: (k: string) => void items.delete(k),
+  };
+}
+
+test("clear() while a refresh reads the store adopts nothing", async () => {
+  const storage = heldReads();
+  const fake = new FakeFetch(
+    json(200, tokens({ user: "usr_a", session: "uss_a", expiresIn: 30 })),
+  );
+  const client = createClient({ url, project, fetch: fake.fetch, storage });
+  await client.auth.signInWithPassword(signIn);
+  const other = new TestStore();
+  seed(other, 600_000, signInAs("b"));
+  storage.items.set(key, other.items.get(key)!);
+  const reading = gate<undefined>();
+  storage.hold = reading.wait;
+  const pending = client.session.getAccessToken();
+  await pause();
+  await client.session.clear();
+  reading.open(undefined);
+  assert.equal(await pending, null);
+  assert.equal(await client.session.get(), null);
+});
+
+test("clear() while a refresh waits for the cross tab lock adopts nothing", async () => {
+  const other = new TestStore();
+  seed(other, 600_000, signInAs("b"));
+  const store = new TestStore();
+  seed(store, 1000, signInAs("a"));
+  const client = createClient({
+    url,
+    project,
+    fetch: new FakeFetch().fetch,
+    storage: {
+      getItem: (k) => store.getItem(k),
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    },
+  });
+  await client.session.get();
+  const held = gate<undefined>();
+  const lock = navigator.locks.request(
+    `orvano.refresh.${project}`,
+    () => held.wait,
+  );
+  await pause();
+  const pending = client.session.getAccessToken();
+  await client.session.clear();
+  store.items.set(key, other.items.get(key)!);
+  held.open(undefined);
+  await lock;
+  assert.equal(await pending, null);
+  assert.equal(await client.session.get(), null);
+});
+
+test("a sign in while an ended session is looked up in the store stays", async () => {
+  const storage = heldReads();
+  const reading = gate<undefined>();
+  const fake = new FakeFetch(
+    json(200, signInAs("a")),
+    () => {
+      storage.hold = reading.wait;
+      return problem(401, "auth.session_ended");
+    },
+    json(200, signInAs("b")),
+  );
+  const client = createClient({ url, project, fetch: fake.fetch, storage });
+  await client.auth.signInWithPassword(signIn);
+  const failed = assert.rejects(client.auth.getSession(), (e: unknown) =>
+    isOrvanoError(e, "auth.session_ended"),
+  );
+  await pause();
+  await client.auth.signInWithPassword(signIn);
+  reading.open(undefined);
+  await failed;
+  assert.equal((await client.session.get())?.user.id, "usr_b");
+  assert.match(storage.items.get(key) ?? "", /usr_b/);
+});
+
+test("two sign ins at once leave the same session in memory and in the store", async () => {
+  const storage = slowStore();
+  const fake = new FakeFetch(
+    json(200, signInAs("a")),
+    json(200, signInAs("b")),
+  );
+  const client = createClient({ url, project, fetch: fake.fetch, storage });
+  await client.session.get();
+  await Promise.all([
+    client.auth.signInWithPassword(signIn),
+    client.auth.signInWithPassword(signIn),
+  ]);
+  const held = (await client.session.get())?.user.id;
+  assert.ok(held !== undefined);
+  assert.match(storage.items.get(key) ?? "", new RegExp(held));
+});
+
+test("a session read answered while a refresh runs does not drop the new tokens", async () => {
+  const read = gate<Response>();
+  const refreshed = gate<Response>();
+  const fresh = tokens();
+  const { client, store } = setup(
+    () => read.wait,
+    problem(401, "auth.token_expired"),
+    () => refreshed.wait,
+    new Response(null, { status: 204 }),
+  );
+  const old = seed(store, 600_000);
+  const reading = client.auth.getSession();
+  await pause();
+  const sending = client.auth.sendEmailVerification({
+    redirect_url: "https://app.test/verified",
+  });
+  await pause();
+  read.open(json(200, { session: old.session, user: old.user }));
+  await reading;
+  refreshed.open(json(200, fresh));
+  await sending;
+  assert.equal(stored(store)!.refresh_token, fresh.refresh_token);
+});
+
+// ---- A store that fails to write
+
+test("after a failed write a refresh sends the newer token, not the stored one", async () => {
+  const first = tokens({ expiresIn: 30 });
+  const second = tokens({ expiresIn: 30 });
+  const { client, store, fake } = setup(
+    json(200, first),
+    json(200, second),
+    json(200, tokens()),
+  );
+  await client.auth.signInWithPassword(signIn);
+  store.failWrites = true;
+  await client.session.getAccessToken();
+  store.failWrites = false;
+  await client.session.getAccessToken();
+  assert.deepEqual(fake.requests[2]!.body, {
+    refresh_token: second.refresh_token,
+  });
+});
+
+test("a user whose sign in could not be stored is not replaced by the stored one", async () => {
+  const { client, store, events } = setup(
+    json(200, signInAs("a")),
+    json(200, tokens({ user: "usr_b", session: "uss_b", expiresIn: 30 })),
+    json(200, signInAs("b")),
+  );
+  await client.auth.signInWithPassword(signIn);
+  store.failWrites = true;
+  await client.auth.signInWithPassword(signIn);
+  await client.session.getAccessToken();
+  assert.equal((await client.session.get())?.user.id, "usr_b");
+  assert.deepEqual(
+    events.map((e) => e.type),
+    ["signed_in", "signed_in", "refreshed"],
+  );
+});

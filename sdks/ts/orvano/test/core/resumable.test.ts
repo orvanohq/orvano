@@ -17,6 +17,7 @@ import {
   json,
   problem,
   project,
+  tokens,
   url,
   type SeenRequest,
 } from "./fake-fetch.ts";
@@ -470,4 +471,39 @@ test("only network errors, 5xx but 501, offset mismatches, 423 and 429 resume", 
   assert.ok(!isResumable(api(409, "storage.upload_finished")));
   assert.ok(!isResumable(api(413)));
   assert.ok(!isResumable(api(404)));
+});
+
+test("an upload stays with the user who started it", async () => {
+  const size = chunkSize * 2;
+  const signIn = { email: "a@example.com", password: "correct horse battery" };
+  for (const failing of [true, false]) {
+    const fake = new FakeFetch(json(200, tokens({ user: "usr_a" })));
+    const client = createClient({
+      url,
+      project,
+      fetch: fake.fetch,
+      storage: null,
+    });
+    await client.auth.signInWithPassword(signIn);
+    fake.push(created(), async () => {
+      // Another user signs in while the first chunk is on its way.
+      fake.push(json(200, tokens({ user: "usr_b" })));
+      await client.auth.signInWithPassword(signIn);
+      return failing ? problem(503, "storage.unavailable") : at(chunkSize);
+    });
+    await assert.rejects(
+      client.file.upload(
+        "photos",
+        { file: blob(size) },
+        { resumable: "always", chunkSize },
+      ),
+      failing
+        ? { name: "OrvanoApiError", code: "storage.unavailable" }
+        : { name: "OrvanoError", code: "sdk.user_changed" },
+    );
+    assert.deepEqual(
+      fake.requests.map((r) => r.method),
+      ["POST", "POST", "PATCH", "POST"],
+    );
+  }
 });

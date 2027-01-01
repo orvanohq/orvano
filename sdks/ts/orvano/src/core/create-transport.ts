@@ -3,6 +3,7 @@
 
 import {
   OrvanoApiError,
+  OrvanoError,
   OrvanoNetworkError,
   type FieldProblem,
 } from "./errors.ts";
@@ -43,6 +44,32 @@ export interface Credential {
   recover?(error: OrvanoApiError, call: ApiCall): Promise<boolean>;
   /** Sees every `2xx` body of a call that is not a dry run, before the caller does. */
   observe?(call: ApiCall, body: unknown): void | Promise<void>;
+}
+
+const userChangedCode = "sdk.user_changed";
+
+/**
+ * What a credential's `headers` throws when the user who started a call is no longer the one signed in. The call then
+ * fails with the answer it already had, or with this error when it was never sent.
+ */
+export function userChanged(operation: string): OrvanoError {
+  return new OrvanoError(
+    `The signed in user changed before ${operation} was sent, so it was not sent.`,
+    { code: userChangedCode },
+  );
+}
+
+/** Whether `error` is the one `userChanged` makes. */
+export function isUserChanged(error: unknown): boolean {
+  return error instanceof OrvanoError && error.code === userChangedCode;
+}
+
+/** The upload each tus request belongs to. */
+const uploads = new WeakMap<ApiCall, object>();
+
+/** What `call` is a part of: its upload for a tus request, else the call itself. One user sends all of it. */
+export function workOf(call: ApiCall): object {
+  return uploads.get(call) ?? call;
 }
 
 /** The options of `createTransport`. */
@@ -143,6 +170,7 @@ async function send<T>(
   const strict = call.secretResponse && !call.dryRun;
 
   let recovered = false;
+  let failed: OrvanoApiError | OrvanoNetworkError | undefined;
   for (let attempt = 1; ; attempt++) {
     const headers: Record<string, string> = {
       ...call.headers,
@@ -161,9 +189,11 @@ async function send<T>(
     }
     if (settings.credential !== undefined) {
       // A shared refresh may be behind these headers: the caller's abort ends the wait, not the refresh.
-      const added = await untilAborted(
-        Promise.resolve(settings.credential.headers(call)),
+      const added = await credentialHeaders(
+        settings.credential,
+        call,
         signal,
+        failed,
       );
       for (const [name, value] of Object.entries(added)) {
         if (value !== undefined) {
@@ -181,6 +211,7 @@ async function send<T>(
     }
 
     const error = outcome.error;
+    failed = error;
     if (
       error instanceof OrvanoApiError &&
       error.status === 401 &&
@@ -211,6 +242,23 @@ async function send<T>(
       retryAfter !== null ? retryAfter * 1000 : backoff(attempt),
       signal,
     );
+  }
+}
+
+/** The credential's headers. When the user changed since an attempt that `failed`, throws what that one answered. */
+async function credentialHeaders(
+  credential: Credential,
+  call: ApiCall,
+  signal: AbortSignal | undefined,
+  failed: OrvanoApiError | OrvanoNetworkError | undefined,
+): Promise<CredentialHeaders> {
+  try {
+    return await untilAborted(
+      Promise.resolve(credential.headers(call)),
+      signal,
+    );
+  } catch (error) {
+    throw failed !== undefined && isUserChanged(error) ? failed : error;
   }
 }
 
@@ -523,6 +571,8 @@ export type TusRequest = {
   readonly project?: string;
   /** The tus headers (`Upload-Length`, `Upload-Offset`, ...); `Tus-Resumable` is added. */
   readonly headers: Readonly<Record<string, string>>;
+  /** The upload it belongs to, any object: every request with the same one is sent as the same user, or not at all. */
+  readonly upload?: object;
   /** A chunk's bytes, sent as `application/offset+octet-stream`. */
   readonly body?: Blob;
   /** Milliseconds this attempt may take, 0 for none. */
@@ -575,8 +625,12 @@ export function createTusSender(options: TransportOptions): TusSender {
       secretResponse: false,
     };
     const url = buildUrl(base, call);
+    if (request.upload !== undefined) {
+      uploads.set(call, request.upload);
+    }
 
     let recovered = false;
+    let failed: OrvanoApiError | undefined;
     for (;;) {
       const headers: Record<string, string> = {
         ...request.headers,
@@ -588,10 +642,7 @@ export function createTusSender(options: TransportOptions): TusSender {
         headers["Content-Type"] = "application/offset+octet-stream";
       }
       if (credential !== undefined) {
-        const added = await untilAborted(
-          Promise.resolve(credential.headers(call)),
-          signal,
-        );
+        const added = await credentialHeaders(credential, call, signal, failed);
         for (const [name, value] of Object.entries(added)) {
           if (value !== undefined) {
             headers[name] = value;
@@ -662,6 +713,7 @@ export function createTusSender(options: TransportOptions): TusSender {
           credential?.recover !== undefined
         ) {
           recovered = true;
+          failed = error;
           if (await untilAborted(credential.recover(error, call), signal)) {
             continue;
           }
@@ -685,6 +737,7 @@ export function createTusSender(options: TransportOptions): TusSender {
         credential?.recover !== undefined
       ) {
         recovered = true;
+        failed = error;
         if (await untilAborted(credential.recover(error, call), signal)) {
           continue;
         }
