@@ -179,6 +179,6 @@ internal static partial class RefParser
     private static string? String(JsonElement body, string property) =>
         body.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    [GeneratedRegex("^[0-9a-f]{40}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[0-9a-f]{40}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex CommitPattern();
 }

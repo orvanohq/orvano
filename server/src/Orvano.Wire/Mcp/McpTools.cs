@@ -435,6 +435,6 @@ public static partial class McpTools
     private static string? Text(JsonObject obj, string property) =>
         obj[property] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
 
-    [GeneratedRegex("^[a-z][a-z0-9_]{2,63}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z][a-z0-9_]{2,63}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex NameGrammar();
 }

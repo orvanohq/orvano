@@ -11,11 +11,14 @@ namespace Orvano.Modules.Functions.Functions;
 /// <summary>The function name rule (spec 0055, AC-5): 1 to 63 lowercase letters, digits and hyphens, a letter or digit at each end.</summary>
 internal static partial class FunctionName
 {
-    public const string Pattern = "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$";
+    // The exported text ends in $, the check in \z: in .NET $ also matches before a last line feed.
+    private const string Text = "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?";
+
+    public const string Pattern = Text + "$";
 
     public static bool IsValid(string? name) => name is not null && Rule().IsMatch(name);
 
-    [GeneratedRegex(Pattern, RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(Text + "\\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Rule();
 }
 

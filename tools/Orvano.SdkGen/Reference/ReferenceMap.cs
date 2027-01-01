@@ -191,6 +191,6 @@ internal sealed partial record ReferenceMap(
         return result;
     }
 
-    [GeneratedRegex("^(?<surface>client|server|management)/[a-z0-9]+(-[a-z0-9]+)*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^(?<surface>client|server|management)/[a-z0-9]+(-[a-z0-9]+)*\\z", RegexOptions.CultureInvariant)]
     private static partial Regex PagePath();
 }

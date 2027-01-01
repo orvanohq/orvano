@@ -329,12 +329,12 @@ internal static partial class DefaultValues
         return first < 0 || (long)before + exponent <= MaxWholeDigits;
     }
 
-    [GeneratedRegex("^-?(0|[1-9][0-9]*)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^-?(0|[1-9][0-9]*)\\z", RegexOptions.CultureInvariant)]
     private static partial Regex IntegerToken();
 
-    [GeneratedRegex("^-?[0-9]{1,1000}(\\.[0-9]{1,1000})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^-?[0-9]{1,1000}(\\.[0-9]{1,1000})?\\z", RegexOptions.CultureInvariant)]
     private static partial Regex DecimalText();
 
-    [GeneratedRegex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,7})?)?(Z|[+-][0-9]{2}:[0-9]{2})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,7})?)?(Z|[+-][0-9]{2}:[0-9]{2})\\z", RegexOptions.CultureInvariant)]
     private static partial Regex TimeText();
 }

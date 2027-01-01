@@ -409,13 +409,13 @@ internal static partial class RowValues
         _ => false,
     };
 
-    [GeneratedRegex("^-?(0|[1-9][0-9]*)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^-?(0|[1-9][0-9]*)\\z", RegexOptions.CultureInvariant)]
     private static partial Regex IntegerText();
 
-    [GeneratedRegex("^-?[0-9]{1,1000}(\\.[0-9]{1,1000})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^-?[0-9]{1,1000}(\\.[0-9]{1,1000})?\\z", RegexOptions.CultureInvariant)]
     private static partial Regex DecimalText();
 
-    [GeneratedRegex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,6})?)?(Z|[+-][0-9]{2}:[0-9]{2})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,6})?)?(Z|[+-][0-9]{2}:[0-9]{2})\\z", RegexOptions.CultureInvariant)]
     private static partial Regex TimeText();
 }
 

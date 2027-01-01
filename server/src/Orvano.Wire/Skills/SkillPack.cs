@@ -13,8 +13,11 @@ public sealed record Skill(string Name, string Description, string Markdown);
 /// <summary>The skill name rules (spec 0078, AC-2).</summary>
 public static partial class SkillNames
 {
+    // The exported text ends in $, the check in \z: in .NET $ also matches before a last line feed.
+    private const string Text = "^orvano-[a-z0-9]+(-[a-z0-9]+)*";
+
     /// <summary>The name grammar: <c>orvano-</c> and lowercase words joined by <c>-</c>.</summary>
-    public const string Pattern = "^orvano-[a-z0-9]+(-[a-z0-9]+)*$";
+    public const string Pattern = Text + "$";
 
     /// <summary>The longest name.</summary>
     public const int MaxLength = 64;
@@ -28,7 +31,7 @@ public static partial class SkillNames
     /// <summary>The resource URI of the skill <paramref name="name"/>.</summary>
     public static string UriOf(string name) => UriPrefix + name;
 
-    [GeneratedRegex(Pattern, RegexOptions.CultureInvariant)]
+    [GeneratedRegex(Text + "\\z", RegexOptions.CultureInvariant)]
     private static partial Regex Grammar();
 }
 

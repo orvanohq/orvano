@@ -13,7 +13,7 @@ internal readonly partial record struct UploadKey(ProjectId ProjectId, BucketId 
 {
     public const string Folder = "uploads";
 
-    [GeneratedRegex("^projects/prj_[0-9a-z]{26}/bkt_[0-9a-z]{26}/uploads/[0-9a-f]{32}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^projects/prj_[0-9a-z]{26}/bkt_[0-9a-z]{26}/uploads/[0-9a-f]{32}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex Grammar();
 
     /// <summary>The key as a relative path with <c>/</c> separators.</summary>

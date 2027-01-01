@@ -25,6 +25,6 @@ public sealed partial record ErrorDefinition(string Code, int Status, string Tit
     /// <summary>Whether a code follows the grammar <c>^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$</c>.</summary>
     public static bool IsValidCode(string? code) => code is not null && CodeGrammar().IsMatch(code);
 
-    [GeneratedRegex("^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\z", RegexOptions.CultureInvariant)]
     private static partial Regex CodeGrammar();
 }

@@ -15,7 +15,7 @@ internal static partial class MigrationRunner
     /// <summary>The server's limit on <c>reason</c> (spec 0061, AC-2).</summary>
     public const int MaxReasonLength = 500;
 
-    [GeneratedRegex(@"^operations\[(\d+)\]\.?(.*)$")]
+    [GeneratedRegex(@"^operations\[(\d+)\]\.?(.*)\z")]
     private static partial Regex OperationField();
 
     internal static async Task<MigrateUpCheckResult> CheckAsync(ApiClient api, ProjectRef project, string database, IReadOnlyList<FileState> pending, CancellationToken cancellationToken)

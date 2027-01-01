@@ -74,6 +74,6 @@ public static partial class FunctionRuntimes
         return plus < 0 ? version : version[..plus];
     }
 
-    [GeneratedRegex("^[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*\\z", RegexOptions.CultureInvariant)]
     private static partial Regex RegistryText();
 }

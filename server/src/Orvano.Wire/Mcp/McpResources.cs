@@ -185,8 +185,11 @@ public static partial class McpResources
     public const string DatabaseSchemaTemplateDescription =
         "One database's tables with their columns, indexes and permission rules, as describe_schema answers. Read orvano://databases for the names; every project has default.";
 
+    // The exported text ends in $, the check in \z: in .NET $ also matches before a last line feed.
+    private const string DatabaseNameText = "^[a-z][a-z0-9_]{0,31}";
+
     /// <summary>A database name as the API takes it (spec 0094, AC-2).</summary>
-    public const string DatabaseNamePattern = "^[a-z][a-z0-9_]{0,31}$";
+    public const string DatabaseNamePattern = DatabaseNameText + "$";
 
     /// <summary>The deliverable event catalog.</summary>
     public const string EventsUri = "orvano://events";
@@ -225,8 +228,11 @@ public static partial class McpResources
     /// <summary>The longest docs slug.</summary>
     public const int MaxSlugLength = 100;
 
+    // The exported text ends in $, the check in \z: in .NET $ also matches before a last line feed.
+    private const string SlugText = "^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*";
+
     /// <summary>The docs slug grammar: lowercase words joined by <c>-</c>, in parts joined by <c>/</c>.</summary>
-    public const string SlugPattern = "^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$";
+    public const string SlugPattern = SlugText + "$";
 
     /// <summary>The config resource entry.</summary>
     public static readonly McpResourceEntry Config = new(ConfigUri, "config", "Project configuration",
@@ -292,10 +298,10 @@ public static partial class McpResources
         return scopes.Contains(SchemaScope) ? [Config, Databases, Events] : [Config, Events];
     }
 
-    [GeneratedRegex(DatabaseNamePattern, RegexOptions.CultureInvariant)]
+    [GeneratedRegex(DatabaseNameText + "\\z", RegexOptions.CultureInvariant)]
     private static partial Regex DatabaseName();
 
-    [GeneratedRegex(SlugPattern, RegexOptions.CultureInvariant)]
+    [GeneratedRegex(SlugText + "\\z", RegexOptions.CultureInvariant)]
     private static partial Regex Slug();
 }
 

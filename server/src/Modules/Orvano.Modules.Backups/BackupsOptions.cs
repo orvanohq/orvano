@@ -100,10 +100,10 @@ internal sealed partial class BackupS3Options
 
     public bool HasKeys => !string.IsNullOrEmpty(AccessKeyId);
 
-    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     public static partial System.Text.RegularExpressions.Regex BucketGrammar();
 
-    [System.Text.RegularExpressions.GeneratedRegex("^([A-Za-z0-9!_.*'()-]+/)*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    [System.Text.RegularExpressions.GeneratedRegex("^([A-Za-z0-9!_.*'()-]+/)*\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     public static partial System.Text.RegularExpressions.Regex PrefixGrammar();
 }
 

@@ -53,10 +53,10 @@ public abstract partial class EventDefinition
     /// <inheritdoc />
     public override string ToString() => Type;
 
-    [GeneratedRegex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,2}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,2}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex TypeGrammar();
 
-    [GeneratedRegex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?\\z", RegexOptions.CultureInvariant)]
     private static partial Regex NounGrammar();
 }
 

@@ -659,7 +659,7 @@ internal sealed partial class TypeScriptTarget
             : match.Groups["many"].Value.Split('|');
     }
 
-    [GeneratedRegex(@"^\^(?:(?<one>[a-z][a-z0-9]*)|\((?<many>[a-z][a-z0-9]*(?:\|[a-z][a-z0-9]*)+)\))_\[0-9a-hjkmnp-tv-z\]\{26\}\$$")]
+    [GeneratedRegex(@"^\^(?:(?<one>[a-z][a-z0-9]*)|\((?<many>[a-z][a-z0-9]*(?:\|[a-z][a-z0-9]*)+)\))_\[0-9a-hjkmnp-tv-z\]\{26\}\$\z")]
     private static partial Regex IdPattern();
 
     private void Problem(string pointer, string message) => _problems.Add(new ContractProblem(_openApiFile, pointer, message));

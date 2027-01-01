@@ -139,12 +139,12 @@ internal static partial class InvocationRules
 
     private static SandboxProblemException OutOfRange(string detail) => new(SandboxErrors.LimitOutOfRange, detail);
 
-    [GeneratedRegex("^sha256:[a-f0-9]{64}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^sha256:[a-f0-9]{64}\\z", RegexOptions.CultureInvariant)]
     public static partial Regex ImageId();
 
-    [GeneratedRegex("^[A-Z]{1,16}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[A-Z]{1,16}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex Method();
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,127}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,127}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex EnvName();
 }

@@ -162,9 +162,9 @@ internal static partial class SiteRequestRules
 
     private static SandboxProblemException OutOfRange(string detail) => new(SandboxErrors.LimitOutOfRange, detail);
 
-    [GeneratedRegex("^sdp_[0-9a-hjkmnp-tv-z]{26}:(production|preview)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^sdp_[0-9a-hjkmnp-tv-z]{26}:(production|preview)\\z", RegexOptions.CultureInvariant)]
     private static partial Regex Key();
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,127}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,127}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex EnvName();
 }

@@ -440,9 +440,9 @@ internal static partial class OperationValidator
         }
     }
 
-    [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,62}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,62}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex EnumValue();
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,62}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,62}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex BucketNameRule();
 }

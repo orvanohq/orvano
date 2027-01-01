@@ -11,8 +11,11 @@ namespace Orvano.Modules.Database.Changes;
 /// </summary>
 internal static partial class SqlText
 {
+    // The exported text ends in $, the check in \z: in .NET $ also matches before a last line feed.
+    private const string NameText = "^[a-z][a-z0-9_]{0,62}";
+
     /// <summary>The rule for table, column and index names.</summary>
-    public const string NamePattern = "^[a-z][a-z0-9_]{0,62}$";
+    public const string NamePattern = NameText + "$";
 
     private const int MaxIdentifier = 63;
 
@@ -78,6 +81,6 @@ internal static partial class SqlText
 
     public static string PrimaryKeyName(string table) => GeneratedName(table, "pkey");
 
-    [GeneratedRegex(NamePattern, RegexOptions.CultureInvariant)]
+    [GeneratedRegex(NameText + "\\z", RegexOptions.CultureInvariant)]
     private static partial Regex NameRegex();
 }

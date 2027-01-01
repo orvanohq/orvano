@@ -9,7 +9,7 @@ internal static partial class TopicRules
     public const int MaxName = 100;
     public const int MaxDescription = 500;
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,62}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,62}\\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex KeyPattern();
 
     public static bool IsKey(string? key) => key is not null && KeyPattern().IsMatch(key);

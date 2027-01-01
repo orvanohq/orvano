@@ -181,7 +181,7 @@ internal static partial class UpgradeFiles
     [GeneratedRegex(@"^\s*(?:#\s*)?(?:export\s+)?(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*=", RegexOptions.CultureInvariant)]
     private static partial Regex AnySetting();
 
-    [GeneratedRegex(@"^(?<name>[A-Z][A-Z0-9_]*)=(?<value>.*)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<name>[A-Z][A-Z0-9_]*)=(?<value>.*)\z", RegexOptions.CultureInvariant)]
     private static partial Regex SetLine();
 
     /// <summary>Every name a line of <paramref name="env"/> sets, commented out or not (AC-12).</summary>

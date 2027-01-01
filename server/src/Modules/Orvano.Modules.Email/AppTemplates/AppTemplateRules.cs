@@ -24,7 +24,7 @@ internal static partial class AppTemplateRules
     /// <summary>The built ins that exist only in a topic send.</summary>
     public static readonly IReadOnlyList<string> TopicOnlyNames = ["topic_name", "unsubscribe_url"];
 
-    [GeneratedRegex("^[a-z_]{1,40}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("^[a-z_]{1,40}\\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex CustomName();
 
     public static bool IsBuiltIn(string name) => BuiltIns.Contains(name, StringComparer.Ordinal);

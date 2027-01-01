@@ -90,7 +90,7 @@ internal sealed partial class TransformCache
         }
     }
 
-    [GeneratedRegex("^[0-9a-f]{64}\\.(jpg|png|webp)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[0-9a-f]{64}\\.(jpg|png|webp)\\z", RegexOptions.CultureInvariant)]
     private static partial Regex ResultName();
 
     /// <summary>The full path of one result.</summary>

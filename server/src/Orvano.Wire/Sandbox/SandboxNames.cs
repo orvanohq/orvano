@@ -19,9 +19,9 @@ public static partial class SandboxNames
     /// <summary>Whether <paramref name="value"/> is a build ID: 1 to 64 characters of <c>[a-z0-9_]</c>.</summary>
     public static bool IsBuildId(string? value) => value is not null && BuildIdText().IsMatch(value);
 
-    [GeneratedRegex("^prj_[0-9a-hjkmnp-tv-z]{26}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^prj_[0-9a-hjkmnp-tv-z]{26}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex ProjectIdText();
 
-    [GeneratedRegex("^[a-z0-9_]{1,64}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9_]{1,64}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex BuildIdText();
 }

@@ -357,6 +357,6 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
         private static ProjectRowsRestoreException Refused(string message) => new(LoadFailed, message);
     }
 
-    [GeneratedRegex(@"^SELECT pg_catalog\.setval\('(?<name>(?:[^']|'')+)', (?<value>-?[0-9]{1,19}), (?<called>true|false)\);$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^SELECT pg_catalog\.setval\('(?<name>(?:[^']|'')+)', (?<value>-?[0-9]{1,19}), (?<called>true|false)\);\z", RegexOptions.CultureInvariant)]
     private static partial Regex SetvalLine();
 }

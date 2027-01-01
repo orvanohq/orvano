@@ -47,6 +47,6 @@ public static partial class EventTopic
     public static bool IsValidResource(string? resource, int parts) =>
         IsValidResource(resource) && resource!.Count(c => c == '.') + 1 == parts;
 
-    [GeneratedRegex("^[a-z0-9_-]{1,63}(\\.[a-z0-9_-]{1,63})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9_-]{1,63}(\\.[a-z0-9_-]{1,63})?\\z", RegexOptions.CultureInvariant)]
     private static partial Regex ResourceGrammar();
 }

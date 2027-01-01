@@ -10,7 +10,7 @@ namespace Orvano.Modules.Storage.Blobs;
 /// </summary>
 internal readonly partial record struct BlobKey(ProjectId ProjectId, BucketId BucketId, Guid BlobId)
 {
-    [GeneratedRegex("^projects/prj_[0-9a-z]{26}/bkt_[0-9a-z]{26}/[0-9a-f]{2}/[0-9a-f]{32}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^projects/prj_[0-9a-z]{26}/bkt_[0-9a-z]{26}/[0-9a-f]{2}/[0-9a-f]{32}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex Grammar();
 
     /// <summary>The key as a relative path with <c>/</c> separators.</summary>
@@ -53,7 +53,7 @@ internal readonly partial record struct BlobKey(ProjectId ProjectId, BucketId Bu
 /// <summary>A folder of blobs: a whole project's, or one bucket's.</summary>
 internal readonly partial record struct BucketPrefix(string Path)
 {
-    [GeneratedRegex("^projects/prj_[0-9a-z]{26}(/bkt_[0-9a-z]{26})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^projects/prj_[0-9a-z]{26}(/bkt_[0-9a-z]{26})?\\z", RegexOptions.CultureInvariant)]
     private static partial Regex Grammar();
 
     public static BucketPrefix Of(ProjectId projectId) => new($"projects/{projectId}");
