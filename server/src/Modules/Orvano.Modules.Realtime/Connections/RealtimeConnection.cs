@@ -40,7 +40,11 @@ internal readonly record struct ConnectionSnapshot(bool Ready, string? CallerKin
 internal sealed partial class RealtimeConnection : IDisposable
 {
     private const int MaxBuffered = 1_000;
+    private const string PendingKind = "pending";
     private static readonly TimeSpan CloseGrace = TimeSpan.FromSeconds(5);
+
+    // A timer takes at most about 49 days; a credential may live for years. A later expiry is armed again on the way.
+    private static readonly TimeSpan MaxExpiryWait = TimeSpan.FromDays(30);
 
     private WebSocket _socket = null!;
     private readonly ConnectionServices _services;
@@ -48,6 +52,7 @@ internal sealed partial class RealtimeConnection : IDisposable
     private readonly Dictionary<string, Subscription> _subscriptions = new(StringComparer.Ordinal);
     private readonly List<RecordedEvent> _buffer = [];
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly CancellationToken _ended;
     private readonly Queue<long> _window = new();
 
     private ConnectionState _state = ConnectionState.AwaitingAuth;
@@ -57,6 +62,7 @@ internal sealed partial class RealtimeConnection : IDisposable
     private ProjectEntry? _entry;
     private bool _signedIn;
     private string? _credentialKey;
+    private string _countedAs = PendingKind;
     private int _queuedMessages;
     private long _queuedBytes;
     private (int Code, string Reason)? _close;
@@ -77,6 +83,7 @@ internal sealed partial class RealtimeConnection : IDisposable
         ProjectId = project.Id;
         OrganizationId = project.OrganizationId;
         ClientIp = clientIp;
+        _ended = _lifetime.Token;
     }
 
     /// <summary>A random ID for logs only.</summary>
@@ -122,7 +129,7 @@ internal sealed partial class RealtimeConnection : IDisposable
     /// <summary>Runs the connection until it closes. Never throws.</summary>
     public async Task RunAsync(CancellationToken stopping)
     {
-        _services.Metrics.Connected("pending");
+        _services.Metrics.Connected(PendingKind);
         var stoppingRegistration = stopping.Register(() => Close(RealtimeCloseCodes.Stopping, "server stopping", null));
         _authTimer = _services.Time.CreateTimer(_ => OnAuthTimeout(), null, Options.AuthTimeout, Timeout.InfiniteTimeSpan);
         var writer = Task.Run(WriteLoopAsync, CancellationToken.None);
@@ -155,7 +162,7 @@ internal sealed partial class RealtimeConnection : IDisposable
                 }
 
                 _subscriptions.Clear();
-                kind = _signedIn ? _caller?.KindName ?? "guest" : "pending";
+                kind = _countedAs;
             }
 
             _services.Metrics.Disconnected(kind);
@@ -191,11 +198,11 @@ internal sealed partial class RealtimeConnection : IDisposable
 
         _services.Metrics.Closed(code);
         ScheduleRoomCleanup();
-        if (discard)
-        {
-            // A client that never reads can hold a send forever: give it the grace, then cut the socket.
-            _ = Task.Delay(CloseGrace * 2, CancellationToken.None).ContinueWith(_ => _socket.Abort(), TaskScheduler.Default);
-        }
+
+        // A client that never reads can hold a send forever: give it the grace, then cut the socket, unless the
+        // connection ended by itself before.
+        _ = Task.Delay(CloseGrace * 2, _ended).ContinueWith(_ => _socket.Abort(), CancellationToken.None,
+            TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
     }
 
     /// <summary>Closes with an error message for <paramref name="definition"/> and its close code.</summary>
@@ -267,7 +274,9 @@ internal sealed partial class RealtimeConnection : IDisposable
 
     private async Task ReadLoopAsync()
     {
-        var buffer = ArrayPool<byte>.Shared.Rent(Options.MaxMessageBytes);
+        // One byte past the limit, so a message of exactly the limit is told from a longer one.
+        var size = Options.MaxMessageBytes + 1;
+        var buffer = ArrayPool<byte>.Shared.Rent(size);
         try
         {
             while (true)
@@ -276,13 +285,7 @@ internal sealed partial class RealtimeConnection : IDisposable
                 ValueWebSocketReceiveResult result;
                 do
                 {
-                    if (count == Options.MaxMessageBytes)
-                    {
-                        Close(RealtimeCloseCodes.TooBig, "message too big", null);
-                        return;
-                    }
-
-                    result = await _socket.ReceiveAsync(buffer.AsMemory(count, Options.MaxMessageBytes - count), CancellationToken.None).ConfigureAwait(false);
+                    result = await _socket.ReceiveAsync(buffer.AsMemory(count, size - count), CancellationToken.None).ConfigureAwait(false);
                     if (result.MessageType == WebSocketMessageType.Close)
                     {
                         Close(1000, string.Empty, null);
@@ -290,6 +293,11 @@ internal sealed partial class RealtimeConnection : IDisposable
                     }
 
                     count += result.Count;
+                    if (count == size)
+                    {
+                        Close(RealtimeCloseCodes.TooBig, "message too big", null);
+                        return;
+                    }
                 }
                 while (!result.EndOfMessage);
 
@@ -463,6 +471,11 @@ internal sealed partial class RealtimeConnection : IDisposable
         {
             _signedIn = true;
             _credentialKey = caller.CredentialKey;
+
+            // Moved with the sign in, so a connection that Settle ends leaves the gauge as it joined it.
+            _services.Metrics.Disconnected(PendingKind);
+            _services.Metrics.Connected(caller.KindName);
+            _countedAs = caller.KindName;
             _joinPosition = head;
             _cursorFloor = head;
             if (!Settle(caller, head))
@@ -474,8 +487,6 @@ internal sealed partial class RealtimeConnection : IDisposable
             TryEnqueue(ServerFrames.Ready(_caller!, Options, CursorAt(Place())));
         }
 
-        _services.Metrics.Disconnected("pending");
-        _services.Metrics.Connected(caller.KindName);
         LogOpened(_services.Logger, Id, ProjectId, caller.KindName);
         _ = RecheckLoopAsync();
     }
@@ -648,6 +659,19 @@ internal sealed partial class RealtimeConnection : IDisposable
             return;
         }
 
+        lock (Gate)
+        {
+            // The client renewed while the old credential was being checked: the result says nothing about the new one.
+            if (_caller?.Credential == credential)
+            {
+                ApplyRecheck(result);
+            }
+        }
+    }
+
+    // Under the gate.
+    private void ApplyRecheck(CredentialCheckResult result)
+    {
         if (result.Credential is not { } checkedCredential)
         {
             // A recheck ends the connection the way the log would (AC-11, AC-12), with the realtime code for the cause.
@@ -673,13 +697,10 @@ internal sealed partial class RealtimeConnection : IDisposable
             return;
         }
 
-        lock (Gate)
+        if (_caller is { } current && checkedCredential.ExpiresAt is { } at && (current.ExpiresAt is null || at < current.ExpiresAt))
         {
-            if (_caller is { } current && checkedCredential.ExpiresAt is { } at && (current.ExpiresAt is null || at < current.ExpiresAt))
-            {
-                _caller = current.WithExpiry(at);
-                ArmExpiry(at);
-            }
+            _caller = current.WithExpiry(at);
+            ArmExpiry(at);
         }
     }
 
@@ -704,7 +725,7 @@ internal sealed partial class RealtimeConnection : IDisposable
             return;
         }
 
-        _expiryTimer = _services.Time.CreateTimer(_ => OnExpiry(), null, due, Timeout.InfiniteTimeSpan);
+        _expiryTimer = _services.Time.CreateTimer(_ => OnExpiry(), null, due < MaxExpiryWait ? due : MaxExpiryWait, Timeout.InfiniteTimeSpan);
     }
 
     private void OnExpiry()

@@ -1,11 +1,18 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
+using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Orvano.Contracts;
+using Orvano.Modules.Realtime;
 using Orvano.Modules.Realtime.Connections;
 using Orvano.Wire.Api;
 using Orvano.Wire.Ids;
+using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.PermissionTestSupport;
+using static Orvano.IntegrationTests.ProjectTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
+using static Orvano.IntegrationTests.UserTestSupport;
 
 namespace Orvano.IntegrationTests;
 
@@ -31,7 +38,7 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
         {
             await reader.SubscribeAsync("notes", "db.default.notes");
             var stuck = new ScriptedWebSocket();
-            var run = await RunScriptedAsync(host, project, stuck);
+            var (_, run) = await RunScriptedAsync(host, project, stuck);
             stuck.Send(new { type = "auth" });
             Assert.Equal("ready", (await stuck.NextAsync()).GetProperty("type").GetString());
             stuck.Send(new { type = "subscribe", id = "notes", channel = "db.default.notes" });
@@ -176,13 +183,263 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
         }
     }
 
+    // covers: AC-11, AC-16 (any close cuts a socket whose client stopped reading)
+    [Fact]
+    public async Task A_revoked_key_whose_client_stopped_reading_is_cut_after_the_grace()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, AnyNotes);
+        var (body, watcher) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.RealtimeRead, ApiScopes.DatabaseRead], "Watcher");
+        await host.StartRealtimeAsync();
+
+        var stuck = new ScriptedWebSocket();
+        var (_, run) = await RunScriptedAsync(host, project, stuck);
+        stuck.Send(new { type = "auth", token = watcher });
+        Assert.Equal("ready", (await stuck.NextAsync()).GetProperty("type").GetString());
+        stuck.Send(new { type = "subscribe", id = "notes", channel = "db.default.notes" });
+        Assert.Equal("subscribed", (await stuck.NextAsync()).GetProperty("type").GetString());
+        stuck.Stall();
+        await client.InsertAsync(key, project, "notes", new { title = "never read" });
+        await host.DeliverAsync();
+        await stuck.SendStuck.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
+
+        await RevokeKeyAsync(client, admin, project, body.GetProperty("id").GetString()!);
+        await host.DeliverAsync();
+
+        await run.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
+        Assert.True(stuck.Aborted);
+        Assert.Equal(0, host.Connections().Count);
+    }
+
+    // covers: AC-12 (a recheck of a credential the client has renewed since changes nothing)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_recheck_of_the_old_token_that_ends_after_a_renew_is_dropped(bool oldTokenExpired)
+    {
+        var clock = new TimerClock();
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel, clock: clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, AnyNotes);
+        var user = await client.SignedInUserAsync(key, project, Cancel);
+        await host.StartRealtimeAsync();
+
+        var check = new HeldCheck(host.Services.GetServices<ICredentialCheck>().Single(c => c.Owns(user.AccessToken)));
+        var socket = new ScriptedWebSocket();
+        var (connection, run) = await RunScriptedAsync(host, project, socket, With(host, [check]));
+        socket.Send(new { type = "auth", token = user.AccessToken });
+        Assert.Equal("ready", (await socket.NextAsync()).GetProperty("type").GetString());
+
+        // The recheck of the first token is held: before it is read (so it finds the token expired), or after it passed.
+        check.Hold(user.AccessToken, beforeTheCheck: oldTokenExpired);
+        var recheck = connection.RecheckOnceAsync();
+        await check.Held.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        var refreshed = await JsonAsync(await client.SendAsync(Refresh(project, user.RefreshToken), Cancel), HttpStatusCode.OK, Cancel);
+        socket.Send(new { type = "auth", token = refreshed.GetProperty("access_token").GetString() });
+        var renewed = await socket.NextAsync();
+        Assert.Equal("ready", renewed.GetProperty("type").GetString());
+        var expiry = renewed.GetProperty("expires_at").GetDateTimeOffset();
+        Assert.Equal(clock.GetUtcNow().AddMinutes(15), expiry);
+        if (oldTokenExpired)
+        {
+            clock.Advance(TimeSpan.FromMinutes(12));
+        }
+
+        check.Release();
+        await recheck.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
+
+        Assert.Equal(expiry, connection.Caller!.ExpiresAt);
+        socket.Send(new { type = "ping" });
+        Assert.Equal("pong", (await socket.NextAsync()).GetProperty("type").GetString());
+        socket.Abort();
+        await run.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
+    }
+
+    // covers: AC-12 (an expiry past the longest timer still ends the connection on time)
+    [Fact]
+    public async Task A_key_that_expires_in_90_days_keeps_its_connection_until_then()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.NotesProjectAsync(admin, AnyNotes);
+        var clock = new TimerClock(DateTimeOffset.UtcNow);
+        var (_, watcher) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.RealtimeRead], "Watcher", clock.GetUtcNow().AddDays(90));
+        await host.StartRealtimeAsync();
+
+        // Only the connection runs on this clock, so its expiry timer alone can end it.
+        var socket = new ScriptedWebSocket();
+        var (_, run) = await RunScriptedAsync(host, project, socket, With(host, time: clock));
+        socket.Send(new { type = "auth", token = watcher });
+        Assert.Equal("ready", (await socket.NextAsync()).GetProperty("type").GetString());
+
+        clock.Advance(TimeSpan.FromDays(89));
+        socket.Send(new { type = "ping" });
+        Assert.Equal("pong", (await socket.NextAsync()).GetProperty("type").GetString());
+
+        clock.Advance(TimeSpan.FromDays(1));
+        Assert.Equal("realtime.token_expired", (await socket.NextAsync()).GetProperty("code").GetString());
+        await run.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
+    }
+
+    // covers: AC-20 (the connections gauge returns to zero for every caller kind)
+    [Fact]
+    public async Task A_key_revoked_while_it_is_checked_leaves_the_connections_gauge_at_zero()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.NotesProjectAsync(admin, AnyNotes);
+        var (body, watcher) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.RealtimeRead], "Watcher");
+        await host.StartRealtimeAsync();
+
+        // Its own meter, so the sums hold this connection alone.
+        await using var meters = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        var factory = meters.GetRequiredService<IMeterFactory>();
+        var gauge = new ConcurrentDictionary<string, long>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name == "orvano.realtime.connections" && ReferenceEquals(instrument.Meter.Scope, factory))
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, tags, _) => gauge.AddOrUpdate((string)tags[0].Value!, value, (_, sum) => sum + value));
+        listener.Start();
+
+        var check = new HeldCheck(host.Services.GetServices<ICredentialCheck>().Single(c => c.Owns(watcher)));
+        check.Hold(watcher, beforeTheCheck: false);
+        var socket = new ScriptedWebSocket();
+        var (_, run) = await RunScriptedAsync(host, project, socket, With(host, [check], metrics: new RealtimeMetrics(factory)));
+        socket.Send(new { type = "auth", token = watcher });
+        await check.Held.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
+        await RevokeKeyAsync(client, admin, project, body.GetProperty("id").GetString()!);
+        await host.DeliverAsync();
+        check.Release();
+
+        Assert.Equal("realtime.credential_revoked", (await socket.NextAsync()).GetProperty("code").GetString());
+        await run.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
+        Assert.Contains("pending", gauge.Keys);
+        Assert.All(gauge, pair => Assert.Equal((pair.Key, 0L), (pair.Key, pair.Value)));
+    }
+
+    // covers: AC-5, spec 0046 AC-3 (a subscribe and a resume's entry wait at most RulesLoadTimeout for the rules)
+    [Fact]
+    public async Task A_subscribe_whose_rules_do_not_load_in_time_answers_restarting_and_keeps_the_connection()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel, new Dictionary<string, string> { ["Realtime:RulesLoadTimeout"] = "00:00:00.5" });
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.NotesProjectAsync(admin, AnyNotes);
+        await host.StartRealtimeAsync();
+
+        var socket = new ScriptedWebSocket();
+        var (_, run) = await RunScriptedAsync(host, project, socket, With(host, schemas: new StalledSchemas()));
+        socket.Send(new { type = "auth" });
+        var ready = await socket.NextAsync();
+
+        socket.Send(new { type = "subscribe", id = "live", channel = "db.default.notes" });
+        var refused = await socket.NextAsync();
+        Assert.Equal(("error", "realtime.restarting", "live"),
+            (refused.GetProperty("type").GetString(), refused.GetProperty("code").GetString(), refused.GetProperty("id").GetString()));
+
+        socket.Send(new
+        {
+            type = "resume",
+            cursor = ready.GetProperty("cursor").GetString(),
+            subscriptions = new[] { new { id = "again", channel = "db.default.notes" } },
+        });
+        refused = await socket.NextAsync();
+        Assert.Equal(("error", "realtime.restarting", "again"),
+            (refused.GetProperty("type").GetString(), refused.GetProperty("code").GetString(), refused.GetProperty("id").GetString()));
+        Assert.Equal("resumed", (await socket.NextAsync()).GetProperty("type").GetString());
+
+        socket.Send(new { type = "ping" });
+        Assert.Equal("pong", (await socket.NextAsync()).GetProperty("type").GetString());
+        socket.Abort();
+        await run.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
+    }
+
+    private static async Task RevokeKeyAsync(HttpClient client, TestSession admin, string project, string keyId)
+    {
+        using var response = await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/api_keys/{keyId}", admin, project), Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    // The host's own connection services with some of them replaced.
+    private static ConnectionServices With(OrvanoAppFactory host, ICredentialCheck[]? checks = null, ISchemaOverview? schemas = null, RealtimeMetrics? metrics = null,
+        TimeProvider? time = null) =>
+        ActivatorUtilities.CreateInstance<ConnectionServices>(host.Services, [.. new object?[] { checks, schemas, metrics, time }.OfType<object>()]);
+
     // Runs a connection over a scripted socket the way the endpoint does, after the upgrade.
-    private static async Task<Task> RunScriptedAsync(OrvanoAppFactory host, string project, ScriptedWebSocket socket)
+    private static async Task<(RealtimeConnection Connection, Task Run)> RunScriptedAsync(OrvanoAppFactory host, string project, ScriptedWebSocket socket,
+        ConnectionServices? services = null)
     {
         var summary = await host.Services.GetRequiredService<IProjectDirectory>().FindAsync(ProjectId.Parse(project, null), Cancel);
-        var connection = new RealtimeConnection(summary!, null, host.Services.GetRequiredService<ConnectionServices>());
+        var connection = new RealtimeConnection(summary!, null, services ?? host.Services.GetRequiredService<ConnectionServices>());
         Assert.Equal(SlotRefusal.None, host.Connections().TryOpen(connection));
         connection.Attach(socket);
-        return Task.Run(() => connection.RunAsync(CancellationToken.None), CancellationToken.None);
+        return (connection, Task.Run(() => connection.RunAsync(CancellationToken.None), CancellationToken.None));
+    }
+
+    /// <summary>The real check, which waits for <see cref="Release"/> on one credential once <see cref="Hold"/> ran.</summary>
+    private sealed class HeldCheck(ICredentialCheck inner) : ICredentialCheck
+    {
+        private readonly TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private volatile string? _credential;
+        private volatile bool _before;
+
+        /// <summary>Ends once the check waits.</summary>
+        public Task Held => _held.Task;
+
+        public void Hold(string credential, bool beforeTheCheck)
+        {
+            _before = beforeTheCheck;
+            _credential = credential;
+        }
+
+        public void Release() => _release.TrySetResult();
+
+        public bool Owns(string credential) => inner.Owns(credential);
+
+        public async Task<CredentialCheckResult> CheckAsync(string credential, ProjectId projectId, IPAddress? clientIp, CancellationToken cancellationToken)
+        {
+            var hold = credential == _credential;
+            if (hold && _before)
+            {
+                await WaitAsync(cancellationToken);
+            }
+
+            var result = await inner.CheckAsync(credential, projectId, clientIp, cancellationToken);
+            if (hold && !_before)
+            {
+                await WaitAsync(cancellationToken);
+            }
+
+            return result;
+        }
+
+        private Task WaitAsync(CancellationToken cancellationToken)
+        {
+            _held.TrySetResult();
+            return _release.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>A schema read that never answers, like a database that stalls.</summary>
+    private sealed class StalledSchemas : ISchemaOverview
+    {
+        public async Task<IReadOnlyList<DatabaseSummary>> GetAsync(ProjectId projectId, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return [];
+        }
     }
 }

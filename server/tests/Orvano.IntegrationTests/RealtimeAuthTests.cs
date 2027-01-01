@@ -53,6 +53,27 @@ public sealed class RealtimeAuthTests(PostgresFixture postgres) : IClassFixture<
         }
     }
 
+    // covers: AC-2, AC-12 (a key may live for years; no timer takes that long a wait)
+    [Theory]
+    [InlineData(90)]
+    [InlineData(3_650)]
+    public async Task A_key_that_expires_far_in_the_future_signs_in(int days)
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.NotesProjectAsync(admin, OwnerNotes);
+        var (body, key) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.RealtimeRead], expiresAt: DateTimeOffset.UtcNow.AddDays(days).AddHours(-1));
+        await host.StartRealtimeAsync();
+
+        var (socket, ready) = await host.SignedInAsync(project, key);
+        await using (socket)
+        {
+            Assert.Equal(body.GetProperty("expires_at").GetDateTimeOffset(), ready.GetProperty("expires_at").GetDateTimeOffset());
+            await socket.ExpectNothingAsync();
+        }
+    }
+
     // covers: AC-2
     [Fact]
     public async Task A_refused_auth_sends_its_code_and_closes_with_4001()
