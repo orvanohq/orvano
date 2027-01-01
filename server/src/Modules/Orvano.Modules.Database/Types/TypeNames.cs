@@ -157,6 +157,9 @@ internal static class TypeNames
         "UserListSessionsParams", "UserServerDryRun", "UserServerService", "UserSession", "UserSessionId", "UserTokens", "ValueOf",
         "VerifyEmailRequest", "WriteOptions",
 
+        // Spec 0020: who a call belongs to, and what ends it.
+        "CallOwner", "CallSignals", "OrvanoUserChangedException",
+
         // Spec 0041: the storage services and the upload seam.
         "BucketId", "FileDryRun", "FileId", "FileListParams", "FileMetadata", "FileService", "FormValue", "OrvanoForm", "OrvanoUpload",
         "ReplaceFileForm", "StoredFile", "UpdateFileRequest", "UploadFileForm",
