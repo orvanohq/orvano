@@ -109,6 +109,47 @@ public sealed class LinkTests : IDisposable
         Assert.Equal(TestCli.ProjectId, _cli.Api.Requests[0].Header("Orvano-Project"));
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"data":null,"next_cursor":null}""")]
+    [InlineData("""{"data":[{"name":"blog"}],"next_cursor":null}""")]
+    public async Task An_answer_without_what_the_cli_reads_is_unexpected(string answer)
+    {
+        _cli.SignIn();
+        _cli.Api.On(HttpMethod.Get, "/v1/projects?limit=200", 200, answer);
+
+        Assert.Equal(1, await _cli.RunAsync("link", "--project", "blog", "--json"));
+
+        Assert.Equal("cli.unexpected", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_link_nobody_may_read_stops_the_run_and_is_named()
+    {
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
+        {
+            return;
+        }
+
+        _cli.SignIn();
+        _cli.Link();
+        _cli.Env["ORVANO_PROJECT"] = "prj_01jf9999999999999999999999";
+        var folder = Path.Combine(_cli.Work, ".orvano");
+        File.SetUnixFileMode(folder, UnixFileMode.None);
+        try
+        {
+            Assert.Equal(1, await _cli.RunAsync("keys", "list", "--json"));
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        Assert.Equal("cli.config_invalid", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Contains(Path.Combine(".orvano", "link.json"), _cli.ErrorJson["error"]!["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(_cli.Api.Requests);
+    }
+
     [Fact]
     public async Task A_project_command_without_a_project_exits_2_not_linked()
     {

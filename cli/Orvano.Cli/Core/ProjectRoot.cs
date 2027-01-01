@@ -36,11 +36,6 @@ internal sealed class ProjectRoot(string path)
     /// <summary>The link file, or <see langword="null"/> when there is none. A broken one stops the run.</summary>
     public LinkFile? ReadLink()
     {
-        if (!File.Exists(LinkPath))
-        {
-            return null;
-        }
-
         try
         {
             var link = JsonSerializer.Deserialize(File.ReadAllText(LinkPath), CliJsonContext.Default.LinkFile);
@@ -50,6 +45,10 @@ internal sealed class ProjectRoot(string path)
             }
 
             return link;
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {

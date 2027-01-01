@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using System.Text;
 
 namespace Orvano.Cli.Core;
@@ -67,8 +68,26 @@ internal static class ProcessRunner
         var error = new StringBuilder();
         var outputDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var errorDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        process.OutputDataReceived += (_, e) => Take(e.Data, run.OutputTo, output, outputDone);
-        process.ErrorDataReceived += (_, e) => Take(e.Data, run.ErrorTo, error, errorDone);
+
+        // A line that cannot be passed on (a full disk, say) stops the program: nobody would see what it does next. It is
+        // thrown from here, not from the reader's own thread, where it would end the process.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Exception? broken = null;
+        void Pass(string? line, TextWriter? to, StringBuilder buffer, TaskCompletionSource done)
+        {
+            try
+            {
+                Take(line, Volatile.Read(ref broken) is null ? to : TextWriter.Null, buffer, done);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ObjectDisposedException)
+            {
+                Interlocked.CompareExchange(ref broken, e, null);
+                stop.Cancel();
+            }
+        }
+
+        process.OutputDataReceived += (_, e) => Pass(e.Data, run.OutputTo, output, outputDone);
+        process.ErrorDataReceived += (_, e) => Pass(e.Data, run.ErrorTo, error, errorDone);
         try
         {
             if (!process.Start())
@@ -86,7 +105,7 @@ internal static class ProcessRunner
         process.BeginErrorReadLine();
         try
         {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await process.WaitForExitAsync(stop.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -98,10 +117,21 @@ internal static class ProcessRunner
             {
             }
 
+            if (broken is not null)
+            {
+                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                ExceptionDispatchInfo.Throw(broken);
+            }
+
             throw;
         }
 
         await Task.WhenAll(outputDone.Task, errorDone.Task).ConfigureAwait(false);
+        if (broken is not null)
+        {
+            ExceptionDispatchInfo.Throw(broken);
+        }
+
         return new ProcessResult(process.ExitCode, output.ToString(), error.ToString());
     }
 

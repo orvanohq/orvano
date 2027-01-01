@@ -58,6 +58,20 @@ public sealed class RowsTests : IDisposable
     }
 
     [Fact]
+    public async Task An_agent_token_reads_rows_in_its_own_project_with_no_link()
+    {
+        using var agent = new TestCli();
+        agent.SignInAgent();
+        agent.Api.On(HttpMethod.Get, Rows, 200, """{"data":[{"id":"a"}],"next_cursor":null}""");
+
+        Assert.Equal(0, await agent.RunAsync("db", "rows", "list", "posts", "--json"));
+        Assert.Equal(TestCli.ProjectId, agent.Api.Requests[^1].Header("Orvano-Project"));
+
+        Assert.Equal(2, await agent.RunAsync("db", "rows", "list", "posts", "--project", "prj_01jf9999999999999999999999", "--json"));
+        Assert.Equal("cli.project_mismatch", agent.ErrorJson["error"]!["code"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Insert_sends_an_object_to_create_and_an_array_to_bulk()
     {
         _cli.Api.On(HttpMethod.Post, Rows, 201, """{"id":"a","title":"One"}""");
