@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Orvano.Cli.Core;
 
@@ -785,7 +786,32 @@ internal sealed record SkillFileJson(string Path, string? Skill, string Action, 
 [JsonSerializable(typeof(TriggerListResult))]
 [JsonSerializable(typeof(TriggerResult))]
 [JsonSerializable(typeof(TriggerRemoveResult))]
-internal sealed partial class CliJsonContext : JsonSerializerContext;
+internal sealed partial class CliJsonContext : JsonSerializerContext
+{
+    private static readonly Lazy<JsonSerializerOptions> Strict = new(CreateStrict);
+
+    /// <summary>
+    /// The same type info for reading an API's answer: null, or nothing, where the CLI counts on a text, a list or an
+    /// object is a <see cref="JsonException"/> and not a null that fails later. A nullable field, a number or a field
+    /// with a default may be left out, so a server of another version is still read.
+    /// </summary>
+    public static JsonTypeInfo<T> Checked<T>(JsonTypeInfo<T> typeInfo) =>
+        typeInfo.OriginatingResolver is CliJsonContext ? (JsonTypeInfo<T>)Strict.Value.GetTypeInfo(typeof(T)) : typeInfo;
+
+    private static JsonSerializerOptions CreateStrict() => new(Default.Options)
+    {
+        RespectNullableAnnotations = true,
+        TypeInfoResolver = Default.WithAddedModifier(Require),
+    };
+
+    private static void Require(JsonTypeInfo type)
+    {
+        foreach (var property in type.Kind == JsonTypeInfoKind.Object ? type.Properties : [])
+        {
+            property.IsRequired |= !property.PropertyType.IsValueType && property.AssociatedParameter is { IsNullable: false, HasDefaultValue: false };
+        }
+    }
+}
 
 /// <summary>An answer with no body (<c>204</c>).</summary>
 internal sealed record NoContent

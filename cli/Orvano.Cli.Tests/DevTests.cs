@@ -754,6 +754,37 @@ public sealed class DevTests : IDisposable
     }
 
     [Fact]
+    public async Task The_real_runner_stops_the_program_when_its_output_cannot_be_passed_on()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var full = new FullWriter();
+        var failure = await Assert.ThrowsAsync<IOException>(() =>
+            ProcessRunner.RunAsync(new ProcessRun("sh", ["-c", "echo $$; echo again; exec sleep 60"], OutputTo: full), TestContext.Current.CancellationToken));
+
+        Assert.Equal("No space left on device", failure.Message);
+        Assert.Equal(1, full.Lines);
+        Assert.Throws<ArgumentException>(() => System.Diagnostics.Process.GetProcessById(full.First));
+    }
+
+    private sealed class FullWriter : StringWriter
+    {
+        public int Lines { get; private set; }
+
+        public int First { get; private set; }
+
+        public override void WriteLine(string? value)
+        {
+            Lines++;
+            First = int.Parse(value!, System.Globalization.CultureInfo.InvariantCulture);
+            throw new IOException("No space left on device");
+        }
+    }
+
+    [Fact]
     public async Task The_real_runner_reports_a_program_that_is_not_installed()
     {
         var run = await ProcessRunner.RunAsync(new ProcessRun("orvano-no-such-program-0059", []), TestContext.Current.CancellationToken);

@@ -267,7 +267,7 @@ internal static class RowsCommand
         var api = context.Api(instance, credential);
         try
         {
-            return (api, await context.ResolveProjectAsync(api, instance, cancellationToken).ConfigureAwait(false));
+            return (api, await context.ResolveProjectAsync(api, instance, cancellationToken, credential).ConfigureAwait(false));
         }
         catch
         {

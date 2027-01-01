@@ -126,7 +126,7 @@ internal sealed class ApiClient : IDisposable
 
         try
         {
-            return value.Deserialize(result);
+            return value.Deserialize(CliJsonContext.Checked(result));
         }
         catch (JsonException)
         {
@@ -387,7 +387,7 @@ internal sealed class ApiClient : IDisposable
 
         try
         {
-            return JsonSerializer.Deserialize(text, response) ?? throw new JsonException("null");
+            return JsonSerializer.Deserialize(text, CliJsonContext.Checked(response)) ?? throw new JsonException("null");
         }
         catch (JsonException)
         {

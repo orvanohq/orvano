@@ -160,6 +160,9 @@ public sealed class CoreTests : IDisposable
     [Theory]
     [InlineData("{nope")]
     [InlineData("""{"version":2,"instances":{}}""")]
+    [InlineData("""{"version":1,"instances":null}""")]
+    [InlineData("""{"version":1,"instances":{"https://orvano.example.com":null}}""")]
+    [InlineData("""{"version":1,"instances":{"https://orvano.example.com":{"saved_at":"2026-12-08T12:00:00Z"}}}""")]
     public async Task An_unreadable_credentials_file_exits_1_naming_it(string content)
     {
         Directory.CreateDirectory(_cli.ConfigFolder);

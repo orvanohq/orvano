@@ -95,7 +95,8 @@ internal sealed class ConfigStore(CliHost host, Output output)
             throw CliErrors.ConfigInvalid(path, e is JsonException ? "it is not valid JSON." : e.Message);
         }
 
-        if (file is null || file.Version != 1 || file.Instances is null)
+        // A login with no token, or null in its place, can only come from an edit by hand.
+        if (file is null || file.Version != 1 || file.Instances is null || file.Instances.Values.Any(i => string.IsNullOrEmpty(i?.Token)))
         {
             throw CliErrors.ConfigInvalid(path, "it is not a version 1 credentials file.");
         }
