@@ -775,6 +775,7 @@ internal static class ConfigDiff
                             Action = ChangeAction.Deploy,
                             Step = 12,
                             DependsOnCreate = current is null,
+                            Function = name,
                             Deploy = (name, folder, written),
                         });
                     }
@@ -840,6 +841,7 @@ internal static class ConfigDiff
                         Step = 11,
                         Fields = fields,
                         DependsOnCreate = created,
+                        Function = function,
                         Method = HttpMethod.Post,
                         Path = collection,
                         Body = body,
@@ -889,7 +891,7 @@ internal static class ConfigDiff
             }
 
             var have = now.ToDictionary(w => w["url"]!.GetValue<string>(), StringComparer.Ordinal);
-            var keys = new HashSet<string>(StringComparer.Ordinal);
+            var entries = new Dictionary<string, int>(StringComparer.Ordinal);
             for (var i = 0; i < want.Count; i++)
             {
                 var entry = (JsonObject)want[i]!;
@@ -909,7 +911,13 @@ internal static class ConfigDiff
                     shown = ConfigSecrets.ShowUrl(url);
                 }
 
-                keys.Add(url);
+                // Two entries can name one URL through the environment, which the file alone does not show.
+                if (!entries.TryAdd(url, i))
+                {
+                    problems.Add(new CliFieldError(ConfigSchema.Child(path, "url"), "duplicate", $"names the same URL as {ConfigSchema.Index("webhooks", entries[url])}. Keep one entry for it."));
+                    continue;
+                }
+
                 have.TryGetValue(url, out var raw);
                 var (fields, body) = Compare(entry, raw is null ? null : ConfigExport.Webhook(raw), ["events", "description", "enabled"]);
                 if (raw is null)
@@ -945,7 +953,7 @@ internal static class ConfigDiff
                 }
             }
 
-            foreach (var (url, raw) in have.Where(p => !keys.Contains(p.Key)).OrderBy(p => p.Key, StringComparer.Ordinal))
+            foreach (var (url, raw) in have.Where(p => !entries.ContainsKey(p.Key)).OrderBy(p => p.Key, StringComparer.Ordinal))
             {
                 Add(new ConfigChange
                 {

@@ -150,7 +150,7 @@ An [agent token](/docs/start/agent-tokens/) can run plan and apply with `--json`
 - A section the token cannot read is skipped, and the plan lists it under `skipped`.
 - A migration that drops data waits for approval, as `db migrate up` does, and apply stops there.
 
-Each change in the plan says who makes it: `you`, `approval` or `person`. Apply exits `10` with `cli.approval_pending` when it requested an approval, `10` with `cli.person_required` when a person still has changes to make, and `0` when everything is done.
+Each change in the plan says who makes it: `you`, `approval` or `person`. When a person has to create a function or a database, its triggers, deploy and migration files wait for that person too, and apply still makes every other change. Apply exits `10` with `cli.approval_pending` when it requested an approval, `10` with `cli.person_required` when a person still has changes to make, and `0` when everything is done.
 
 ## Errors
 

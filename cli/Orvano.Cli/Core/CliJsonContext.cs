@@ -624,7 +624,12 @@ internal sealed record MigrateUpCheckResult(
     IReadOnlyList<string> Sql,
     IReadOnlyList<FileWarning> Warnings,
     IReadOnlyList<string> Confirm,
-    IReadOnlyList<string> ClosedTables);
+    IReadOnlyList<string> ClosedTables)
+{
+    /// <summary>Whether the server checked the files; false when they hold too many operations for one plan. A checked change may need no SQL.</summary>
+    [JsonIgnore]
+    public bool Checked { get; init; }
+}
 
 internal sealed record FileStatus(string File, string State, bool OutOfOrder, string? MigrationId, long? Version, DateTimeOffset? AppliedAt);
 

@@ -465,15 +465,25 @@ internal static class FunctionCommands
             return;
         }
 
-        var final = await FollowBuildAsync(context, api, project, name, build, cancellationToken).ConfigureAwait(false);
-        DeploymentBody? deployment = null;
-        if (final.DeploymentId is { } id)
-        {
-            deployment = await api.GetAsync($"{DeploymentsPath(name)}/{Uri.EscapeDataString(id)}", CliJsonContext.Default.DeploymentBody, cancellationToken,
-                DbCommands.InProject(project)).ConfigureAwait(false);
-        }
-
+        var (final, deployment) = await FollowDeployAsync(context, api, project, name, build, cancellationToken).ConfigureAwait(false);
         ReportDeploy(context, project, final, deployment, source);
+        CheckDeployed(final, deployment);
+    }
+
+    // Follows the build to its end and reads the deployment it made, if any.
+    private static async Task<(BuildBody Build, DeploymentBody? Deployment)> FollowDeployAsync(CliContext context, ApiClient api, ProjectRef project, string name,
+        BuildBody? build, CancellationToken cancellationToken)
+    {
+        var final = await FollowBuildAsync(context, api, project, name, build, cancellationToken).ConfigureAwait(false);
+        var deployment = final.DeploymentId is { } id
+            ? await api.GetAsync($"{DeploymentsPath(name)}/{Uri.EscapeDataString(id)}", CliJsonContext.Default.DeploymentBody, cancellationToken,
+                DbCommands.InProject(project)).ConfigureAwait(false)
+            : null;
+        return (final, deployment);
+    }
+
+    private static void CheckDeployed(BuildBody final, DeploymentBody? deployment)
+    {
         if (final.Status != "succeeded")
         {
             throw CliErrors.BuildFailed(final.Id, final.Status, final.Failure?.Reason, final.Failure?.ExitCode);
@@ -489,18 +499,13 @@ internal static class FunctionCommands
     /// Spec 0075, AC-20: packs a folder, uploads it as a build with <c>deploy=true</c> and follows its log to its end, as
     /// <c>orvano functions deploy</c> does. Throws <c>cli.build_failed</c> or <c>cli.deploy_not_active</c>.
     /// </summary>
-    internal static async Task<BuildBody> DeployFolderAsync(CliContext context, ApiClient api, ProjectRef project, string name, string folder,
+    internal static async Task DeployFolderAsync(CliContext context, ApiClient api, ProjectRef project, string name, string folder,
         CancellationToken cancellationToken)
     {
         var (build, source) = await UploadAsync(context, api, project, name, folder, deploy: true, cancellationToken).ConfigureAwait(false);
         using var _ = source;
-        var final = await FollowBuildAsync(context, api, project, name, build, cancellationToken).ConfigureAwait(false);
-        if (final.Status != "succeeded")
-        {
-            throw CliErrors.BuildFailed(final.Id, final.Status, final.Failure?.Reason, final.Failure?.ExitCode);
-        }
-
-        return final;
+        var (final, deployment) = await FollowDeployAsync(context, api, project, name, build, cancellationToken).ConfigureAwait(false);
+        CheckDeployed(final, deployment);
     }
 
     private static void ReportDeploy(CliContext context, ProjectRef project, BuildBody? build, DeploymentBody? deployment, PackedSource source)
