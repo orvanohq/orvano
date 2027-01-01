@@ -375,7 +375,12 @@ internal static class DevCommands
             }
         }
 
-        await docker.RemoveSandboxObjectsAsync(images: false, cancellationToken).ConfigureAwait(false);
+        var kept = await docker.RemoveSandboxObjectsAsync(images: false, cancellationToken).ConfigureAwait(false);
+        if (kept.Count > 0)
+        {
+            throw CliErrors.DevNotRemoved(kept, "stop", stack.Name);
+        }
+
         var result = new DevStopResult(stack.Name, wasRunning);
         context.Output.Result(result, DevJsonContext.Default.DevStopResult, text => text.WriteLine(wasRunning
             ? $"Stopped the local stack {stack.Name}. Its data stays; {CliErrors.DevCommandFor("up", stack.Name)} starts it again."
@@ -556,7 +561,9 @@ internal static class DevCommands
                 return;
             }
 
-            var exists = await docker.ProjectExistsAsync(cancellationToken).ConfigureAwait(false);
+            // A network alone is a reset that stopped halfway.
+            var exists = await docker.ProjectExistsAsync(cancellationToken).ConfigureAwait(false)
+                || (await docker.NetworksAsync(cancellationToken).ConfigureAwait(false)).Count > 0;
             if (exists)
             {
                 var run = await docker.RunAsync(down, cancellationToken, errorTo: context.Json ? null : context.Host.Error).ConfigureAwait(false);
@@ -566,14 +573,18 @@ internal static class DevCommands
                 }
 
                 // A project removed by name alone may leave its volumes: remove those of this project only.
-                var left = await docker.VolumesAsync(cancellationToken).ConfigureAwait(false);
-                if (left.Count > 0)
+                if (await docker.RemoveAsync("volumes", ["volume", "rm", "-f"], docker.VolumesAsync, cancellationToken).ConfigureAwait(false) is { } volumes)
                 {
-                    await docker.RunAsync(["volume", "rm", "-f", .. left], cancellationToken).ConfigureAwait(false);
+                    throw CliErrors.DevNotRemoved([volumes], "reset", stack.Name);
                 }
             }
 
-            await docker.RemoveSandboxObjectsAsync(images: true, cancellationToken).ConfigureAwait(false);
+            // Before the folder goes: with the admin's password deleted, data that stayed could not be used again.
+            var kept = await docker.RemoveSandboxObjectsAsync(images: true, cancellationToken).ConfigureAwait(false);
+            if (kept.Count > 0)
+            {
+                throw CliErrors.DevNotRemoved(kept, "reset", stack.Name);
+            }
 
             var credentialRemoved = false;
             if (url is not null)

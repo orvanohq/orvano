@@ -142,13 +142,40 @@ internal sealed class DevDocker(CliHost host, DevStack stack)
 
     public async Task<IReadOnlyList<string>> VolumesAsync(CancellationToken cancellationToken)
     {
-        var volumes = await RunAsync(["volume", "ls", "-q", "--filter", $"label=com.docker.compose.project={stack.Project}"], cancellationToken).ConfigureAwait(false);
-        if (!volumes.Succeeded)
+        return await ListAsync(["volume", "ls", "-q", "--filter", $"label=com.docker.compose.project={stack.Project}"], cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<string>> ListAsync(IReadOnlyList<string> command, CancellationToken cancellationToken)
+    {
+        var run = await RunAsync(command, cancellationToken).ConfigureAwait(false);
+        return run.Succeeded ? Lines(run.Output)
+            : throw CliErrors.DockerUnavailable($"docker {string.Join(' ', command.TakeWhile(a => !a.StartsWith('-')))} failed: {FirstLine(run.Error) ?? "no reason given"}.");
+    }
+
+    /// <summary>The networks of this stack's Compose project.</summary>
+    public Task<IReadOnlyList<string>> NetworksAsync(CancellationToken cancellationToken) =>
+        ListAsync(["network", "ls", "-q", "--filter", $"label=com.docker.compose.project={stack.Project}"], cancellationToken);
+
+    /// <summary>
+    /// Removes what <paramref name="list"/> lists. Answers what Docker kept and why, or <see langword="null"/> when nothing
+    /// is left: an object that went on its own meanwhile is no failure.
+    /// </summary>
+    public async Task<string?> RemoveAsync(string what, IReadOnlyList<string> remove, Func<CancellationToken, Task<IReadOnlyList<string>>> list, CancellationToken cancellationToken)
+    {
+        var found = await list(cancellationToken).ConfigureAwait(false);
+        if (found.Count == 0)
         {
-            throw CliErrors.DockerUnavailable($"docker volume ls failed: {FirstLine(volumes.Error) ?? "no reason given"}.");
+            return null;
         }
 
-        return Lines(volumes.Output);
+        var run = await RunAsync([.. remove, .. found.Distinct(StringComparer.Ordinal)], cancellationToken).ConfigureAwait(false);
+        if (run.Succeeded)
+        {
+            return null;
+        }
+
+        var left = await list(cancellationToken).ConfigureAwait(false);
+        return left.Count == 0 ? null : $"the {what} {string.Join(", ", left.Distinct(StringComparer.Ordinal))}{(LastLine(run.Error) is { } line ? $" ({line})" : "")}";
     }
 
     /// <summary>Whether this stack's caddy already publishes <paramref name="port"/> (so a busy port is its own).</summary>
@@ -165,31 +192,22 @@ internal sealed class DevDocker(CliHost host, DevStack stack)
 
     /// <summary>
     /// Removes the executor's sandbox containers and networks labeled with this stack's instance, and with
-    /// <paramref name="images"/> its build images too (AC-15, AC-18). Nothing of another instance is named.
+    /// <paramref name="images"/> its build images too (AC-15, AC-18). Nothing of another instance is named. Answers what
+    /// Docker kept.
     /// </summary>
-    public async Task RemoveSandboxObjectsAsync(bool images, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<string>> RemoveSandboxObjectsAsync(bool images, CancellationToken cancellationToken)
     {
         var label = $"label=orvano.instance={stack.Instance}";
-        var containers = Lines((await RunAsync(["ps", "-aq", "--filter", label], cancellationToken).ConfigureAwait(false)).Output);
-        if (containers.Count > 0)
-        {
-            await RunAsync(["rm", "-f", .. containers], cancellationToken).ConfigureAwait(false);
-        }
+        string?[] kept =
+        [
+            await RemoveAsync("sandbox containers", ["rm", "-f"], List("ps", "-aq"), cancellationToken).ConfigureAwait(false),
+            await RemoveAsync("sandbox networks", ["network", "rm"], List("network", "ls", "-q"), cancellationToken).ConfigureAwait(false),
+            images ? await RemoveAsync("build images", ["image", "rm", "-f"], List("image", "ls", "-q"), cancellationToken).ConfigureAwait(false) : null,
+        ];
+        return [.. kept.OfType<string>()];
 
-        var networks = Lines((await RunAsync(["network", "ls", "-q", "--filter", label], cancellationToken).ConfigureAwait(false)).Output);
-        if (networks.Count > 0)
-        {
-            await RunAsync(["network", "rm", .. networks], cancellationToken).ConfigureAwait(false);
-        }
-
-        if (images)
-        {
-            var built = Lines((await RunAsync(["image", "ls", "-q", "--filter", label], cancellationToken).ConfigureAwait(false)).Output);
-            if (built.Count > 0)
-            {
-                await RunAsync(["image", "rm", "-f", .. built.Distinct(StringComparer.Ordinal)], cancellationToken).ConfigureAwait(false);
-            }
-        }
+        Func<CancellationToken, Task<IReadOnlyList<string>>> List(params string[] command) =>
+            token => ListAsync([.. command, "--filter", label], token);
     }
 
     public static IReadOnlyList<string> Lines(string output) =>

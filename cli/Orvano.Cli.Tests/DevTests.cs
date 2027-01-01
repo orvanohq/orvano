@@ -963,6 +963,66 @@ public sealed class DevTests : IDisposable
     }
 
     [Fact]
+    public async Task Reset_that_cannot_remove_a_volume_says_which_and_keeps_the_folder()
+    {
+        await UpOnceAsync();
+        _cli.Docker.On("volume ls -q", 0, "orvano-dev-default_postgres-data\n");
+        _cli.Docker.On("volume rm", 1, error: "Error response from daemon: volume is in use\n");
+
+        Assert.Equal(1, await _cli.RunAsync("dev", "reset", "--yes", "--json"));
+
+        Assert.Contains("orvano-dev-default_postgres-data", _cli.ErrorJson["error"]!["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("volume is in use", _cli.ErrorJson["error"]!["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("orvano dev reset", _cli.ErrorJson["error"]!["hint"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.True(Directory.Exists(Folder));
+        Assert.True(_cli.Credentials!["instances"]!.AsObject().ContainsKey(Local));
+    }
+
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("reset")]
+    public async Task Sandbox_objects_docker_keeps_are_named(string command)
+    {
+        await UpOnceAsync();
+        _cli.Docker.On("ps -aq --filter label=orvano.instance", 0, "sbx1\n");
+        _cli.Docker.On("rm -f sbx1", 1, error: "Error response from daemon: cannot remove\n");
+        _cli.Docker.On("network ls -q --filter label=orvano.instance", 0, "net1\n");
+        _cli.Docker.On("network rm", 1, error: "network net1 has active endpoints\n");
+
+        Assert.Equal(1, await _cli.RunAsync(command == "reset" ? ["dev", "reset", "--yes", "--json"] : ["dev", "stop", "--json"]));
+
+        var error = _cli.ErrorJson["error"]!;
+        Assert.Contains("sbx1", error["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("net1", error["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("orvano dev " + command, error["hint"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.True(Directory.Exists(Folder));
+    }
+
+    // A container may end between the list and the removal: what matters is what is left.
+    [Fact]
+    public async Task A_failed_removal_that_leaves_nothing_is_fine()
+    {
+        await UpOnceAsync();
+        var listed = 0;
+        _cli.Docker.On("ps -aq --filter label=orvano.instance", _ => new ProcessResult(0, listed++ == 0 ? "sbx1\n" : "", ""));
+        _cli.Docker.On("rm -f sbx1", 1, error: "No such container: sbx1\n");
+
+        Assert.Equal(0, await _cli.RunAsync("dev", "stop", "--json"));
+    }
+
+    [Fact]
+    public async Task Reset_again_removes_a_network_the_first_one_left()
+    {
+        await UpOnceAsync();
+        _cli.Docker.Containers = _cli.Docker.Running = _cli.Docker.Volumes = false;
+        _cli.Docker.On("network ls -q --filter label=com.docker.compose.project=orvano-dev-default", 0, "net1\n");
+
+        Assert.Equal(0, await _cli.RunAsync("dev", "reset", "--yes", "--json"));
+
+        Assert.Contains("compose -p orvano-dev-default down -v --remove-orphans", _cli.Docker.Lines);
+    }
+
+    [Fact]
     public async Task Reset_keeps_another_default_url()
     {
         _cli.SignIn();
