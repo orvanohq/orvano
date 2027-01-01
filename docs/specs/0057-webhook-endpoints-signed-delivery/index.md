@@ -4,6 +4,8 @@
 **Status**: Accepted
 
 > Amended 2026-12-13 by [spec 0067](../0067-mcp-full-tool-set/index.md): AC-18 changes: an agent's `webhook.create` answers `secret: null` (deliveries are still signed), `webhook.rotate_secret` has no agent mark, and `create_webhook` is an MCP tool beside `list_webhooks`.
+>
+> Amended 2026-12-31 (SR-34 in spec 0097): an endpoint's certificate is checked with only the certificates its server sent, so an incomplete chain is a `tls_failed` try too (**AC-13**).
 
 > Amended 2026-12-31: AC-13 denies two more IPv6 ranges (`2001:2::/48`, `2001:10::/28`), refuses the metadata and credential addresses of more clouds whatever an operator lifts, and a failed read of the server's own interfaces keeps the last list (until a first read nothing is sent).
 

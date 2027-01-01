@@ -198,8 +198,7 @@ internal sealed class HttpProbeTransport : IProbeTransport
             },
             SslOptions = new SslClientAuthenticationOptions
             {
-                CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
-                CertificateChainPolicy = TrustRootsForTests is { } roots ? TestChainPolicy(roots) : null,
+                CertificateChainPolicy = TrustRootsForTests is { } roots ? TestChainPolicy(roots) : OutboundTls.ChainPolicy(),
 #pragma warning disable CA5359 // Spec 0091, AC-8: the answer must still be read; the trust verdict is recorded, never skipped. Nothing secret is sent.
                 RemoteCertificateValidationCallback = (_, cert, chain, errors) =>
                 {
@@ -236,7 +235,8 @@ internal sealed class HttpProbeTransport : IProbeTransport
 
     private static X509ChainPolicy TestChainPolicy(X509Certificate2Collection roots)
     {
-        var policy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
+        var policy = OutboundTls.ChainPolicy();
+        policy.TrustMode = X509ChainTrustMode.CustomRootTrust;
         policy.CustomTrustStore.AddRange(roots);
         return policy;
     }

@@ -52,6 +52,12 @@ From v1.0 on, version numbers follow semantic versioning, and this page will say
 
 What a beta broke, and what you change, newest first. A version that is not on the [releases page](https://github.com/orvanohq/orvano/releases) yet is what comes next.
 
+### From 0.3.0-beta.3 to 0.3.0-beta.4
+
+**A webhook endpoint or SMTP server that leaves out its intermediate certificate is refused.** Most certificates are signed by an intermediate certificate, which a server has to send together with its own. Up to `0.3.0-beta.3`, Orvano could still accept a server that left it out. From `0.3.0-beta.4` on, it trusts only what the server sends: a webhook try to such an endpoint fails with `tls_failed`, and an email through such an SMTP server waits with an error that the certificate was not trusted. An AI client whose metadata document is on such a server cannot sign in.
+
+**What to change:** install the whole chain on that server, often a file called `fullchain.pem`, not the certificate alone. To check, run `openssl s_client -connect <host>:443 -servername <host>` (for SMTP with STARTTLS, add `-starttls smtp` and use its port): `Verify return code: 0 (ok)` means the chain is complete. Caddy, and a server set up with Certbot's `fullchain.pem`, already send it.
+
 ### From 0.3.0-beta.1 to 0.3.0-beta.2
 
 **`orvano db migrate up` and `orvano apply` no longer run without a yes.** In `0.3.0-beta.1`, a run with no terminal (a script, a CI job, a coding agent) applied its changes without asking, unless they deleted data. From `0.3.0-beta.2` on, such a run without `--yes` applies nothing: it prints what would change and exits `8` with `cli.confirmation_required`, and its hint is the exact command to run. A change that deletes data needs its `--confirm <name>` as well, and `--confirm` alone is not a yes.

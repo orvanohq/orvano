@@ -27,7 +27,7 @@ The three security modes:
 - **TLS** (`tls`, port 465): TLS from the first byte.
 - **None** (`none`): no encryption. Use it only for a relay on your own machine or network, such as a local Postfix or a mail catcher. A server with security `none` takes no username or password, so a password never travels in the clear.
 
-Orvano checks the server's certificate against the system's trusted certificates and the host name you saved.
+Orvano checks the server's certificate against the system's trusted certificates and the host name you saved. The server has to send its whole chain, the intermediate certificate included: Orvano does not download a missing one, and the send fails because the certificate is not trusted.
 
 The host can be any address your server reaches, including one on your own network. Only admins can change it.
 
