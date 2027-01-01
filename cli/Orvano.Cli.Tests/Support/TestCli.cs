@@ -74,6 +74,9 @@ internal sealed class TestCli : IDisposable
 
     public bool Terminal { get; set; }
 
+    /// <summary>Whether standard output is a terminal.</summary>
+    public bool OutputTerminal { get; set; }
+
     public ManualTime Time { get; } = new(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
 
     public List<string> Opened { get; } = [];
@@ -136,6 +139,7 @@ internal sealed class TestCli : IDisposable
         ResolveHost = (_, _) => Task.FromResult<IReadOnlyList<System.Net.IPAddress>>([.. Dns]),
         CheckTls = (_, name, _) => Task.FromResult(TlsOk && name != TlsPending ? null : "tlsv1 alert internal error"),
         InputIsTerminal = Terminal,
+        OutputIsTerminal = OutputTerminal,
         GetEnvironment = name => Env.TryGetValue(name, out var value) ? value : null,
         WorkingDirectory = Work,
         HomeDirectory = Home,

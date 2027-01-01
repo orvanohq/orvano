@@ -132,8 +132,14 @@ internal sealed class OperationCommand
                 break;
         }
 
-        // A required query parameter is a required flag; a required body field may come from --data instead.
-        option.Required = field.Required && _spec.Body?.Contains(field) != true;
+        // A required query parameter is a required flag; a required body field may come from --data instead. An agent's
+        // variant sends no query, so there RunAsync asks a person for it once the credential is known.
+        option.Required = field.Required && _spec.Agent is null && _spec.Body?.Contains(field) != true;
+        if (field.Required && _spec.Agent is not null && _spec.Body?.Contains(field) != true)
+        {
+            option.Description += " Required, except with an agent token.";
+        }
+
         Command.Add(option);
         if (negated is not null)
         {
@@ -192,6 +198,12 @@ internal sealed class OperationCommand
 
         var instance = context.ResolveInstance();
         var credential = context.ResolveCredential(instance);
+        var agent = credential.IsAgent && spec.Agent is not null;
+        if (!agent && _query.Where(q => q.Field.Required && parse.GetResult(q.Option) is null).Select(q => q.Field.Flag).FirstOrDefault() is { } missing)
+        {
+            throw CliErrors.Usage($"Option '--{missing}' is required.");
+        }
+
         using var api = context.Api(instance, credential);
         ProjectRef? project = null;
         if (spec.NeedsProject)
@@ -199,7 +211,6 @@ internal sealed class OperationCommand
             project = await context.ResolveProjectAsync(api, instance, cancellationToken, credential).ConfigureAwait(false);
         }
 
-        var agent = credential.IsAgent && spec.Agent is not null;
         var method = agent ? spec.Agent!.Method : spec.Method;
         var path = Path(agent ? spec.Agent!.Path : spec.Path, values);
         if (agent)

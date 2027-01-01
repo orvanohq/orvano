@@ -108,6 +108,9 @@ internal sealed class OperationOutput(CliContext context, OperationSpec spec)
         {
             case JsonObject list when list["data"] is JsonArray rows && rows.All(r => r is JsonObject):
                 Table(rows);
+
+                // What the answer says beside its list, such as whether any delivery reached the server.
+                Lines(list.Where(p => p.Key is not ("data" or "next_cursor")));
                 break;
             case JsonObject item:
                 Lines(item);
@@ -165,7 +168,7 @@ internal sealed class OperationOutput(CliContext context, OperationSpec spec)
     }
 
     /// <summary><c>name: value</c> lines: scalars, one level of nesting, lists joined or counted (AC-13).</summary>
-    private void Lines(JsonObject item)
+    private void Lines(IEnumerable<KeyValuePair<string, JsonNode?>> item)
     {
         foreach (var (name, value) in item)
         {

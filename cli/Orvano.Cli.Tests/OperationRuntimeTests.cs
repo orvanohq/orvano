@@ -433,6 +433,22 @@ public sealed class OperationRuntimeTests : IDisposable
         Assert.Empty(_cli.Api.Requests);
     }
 
+    // ---- AC-13: what stands beside a list -----------------------------------------------------------------------------
+
+    [Fact]
+    public async Task What_an_answer_says_beside_its_list_prints_under_the_table()
+    {
+        _cli.SignIn();
+        _cli.Api.On(HttpMethod.Get, "/v1/github/app/deliveries", 200, """{"data":[],"reachable":false,"last_delivery_at":null}""");
+        Assert.Equal(0, await _cli.RunAsync("github", "app", "deliveries"));
+        Assert.Equal("Nothing here yet.\nreachable: no\nlast_delivery_at: -\n", _cli.Out.ReplaceLineEndings("\n"));
+
+        _cli.Link();
+        _cli.Api.On(HttpMethod.Get, "/v1/skills", 200, """{"version":"1.2.3","data":[{"name":"orvano-email","description":"Email."}]}""");
+        Assert.Equal(0, await _cli.RunAsync("skills", "list"));
+        Assert.EndsWith("\nversion: 1.2.3\n", _cli.Out.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
     // ---- AC-12: agent approvals -------------------------------------------------------------------------------------
 
     [Fact]

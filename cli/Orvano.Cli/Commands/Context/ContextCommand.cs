@@ -52,7 +52,7 @@ internal static class ContextCommand
                 {
                     ["name"] = name,
                     ["type"] = database["type"]?.DeepClone(),
-                    ["tables"] = schema is null ? null : new JsonArray([.. (schema["tables"] as JsonArray ?? []).OfType<JsonObject>().Select(t => (JsonNode)Pick(t, "name", "columns", "rules"))]),
+                    ["tables"] = schema is null ? null : new JsonArray([.. (schema["tables"] as JsonArray ?? []).OfType<JsonObject>().Select(t => (JsonNode)Table(t))]),
                 });
             }
         }
@@ -213,6 +213,18 @@ internal static class ContextCommand
         }
 
         text.Append('\n');
+    }
+
+    /// <summary>A table as the server answers it, without its columns' defaults: a default is a value, and this output holds structure and names (spec 0070, AC-22).</summary>
+    private static JsonObject Table(JsonObject source)
+    {
+        var table = Pick(source, "name", "columns", "rules");
+        foreach (var column in (table["columns"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            column.Remove("default");
+        }
+
+        return table;
     }
 
     private static JsonObject Pick(JsonObject source, params string[] names)

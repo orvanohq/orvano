@@ -226,6 +226,7 @@ Tracer Bullet: one database other than `default` through every layer first, then
 - 2026-12-15, during the build (AC-26): "Database not found" comes from the `db.database_not_found` answer to the open database's schema read, not from the list; a switch keeps the Migrations page or the SQL console and otherwise opens the other database's table list.
 - 2026-12-15, during the build (AC-26): "Open database `<name>`" shows once something is typed, like every palette resource (spec 0088, AC-6); palette recents do not remember a table's database, so a recent table opens in the open database.
 - 2026-12-15, during the build (AC-26): the console deletes a database only from the Databases page (no palette delete, and no request delete, which is for agents); the SQL editor text is kept per database (`orvano.sql.<project>` for default, `orvano.sql.<project>.<database>` otherwise); the landing's heading stays "Database" and names the database in its description and the header.
+- 2027-01-01, AC-24: `orvano databases delete` asks an agent token for no `--confirm`: its request (`project_database.request_delete`) takes only a reason, and a person decides. A person still passes it.
 
 ## Follow-up
 

@@ -16,6 +16,8 @@ curl -X POST "https://orvano.example.com/fn/prj_01jf.../hello/orders?draft=1" \
 orvano functions invoke hello --path /orders --query draft=1 -d '{"sku":"mug"}'
 ```
 
+The CLI prints the body as the function sent it, so you can pipe it or write it to a file. In a terminal it adds a line break at the end when the body has none.
+
 ## Who may call
 
 A function carries an `invoke` list, the same principals [table rules](/docs/database/permissions/) use: `any` (every caller), `guests` (no user), `users` (any signed in user), `user:<user id>` and `label:<label>` (a user holding that label at the time of the call). Set it with `invoke` on `POST /v1/functions` or `PATCH /v1/functions/{function}`. The default is an empty list, which only these callers pass:

@@ -21,6 +21,9 @@ internal sealed record CliHost
     /// <summary>Whether stdin is a terminal (not redirected). A redirected stdin makes the CLI non interactive (AC-9).</summary>
     public required bool InputIsTerminal { get; init; }
 
+    /// <summary>Whether stdout is a terminal (not redirected): a body printed there ends its line, and one in a pipe or a file stays as it is.</summary>
+    public bool OutputIsTerminal { get; init; }
+
     public required Func<string, string?> GetEnvironment { get; init; }
 
     public required string WorkingDirectory { get; init; }
@@ -123,6 +126,7 @@ internal sealed record CliHost
         Error = Console.Error,
         In = Console.In,
         InputIsTerminal = !Console.IsInputRedirected,
+        OutputIsTerminal = !Console.IsOutputRedirected,
         GetEnvironment = Environment.GetEnvironmentVariable,
         WorkingDirectory = Directory.GetCurrentDirectory(),
         HomeDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),

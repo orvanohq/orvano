@@ -155,7 +155,9 @@ internal static class FunctionCallCommands
             if (output is null && result.BodyEncoding != "base64" && result.Body is { Length: > 0 } text)
             {
                 writer.Write(text);
-                if (!text.EndsWith('\n'))
+
+                // The body as the function sent it, for a pipe or a file; in a terminal the prompt gets its own line.
+                if (context.Host.OutputIsTerminal && !text.EndsWith('\n'))
                 {
                     writer.WriteLine();
                 }

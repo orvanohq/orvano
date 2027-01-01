@@ -123,7 +123,8 @@ internal static class MarkdownCliTarget
 
         if (command.Agent is { } agent)
         {
-            notes.Add($"With an agent token it calls `{agent.Operation}` and waits for a person's approval; `--reason` explains why.");
+            var unused = command.Query.Where(f => f.Required).Select(f => $"`--{f.Flag}`").ToList();
+            notes.Add($"With an agent token it calls `{agent.Operation}` and waits for a person's approval; `--reason` explains why{(unused.Count > 0 ? $", and {string.Join(" and ", unused)} {(unused.Count == 1 ? "is" : "are")} not needed" : "")}.");
         }
 
         if (operation.SecretResponse)
