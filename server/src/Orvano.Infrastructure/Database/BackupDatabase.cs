@@ -71,7 +71,8 @@ public sealed class BackupDatabase
                 await drop.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await using var create = new NpgsqlCommand($"CREATE DATABASE {name}", connection) { CommandTimeout = 0 };
+            // From template0: a table or schema an operator keeps in template1 would meet its own copy in the dump.
+            await using var create = new NpgsqlCommand($"CREATE DATABASE {name} TEMPLATE template0", connection) { CommandTimeout = 0 };
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.InsufficientPrivilege)

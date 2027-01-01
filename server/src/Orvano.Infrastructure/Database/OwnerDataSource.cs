@@ -21,6 +21,7 @@ public sealed class OwnerDataSource : IAsyncDisposable, IDisposable
 
         var logged = new NpgsqlDataSourceBuilder(logins.OwnerConnectionString);
         logged.ConnectionStringBuilder.MaxPoolSize = maxPoolSize;
+        logged.ConnectionStringBuilder.MinPoolSize = Math.Min(logged.ConnectionStringBuilder.MinPoolSize, maxPoolSize);
         logged.ConnectionStringBuilder.ApplicationName ??= "orvano-owner";
         configure(logged.ConnectionStringBuilder);
         logged.UseLoggerFactory(loggerFactory);

@@ -43,38 +43,58 @@ public sealed partial class DatabaseStartup
         await using var connection = await _owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteAsync(connection, $"SELECT pg_advisory_lock({LockKey})", cancellationToken).ConfigureAwait(false);
 
-        await _appLogin.EnsureAsync(connection, cancellationToken).ConfigureAwait(false);
-        await DatabaseGrants.HardenAsync(connection, _owner.Logins, cancellationToken).ConfigureAwait(false);
-        if (!await DatabaseGrants.ReserveFunctionsAsync(connection, _owner.Logins, cancellationToken).ConfigureAwait(false))
+        try
         {
-            LogConsoleOff(_logger);
-        }
-
-        var path = await MigrationPath.ReadAsync(_registry, _services, connection, cancellationToken).ConfigureAwait(false);
-        if (!path.CanMigrate)
-        {
-            throw new MigrationPathException(path);
-        }
-
-        await _migrations.RunAsync(connection, cancellationToken).ConfigureAwait(false);
-        await DatabaseGrants.ApplyAsync(connection, _owner.Logins, _registry.Registrations, cancellationToken).ConfigureAwait(false);
-        await Permissions.RlsRuntime.EnsureAsync(connection, _owner.Logins, cancellationToken).ConfigureAwait(false);
-        LogRlsRuntime(_logger);
-
-        foreach (var registration in _registry.Registrations)
-        {
-            if (registration.StartupTask is { } task)
+            await _appLogin.EnsureAsync(connection, cancellationToken).ConfigureAwait(false);
+            await DatabaseGrants.HardenAsync(connection, _owner.Logins, cancellationToken).ConfigureAwait(false);
+            if (!await DatabaseGrants.ReserveFunctionsAsync(connection, _owner.Logins, cancellationToken).ConfigureAwait(false))
             {
-                var scope = _services.CreateAsyncScope();
-                await using (scope.ConfigureAwait(false))
+                LogConsoleOff(_logger);
+            }
+
+            var path = await MigrationPath.ReadAsync(_registry, _services, connection, cancellationToken).ConfigureAwait(false);
+            if (!path.CanMigrate)
+            {
+                throw new MigrationPathException(path);
+            }
+
+            await _migrations.RunAsync(connection, cancellationToken).ConfigureAwait(false);
+            await DatabaseGrants.ApplyAsync(connection, _owner.Logins, _registry.Registrations, cancellationToken).ConfigureAwait(false);
+            await Permissions.RlsRuntime.EnsureAsync(connection, _owner.Logins, cancellationToken).ConfigureAwait(false);
+            LogRlsRuntime(_logger);
+
+            foreach (var registration in _registry.Registrations)
+            {
+                if (registration.StartupTask is { } task)
                 {
-                    await task(scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
+                    var scope = _services.CreateAsyncScope();
+                    await using (scope.ConfigureAwait(false))
+                    {
+                        await task(scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
+                    }
                 }
             }
-        }
 
-        await ExecuteAsync(connection, $"SELECT pg_advisory_unlock({LockKey})", cancellationToken).ConfigureAwait(false);
-        return path;
+            return path;
+        }
+        finally
+        {
+            await UnlockAsync(connection).ConfigureAwait(false);
+        }
+    }
+
+    // Also after a failed step: the connection goes back to its pool, where a lock it still held would stop the next try.
+    private static async Task UnlockAsync(NpgsqlConnection connection)
+    {
+        try
+        {
+            await ExecuteAsync(connection, $"SELECT pg_advisory_unlock({LockKey})", CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException)
+        {
+            // A broken connection already released the lock; clearing the pool drops it.
+            NpgsqlConnection.ClearPool(connection);
+        }
     }
 
     /// <summary>Reads the migration path without changing anything or taking the startup lock.</summary>
