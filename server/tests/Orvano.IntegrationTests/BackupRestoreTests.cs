@@ -1,9 +1,13 @@
+using System.Formats.Tar;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Backups.Commands;
+using Orvano.Modules.Backups.Engine;
 using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.DbTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
@@ -209,6 +213,67 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
     }
 
     [Fact]
+    public async Task A_folder_setting_that_ends_in_a_slash_restores_its_files()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "orvano-storage-tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel,
+                new Dictionary<string, string> { ["Storage:Backend"] = "local", ["Storage:RootPath"] = root + "/" });
+            await using var hostScope = host;
+            await MayRecreateDatabaseAsync(owner);
+            var blob = Path.Combine(root, "projects", "p1", "blob");
+            Directory.CreateDirectory(Path.GetDirectoryName(blob)!);
+            await File.WriteAllTextAsync(blob, Kept, Cancel);
+            var (exit, lines) = await RunAsync(host, "backup", "create");
+            Assert.Equal(0, exit);
+            File.Delete(blob);
+
+            (exit, lines) = await RunAsync(host, "backup", "restore", Result(lines).GetProperty("backup_id").GetString()!);
+            Assert.True(exit == 0, string.Join('\n', lines));
+            Assert.Equal(Kept, await File.ReadAllTextAsync(blob, Cancel));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("../outside", TarEntryType.RegularFile)]
+    [InlineData("projects/link", TarEntryType.SymbolicLink)]
+    [InlineData(null, TarEntryType.RegularFile)]
+    public async Task A_backup_whose_content_cannot_be_put_back_is_refused_before_anything_changes(string? entry, TarEntryType type)
+    {
+        var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel, new Dictionary<string, string> { ["Storage:Backend"] = "local" });
+        await using var hostScope = host;
+        await MayRecreateDatabaseAsync(owner);
+        var blob = Path.Combine(host.StorageRoot, "projects", "p1", "blob");
+        Directory.CreateDirectory(Path.GetDirectoryName(blob)!);
+        await File.WriteAllTextAsync(blob, Kept, Cancel);
+        var (exit, lines) = await RunAsync(host, "backup", "create");
+        Assert.Equal(0, exit);
+        var backupId = Result(lines).GetProperty("backup_id").GetString()!;
+        await RewriteAsync(host, backupId, entry, type);
+
+        (exit, lines) = await RunAsync(host, "backup", "verify", backupId);
+        Assert.Equal(1, exit);
+        Assert.Equal("verify_failed", Error(lines).GetProperty("reason").GetString());
+
+        await ExecuteAsync(owner, "CREATE TABLE public.still_here ()", Cancel);
+        (exit, lines) = await RunAsync(host, "backup", "restore", backupId);
+        Assert.Equal(1, exit);
+        Assert.Equal("verify_failed", Error(lines).GetProperty("reason").GetString());
+        Assert.Equal(["""{"stage":"verify"}"""], lines[..^1]);
+        Assert.True(await ScalarAsync<bool>(owner, "SELECT to_regclass('public.still_here') IS NOT NULL", Cancel));
+        Assert.Equal(Kept, await File.ReadAllTextAsync(blob, Cancel));
+        Assert.False(File.Exists(Path.Combine(host.BackupsRoot, "tmp", "restore-in-progress.json")));
+    }
+
+    [Fact]
     public async Task Orvano_refuses_to_start_while_a_restore_marker_exists_until_it_is_abandoned()
     {
         var (host, _, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
@@ -224,6 +289,41 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(0, exit);
         Assert.True(Result(lines).GetProperty("abandoned").GetBoolean());
         Assert.Null(BackupCommands.RestoreUnfinished(configuration));
+    }
+
+    // Gives a backup a storage archive with one entry, or no database dump, sealed and signed as Orvano does it.
+    private static async Task RewriteAsync(OrvanoAppFactory host, string backupId, string? entry, TarEntryType type)
+    {
+        var folder = Path.Combine(host.BackupsRoot, backupId);
+        var path = Path.Combine(folder, BackupManifest.FileName);
+        var manifest = BackupManifest.TryParse(await File.ReadAllBytesAsync(path, Cancel))!;
+        using var key = host.Services.GetRequiredService<BackupKeys>().Open(manifest.Id.Value, manifest.MasterKeyId, manifest.WrappedKey);
+        var files = manifest.Files.Where(f => f.Role != (entry is null ? "database" : "storage")).ToList();
+        if (entry is not null)
+        {
+            var name = BackupManifest.ArchiveFile("storage");
+            using var output = new MemoryStream();
+            await using (var encrypt = key.Encrypt(output, name))
+            {
+                await using (var writer = new TarWriter(encrypt, TarEntryFormat.Pax, leaveOpen: true))
+                {
+                    var added = new PaxTarEntry(type, entry);
+                    if (type == TarEntryType.SymbolicLink)
+                    {
+                        added.LinkName = "blob";
+                    }
+
+                    await writer.WriteEntryAsync(added, Cancel);
+                }
+
+                await encrypt.FinishAsync(Cancel);
+            }
+
+            await File.WriteAllBytesAsync(Path.Combine(folder, name), output.ToArray(), Cancel);
+            files.Add(new ManifestFile(name, "storage", output.Length, Convert.ToHexStringLower(SHA256.HashData(output.ToArray()))));
+        }
+
+        await File.WriteAllBytesAsync(path, (manifest with { Files = files }).Sign(key), Cancel);
     }
 
     private static async Task<(int Exit, List<string> Lines)> RunAsync(OrvanoAppFactory host, params string[] args)
