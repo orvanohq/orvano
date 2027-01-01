@@ -100,6 +100,70 @@
     {
       "input": "Ünïcödé Bearer abc.def",
       "expected": "Ünïcödé Bearer [redacted]"
+    },
+    {
+      "input": "text {\"password\":\"Mk9,uP2;z#7&x\"} end",
+      "expected": "text {\"password\":\"[redacted]\"} end"
+    },
+    {
+      "input": "password=\"made up words\" next=1",
+      "expected": "password=\"[redacted]\" next=1"
+    },
+    {
+      "input": "passphrase: 'made up words', next: 1",
+      "expected": "passphrase: '[redacted]', next: 1"
+    },
+    {
+      "input": "{\"secret\":\"made\\\"up words\",\"n\":1}",
+      "expected": "{\"secret\":\"[redacted]\",\"n\":1}"
+    },
+    {
+      "input": "token=\"cut before its closing quote",
+      "expected": "token=\"[redacted]\""
+    },
+    {
+      "input": "password=\"\" and secret: '' are empty",
+      "expected": "password=\"\" and secret: '' are empty"
+    },
+    {
+      "input": "redis://:made-up-pass@cache:6379/0",
+      "expected": "redis://:[redacted]@cache:6379/0"
+    },
+    {
+      "input": "https://alice:made@up@db.example/x",
+      "expected": "https://alice:[redacted]@db.example/x"
+    },
+    {
+      "input": "GET https://api.example:8443?contact=alice@example.com",
+      "expected": "GET https://api.example:8443?contact=alice@example.com"
+    },
+    {
+      "input": "http://api.example:8080/users/alice@example.com",
+      "expected": "http://api.example:8080/users/alice@example.com"
+    },
+    {
+      "input": "DB_PASSWORD=made-up PGPASSWORD=made-up AWS_SECRET_ACCESS_KEY=made/up+x SECRET_KEY=made-up pwd=made-up",
+      "expected": "DB_PASSWORD=[redacted] PGPASSWORD=[redacted] AWS_SECRET_ACCESS_KEY=[redacted] SECRET_KEY=[redacted] pwd=[redacted]"
+    },
+    {
+      "input": "x-api-key: made-up",
+      "expected": "x-api-key: [redacted]"
+    },
+    {
+      "input": "clientSecret: made-up, sslPrivateKey=made-up",
+      "expected": "clientSecret: [redacted], sslPrivateKey=[redacted]"
+    },
+    {
+      "input": "input_tokens: 12, max_tokens=100, tokenizer: bpe, secretary: Ann, passwords: 3, monkey=banana, key: value",
+      "expected": "input_tokens: 12, max_tokens=100, tokenizer: bpe, secretary: Ann, passwords: 3, monkey=banana, key: value"
+    },
+    {
+      "input": "POST /v1/auth/password/reset 204 in 12 ms (auth.password_reset)",
+      "expected": "POST /v1/auth/password/reset 204 in 12 ms (auth.password_reset)"
+    },
+    {
+      "input": "2026-12-31T10:20:30Z connected to http://cache:6379/0 and mailed bob@example.com",
+      "expected": "2026-12-31T10:20:30Z connected to http://cache:6379/0 and mailed bob@example.com"
     }
   ]
 }

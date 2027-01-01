@@ -95,6 +95,8 @@ public sealed class McpResourcePromptUnitTests
               "list": ["see whsec_c2VjcmV0c2VjcmV0c2VjcmV0", "orf_eyJhIjoxfQabcdefghijk.tag", "ore_short"],
               "jwt": "Bearer eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1In0.c2ln",
               "url": "https://user:hunter2@hooks.example.com/x",
+              "cache": "redis://:made@up@cache:6379/0",
+              "query": "https://api.example:8443?contact=alice@example.com",
               "plain": "token: not a secret shape"
             }
             """)!;
@@ -108,6 +110,8 @@ public sealed class McpResourcePromptUnitTests
         Assert.Equal("ore_short", node["list"]![2]!.GetValue<string>());
         Assert.Equal("Bearer [redacted]", node["jwt"]!.GetValue<string>());
         Assert.Equal("https://user:[redacted]@hooks.example.com/x", node["url"]!.GetValue<string>());
+        Assert.Equal("redis://:[redacted]@cache:6379/0", node["cache"]!.GetValue<string>());
+        Assert.Equal("https://api.example:8443?contact=alice@example.com", node["query"]!.GetValue<string>());
         Assert.Equal("token: not a secret shape", node["plain"]!.GetValue<string>());
     }
 

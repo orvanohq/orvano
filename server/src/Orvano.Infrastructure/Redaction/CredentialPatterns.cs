@@ -28,6 +28,10 @@ public static class CredentialPatterns
     private const RegexOptions Options = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant;
     private const RegexOptions Folded = Options | RegexOptions.IgnoreCase;
 
+    // The names whose value is hidden, as the end of a longer name too (DB_PASSWORD, x-api-key, next_page_token), up to the = or :.
+    private const string PairNames = @"password|passwd|pwd|passphrase|secret|token|api[_\-]?key|private[_\-]?key|secret[_\-]?(access[_\-]?)?key";
+    private const string PairLead = @"(\b[A-Za-z0-9_\-]*(" + PairNames + @")[""']?\s*[=:]\s*)";
+
     // Whole token replacements, then value replacements that keep their lead in group 1.
     private static readonly (Regex Pattern, string Replacement)[] Rules =
     [
@@ -49,22 +53,25 @@ public static class CredentialPatterns
         // Cookie headers written as text.
         (new Regex(@"(\b(set-)?cookie\s*:\s*)[^\r\n]+", Folded), "$1" + Redacted),
 
-        // password=..., "secret": "...", api_key: ...
-        (new Regex(@"(\b(password|passwd|secret|token|api_key|apikey|access_token|refresh_token|id_token|client_secret|private_key)""?\s*[=:]\s*""?)[^\s""',;&#]+", Folded),
-            "$1" + Redacted),
+        // "secret": "...", password='...': a quoted value to its closing quote (an escaped one does not close it), or to the end.
+        (new Regex(PairLead + @"""([^""\\]|\\[\s\S])+""?", Folded), "$1\"" + Redacted + "\""),
+        (new Regex(PairLead + @"'([^'\\]|\\[\s\S])+'?", Folded), "$1'" + Redacted + "'"),
 
-        // The password in a URL's user info.
-        (new Regex(@"(://[^/\s:@]+:)[^@\s/]+@", Options), "$1" + Redacted + "@"),
+        // password=..., api_key: ... with no quotes.
+        (new Regex(PairLead + @"[^\s""',;&#]+", Folded), "$1" + Redacted),
+
+        // The password in a URL's user info: the user may be empty, and the last @ before the path ends it.
+        (new Regex(@"(://[^/?#\s:@]*:)[^/?#\s]+@", Options), "$1" + Redacted + "@"),
 
         // Secret query parameters (signed file links carry signature, spec 0043).
         (new Regex(@"([?&](signature|sig|token|access_token|refresh_token|apikey|api_key|key)=)[^&\s#""']+", Folded), "$1" + Redacted),
     ];
 
-    private static readonly HashSet<string> SensitiveNames = new(StringComparer.Ordinal)
-    {
-        "password", "passwd", "secret", "token", "accesstoken", "refreshtoken", "idtoken", "authorization", "cookie", "setcookie", "apikey", "privatekey",
-        "clientsecret", "signature",
-    };
+    // Folded (lowercase, no - or _). A member name that ends with one is sensitive, so access_token and db_password are too.
+    private static readonly string[] SensitiveNames =
+    [
+        "password", "passwd", "pwd", "passphrase", "secret", "token", "authorization", "cookie", "apikey", "privatekey", "secretkey", "secretaccesskey", "signature",
+    ];
 
     /// <summary>The text with every credential pattern blanked.</summary>
     public static string Redact(string text)
@@ -84,8 +91,8 @@ public static class CredentialPatterns
     }
 
     /// <summary>
-    /// Whether a structured field's name is sensitive: case insensitive, with <c>-</c> and <c>_</c> ignored, one of
-    /// <c>password</c>, <c>secret</c>, <c>token</c>, <c>authorization</c>, <c>cookie</c>, <c>api_key</c> and the like.
+    /// Whether a structured field's name is sensitive: case insensitive, with <c>-</c> and <c>_</c> ignored, it is
+    /// or ends with <c>password</c>, <c>secret</c>, <c>token</c>, <c>authorization</c>, <c>cookie</c>, <c>api_key</c> and the like.
     /// </summary>
     public static bool IsSensitiveName(string name)
     {
@@ -99,7 +106,8 @@ public static class CredentialPatterns
             }
         }
 
-        return SensitiveNames.Contains(folded.ToString());
+        var bare = folded.ToString();
+        return SensitiveNames.Any(sensitive => bare.EndsWith(sensitive, StringComparison.Ordinal));
     }
 
     /// <summary>

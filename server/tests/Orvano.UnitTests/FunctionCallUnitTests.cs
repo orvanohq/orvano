@@ -183,6 +183,25 @@ public sealed class FunctionCallUnitTests
     }
 
     [Fact]
+    public void A_json_line_stays_json_when_a_sensitive_value_holds_a_quote_or_is_no_string() // covers: AC-13
+    {
+        var shaped = RunLogShaper.Shape(
+            [
+                new SandboxLogLine(Now, "stdout", """{"message":"signed in","db_password":"made\"up words","n":1}"""),
+                new SandboxLogLine(Now, "stdout", """{"message":"page","next_token":5,"note":"secret='made up words'"}"""),
+                new SandboxLogLine(Now, "stdout", """no json {"password":"made\"up words","n":1}"""),
+            ], 0, [], "orf_k.t", null, 65536);
+        using var doc = System.Text.Json.JsonDocument.Parse(shaped.Json);
+        var all = doc.RootElement.EnumerateArray().ToList();
+        Assert.Equal("signed in", all[0].GetProperty("message").GetString());
+        Assert.Equal("""{"db_password":"[redacted]","n":1}""", all[0].GetProperty("fields").GetRawText());
+        Assert.Equal("page", all[1].GetProperty("message").GetString());
+        Assert.Equal("[redacted]", all[1].GetProperty("fields").GetProperty("next_token").GetString());
+        Assert.Equal("secret='[redacted]'", all[1].GetProperty("fields").GetProperty("note").GetString());
+        Assert.Equal("""no json {"password":"[redacted]","n":1}""", all[2].GetProperty("message").GetString());
+    }
+
+    [Fact]
     public void The_budget_reserves_until_released_and_refuses_past_its_size()
     {
         var budget = new CallBudget(Microsoft.Extensions.Options.Options.Create(new Orvano.Modules.Functions.FunctionsOptions
