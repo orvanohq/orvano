@@ -21,7 +21,12 @@ import { useSession } from "@/auth/session";
 import { TextField } from "@/auth/text-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -320,7 +325,7 @@ function SmtpForm({
                   ref={field.ref}
                   className="w-full"
                   aria-invalid={errors.security ? true : undefined}
-                  aria-describedby={describe("security")}
+                  aria-describedby={describe("security", true)}
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -334,6 +339,10 @@ function SmtpForm({
               </Select>
             )}
           />
+          <FieldDescription id={help("security")}>
+            STARTTLS or TLS. None is refused, unless this server allows a local
+            mail catcher.
+          </FieldDescription>
           <FieldError id={err("security")}>
             {errors.security?.message}
           </FieldError>

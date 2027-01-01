@@ -109,7 +109,7 @@ public sealed class ProjectSmtpSettingsTests(PostgresFixture postgres, MailpitFi
         using var client = host.Client();
         var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
         await JsonAsync(await client.SendAsync(Smtp(HttpMethod.Patch, admin, project,
-            new { host = "127.0.0.1", port = mailpit.Mailpit.SmtpPort, security = "none", from_address = "a@example.com" }), Cancel), HttpStatusCode.OK, Cancel);
+            new { host = "127.0.0.1", port = mailpit.Mailpit.SmtpPort, security = "starttls", from_address = "a@example.com" }), Cancel), HttpStatusCode.OK, Cancel);
 
         var problem = await ProblemAsync(await client.SendAsync(Smtp(HttpMethod.Post, admin, project, path: "/test"), Cancel), HttpStatusCode.BadGateway, "email.send_failed");
         Assert.Contains("The SMTP host resolves to a private address, or to this server itself.", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
@@ -117,6 +117,42 @@ public sealed class ProjectSmtpSettingsTests(PostgresFixture postgres, MailpitFi
         // The instance's own settings are the admin's and are not checked.
         await client.SaveSmtpAsync(admin, new { host = "127.0.0.1", port = mailpit.Mailpit.SmtpPort, security = "none", from_address = "a@example.com" }, Cancel);
         Assert.True((await client.TestSmtpAsync(admin, "x@example.com", Cancel)).IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task A_projects_own_server_needs_encryption_and_settings_saved_without_it_stay_until_they_change()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel, new Dictionary<string, string> { ["Email:Smtp:AllowPrivateHosts"] = "false" });
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+
+        async Task RefusedAsync(object body)
+        {
+            var problem = await ProblemAsync(await client.SendAsync(Smtp(HttpMethod.Patch, admin, project, body), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+            var error = Assert.Single(problem.GetProperty("errors").EnumerateArray());
+            Assert.Equal(("security", "encryption_required"), (error.GetProperty("field").GetString(), error.GetProperty("code").GetString()));
+        }
+
+        await RefusedAsync(new { host = "smtp.example.com", port = 25, security = "none", from_address = "a@example.com" });
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM email.project_smtp_settings", Cancel));
+        await JsonAsync(await client.SendAsync(Smtp(HttpMethod.Patch, admin, project, new { host = "127.0.0.1", port = 25, security = "starttls", from_address = "a@example.com" }), Cancel),
+            HttpStatusCode.OK, Cancel);
+        await RefusedAsync(new { security = "none" });
+
+        // Settings saved before this rule still answer and are still used (the test reaches the host check)...
+        await ExecuteAsync(owner, "UPDATE email.project_smtp_settings SET security = 'none'", Cancel);
+        var saved = await JsonAsync(await client.SendAsync(Smtp(HttpMethod.Get, admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("none", saved.GetProperty("security").GetString());
+        var sent = await ProblemAsync(await client.SendAsync(Smtp(HttpMethod.Post, admin, project, path: "/test"), Cancel), HttpStatusCode.BadGateway, "email.send_failed");
+        Assert.Contains("resolves to a private address", sent.GetProperty("detail").GetString(), StringComparison.Ordinal);
+
+        // ...and the next change has to turn encryption on.
+        await RefusedAsync(new { from_name = "Store" });
+        await JsonAsync(await client.SendAsync(Smtp(HttpMethod.Patch, admin, project, new { from_name = "Store", security = "tls", port = 465 }), Cancel), HttpStatusCode.OK, Cancel);
+
+        // The instance's own relay keeps its choice.
+        await client.SaveSmtpAsync(admin, new { host = "relay.internal", port = 25, security = "none", from_address = "a@example.com" }, Cancel);
     }
 
     [Fact]

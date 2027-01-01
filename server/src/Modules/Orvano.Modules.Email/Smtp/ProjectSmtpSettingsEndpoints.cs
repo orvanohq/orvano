@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Access;
@@ -76,6 +77,7 @@ internal static partial class ProjectSmtpSettingsEndpoints
         ChangeCommitter committer,
         IDryRunContext dryRun,
         TimeProvider time,
+        IOptions<EmailOptions> options,
         ILogger<ProjectSmtpSettingsEndpointsLog> logger,
         CancellationToken cancellationToken)
     {
@@ -92,6 +94,14 @@ internal static partial class ProjectSmtpSettingsEndpoints
         if (draft is null)
         {
             return PlatformErrors.ValidationFailed.Problem([.. errors]);
+        }
+
+        // AC-21: a project's server is reached over the internet, so its email is always encrypted on the way. Settings
+        // saved before this rule keep working until their next change.
+        if (draft.Security == SmtpSecurity.None && !options.Value.Smtp.AllowPrivateHosts)
+        {
+            return PlatformErrors.ValidationFailed.Problem([new FieldError("body", "security", "encryption_required",
+                "A project's own SMTP server needs an encrypted connection: choose starttls or tls.")]);
         }
 
         if (draft.Changed.Count == 0)
