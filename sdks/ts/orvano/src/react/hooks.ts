@@ -180,6 +180,13 @@ export type UsePresenceOptions = {
   readonly enabled?: boolean;
 };
 
+/** A presence room a hook opened, and what it was opened for. */
+type OpenRoom = {
+  readonly handle: PresenceChannel;
+  readonly realtime: OrvanoRealtime;
+  readonly key: string;
+};
+
 /** The presence room `presence.{room}` while mounted: its members, kept current. */
 export function usePresence(
   realtime: OrvanoRealtime | null | undefined,
@@ -189,35 +196,35 @@ export function usePresence(
   const { enabled = true } = options;
   const [state, setState] = useState<ChannelState>(pending);
   const [members, setMembers] = useState<readonly PresenceMember[]>([]);
-  const [handle, setHandle] = useState<PresenceChannel | null>(null);
+  const [opened, setOpened] = useState<OpenRoom | null>(null);
   const key = `presence|${room}`;
 
   useEffect(() => {
     if (!enabled || realtime === null || realtime === undefined) {
       setState(pending);
       setMembers([]);
-      setHandle(null);
+      setOpened(null);
       return;
     }
-    const opened = acquire(realtime, key, () => realtime.presence(room));
+    const handle = acquire(realtime, key, () => realtime.presence(room));
     const sync = (): void => {
-      setState({ status: opened.status, error: opened.error });
+      setState({ status: handle.status, error: handle.error });
     };
     sync();
-    setMembers(opened.members);
-    setHandle(opened);
+    setMembers(handle.members);
+    setOpened({ handle, realtime, key });
     const offs = [
-      opened.on("change", (change) => {
+      handle.on("change", (change) => {
         setMembers(change.members);
       }),
-      opened.on("status", sync),
-      opened.on("error", sync),
+      handle.on("status", sync),
+      handle.on("error", sync),
     ];
     return () => {
       for (const off of offs) {
         off();
       }
-      setHandle(null);
+      setOpened(null);
       release(realtime, key);
     };
   }, [realtime, room, key, enabled]);
@@ -229,6 +236,9 @@ export function usePresence(
         ? null
         : JSON.stringify(options.state);
   const stateRef = useLatest(options.state);
+  // In the render that changes the room, `opened` is still the old one: its members never get the new state.
+  const handle =
+    opened?.realtime === realtime && opened?.key === key ? opened.handle : null;
   useEffect(() => {
     if (handle === null || tracked === undefined) {
       return;
