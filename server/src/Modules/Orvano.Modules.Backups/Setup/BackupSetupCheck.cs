@@ -4,7 +4,6 @@ using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Backups.Persistence;
-using Orvano.Modules.Backups.Targets;
 
 namespace Orvano.Modules.Backups.Setup;
 
@@ -95,7 +94,7 @@ internal sealed class BackupSetupCheck(
             versionNum,
             settings.Enabled,
             local,
-            !local || LocalTarget.CanWrite(settings.WorkPath),
+            !local || BackupsStartup.CanWrite(settings),
             settings.Location,
             NextRun(settings, now),
             settings.RetentionDays,
