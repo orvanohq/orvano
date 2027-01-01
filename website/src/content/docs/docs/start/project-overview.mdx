@@ -29,7 +29,7 @@ Two more numbers are measured every 5 minutes instead of counted:
 
 ## The numbers are approximate
 
-Counts are kept in memory and written once a minute, so the newest minute is not in the answer yet, and a server that crashes loses at most that minute. Users and storage lag by up to 5 minutes; a new project shows **Not counted yet** until the first measure. That is accurate enough for a dashboard; it is not a bill.
+Counts are kept in memory and written once a minute, so the newest minute is not in the answer yet, and a server that crashes loses at most that minute. In rare cases a minute counts twice: when the database stores the counts but its answer is lost, Orvano sends them again rather than risk losing them. Users and storage lag by up to 5 minutes; a new project shows **Not counted yet** until the first measure. That is accurate enough for a dashboard; it is not a bill.
 
 The Errors tile links to the [Logs](/docs/start/logs/) page with the last day's errors. The Logs page may show fewer entries than the tile counts, because the log stream drops entries past its limits and keeps them for a few days only.
 
