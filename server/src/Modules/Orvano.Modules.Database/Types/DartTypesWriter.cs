@@ -13,6 +13,7 @@ internal static class DartTypesWriter
     public static string Write(TypeModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
+        model = model with { Tables = [.. model.Tables.Select(WithOverride)] };
         var text = new StringBuilder();
         Line(text, TypesHeader.For("dart", model.SchemaVersion));
         Line(text, "// ignore_for_file: type=lint, unused_import");
@@ -50,6 +51,26 @@ internal static class DartTypesWriter
         }
 
         return text.ToString();
+    }
+
+    /// <summary>
+    /// The table with every class member named <c>override</c> written <c>override$</c>: inside a class that declares
+    /// it, <c>@override</c> would name the member instead of the annotation.
+    /// </summary>
+    private static TypeTable WithOverride(TypeTable table)
+    {
+        return table with
+        {
+            Columns = [.. table.Columns.Select(c => c with
+            {
+                RowMember = Escape(c.RowMember),
+                WriteMember = Escape(c.WriteMember),
+                TableMember = Escape(c.TableMember),
+                Expansion = c.Expansion is { } e ? e with { RowMember = Escape(e.RowMember), TableMember = Escape(e.TableMember) } : null,
+            })],
+        };
+
+        static string Escape(string member) => member == "override" ? "override$" : member;
     }
 
     private static void WriteEnum(StringBuilder text, TypeTable table, TypeColumn column)
@@ -143,9 +164,9 @@ internal static class DartTypesWriter
         Line(text);
         Line(text, "  @override");
         var compared = table.Columns.Select(c => c.Kind == TypeKind.Json
-                ? $"RowJson.jsonEquals(other.{c.RowMember}, {c.RowMember})"
-                : $"other.{c.RowMember} == {c.RowMember}")
-            .Concat(expansions.Select(c => $"other.{c.Expansion!.RowMember} == {c.Expansion.RowMember}"))
+                ? $"RowJson.jsonEquals(other.{c.RowMember}, {Own(c.RowMember)})"
+                : $"other.{c.RowMember} == {Own(c.RowMember)}")
+            .Concat(expansions.Select(c => $"other.{c.Expansion!.RowMember} == {Own(c.Expansion.RowMember)}"))
             .ToList();
         Line(text, $"  bool operator ==(Object other) => other is {table.Row}{string.Concat(compared.Select(c => " && " + c))};");
         Line(text);
@@ -155,6 +176,9 @@ internal static class DartTypesWriter
         Line(text, $"  int get hashCode => Object.hashAll(<Object?>[{string.Join(", ", hashed)}]);");
         Line(text, "}");
     }
+
+    /// <summary>A row's own field inside <c>operator ==</c>, whose parameter <c>other</c> hides a field of that name.</summary>
+    private static string Own(string member) => member == "other" ? "this.other" : member;
 
     private static void WriteWrite(StringBuilder text, TypeTable table, bool insert)
     {

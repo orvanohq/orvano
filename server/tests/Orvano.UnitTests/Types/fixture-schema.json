@@ -923,6 +923,270 @@
         "update": [],
         "delete": []
       }
+    },
+    {
+      "name": "marks",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "title_set",
+          "type": "boolean",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "title_set_set",
+          "type": "integer",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "clone",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "reference_equals",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "override",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "other",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "kind",
+          "type": "enum",
+          "required": true,
+          "default": null,
+          "values": [
+            "clone",
+            "override",
+            "other",
+            "reference equals"
+          ],
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "name": "to_strings",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "name": "prints",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "members",
+          "type": "enum",
+          "required": false,
+          "default": null,
+          "values": [
+            "all",
+            "none"
+          ],
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
     }
   ]
 }

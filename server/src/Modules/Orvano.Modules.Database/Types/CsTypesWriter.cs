@@ -20,6 +20,13 @@ internal static class CsTypesWriter
     /// <summary>The members of <c>object</c>, reserved in every class.</summary>
     private static readonly string[] ObjectMembers = ["Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "Finalize"];
 
+    /// <summary>The methods every record declares, which its type name may not repeat.</summary>
+    private static readonly string[] RecordMethods = ["Equals", "GetHashCode", "ToString", "PrintMembers"];
+
+    private static readonly HashSet<string> RowTypesRefused = new([.. RecordMethods, "EqualityContract", "FromJson", "ToJson"], StringComparer.Ordinal);
+
+    private static readonly HashSet<string> EnumTypesRefused = new(RecordMethods, StringComparer.Ordinal);
+
     private static readonly HashSet<string> TablesReserved = Reserved("Tables");
 
     public static string Write(TypeModel model)
@@ -27,7 +34,7 @@ internal static class CsTypesWriter
         ArgumentNullException.ThrowIfNull(model);
         var tablesTaken = new HashSet<string>(StringComparer.Ordinal);
         var tables = model.Tables
-            .Select(t => Claim(t, ClaimMember(TypeNames.Pascal(t.Name, singular: false), TablesReserved, tablesTaken)))
+            .Select(t => Claim(WithTypeNames(t), ClaimMember(TypeNames.Pascal(t.Name, singular: false), TablesReserved, tablesTaken)))
             .ToList();
         var byName = tables.ToDictionary(t => t.Source.Name, StringComparer.Ordinal);
         var text = new StringBuilder();
@@ -50,7 +57,7 @@ internal static class CsTypesWriter
 
             first = false;
             Line(text, $"    /// <summary>The <c>{table.Source.Name}</c> table.</summary>");
-            Line(text, $"    public static {Self}{table.Source.TableClass} {table.TablesMember} {{ get; }} = new();");
+            Line(text, $"    public {New(table.TablesMember)}static {Self}{table.Source.TableClass} {table.TablesMember} {{ get; }} = new();");
         }
 
         Line(text, "}");
@@ -83,7 +90,7 @@ internal static class CsTypesWriter
         foreach (var (value, member) in column.EnumMembers)
         {
             Line(text, $"    /// <summary>The value <c>{Doc(value)}</c>.</summary>");
-            Line(text, $"    public static {Self}{type} {member} {{ get; }} = new({TypeStrings.CSharp(value)});");
+            Line(text, $"    public {New(member)}static {Self}{type} {member} {{ get; }} = new({TypeStrings.CSharp(value)});");
             Line(text);
         }
 
@@ -111,7 +118,7 @@ internal static class CsTypesWriter
         {
             var nullable = column.Source.Nullable || column.Source.Kind == TypeKind.Json;
             Line(text, $"    /// <summary><c>{name}.{column.Source.Name}</c>.</summary>");
-            Line(text, $"    public {(nullable ? "" : "required ")}{RowType(column.Source)}{(nullable ? "?" : "")} {column.RowMember} {{ get; init; }}");
+            Line(text, $"    public {New(column.RowMember)}{(nullable ? "" : "required ")}{RowType(column.Source)}{(nullable ? "?" : "")} {column.RowMember} {{ get; init; }}");
             Line(text);
         }
 
@@ -119,7 +126,7 @@ internal static class CsTypesWriter
         {
             var target = tables[column.Source.Target!];
             Line(text, $"    /// <summary>The <c>{target.Source.Name}</c> row <c>{column.Source.Name}</c> points at, when the query expanded it.</summary>");
-            Line(text, $"    public {Self}{target.Source.Row}? {column.ExpansionRow} {{ get; init; }}");
+            Line(text, $"    public {New(column.ExpansionRow!)}{Self}{target.Source.Row}? {column.ExpansionRow} {{ get; init; }}");
             Line(text);
         }
 
@@ -205,6 +212,7 @@ internal static class CsTypesWriter
         var type = insert ? table.Source.Insert : table.Source.Update;
         var name = table.Source.Name;
         var columns = table.Columns.Where(c => c.Source.Insertable).ToList();
+        var flags = Flags(columns, insert);
         Line(text);
         Line(text, insert
             ? $"/// <summary>The values that create a row of <c>{name}</c>. Only the properties assigned are sent, null included.</summary>"
@@ -215,7 +223,7 @@ internal static class CsTypesWriter
         {
             var field = Field(column, insert);
             Line(text, $"    private {WriteType(column.Source)}? {field};");
-            Line(text, $"    private bool {field}Set;");
+            Line(text, $"    private bool {flags[column]};");
         }
 
         if (columns.Count > 0)
@@ -229,7 +237,7 @@ internal static class CsTypesWriter
             var required = insert && column.Source.InsertRequired;
             var nullable = column.Source.Nullable ? "?" : "";
             Line(text, $"    /// <summary><c>{name}.{column.Source.Name}</c>.</summary>");
-            Line(text, $"    public {(required ? "required " : "")}{WriteType(column.Source)}{nullable} {column.WriteMember(insert)}");
+            Line(text, $"    public {New(column.WriteMember(insert))}{(required ? "required " : "")}{WriteType(column.Source)}{nullable} {column.WriteMember(insert)}");
             Line(text, "    {");
             Line(text, column.Source.Nullable || !IsValueType(column.Source)
                 ? $"        get => {field}{(column.Source.Nullable ? "" : "!")};"
@@ -237,7 +245,7 @@ internal static class CsTypesWriter
             Line(text, "        init");
             Line(text, "        {");
             Line(text, $"            {field} = value;");
-            Line(text, $"            {field}Set = true;");
+            Line(text, $"            {flags[column]} = true;");
             Line(text, "        }");
             Line(text, "    }");
             Line(text);
@@ -255,7 +263,7 @@ internal static class CsTypesWriter
             Line(text, "    {");
             foreach (var column in columns)
             {
-                Line(text, $"        \"{column.Source.Name}\" => {Field(column, insert)}Set,");
+                Line(text, $"        \"{column.Source.Name}\" => {flags[column]},");
             }
 
             Line(text, "        _ => false,");
@@ -270,7 +278,7 @@ internal static class CsTypesWriter
         foreach (var column in columns)
         {
             var field = Field(column, insert);
-            Line(text, $"        if ({field}Set)");
+            Line(text, $"        if ({flags[column]})");
             Line(text, "        {");
             Line(text, $"            json[\"{column.Source.Name}\"] = {EncodeWrite(table, column, field)};");
             Line(text, "        }");
@@ -298,7 +306,7 @@ internal static class CsTypesWriter
         {
             Line(text);
             Line(text, $"    /// <summary><c>{source.Name}.{column.Source.Name}</c>.</summary>");
-            Line(text, $"    public {ColumnClass(source, column.Source)} {column.TableMember} {{ get; }} = new(\"{column.Source.Name}\", required: {(column.Source.Required ? "true" : "false")});");
+            Line(text, $"    public {New(column.TableMember)}{ColumnClass(source, column.Source)} {column.TableMember} {{ get; }} = new(\"{column.Source.Name}\", required: {(column.Source.Required ? "true" : "false")});");
         }
 
         foreach (var column in table.Columns.Where(c => c.ExpansionTable is not null))
@@ -306,7 +314,7 @@ internal static class CsTypesWriter
             var target = tables[column.Source.Target!];
             Line(text);
             Line(text, $"    /// <summary>Expands <c>{source.Name}.{column.Source.Name}</c> into <see cref=\"{Self}{source.Row}.{column.ExpansionRow}\"/>.</summary>");
-            Line(text, $"    public {Sdk}OrvanoRelation<{Self}{source.Row}, {Self}{target.Source.Row}> {column.ExpansionTable} {{ get; }} = new(\"{column.Source.Name}\", \"{column.Source.Expansion!.Key}\");");
+            Line(text, $"    public {New(column.ExpansionTable!)}{Sdk}OrvanoRelation<{Self}{source.Row}, {Self}{target.Source.Row}> {column.ExpansionTable} {{ get; }} = new(\"{column.Source.Name}\", \"{column.Source.Expansion!.Key}\");");
         }
 
         Line(text);
@@ -407,6 +415,27 @@ internal static class CsTypesWriter
         return "_" + char.ToLowerInvariant(member[0]) + member[1..];
     }
 
+    /// <summary>
+    /// The field that says a column was assigned: the column's field and <c>Set</c>, or the next free number when
+    /// another column (<c>title</c> beside <c>title_set</c>) holds that name.
+    /// </summary>
+    private static Dictionary<CsColumn, string> Flags(List<CsColumn> columns, bool insert)
+    {
+        var taken = new HashSet<string>(columns.Select(c => Field(c, insert)), StringComparer.Ordinal);
+        var flags = new Dictionary<CsColumn, string>(ReferenceEqualityComparer.Instance);
+        foreach (var column in columns)
+        {
+            var flag = TypeNames.NextFree(Field(column, insert) + "Set", taken.Contains);
+            taken.Add(flag);
+            flags.Add(column, flag);
+        }
+
+        return flags;
+    }
+
+    /// <summary><c>new </c> for the one member name that hides a method of <c>object</c> yet may be declared.</summary>
+    private static string New(string member) => member == nameof(ReferenceEquals) ? "new " : "";
+
     /// <summary>A pattern variable for a member: <c>v</c> and the member, never a keyword or another local.</summary>
     private static string Local(string member) => "v" + member;
 
@@ -439,9 +468,18 @@ internal static class CsTypesWriter
     private static HashSet<string> Reserved(string type, params string[] own) =>
         new([type, .. ObjectMembers, .. own], StringComparer.Ordinal);
 
+    /// <summary>The table with a <c>_</c> after a row or enum type name that its record already gives a member, which C# refuses.</summary>
+    private static TypeTable WithTypeNames(TypeTable table) => table with
+    {
+        Row = TypeName(table.Row, RowTypesRefused),
+        Columns = [.. table.Columns.Select(c => c.EnumType is { } type ? c with { EnumType = TypeName(type, EnumTypesRefused) } : c)],
+    };
+
+    private static string TypeName(string name, HashSet<string> refused) => refused.Contains(name) ? name + "_" : name;
+
     private static CsTable Claim(TypeTable table, string tablesMember)
     {
-        var rowReserved = Reserved(table.Row, "FromJson", "ToJson", "EqualityContract", "Deconstruct", "PrintMembers");
+        var rowReserved = Reserved(table.Row, "FromJson", "ToJson", "EqualityContract", "Deconstruct", "PrintMembers", "Clone");
         var insertReserved = Reserved(table.Insert, "ToJson", "IsSet");
         var updateReserved = Reserved(table.Update, "ToJson", "IsSet");
         var tableReserved = Reserved(table.TableClass, "Name", "Decode");
@@ -456,7 +494,7 @@ internal static class CsTypesWriter
             var members = new List<(string, string)>();
             if (column.EnumType is { } enumType)
             {
-                var enumReserved = Reserved(enumType, "Value", "Values", "From", "Deconstruct", "PrintMembers");
+                var enumReserved = Reserved(enumType, "Value", "Values", "From", "Deconstruct", "PrintMembers", "Clone");
                 var enumTaken = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var value in column.Values)
                 {

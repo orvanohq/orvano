@@ -156,6 +156,59 @@ export type Database = {
       };
       relations: {};
     };
+    marks: {
+      row: {
+        id: string;
+        created_at: string;
+        updated_at: string;
+        owner_id: string | null;
+        title: string;
+        title_set: boolean;
+        title_set_set: number | null;
+        clone: string | null;
+        reference_equals: string | null;
+        override: string | null;
+        other: string | null;
+        kind: "clone" | "override" | "other" | "reference equals";
+      };
+      insert: {
+        owner_id?: string | null;
+        title: string;
+        title_set: boolean;
+        title_set_set?: number | null;
+        clone?: string | null;
+        reference_equals?: string | null;
+        override?: string | null;
+        other?: string | null;
+        kind: "clone" | "override" | "other" | "reference equals";
+      };
+      update: {
+        owner_id?: string | null;
+        title?: string;
+        title_set?: boolean;
+        title_set_set?: number | null;
+        clone?: string | null;
+        reference_equals?: string | null;
+        override?: string | null;
+        other?: string | null;
+        kind?: "clone" | "override" | "other" | "reference equals";
+      };
+      columns: {
+        id: "id";
+        created_at: "datetime";
+        updated_at: "datetime";
+        owner_id: "owner_id";
+        title: "text";
+        title_set: "boolean";
+        title_set_set: "integer";
+        clone: "text";
+        reference_equals: "text";
+        override: "text";
+        other: "text";
+        kind: "enum";
+      };
+      relations: {};
+    };
     orvanos: {
       row: {
         id: string;
@@ -252,6 +305,31 @@ export type Database = {
         author_id: "authors";
         parent_id: "posts";
       };
+    };
+    prints: {
+      row: {
+        id: string;
+        created_at: string;
+        updated_at: string;
+        owner_id: string | null;
+        members: "all" | "none" | null;
+      };
+      insert: {
+        owner_id?: string | null;
+        members?: "all" | "none" | null;
+      };
+      update: {
+        owner_id?: string | null;
+        members?: "all" | "none" | null;
+      };
+      columns: {
+        id: "id";
+        created_at: "datetime";
+        updated_at: "datetime";
+        owner_id: "owner_id";
+        members: "enum";
+      };
+      relations: {};
     };
     rows: {
       row: {
@@ -376,6 +454,31 @@ export type Database = {
       };
       relations: {};
     };
+    to_strings: {
+      row: {
+        id: string;
+        created_at: string;
+        updated_at: string;
+        owner_id: string | null;
+        label: string | null;
+      };
+      insert: {
+        owner_id?: string | null;
+        label?: string | null;
+      };
+      update: {
+        owner_id?: string | null;
+        label?: string | null;
+      };
+      columns: {
+        id: "id";
+        created_at: "datetime";
+        updated_at: "datetime";
+        owner_id: "owner_id";
+        label: "text";
+      };
+      relations: {};
+    };
   };
 };
 
@@ -414,6 +517,15 @@ export type JsonObjectInsert = Database["tables"]["json_objects"]["insert"];
 /** The values that update a row of `json_objects`. */
 export type JsonObjectUpdate = Database["tables"]["json_objects"]["update"];
 
+/** A row of `marks`. */
+export type Mark = Database["tables"]["marks"]["row"];
+/** The values that create a row of `marks`. */
+export type MarkInsert = Database["tables"]["marks"]["insert"];
+/** The values that update a row of `marks`. */
+export type MarkUpdate = Database["tables"]["marks"]["update"];
+/** A value of `marks.kind`. */
+export type MarkKind = NonNullable<Mark["kind"]>;
+
 /** A row of `orvanos`. */
 export type OrvanosRow = Database["tables"]["orvanos"]["row"];
 /** The values that create a row of `orvanos`. */
@@ -429,6 +541,15 @@ export type PostInsert = Database["tables"]["posts"]["insert"];
 export type PostUpdate = Database["tables"]["posts"]["update"];
 /** A value of `posts.status`. */
 export type PostStatus = NonNullable<Post["status"]>;
+
+/** A row of `prints`. */
+export type Print = Database["tables"]["prints"]["row"];
+/** The values that create a row of `prints`. */
+export type PrintInsert = Database["tables"]["prints"]["insert"];
+/** The values that update a row of `prints`. */
+export type PrintUpdate = Database["tables"]["prints"]["update"];
+/** A value of `prints.members`. */
+export type PrintMembers = NonNullable<Print["members"]>;
 
 /** A row of `rows`. */
 export type RowsRow = Database["tables"]["rows"]["row"];
@@ -454,3 +575,10 @@ export type System = Database["tables"]["systems"]["row"];
 export type SystemInsert = Database["tables"]["systems"]["insert"];
 /** The values that update a row of `systems`. */
 export type SystemUpdate = Database["tables"]["systems"]["update"];
+
+/** A row of `to_strings`. */
+export type ToString = Database["tables"]["to_strings"]["row"];
+/** The values that create a row of `to_strings`. */
+export type ToStringInsert = Database["tables"]["to_strings"]["insert"];
+/** The values that update a row of `to_strings`. */
+export type ToStringUpdate = Database["tables"]["to_strings"]["update"];

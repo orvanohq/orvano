@@ -22,11 +22,17 @@ public static class Tables
     /// <summary>The <c>json_objects</c> table.</summary>
     public static global::Orvano.Types.JsonObjectsTable JsonObjects { get; } = new();
 
+    /// <summary>The <c>marks</c> table.</summary>
+    public static global::Orvano.Types.MarksTable Marks { get; } = new();
+
     /// <summary>The <c>orvanos</c> table.</summary>
     public static global::Orvano.Types.OrvanosTable Orvanos { get; } = new();
 
     /// <summary>The <c>posts</c> table.</summary>
     public static global::Orvano.Types.PostsTable Posts { get; } = new();
+
+    /// <summary>The <c>prints</c> table.</summary>
+    public static global::Orvano.Types.PrintsTable Prints { get; } = new();
 
     /// <summary>The <c>rows</c> table.</summary>
     public static global::Orvano.Types.RowsTable Rows { get; } = new();
@@ -36,6 +42,9 @@ public static class Tables
 
     /// <summary>The <c>systems</c> table.</summary>
     public static global::Orvano.Types.SystemsTable Systems { get; } = new();
+
+    /// <summary>The <c>to_strings</c> table.</summary>
+    public static global::Orvano.Types.ToStringsTable ToStrings { get; } = new();
 }
 
 /// <summary>A row of <c>authors</c>.</summary>
@@ -1247,6 +1256,540 @@ public sealed class JsonObjectsTable : global::Orvano.Sdk.OrvanoTable<global::Or
     public override global::Orvano.Types.JsonObject Decode(global::System.Text.Json.Nodes.JsonObject json) => global::Orvano.Types.JsonObject.FromJson(json);
 }
 
+/// <summary>A value of <c>marks.kind</c>. A value added by a later migration still reads.</summary>
+/// <param name="Value">The value as stored.</param>
+[global::System.Text.Json.Serialization.JsonConverter(typeof(global::Orvano.Sdk.OrvanoEnumConverter<global::Orvano.Types.MarkKind>))]
+public readonly record struct MarkKind(string Value) : global::Orvano.Sdk.IOrvanoEnumValue<global::Orvano.Types.MarkKind>
+{
+    /// <summary>The value <c>clone</c>.</summary>
+    public static global::Orvano.Types.MarkKind Clone_ { get; } = new("clone");
+
+    /// <summary>The value <c>override</c>.</summary>
+    public static global::Orvano.Types.MarkKind Override { get; } = new("override");
+
+    /// <summary>The value <c>other</c>.</summary>
+    public static global::Orvano.Types.MarkKind Other { get; } = new("other");
+
+    /// <summary>The value <c>reference equals</c>.</summary>
+    public new static global::Orvano.Types.MarkKind ReferenceEquals { get; } = new("reference equals");
+
+    /// <summary>Every value the schema allowed when this file was generated.</summary>
+    public static global::System.Collections.Generic.IReadOnlyList<global::Orvano.Types.MarkKind> Values { get; } = [Clone_, Override, Other, ReferenceEquals];
+
+    /// <summary>Wraps a stored value, known or not.</summary>
+    /// <param name="value">The value as stored.</param>
+    public static global::Orvano.Types.MarkKind From(string value) => new(value);
+
+    /// <summary>The value as stored.</summary>
+    public override string ToString() => Value;
+}
+
+/// <summary>A row of <c>marks</c>.</summary>
+public sealed record Mark
+{
+    /// <summary><c>marks.id</c>.</summary>
+    public required string Id { get; init; }
+
+    /// <summary><c>marks.created_at</c>.</summary>
+    public required global::System.DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary><c>marks.updated_at</c>.</summary>
+    public required global::System.DateTimeOffset UpdatedAt { get; init; }
+
+    /// <summary><c>marks.owner_id</c>.</summary>
+    public string? OwnerId { get; init; }
+
+    /// <summary><c>marks.title</c>.</summary>
+    public required string Title { get; init; }
+
+    /// <summary><c>marks.title_set</c>.</summary>
+    public required bool TitleSet { get; init; }
+
+    /// <summary><c>marks.title_set_set</c>.</summary>
+    public long? TitleSetSet { get; init; }
+
+    /// <summary><c>marks.clone</c>.</summary>
+    public string? Clone_ { get; init; }
+
+    /// <summary><c>marks.reference_equals</c>.</summary>
+    public new string? ReferenceEquals { get; init; }
+
+    /// <summary><c>marks.override</c>.</summary>
+    public string? Override { get; init; }
+
+    /// <summary><c>marks.other</c>.</summary>
+    public string? Other { get; init; }
+
+    /// <summary><c>marks.kind</c>.</summary>
+    public required global::Orvano.Types.MarkKind Kind { get; init; }
+
+    /// <summary>Reads a row as the API answers it. A missing nullable key reads as null; a missing or wrongly typed required key throws <see cref="global::System.FormatException"/>.</summary>
+    /// <param name="json">The row.</param>
+    public static global::Orvano.Types.Mark FromJson(global::System.Text.Json.Nodes.JsonObject json) => new()
+    {
+        Id = global::Orvano.Sdk.RowJson.Text(json, "marks", "id"),
+        CreatedAt = global::Orvano.Sdk.RowJson.DateTime(json, "marks", "created_at"),
+        UpdatedAt = global::Orvano.Sdk.RowJson.DateTime(json, "marks", "updated_at"),
+        OwnerId = global::Orvano.Sdk.RowJson.TextOrNull(json, "marks", "owner_id"),
+        Title = global::Orvano.Sdk.RowJson.Text(json, "marks", "title"),
+        TitleSet = global::Orvano.Sdk.RowJson.Boolean(json, "marks", "title_set"),
+        TitleSetSet = global::Orvano.Sdk.RowJson.NumberOrNull(json, "marks", "title_set_set"),
+        Clone_ = global::Orvano.Sdk.RowJson.TextOrNull(json, "marks", "clone"),
+        ReferenceEquals = global::Orvano.Sdk.RowJson.TextOrNull(json, "marks", "reference_equals"),
+        Override = global::Orvano.Sdk.RowJson.TextOrNull(json, "marks", "override"),
+        Other = global::Orvano.Sdk.RowJson.TextOrNull(json, "marks", "other"),
+        Kind = global::Orvano.Sdk.RowJson.Enum<global::Orvano.Types.MarkKind>(json, "marks", "kind"),
+    };
+
+    /// <summary>The row as the API sends it.</summary>
+    public global::System.Text.Json.Nodes.JsonObject ToJson()
+    {
+        var json = new global::System.Text.Json.Nodes.JsonObject();
+        json["id"] = Id;
+        json["created_at"] = global::Orvano.Sdk.RowJson.EncodeDateTime(CreatedAt);
+        json["updated_at"] = global::Orvano.Sdk.RowJson.EncodeDateTime(UpdatedAt);
+        json["owner_id"] = OwnerId;
+        json["title"] = Title;
+        json["title_set"] = TitleSet;
+        json["title_set_set"] = TitleSetSet;
+        json["clone"] = Clone_;
+        json["reference_equals"] = ReferenceEquals;
+        json["override"] = Override;
+        json["other"] = Other;
+        json["kind"] = Kind.Value;
+        return json;
+    }
+}
+
+/// <summary>The values that create a row of <c>marks</c>. Only the properties assigned are sent, null included.</summary>
+public sealed class MarkInsert : global::Orvano.Sdk.RowInsert
+{
+    private string? _ownerId;
+    private bool _ownerIdSet;
+    private string? _title;
+    private bool _titleSet2;
+    private bool? _titleSet;
+    private bool _titleSetSet2;
+    private long? _titleSetSet;
+    private bool _titleSetSetSet;
+    private string? _clone;
+    private bool _cloneSet;
+    private string? _referenceEquals;
+    private bool _referenceEqualsSet;
+    private string? _override;
+    private bool _overrideSet;
+    private string? _other;
+    private bool _otherSet;
+    private global::Orvano.Types.MarkKind? _kind;
+    private bool _kindSet;
+
+    /// <summary><c>marks.owner_id</c>.</summary>
+    public string? OwnerId
+    {
+        get => _ownerId;
+        init
+        {
+            _ownerId = value;
+            _ownerIdSet = true;
+        }
+    }
+
+    /// <summary><c>marks.title</c>.</summary>
+    public required string Title
+    {
+        get => _title!;
+        init
+        {
+            _title = value;
+            _titleSet2 = true;
+        }
+    }
+
+    /// <summary><c>marks.title_set</c>.</summary>
+    public required bool TitleSet
+    {
+        get => _titleSet.GetValueOrDefault();
+        init
+        {
+            _titleSet = value;
+            _titleSetSet2 = true;
+        }
+    }
+
+    /// <summary><c>marks.title_set_set</c>.</summary>
+    public long? TitleSetSet
+    {
+        get => _titleSetSet;
+        init
+        {
+            _titleSetSet = value;
+            _titleSetSetSet = true;
+        }
+    }
+
+    /// <summary><c>marks.clone</c>.</summary>
+    public string? Clone
+    {
+        get => _clone;
+        init
+        {
+            _clone = value;
+            _cloneSet = true;
+        }
+    }
+
+    /// <summary><c>marks.reference_equals</c>.</summary>
+    public new string? ReferenceEquals
+    {
+        get => _referenceEquals;
+        init
+        {
+            _referenceEquals = value;
+            _referenceEqualsSet = true;
+        }
+    }
+
+    /// <summary><c>marks.override</c>.</summary>
+    public string? Override
+    {
+        get => _override;
+        init
+        {
+            _override = value;
+            _overrideSet = true;
+        }
+    }
+
+    /// <summary><c>marks.other</c>.</summary>
+    public string? Other
+    {
+        get => _other;
+        init
+        {
+            _other = value;
+            _otherSet = true;
+        }
+    }
+
+    /// <summary><c>marks.kind</c>.</summary>
+    public required global::Orvano.Types.MarkKind Kind
+    {
+        get => _kind.GetValueOrDefault();
+        init
+        {
+            _kind = value;
+            _kindSet = true;
+        }
+    }
+
+    /// <summary>Whether the property for <paramref name="column"/> was assigned.</summary>
+    /// <param name="column">The column's name, such as <c>created_at</c>.</param>
+    public bool IsSet(string column) => column switch
+    {
+        "owner_id" => _ownerIdSet,
+        "title" => _titleSet2,
+        "title_set" => _titleSetSet2,
+        "title_set_set" => _titleSetSetSet,
+        "clone" => _cloneSet,
+        "reference_equals" => _referenceEqualsSet,
+        "override" => _overrideSet,
+        "other" => _otherSet,
+        "kind" => _kindSet,
+        _ => false,
+    };
+
+    /// <inheritdoc/>
+    public override global::System.Text.Json.Nodes.JsonObject ToJson()
+    {
+        var json = new global::System.Text.Json.Nodes.JsonObject();
+        if (_ownerIdSet)
+        {
+            json["owner_id"] = _ownerId;
+        }
+
+        if (_titleSet2)
+        {
+            json["title"] = global::Orvano.Sdk.RowJson.Required(_title, "marks", "title");
+        }
+
+        if (_titleSetSet2)
+        {
+            json["title_set"] = global::Orvano.Sdk.RowJson.RequiredValue(_titleSet, "marks", "title_set");
+        }
+
+        if (_titleSetSetSet)
+        {
+            json["title_set_set"] = _titleSetSet;
+        }
+
+        if (_cloneSet)
+        {
+            json["clone"] = _clone;
+        }
+
+        if (_referenceEqualsSet)
+        {
+            json["reference_equals"] = _referenceEquals;
+        }
+
+        if (_overrideSet)
+        {
+            json["override"] = _override;
+        }
+
+        if (_otherSet)
+        {
+            json["other"] = _other;
+        }
+
+        if (_kindSet)
+        {
+            json["kind"] = global::Orvano.Sdk.RowJson.RequiredValue(_kind, "marks", "kind").Value;
+        }
+
+        return json;
+    }
+}
+
+/// <summary>The values that change a row of <c>marks</c>. Only the properties assigned are sent; one assigned null is cleared.</summary>
+public sealed class MarkUpdate : global::Orvano.Sdk.RowUpdate
+{
+    private string? _ownerId;
+    private bool _ownerIdSet;
+    private string? _title;
+    private bool _titleSet2;
+    private bool? _titleSet;
+    private bool _titleSetSet2;
+    private long? _titleSetSet;
+    private bool _titleSetSetSet;
+    private string? _clone;
+    private bool _cloneSet;
+    private string? _referenceEquals;
+    private bool _referenceEqualsSet;
+    private string? _override;
+    private bool _overrideSet;
+    private string? _other;
+    private bool _otherSet;
+    private global::Orvano.Types.MarkKind? _kind;
+    private bool _kindSet;
+
+    /// <summary><c>marks.owner_id</c>.</summary>
+    public string? OwnerId
+    {
+        get => _ownerId;
+        init
+        {
+            _ownerId = value;
+            _ownerIdSet = true;
+        }
+    }
+
+    /// <summary><c>marks.title</c>.</summary>
+    public string Title
+    {
+        get => _title!;
+        init
+        {
+            _title = value;
+            _titleSet2 = true;
+        }
+    }
+
+    /// <summary><c>marks.title_set</c>.</summary>
+    public bool TitleSet
+    {
+        get => _titleSet.GetValueOrDefault();
+        init
+        {
+            _titleSet = value;
+            _titleSetSet2 = true;
+        }
+    }
+
+    /// <summary><c>marks.title_set_set</c>.</summary>
+    public long? TitleSetSet
+    {
+        get => _titleSetSet;
+        init
+        {
+            _titleSetSet = value;
+            _titleSetSetSet = true;
+        }
+    }
+
+    /// <summary><c>marks.clone</c>.</summary>
+    public string? Clone
+    {
+        get => _clone;
+        init
+        {
+            _clone = value;
+            _cloneSet = true;
+        }
+    }
+
+    /// <summary><c>marks.reference_equals</c>.</summary>
+    public new string? ReferenceEquals
+    {
+        get => _referenceEquals;
+        init
+        {
+            _referenceEquals = value;
+            _referenceEqualsSet = true;
+        }
+    }
+
+    /// <summary><c>marks.override</c>.</summary>
+    public string? Override
+    {
+        get => _override;
+        init
+        {
+            _override = value;
+            _overrideSet = true;
+        }
+    }
+
+    /// <summary><c>marks.other</c>.</summary>
+    public string? Other
+    {
+        get => _other;
+        init
+        {
+            _other = value;
+            _otherSet = true;
+        }
+    }
+
+    /// <summary><c>marks.kind</c>.</summary>
+    public global::Orvano.Types.MarkKind Kind
+    {
+        get => _kind.GetValueOrDefault();
+        init
+        {
+            _kind = value;
+            _kindSet = true;
+        }
+    }
+
+    /// <summary>Whether the property for <paramref name="column"/> was assigned.</summary>
+    /// <param name="column">The column's name, such as <c>created_at</c>.</param>
+    public bool IsSet(string column) => column switch
+    {
+        "owner_id" => _ownerIdSet,
+        "title" => _titleSet2,
+        "title_set" => _titleSetSet2,
+        "title_set_set" => _titleSetSetSet,
+        "clone" => _cloneSet,
+        "reference_equals" => _referenceEqualsSet,
+        "override" => _overrideSet,
+        "other" => _otherSet,
+        "kind" => _kindSet,
+        _ => false,
+    };
+
+    /// <inheritdoc/>
+    public override global::System.Text.Json.Nodes.JsonObject ToJson()
+    {
+        var json = new global::System.Text.Json.Nodes.JsonObject();
+        if (_ownerIdSet)
+        {
+            json["owner_id"] = _ownerId;
+        }
+
+        if (_titleSet2)
+        {
+            json["title"] = global::Orvano.Sdk.RowJson.Required(_title, "marks", "title");
+        }
+
+        if (_titleSetSet2)
+        {
+            json["title_set"] = global::Orvano.Sdk.RowJson.RequiredValue(_titleSet, "marks", "title_set");
+        }
+
+        if (_titleSetSetSet)
+        {
+            json["title_set_set"] = _titleSetSet;
+        }
+
+        if (_cloneSet)
+        {
+            json["clone"] = _clone;
+        }
+
+        if (_referenceEqualsSet)
+        {
+            json["reference_equals"] = _referenceEquals;
+        }
+
+        if (_overrideSet)
+        {
+            json["override"] = _override;
+        }
+
+        if (_otherSet)
+        {
+            json["other"] = _other;
+        }
+
+        if (_kindSet)
+        {
+            json["kind"] = global::Orvano.Sdk.RowJson.RequiredValue(_kind, "marks", "kind").Value;
+        }
+
+        return json;
+    }
+}
+
+/// <summary>The <c>marks</c> table: its columns for filters and order, and its relations for <c>Expand</c>.</summary>
+public sealed class MarksTable : global::Orvano.Sdk.OrvanoTable<global::Orvano.Types.Mark, global::Orvano.Types.MarkInsert, global::Orvano.Types.MarkUpdate>
+{
+    /// <summary>The table; use <see cref="global::Orvano.Types.Tables.Marks"/>.</summary>
+    public MarksTable()
+        : base("marks")
+    {
+    }
+
+    /// <summary><c>marks.id</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.Mark, string> Id { get; } = new("id", required: true);
+
+    /// <summary><c>marks.created_at</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.Mark, global::System.DateTimeOffset> CreatedAt { get; } = new("created_at", required: true);
+
+    /// <summary><c>marks.updated_at</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.Mark, global::System.DateTimeOffset> UpdatedAt { get; } = new("updated_at", required: true);
+
+    /// <summary><c>marks.owner_id</c>.</summary>
+    public global::Orvano.Sdk.OrvanoEqColumn<global::Orvano.Types.Mark, string> OwnerId { get; } = new("owner_id", required: false);
+
+    /// <summary><c>marks.title</c>.</summary>
+    public global::Orvano.Sdk.OrvanoTextColumn<global::Orvano.Types.Mark> Title { get; } = new("title", required: true);
+
+    /// <summary><c>marks.title_set</c>.</summary>
+    public global::Orvano.Sdk.OrvanoEqColumn<global::Orvano.Types.Mark, bool> TitleSet { get; } = new("title_set", required: true);
+
+    /// <summary><c>marks.title_set_set</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.Mark, long> TitleSetSet { get; } = new("title_set_set", required: false);
+
+    /// <summary><c>marks.clone</c>.</summary>
+    public global::Orvano.Sdk.OrvanoTextColumn<global::Orvano.Types.Mark> Clone { get; } = new("clone", required: false);
+
+    /// <summary><c>marks.reference_equals</c>.</summary>
+    public new global::Orvano.Sdk.OrvanoTextColumn<global::Orvano.Types.Mark> ReferenceEquals { get; } = new("reference_equals", required: false);
+
+    /// <summary><c>marks.override</c>.</summary>
+    public global::Orvano.Sdk.OrvanoTextColumn<global::Orvano.Types.Mark> Override { get; } = new("override", required: false);
+
+    /// <summary><c>marks.other</c>.</summary>
+    public global::Orvano.Sdk.OrvanoTextColumn<global::Orvano.Types.Mark> Other { get; } = new("other", required: false);
+
+    /// <summary><c>marks.kind</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.Mark, global::Orvano.Types.MarkKind> Kind { get; } = new("kind", required: true);
+
+    /// <inheritdoc/>
+    public override global::Orvano.Types.Mark Decode(global::System.Text.Json.Nodes.JsonObject json) => global::Orvano.Types.Mark.FromJson(json);
+}
+
 /// <summary>A row of <c>orvanos</c>.</summary>
 public sealed record OrvanosRow
 {
@@ -2212,6 +2755,212 @@ public sealed class PostsTable : global::Orvano.Sdk.OrvanoTable<global::Orvano.T
 
     /// <inheritdoc/>
     public override global::Orvano.Types.Post Decode(global::System.Text.Json.Nodes.JsonObject json) => global::Orvano.Types.Post.FromJson(json);
+}
+
+/// <summary>A value of <c>prints.members</c>. A value added by a later migration still reads.</summary>
+/// <param name="Value">The value as stored.</param>
+[global::System.Text.Json.Serialization.JsonConverter(typeof(global::Orvano.Sdk.OrvanoEnumConverter<global::Orvano.Types.PrintMembers_>))]
+public readonly record struct PrintMembers_(string Value) : global::Orvano.Sdk.IOrvanoEnumValue<global::Orvano.Types.PrintMembers_>
+{
+    /// <summary>The value <c>all</c>.</summary>
+    public static global::Orvano.Types.PrintMembers_ All { get; } = new("all");
+
+    /// <summary>The value <c>none</c>.</summary>
+    public static global::Orvano.Types.PrintMembers_ None { get; } = new("none");
+
+    /// <summary>Every value the schema allowed when this file was generated.</summary>
+    public static global::System.Collections.Generic.IReadOnlyList<global::Orvano.Types.PrintMembers_> Values { get; } = [All, None];
+
+    /// <summary>Wraps a stored value, known or not.</summary>
+    /// <param name="value">The value as stored.</param>
+    public static global::Orvano.Types.PrintMembers_ From(string value) => new(value);
+
+    /// <summary>The value as stored.</summary>
+    public override string ToString() => Value;
+}
+
+/// <summary>A row of <c>prints</c>.</summary>
+public sealed record Print
+{
+    /// <summary><c>prints.id</c>.</summary>
+    public required string Id { get; init; }
+
+    /// <summary><c>prints.created_at</c>.</summary>
+    public required global::System.DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary><c>prints.updated_at</c>.</summary>
+    public required global::System.DateTimeOffset UpdatedAt { get; init; }
+
+    /// <summary><c>prints.owner_id</c>.</summary>
+    public string? OwnerId { get; init; }
+
+    /// <summary><c>prints.members</c>.</summary>
+    public global::Orvano.Types.PrintMembers_? Members { get; init; }
+
+    /// <summary>Reads a row as the API answers it. A missing nullable key reads as null; a missing or wrongly typed required key throws <see cref="global::System.FormatException"/>.</summary>
+    /// <param name="json">The row.</param>
+    public static global::Orvano.Types.Print FromJson(global::System.Text.Json.Nodes.JsonObject json) => new()
+    {
+        Id = global::Orvano.Sdk.RowJson.Text(json, "prints", "id"),
+        CreatedAt = global::Orvano.Sdk.RowJson.DateTime(json, "prints", "created_at"),
+        UpdatedAt = global::Orvano.Sdk.RowJson.DateTime(json, "prints", "updated_at"),
+        OwnerId = global::Orvano.Sdk.RowJson.TextOrNull(json, "prints", "owner_id"),
+        Members = global::Orvano.Sdk.RowJson.EnumOrNull<global::Orvano.Types.PrintMembers_>(json, "prints", "members"),
+    };
+
+    /// <summary>The row as the API sends it.</summary>
+    public global::System.Text.Json.Nodes.JsonObject ToJson()
+    {
+        var json = new global::System.Text.Json.Nodes.JsonObject();
+        json["id"] = Id;
+        json["created_at"] = global::Orvano.Sdk.RowJson.EncodeDateTime(CreatedAt);
+        json["updated_at"] = global::Orvano.Sdk.RowJson.EncodeDateTime(UpdatedAt);
+        json["owner_id"] = OwnerId;
+        json["members"] = Members?.Value;
+        return json;
+    }
+}
+
+/// <summary>The values that create a row of <c>prints</c>. Only the properties assigned are sent, null included.</summary>
+public sealed class PrintInsert : global::Orvano.Sdk.RowInsert
+{
+    private string? _ownerId;
+    private bool _ownerIdSet;
+    private global::Orvano.Types.PrintMembers_? _members;
+    private bool _membersSet;
+
+    /// <summary><c>prints.owner_id</c>.</summary>
+    public string? OwnerId
+    {
+        get => _ownerId;
+        init
+        {
+            _ownerId = value;
+            _ownerIdSet = true;
+        }
+    }
+
+    /// <summary><c>prints.members</c>.</summary>
+    public global::Orvano.Types.PrintMembers_? Members
+    {
+        get => _members;
+        init
+        {
+            _members = value;
+            _membersSet = true;
+        }
+    }
+
+    /// <summary>Whether the property for <paramref name="column"/> was assigned.</summary>
+    /// <param name="column">The column's name, such as <c>created_at</c>.</param>
+    public bool IsSet(string column) => column switch
+    {
+        "owner_id" => _ownerIdSet,
+        "members" => _membersSet,
+        _ => false,
+    };
+
+    /// <inheritdoc/>
+    public override global::System.Text.Json.Nodes.JsonObject ToJson()
+    {
+        var json = new global::System.Text.Json.Nodes.JsonObject();
+        if (_ownerIdSet)
+        {
+            json["owner_id"] = _ownerId;
+        }
+
+        if (_membersSet)
+        {
+            json["members"] = _members?.Value;
+        }
+
+        return json;
+    }
+}
+
+/// <summary>The values that change a row of <c>prints</c>. Only the properties assigned are sent; one assigned null is cleared.</summary>
+public sealed class PrintUpdate : global::Orvano.Sdk.RowUpdate
+{
+    private string? _ownerId;
+    private bool _ownerIdSet;
+    private global::Orvano.Types.PrintMembers_? _members;
+    private bool _membersSet;
+
+    /// <summary><c>prints.owner_id</c>.</summary>
+    public string? OwnerId
+    {
+        get => _ownerId;
+        init
+        {
+            _ownerId = value;
+            _ownerIdSet = true;
+        }
+    }
+
+    /// <summary><c>prints.members</c>.</summary>
+    public global::Orvano.Types.PrintMembers_? Members
+    {
+        get => _members;
+        init
+        {
+            _members = value;
+            _membersSet = true;
+        }
+    }
+
+    /// <summary>Whether the property for <paramref name="column"/> was assigned.</summary>
+    /// <param name="column">The column's name, such as <c>created_at</c>.</param>
+    public bool IsSet(string column) => column switch
+    {
+        "owner_id" => _ownerIdSet,
+        "members" => _membersSet,
+        _ => false,
+    };
+
+    /// <inheritdoc/>
+    public override global::System.Text.Json.Nodes.JsonObject ToJson()
+    {
+        var json = new global::System.Text.Json.Nodes.JsonObject();
+        if (_ownerIdSet)
+        {
+            json["owner_id"] = _ownerId;
+        }
+
+        if (_membersSet)
+        {
+            json["members"] = _members?.Value;
+        }
+
+        return json;
+    }
+}
+
+/// <summary>The <c>prints</c> table: its columns for filters and order, and its relations for <c>Expand</c>.</summary>
+public sealed class PrintsTable : global::Orvano.Sdk.OrvanoTable<global::Orvano.Types.Print, global::Orvano.Types.PrintInsert, global::Orvano.Types.PrintUpdate>
+{
+    /// <summary>The table; use <see cref="global::Orvano.Types.Tables.Prints"/>.</summary>
+    public PrintsTable()
+        : base("prints")
+    {
+    }
+
+    /// <summary><c>prints.id</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.Print, string> Id { get; } = new("id", required: true);
+
+    /// <summary><c>prints.created_at</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.Print, global::System.DateTimeOffset> CreatedAt { get; } = new("created_at", required: true);
+
+    /// <summary><c>prints.updated_at</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.Print, global::System.DateTimeOffset> UpdatedAt { get; } = new("updated_at", required: true);
+
+    /// <summary><c>prints.owner_id</c>.</summary>
+    public global::Orvano.Sdk.OrvanoEqColumn<global::Orvano.Types.Print, string> OwnerId { get; } = new("owner_id", required: false);
+
+    /// <summary><c>prints.members</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.Print, global::Orvano.Types.PrintMembers_> Members { get; } = new("members", required: false);
+
+    /// <inheritdoc/>
+    public override global::Orvano.Types.Print Decode(global::System.Text.Json.Nodes.JsonObject json) => global::Orvano.Types.Print.FromJson(json);
 }
 
 /// <summary>A row of <c>rows</c>.</summary>
@@ -3402,4 +4151,188 @@ public sealed class SystemsTable : global::Orvano.Sdk.OrvanoTable<global::Orvano
 
     /// <inheritdoc/>
     public override global::Orvano.Types.System Decode(global::System.Text.Json.Nodes.JsonObject json) => global::Orvano.Types.System.FromJson(json);
+}
+
+/// <summary>A row of <c>to_strings</c>.</summary>
+public sealed record ToString_
+{
+    /// <summary><c>to_strings.id</c>.</summary>
+    public required string Id { get; init; }
+
+    /// <summary><c>to_strings.created_at</c>.</summary>
+    public required global::System.DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary><c>to_strings.updated_at</c>.</summary>
+    public required global::System.DateTimeOffset UpdatedAt { get; init; }
+
+    /// <summary><c>to_strings.owner_id</c>.</summary>
+    public string? OwnerId { get; init; }
+
+    /// <summary><c>to_strings.label</c>.</summary>
+    public string? Label { get; init; }
+
+    /// <summary>Reads a row as the API answers it. A missing nullable key reads as null; a missing or wrongly typed required key throws <see cref="global::System.FormatException"/>.</summary>
+    /// <param name="json">The row.</param>
+    public static global::Orvano.Types.ToString_ FromJson(global::System.Text.Json.Nodes.JsonObject json) => new()
+    {
+        Id = global::Orvano.Sdk.RowJson.Text(json, "to_strings", "id"),
+        CreatedAt = global::Orvano.Sdk.RowJson.DateTime(json, "to_strings", "created_at"),
+        UpdatedAt = global::Orvano.Sdk.RowJson.DateTime(json, "to_strings", "updated_at"),
+        OwnerId = global::Orvano.Sdk.RowJson.TextOrNull(json, "to_strings", "owner_id"),
+        Label = global::Orvano.Sdk.RowJson.TextOrNull(json, "to_strings", "label"),
+    };
+
+    /// <summary>The row as the API sends it.</summary>
+    public global::System.Text.Json.Nodes.JsonObject ToJson()
+    {
+        var json = new global::System.Text.Json.Nodes.JsonObject();
+        json["id"] = Id;
+        json["created_at"] = global::Orvano.Sdk.RowJson.EncodeDateTime(CreatedAt);
+        json["updated_at"] = global::Orvano.Sdk.RowJson.EncodeDateTime(UpdatedAt);
+        json["owner_id"] = OwnerId;
+        json["label"] = Label;
+        return json;
+    }
+}
+
+/// <summary>The values that create a row of <c>to_strings</c>. Only the properties assigned are sent, null included.</summary>
+public sealed class ToStringInsert : global::Orvano.Sdk.RowInsert
+{
+    private string? _ownerId;
+    private bool _ownerIdSet;
+    private string? _label;
+    private bool _labelSet;
+
+    /// <summary><c>to_strings.owner_id</c>.</summary>
+    public string? OwnerId
+    {
+        get => _ownerId;
+        init
+        {
+            _ownerId = value;
+            _ownerIdSet = true;
+        }
+    }
+
+    /// <summary><c>to_strings.label</c>.</summary>
+    public string? Label
+    {
+        get => _label;
+        init
+        {
+            _label = value;
+            _labelSet = true;
+        }
+    }
+
+    /// <summary>Whether the property for <paramref name="column"/> was assigned.</summary>
+    /// <param name="column">The column's name, such as <c>created_at</c>.</param>
+    public bool IsSet(string column) => column switch
+    {
+        "owner_id" => _ownerIdSet,
+        "label" => _labelSet,
+        _ => false,
+    };
+
+    /// <inheritdoc/>
+    public override global::System.Text.Json.Nodes.JsonObject ToJson()
+    {
+        var json = new global::System.Text.Json.Nodes.JsonObject();
+        if (_ownerIdSet)
+        {
+            json["owner_id"] = _ownerId;
+        }
+
+        if (_labelSet)
+        {
+            json["label"] = _label;
+        }
+
+        return json;
+    }
+}
+
+/// <summary>The values that change a row of <c>to_strings</c>. Only the properties assigned are sent; one assigned null is cleared.</summary>
+public sealed class ToStringUpdate : global::Orvano.Sdk.RowUpdate
+{
+    private string? _ownerId;
+    private bool _ownerIdSet;
+    private string? _label;
+    private bool _labelSet;
+
+    /// <summary><c>to_strings.owner_id</c>.</summary>
+    public string? OwnerId
+    {
+        get => _ownerId;
+        init
+        {
+            _ownerId = value;
+            _ownerIdSet = true;
+        }
+    }
+
+    /// <summary><c>to_strings.label</c>.</summary>
+    public string? Label
+    {
+        get => _label;
+        init
+        {
+            _label = value;
+            _labelSet = true;
+        }
+    }
+
+    /// <summary>Whether the property for <paramref name="column"/> was assigned.</summary>
+    /// <param name="column">The column's name, such as <c>created_at</c>.</param>
+    public bool IsSet(string column) => column switch
+    {
+        "owner_id" => _ownerIdSet,
+        "label" => _labelSet,
+        _ => false,
+    };
+
+    /// <inheritdoc/>
+    public override global::System.Text.Json.Nodes.JsonObject ToJson()
+    {
+        var json = new global::System.Text.Json.Nodes.JsonObject();
+        if (_ownerIdSet)
+        {
+            json["owner_id"] = _ownerId;
+        }
+
+        if (_labelSet)
+        {
+            json["label"] = _label;
+        }
+
+        return json;
+    }
+}
+
+/// <summary>The <c>to_strings</c> table: its columns for filters and order, and its relations for <c>Expand</c>.</summary>
+public sealed class ToStringsTable : global::Orvano.Sdk.OrvanoTable<global::Orvano.Types.ToString_, global::Orvano.Types.ToStringInsert, global::Orvano.Types.ToStringUpdate>
+{
+    /// <summary>The table; use <see cref="global::Orvano.Types.Tables.ToStrings"/>.</summary>
+    public ToStringsTable()
+        : base("to_strings")
+    {
+    }
+
+    /// <summary><c>to_strings.id</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.ToString_, string> Id { get; } = new("id", required: true);
+
+    /// <summary><c>to_strings.created_at</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.ToString_, global::System.DateTimeOffset> CreatedAt { get; } = new("created_at", required: true);
+
+    /// <summary><c>to_strings.updated_at</c>.</summary>
+    public global::Orvano.Sdk.OrvanoCompareColumn<global::Orvano.Types.ToString_, global::System.DateTimeOffset> UpdatedAt { get; } = new("updated_at", required: true);
+
+    /// <summary><c>to_strings.owner_id</c>.</summary>
+    public global::Orvano.Sdk.OrvanoEqColumn<global::Orvano.Types.ToString_, string> OwnerId { get; } = new("owner_id", required: false);
+
+    /// <summary><c>to_strings.label</c>.</summary>
+    public global::Orvano.Sdk.OrvanoTextColumn<global::Orvano.Types.ToString_> Label { get; } = new("label", required: false);
+
+    /// <inheritdoc/>
+    public override global::Orvano.Types.ToString_ Decode(global::System.Text.Json.Nodes.JsonObject json) => global::Orvano.Types.ToString_.FromJson(json);
 }
