@@ -26,14 +26,21 @@ public sealed class ExpiresInTests
     [InlineData(1440 * 7, "7 days")]
     public void Words_round_down_at_each_boundary(int minutes, string words) => Assert.Equal(words, ExpiresIn.Words(minutes));
 
-    [Fact]
-    public void Minutes_round_up_and_are_at_least_one()
+    // covers: what is left when the email goes out, rounded down; only the first 30 seconds of a minute are forgiven.
+    [Theory]
+    [InlineData(0, 15)]
+    [InlineData(2, 15)]
+    [InlineData(30, 15)]
+    [InlineData(31, 14)]
+    [InlineData(60, 14)]
+    [InlineData(480, 7)]
+    [InlineData(870, 1)]
+    [InlineData(899, 1)]
+    [InlineData(900, 1)]
+    public void Minutes_are_those_left_rounded_down_and_never_zero(int secondsLater, int minutes)
     {
         var at = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
-        Assert.Equal(15, ExpiresIn.Minutes(at, at.AddMinutes(15)));
-        Assert.Equal(16, ExpiresIn.Minutes(at, at.AddMinutes(15).AddSeconds(1)));
-        Assert.Equal(1, ExpiresIn.Minutes(at, at.AddSeconds(5)));
-        Assert.Equal(1, ExpiresIn.Minutes(at, at));
+        Assert.Equal(minutes, ExpiresIn.Minutes(at.AddSeconds(secondsLater), at.AddMinutes(15)));
     }
 }
 

@@ -18,9 +18,15 @@ internal static class ExpiresIn
         return minutes < 48 * 60 ? Plural(minutes / 60, "hour") : Plural(minutes / (24 * 60), "day");
     }
 
-    /// <summary>The whole minutes from <paramref name="requestedAt"/> to <paramref name="expiresAt"/>, rounded up, at least 1.</summary>
-    public static int Minutes(DateTimeOffset requestedAt, DateTimeOffset expiresAt) =>
-        Math.Max(1, (int)Math.Ceiling((expiresAt - requestedAt).TotalMinutes));
+    /// <summary>What a minute may already have lost and still count: an email that goes out at once says its link's whole life.</summary>
+    private static readonly TimeSpan Forgiven = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The whole minutes left from <paramref name="sendingAt"/>, when the email goes out, to <paramref name="expiresAt"/>,
+    /// rounded down but for the first 30 seconds of a minute, at least 1.
+    /// </summary>
+    public static int Minutes(DateTimeOffset sendingAt, DateTimeOffset expiresAt) =>
+        Math.Max(1, (int)Math.Floor((expiresAt - sendingAt + Forgiven).TotalMinutes));
 
     private static string Plural(int count, string unit) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{count} {unit}{(count == 1 ? "" : "s")}");

@@ -220,7 +220,7 @@ The first `ProtectAsync` for a project makes its data key in its own short trans
 | `passcode` | `app_name`, `email`, **`code`**, `expires_in`, `expires_in_minutes` |
 | `password_reset` | `app_name`, `email`, **`link`**, `expires_in`, `expires_in_minutes` |
 
-`expires_in` is the lifetime in words, rounded down so it never promises more time: up to 90 minutes "N minutes" ("1 minute"), below 48 hours "N hours" ("1 hour"), else "N days" ("1 day"). The server renderer and the console's `render.ts` share these rules and their unit cases.
+`expires_in` is the time the link or code has left when the email goes out, in words (2027-01-01; before, its whole lifetime, which a delayed email overstated), rounded down: up to 90 minutes "N minutes" ("1 minute"), below 48 hours "N hours" ("1 hour"), else "N days" ("1 day"). The server renderer and the console's `render.ts` share these rules and their unit cases.
 
 **Syntax**: `{{`, optional spaces, a name of `[a-z_]+`, optional spaces, `}}`. Nothing else is special: no logic, no filters, no partials, and no escape form. Any other `{{` sequence that does not match is plain text. Validation scans with the same pattern the renderer uses.
 
@@ -336,7 +336,7 @@ The actor is the console account. The SMTP `from_address` and `username` are ins
 | Preview | `email`, `app_name` | The session's account email; the project from `useProject()` |
 | Auth send | `email` | `AuthEmailRequest.To` |
 | Auth send | `link`, `code` | The sealed payload, `UnprotectAsync(SecretScope.ForProject(project), "email.auth.variables", sealed, email id)` |
-| Auth send | `expires_in_minutes` | `ceil((expires_at - requested_at) / 1 minute)`, at least 1 |
+| Auth send | `expires_in_minutes` | The whole minutes from the moment of the send to `expires_at`, at least 1. Rounded down, except that the first 30 seconds of a minute are forgiven, so an email that goes out at once says "15 minutes" and not "14" (2027-01-01) |
 | Auth send | `expires_in` | The words rule in *Templates and rendering*, from `expires_in_minutes` |
 | Auth send | Which template | The project's row for the kind at send time, else the default (an edit between queue and send applies) |
 | Auth send | `Message-ID` | `<` + the `eml_…` ID + `@` + the domain part of `from_address` + `>` |

@@ -50,12 +50,12 @@ You can send the test from code too, with your console session:
 
 Each one also may use these variables, in the subject, the HTML and the text:
 
-| Variable                 | Becomes                                                 |
-| ------------------------ | ------------------------------------------------------- |
-| `{{app_name}}`           | Your project's name                                     |
-| `{{email}}`              | The user's email address                                |
-| `{{expires_in}}`         | How long the link or code works, in words: "15 minutes" |
-| `{{expires_in_minutes}}` | The same as a number of minutes: `15`                   |
+| Variable                 | Becomes                                                       |
+| ------------------------ | ------------------------------------------------------------- |
+| `{{app_name}}`           | Your project's name                                           |
+| `{{email}}`              | The user's email address                                      |
+| `{{expires_in}}`         | How long the link or code still works, in words: "15 minutes" |
+| `{{expires_in_minutes}}` | The same as a number of minutes: `15`                         |
 
 Write a variable as two braces around its name; spaces inside the braces are fine (`{{ link }}`). Values are HTML encoded in the HTML part. There is no logic, no filters and no other syntax.
 

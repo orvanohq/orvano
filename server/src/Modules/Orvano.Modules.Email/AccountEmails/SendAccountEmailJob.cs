@@ -91,7 +91,7 @@ internal sealed partial class SendAccountEmailJob(
         else
         {
             var rendered = AccountTemplates.Render(kind, payload.To, link, payload.OrganizationName, payload.InviterName, payload.Role,
-                ExpiresIn.Minutes(payload.RequestedAt, payload.ExpiresAt), payload.Webhook);
+                ExpiresIn.Minutes(time.GetUtcNow(), payload.ExpiresAt), payload.Webhook);
             var message = MessageBuilder.Build(settings.FromName, settings.FromAddress, payload.To, rendered,
                 MessageBuilder.AuthMessageId(payload.EmailId, settings.FromAddress), time.GetUtcNow());
             failure = await sender.SendAsync(endpoint, message, cancellationToken).ConfigureAwait(false);

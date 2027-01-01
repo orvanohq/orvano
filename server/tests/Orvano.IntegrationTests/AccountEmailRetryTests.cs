@@ -80,6 +80,25 @@ public sealed class AccountEmailRetryTests(PostgresFixture postgres, MailpitFixt
     }
 
     [Fact]
+    public async Task A_delayed_email_says_the_time_its_link_has_left()
+    {
+        // covers: AC-11 (the time in words, counted from when the email goes out)
+        var (host, _, admin, client, email, _, clock) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        await client.SaveSmtpAsync(admin, ClosedSettings(), Cancel);
+        await RecoverAsync(client, email);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+
+        await client.SaveSmtpAsync(admin, PlainSettings(mailpit.Mailpit), Cancel);
+        clock.Advance(TimeSpan.FromMinutes(20));
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+
+        var text = (await mailpit.Mailpit.Client.SingleToAsync(email, Cancel)).GetProperty("Text").GetString();
+        Assert.Contains("expires in 40 minutes", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_expiry_ends_retries_and_keeps_the_last_error()
     {
         // covers: AC-7 (expires_at passing)

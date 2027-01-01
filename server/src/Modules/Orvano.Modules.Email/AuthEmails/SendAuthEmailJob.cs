@@ -98,7 +98,7 @@ internal sealed partial class SendAuthEmailJob(
         else
         {
             var values = SampleValues.Values(kind, appName, payload.To, variables.Link ?? variables.Code ?? "",
-                ExpiresIn.Minutes(payload.RequestedAt, payload.ExpiresAt));
+                ExpiresIn.Minutes(time.GetUtcNow(), payload.ExpiresAt));
             var rendered = TemplateRenderer.Render(content.Subject, content.Html, content.Text, values);
             var message = MessageBuilder.Build(SendNames.FromName(settings, appName), settings.Settings.FromAddress, payload.To, rendered,
                 MessageBuilder.AuthMessageId(payload.EmailId, settings.Settings.FromAddress), time.GetUtcNow());
