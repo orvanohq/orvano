@@ -32,8 +32,9 @@ export function defaultStore(): {
   isLocalStorage: boolean;
 } {
   if (isBrowserPage()) {
-    const local = browserGlobals().localStorage as SessionStore | undefined;
     try {
+      // Where the browser blocks site data, reading the property already throws.
+      const local = browserGlobals().localStorage as SessionStore | undefined;
       if (local !== undefined) {
         const probe = "orvano.probe";
         void local.setItem(probe, "1");
