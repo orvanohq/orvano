@@ -121,7 +121,7 @@ When something goes wrong after the provider, Orvano still sends the browser to 
 
 - `auth.oauth_cancelled`: the person cancelled at the provider.
 - `auth.oauth_failed`: the provider answered with an error, or its ID token failed a check.
-- `auth.oauth_provider_unavailable`: the provider did not answer in time.
+- `auth.oauth_provider_unavailable`: the provider did not answer in time, or said it is busy or down. Trying again may work.
 - `auth.oauth_provider_disabled`: the provider was turned off while the person was away.
 
 A callback that matches no sign in in progress (expired, already finished, or made up) answers `400` `auth.oauth_state_invalid` on Orvano's own page, since Orvano cannot tell where to send it.

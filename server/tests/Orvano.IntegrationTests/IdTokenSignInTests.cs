@@ -290,6 +290,35 @@ public sealed class IdTokenSignInTests(PostgresFixture postgres, OidcStubFixture
     }
 
     [Fact]
+    public async Task The_first_token_signed_with_a_rotated_key_works()
+    {
+        var (host, _, client, project, _, stub) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        await client.SignInWithIdTokenAsync(stub, project, "google", Cancel);
+
+        stub.RotateSigningKey();
+
+        await client.SignInWithIdTokenAsync(stub, project, "google", Cancel);
+    }
+
+    [Fact]
+    public async Task A_rotated_key_that_cannot_be_read_fails_the_signature_and_keeps_the_last_good_keys()
+    {
+        var (host, _, client, project, _, stub) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        await client.SignInWithIdTokenAsync(stub, project, "google", Cancel);
+        var (known, knownNonce) = NativeToken(stub, "google");
+        stub.RotateSigningKey();
+        var (rotated, rotatedNonce) = NativeToken(stub, "google");
+        stub.Fault = StubFault.DiscoveryDown;
+
+        await ProblemDetailAsync(client, IdTokenSignIn(project, "google", rotated, rotatedNonce), "signature");
+        await JsonAsync(await client.SendAsync(IdTokenSignIn(project, "google", known, knownNonce), Cancel), HttpStatusCode.Created, Cancel);
+    }
+
+    [Fact]
     public async Task An_unreachable_discovery_document_answers_503_with_retry_after()
     {
         var (host, owner, client, project, _, stub) = await StartAsync();

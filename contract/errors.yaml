@@ -463,7 +463,7 @@ errors:
   - code: "auth.oauth_provider_unavailable"
     status: 503
     title: "Provider not reachable"
-    description: "Orvano could not read the provider's discovery document or keys, or its token endpoint did not answer in time. Retry after `Retry-After` seconds."
+    description: "Orvano could not read the provider's discovery document or keys, or its token endpoint did not answer in time or answered `429` or `5xx`. Retry after `Retry-After` seconds."
     default_hint: "Google or Apple could not be reached; try again shortly."
     docs_path: "/docs/start/google-and-apple-sign-in/"
     type: "https://orvano.dev/errors/auth.oauth_provider_unavailable"

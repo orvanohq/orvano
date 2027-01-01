@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -102,20 +103,21 @@ internal sealed partial class ProviderClient(IHttpClientFactory httpClients, IOp
 
     private static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(1);
 
-    private readonly ConcurrentDictionary<string, ConfigurationManager<OpenIdConnectConfiguration>> _managers = new(StringComparer.Ordinal);
+    /// <summary>The least time between two reads for an unknown key, so made up key IDs cannot make Orvano flood a provider.</summary>
+    private static readonly TimeSpan KeyReadInterval = TimeSpan.FromSeconds(1);
+
+    private readonly ConcurrentDictionary<string, DiscoverySource> _sources = new(StringComparer.Ordinal);
 
     /// <summary>The provider's discovery document, checked as AC-16, or the failure (unavailable).</summary>
     public async Task<(OpenIdConnectConfiguration? Document, ProviderFailure? Failure)> DiscoverAsync(string provider, CancellationToken cancellationToken)
     {
         var url = options.Value.OAuth.For(provider).DiscoveryUrl;
-        var manager = _managers.GetOrAdd(url, Create);
         OpenIdConnectConfiguration document;
         try
         {
-            document = await manager.GetConfigurationAsync(cancellationToken).ConfigureAwait(false);
+            document = await SourceOf(url).ReadAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException or IOException or TaskCanceledException
-            && !cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (IsUnreachable(exception) && !cancellationToken.IsCancellationRequested)
         {
             return (null, new ProviderFailure(true, "discovery_unreachable"));
         }
@@ -123,6 +125,21 @@ internal sealed partial class ProviderClient(IHttpClientFactory httpClients, IOp
         var problem = DiscoveryRules.Problem(new Uri(url), document);
         return problem is null ? (document, null) : (null, new ProviderFailure(true, "discovery_" + problem));
     }
+
+    /// <summary>
+    /// <see cref="DiscoverAsync"/> for a token that names a key the cached set lacks: the provider may have
+    /// rotated, so its keys are read again first, and the last good ones stay when they cannot be.
+    /// </summary>
+    private async Task<(OpenIdConnectConfiguration? Document, ProviderFailure? Failure)> DiscoverAgainAsync(string provider, CancellationToken cancellationToken)
+    {
+        await SourceOf(options.Value.OAuth.For(provider).DiscoveryUrl).ReadAgainAsync(cancellationToken).ConfigureAwait(false);
+        return await DiscoverAsync(provider, cancellationToken).ConfigureAwait(false);
+    }
+
+    private DiscoverySource SourceOf(string url) => _sources.GetOrAdd(url, u => new DiscoverySource(() => Create(u)));
+
+    private static bool IsUnreachable(Exception exception) =>
+        exception is InvalidOperationException or HttpRequestException or IOException or OperationCanceledException;
 
     /// <summary>
     /// Exchanges the provider's code at its token endpoint and checks the ID token in the answer. Every failure is a
@@ -165,24 +182,28 @@ internal sealed partial class ProviderClient(IHttpClientFactory httpClients, IOp
             form.Add(new("code_verifier", request.Verifier!));
         }
 
+        // HttpClient.Timeout ends with the answer's headers, so a deadline of its own covers the body too.
         string? idToken;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(options.Value.OAuth.Timeout);
         try
         {
             using var client = httpClients.CreateClient(ClientName);
-            client.Timeout = options.Value.OAuth.Timeout;
             using var content = new FormUrlEncodedContent(form);
             using var message = new HttpRequestMessage(HttpMethod.Post, document.TokenEndpoint) { Content = content };
             message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            var body = await ReadLimitedAsync(response.Content, cancellationToken).ConfigureAwait(false);
+            using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+            var body = await ReadLimitedAsync(response.Content, deadline.Token).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK)
             {
-                return Failed($"token_endpoint_{(int)response.StatusCode}{ErrorValue(body)}");
+                // A provider that is overloaded or down did not judge the sign in: trying again may work.
+                var unavailable = response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500;
+                return new ProviderExchange(null, new ProviderFailure(unavailable, $"token_endpoint_{(int)response.StatusCode}{ErrorValue(body)}"));
             }
 
             idToken = ReadIdToken(body);
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or IOException && !cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or IOException && !cancellationToken.IsCancellationRequested)
         {
             return new ProviderExchange(null, new ProviderFailure(true, "token_endpoint_unreachable"));
         }
@@ -216,9 +237,7 @@ internal sealed partial class ProviderClient(IHttpClientFactory httpClients, IOp
         if (!result.IsValid && result.Exception is SecurityTokenSignatureKeyNotFoundException)
         {
             // A key the cached JWKS does not have: the provider may have rotated, so read the keys again once.
-            var manager = _managers[options.Value.OAuth.For(provider.Provider).DiscoveryUrl];
-            manager.RequestRefresh();
-            var refreshed = await DiscoverAsync(provider.Provider, cancellationToken).ConfigureAwait(false);
+            var refreshed = await DiscoverAgainAsync(provider.Provider, cancellationToken).ConfigureAwait(false);
             if (refreshed.Document is null)
             {
                 return new ProviderExchange(null, refreshed.Failure);
@@ -331,10 +350,54 @@ internal sealed partial class ProviderClient(IHttpClientFactory httpClients, IOp
         var client = httpClients.CreateClient(ClientName);
         client.Timeout = options.Value.OAuth.Timeout;
         var retriever = new HttpDocumentRetriever(client) { RequireHttps = !DiscoveryRules.IsLoopback(new Uri(url)) };
-        return new ConfigurationManager<OpenIdConnectConfiguration>(url, new OpenIdConnectConfigurationRetriever(), retriever)
+        return new ConfigurationManager<OpenIdConnectConfiguration>(url, new OpenIdConnectConfigurationRetriever(), retriever);
+    }
+
+    /// <summary>
+    /// One discovery URL's document and keys. The library's own refresh runs in the background, so a caller that needs
+    /// the new keys now would still get the old ones: <see cref="ReadAgainAsync"/> reads them into a new manager, which
+    /// waits for its first read, and only a good read replaces the old one.
+    /// </summary>
+    private sealed class DiscoverySource(Func<ConfigurationManager<OpenIdConnectConfiguration>> create)
+    {
+        private readonly Lock _lock = new();
+        private volatile ConfigurationManager<OpenIdConnectConfiguration> _manager = create();
+        private Task? _again;
+        private long _againAt;
+
+        public Task<OpenIdConnectConfiguration> ReadAsync(CancellationToken cancellationToken) => _manager.GetConfigurationAsync(cancellationToken);
+
+        /// <summary>Reads the keys again and waits for them; callers at the same time, or right after, share one read.</summary>
+        public Task ReadAgainAsync(CancellationToken cancellationToken)
         {
-            RefreshInterval = TimeSpan.FromSeconds(1),
-        };
+            lock (_lock)
+            {
+                if (_again is null || (_again.IsCompleted && Stopwatch.GetElapsedTime(Volatile.Read(ref _againAt)) >= KeyReadInterval))
+                {
+                    _again = ReplaceAsync();
+                }
+
+                return _again.WaitAsync(cancellationToken);
+            }
+        }
+
+        private async Task ReplaceAsync()
+        {
+            try
+            {
+                var next = create();
+                await next.GetConfigurationAsync(CancellationToken.None).ConfigureAwait(false);
+                _manager = next;
+            }
+            catch (Exception exception) when (IsUnreachable(exception))
+            {
+                // The last good keys stay.
+            }
+            finally
+            {
+                Volatile.Write(ref _againAt, Stopwatch.GetTimestamp());
+            }
+        }
     }
 
     private static async Task<string> ReadLimitedAsync(HttpContent content, CancellationToken cancellationToken)

@@ -31,6 +31,7 @@ public sealed class OidcStubFixture : IAsyncLifetime
     public OidcStub.OidcStub Reset(StubAccount? account = null)
     {
         Stub.Fault = StubFault.None;
+        Stub.TokenHold = null;
         Stub.Clock = TimeProvider.System;
         Stub.Account = account ?? OAuthTestSupport.NewAccount();
         return Stub;
