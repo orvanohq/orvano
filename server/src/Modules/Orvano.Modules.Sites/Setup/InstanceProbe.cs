@@ -251,8 +251,9 @@ internal sealed class HttpProbeTransport : IProbeTransport
 
         using var leaf = new X509Certificate2(certificate);
         var timeInvalid = chain?.ChainStatus.Any(status => status.Status.HasFlag(X509ChainStatusFlags.NotTimeValid)) == true;
+        // A part of the name may hold several values, which has no single type to read: it is passed over.
         var organization = leaf.IssuerName.EnumerateRelativeDistinguishedNames()
-            .Where(name => name.GetSingleElementType().Value == "2.5.4.10")
+            .Where(name => !name.HasMultipleElements && name.GetSingleElementType().Value == "2.5.4.10")
             .Select(name => name.GetSingleElementValue())
             .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
         var issuer = leaf.GetNameInfo(X509NameType.SimpleName, forIssuer: true);

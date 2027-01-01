@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Formats.Asn1;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -102,6 +103,42 @@ public sealed class ProbeTransportTests : IAsyncLifetime
         var exchange = await Trusting().GetAsync(Target(listener), "/setup/probe/n", Ct);
 
         Assert.Equal(SslPolicyErrors.RemoteCertificateChainErrors, exchange.Certificate!.Errors);
+    }
+
+    [Fact]
+    public void An_issuer_with_several_values_in_one_part_is_still_read()
+    {
+        // O=Orvano Test CA, then one part that holds both OU=Unit and L=Town, then CN=Orvano Test Root.
+        var name = new AsnWriter(AsnEncodingRules.DER);
+        using (name.PushSequence())
+        {
+            Part(name, ("2.5.4.10", "Orvano Test CA"));
+            Part(name, ("2.5.4.11", "Unit"), ("2.5.4.7", "Town"));
+            Part(name, ("2.5.4.3", "Orvano Test Root"));
+        }
+
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var certificate = new CertificateRequest(new X500DistinguishedName(name.Encode()), key, HashAlgorithmName.SHA256).CreateSelfSigned(Now.AddDays(-1), Now.AddDays(1));
+
+        var read = HttpProbeTransport.Read(certificate, null, SslPolicyErrors.None);
+
+        Assert.Equal("Orvano Test CA", read.IssuerOrganization);
+        Assert.Equal("Orvano Test Root", read.IssuerName);
+
+        static void Part(AsnWriter writer, params (string Oid, string Value)[] values)
+        {
+            using (writer.PushSetOf())
+            {
+                foreach (var (oid, value) in values)
+                {
+                    using (writer.PushSequence())
+                    {
+                        writer.WriteObjectIdentifier(oid);
+                        writer.WriteCharacterString(UniversalTagNumber.UTF8String, value);
+                    }
+                }
+            }
+        }
     }
 
     [Fact]
