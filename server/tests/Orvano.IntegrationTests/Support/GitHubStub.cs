@@ -143,6 +143,9 @@ public sealed class GitHubStub : IAsyncDisposable
     /// <summary>Runs while an archive is being downloaded, before its bytes are sent.</summary>
     public Func<Task>? OnArchive { get; set; }
 
+    /// <summary>Runs while a pull request comment is being made, before the answer.</summary>
+    public Func<Task>? OnComment { get; set; }
+
     /// <summary>Back to a stub with no App, repository, call or fault, for the next test of a class.</summary>
     public void Reset()
     {
@@ -150,6 +153,7 @@ public sealed class GitHubStub : IAsyncDisposable
         PullRequestPermission = true;
         Fault = GitHubStubFault.None;
         OnArchive = null;
+        OnComment = null;
         OwnerLogin = "octo";
         OwnerType = "User";
         KeyBits = 2048;
@@ -538,6 +542,11 @@ public sealed class GitHubStub : IAsyncDisposable
         }
 
         using var body = await JsonDocument.ParseAsync(context.Request.Body);
+        if (OnComment is { } change)
+        {
+            await change();
+        }
+
         var id = Interlocked.Increment(ref _nextComment);
         Comments[id] = new StubComment(id, owner + "/" + name, number, body.RootElement.GetProperty("body").GetString()!);
         return Results.Json(new { id }, statusCode: 201);
