@@ -162,8 +162,7 @@ final class Orvano extends ClientServices {
   /// [OrvanoSession.changes] and [realtime], and closes the HTTP client when the SDK made it. A call afterwards throws
   /// [StateError].
   Future<void> close() async {
-    await realtime.close();
-    await _transport.close();
+    await Future.wait([realtime.close(), _transport.close()]);
   }
 }
 

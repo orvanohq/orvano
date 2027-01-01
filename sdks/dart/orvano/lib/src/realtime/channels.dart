@@ -181,7 +181,8 @@ abstract interface class ChannelHost {
   /// The channel's last handle closed: unsubscribe it when the server knows it.
   void closed(ChannelCore core);
 
-  /// Sends a room frame now, when the room is subscribed on a live connection; answers whether it did.
+  /// Takes a room frame to send, when the room is subscribed on a live connection and not too much waits already;
+  /// answers whether it did.
   bool sendRoomFrame(ChannelCore core, Map<String, Object?> frame);
 
   /// The limits of the current connection, or the defaults.
@@ -567,11 +568,16 @@ abstract base class _Handle<M> {
     if (!_statuses.isClosed) {
       _statuses.add(ChannelStatus.closed);
     }
-    await _finish();
+    _finish();
   }
 
-  Future<void> _finish() =>
-      Future.wait([_statuses.close(), _errors.close(), _messages.close()]);
+  /// Ends the streams without waiting for their listeners: a loop over one of them that closes the channel is paused
+  /// until this returns.
+  void _finish() {
+    unawaited(_statuses.close());
+    unawaited(_errors.close());
+    unawaited(_messages.close());
+  }
 
   void _statusChanged(ChannelStatus status) {
     if (!_statuses.isClosed) {
@@ -598,7 +604,7 @@ abstract base class _Handle<M> {
     }
     // A failure a sign in may lift keeps the streams open: the channel subscribes again after it (AC-6).
     if (!callerCodes.contains(error.code)) {
-      unawaited(_finish());
+      _finish();
     }
   }
 
@@ -607,7 +613,7 @@ abstract base class _Handle<M> {
       _statuses.add(ChannelStatus.closed);
     }
     _closed = true;
-    unawaited(_finish());
+    _finish();
   }
 }
 
@@ -677,7 +683,8 @@ final class BroadcastChannel extends _Handle<BroadcastMessage> {
   Stream<BroadcastMessage> get stream => _messages.stream;
 
   /// Sends [event] with [payload] to everyone else in the room. Answers false, sending nothing, when the channel is
-  /// not subscribed right now: a broadcast is never queued. Throws [ArgumentError] for a bad event name.
+  /// not subscribed right now, or when a whole window of messages (90 by default) already waits because the app sends
+  /// faster than the server takes them. Throws [ArgumentError] for a bad event name.
   bool send(String event, [Object? payload]) {
     if (_closed) {
       _checkEvent(event);
