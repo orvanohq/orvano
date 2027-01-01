@@ -17,6 +17,7 @@ using Orvano.Infrastructure.Archives;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Executor;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Functions.Builds;
 using Orvano.Modules.Functions.Functions;
@@ -240,6 +241,8 @@ internal static class DeploymentEndpoints
         IOutboxWriter outbox,
         IAuditWriter audit,
         IDryRunContext dryRun,
+        IExecutorClient executor,
+        IJobQueue queue,
         FunctionsMetrics metrics,
         IOptions<FunctionsOptions> options,
         TimeProvider time,
@@ -251,6 +254,10 @@ internal static class DeploymentEndpoints
         }
 
         var projectId = FunctionsSql.ProjectOf(tenant);
+
+        // Spec 0092, AC-18: asked before the transaction.
+        var imageGone = request.Activate != false && BuildId.TryParse(request.Build, null, out var asked)
+            && await executor.IsImageGoneAsync(projectId.ToString(), asked.ToString(), cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = FunctionsSql.Raw(db, transaction);
@@ -286,6 +293,11 @@ internal static class DeploymentEndpoints
 
         var deployment = await DeploymentStore.CreateAsync(new DeploymentWriters(outbox, audit), connection, raw, tenant.OrganizationId, function.Name, build,
             request.Activate ?? true, now, cancellationToken).ConfigureAwait(false);
+        if (imageGone)
+        {
+            await ImageRebuilds.QueueAsync(connection, raw, queue, tenant.OrganizationId, projectId, build.Id, now, cancellationToken).ConfigureAwait(false);
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         if (deployment.Active && !dryRun.Active)
         {
@@ -355,6 +367,8 @@ internal static class DeploymentEndpoints
         IAuditWriter audit,
         IdempotencyClaim idempotency,
         IDryRunContext dryRun,
+        IExecutorClient executor,
+        IJobQueue queue,
         FunctionsMetrics metrics,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -365,6 +379,7 @@ internal static class DeploymentEndpoints
         }
 
         var projectId = FunctionsSql.ProjectOf(tenant);
+        var imageGone = await IsImageGoneAsync(db, executor, projectId, name, deployment, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = FunctionsSql.Raw(db, transaction);
@@ -384,6 +399,11 @@ internal static class DeploymentEndpoints
 
         var active = await DeploymentStore.ActivateAsync(new DeploymentWriters(outbox, audit), connection, raw, tenant.OrganizationId, function!.Name, row, now,
             cancellationToken).ConfigureAwait(false);
+        if (imageGone)
+        {
+            await ImageRebuilds.QueueAsync(connection, raw, queue, tenant.OrganizationId, projectId, row.BuildId, now, cancellationToken).ConfigureAwait(false);
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
@@ -461,6 +481,21 @@ internal static class DeploymentEndpoints
         }
 
         return ApiResults.NoContent();
+    }
+
+    // Spec 0092, AC-18: whether the deployment to activate has lost its image. Read first, so the executor is asked outside any transaction.
+    private static async Task<bool> IsImageGoneAsync(FunctionsDbContext db, IExecutorClient executor, ProjectId projectId, string name, string deployment,
+        CancellationToken cancellationToken)
+    {
+        DeploymentRow? row;
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var (connection, raw) = FunctionsSql.Raw(db, transaction);
+            (_, row, _) = await FindAsync(connection, raw, projectId, name, deployment, "", cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return row is { Active: false } && await executor.IsImageGoneAsync(projectId.ToString(), row.BuildId.ToString(), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

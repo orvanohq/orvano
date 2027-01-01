@@ -16,6 +16,9 @@ using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Executor;
+using Orvano.Infrastructure.Jobs;
+using Orvano.Modules.Sites.Builds;
 using Orvano.Modules.Sites.Persistence;
 using Orvano.Modules.Sites.Serving;
 using Orvano.Wire.Api;
@@ -449,12 +452,17 @@ internal static class SiteEndpoints
         IOutboxWriter outbox,
         IAuditWriter audit,
         IDryRunContext dryRun,
+        IExecutorClient executor,
+        IJobQueue queue,
         SiteAddresses addresses,
         RouteCache routes,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
         var projectId = SitesSql.ProjectOf(tenant);
+
+        // Spec 0092, AC-18: asked before the transaction.
+        var gone = await SiteImageRebuilds.FindGoneAsync(db, executor, projectId, name, s => s.Previous, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = SitesSql.Raw(db, transaction);
@@ -483,6 +491,11 @@ internal static class SiteEndpoints
 
         var moved = site with { Production = site.Previous, Previous = site.Production, UpdatedAt = now };
         await MovePointersAsync(connection, raw, outbox, audit, tenant.OrganizationId, site, moved, SitePointersMoved.RolledBack, now, cancellationToken).ConfigureAwait(false);
+        if (gone == moved.Production && gone is { } rebuild)
+        {
+            await SiteImageRebuilds.QueueAsync(connection, raw, queue, tenant.OrganizationId, projectId, rebuild, now, cancellationToken).ConfigureAwait(false);
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
