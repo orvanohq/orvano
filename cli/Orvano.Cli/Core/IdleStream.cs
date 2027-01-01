@@ -1,8 +1,12 @@
 namespace Orvano.Cli.Core;
 
+/// <summary>The body of a download broke off while it was read, so a failure of whatever it was copied to is not mistaken for one.</summary>
+internal sealed class DownloadBrokeOffException(Exception inner) : Exception(inner.Message, inner);
+
 /// <summary>
 /// A read only stream that cancels <paramref name="watch"/> when no byte arrives for <paramref name="idle"/> (spec
-/// 0070: a download may be large, so it has no total timeout, only an idle one).
+/// 0070: a download may be large, so it has no total timeout, only an idle one), and fails with
+/// <see cref="DownloadBrokeOffException"/> when a read does.
 /// </summary>
 internal sealed class IdleStream(Stream inner, TimeSpan idle, CancellationTokenSource watch) : Stream
 {
@@ -32,6 +36,10 @@ internal sealed class IdleStream(Stream inner, TimeSpan idle, CancellationTokenS
         {
             await watch.CancelAsync().ConfigureAwait(false);
             throw;
+        }
+        catch (Exception e) when (e is IOException or HttpRequestException)
+        {
+            throw new DownloadBrokeOffException(e);
         }
     }
 

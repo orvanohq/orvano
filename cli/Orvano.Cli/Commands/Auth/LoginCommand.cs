@@ -170,7 +170,13 @@ internal static class LoginCommand
                 // Never retried once sent: the token may already exist (AC-18).
                 return await api.PostAsync("/v1/account/cli_logins/exchange", new CliLoginExchangeRequest(start.DeviceCode),
                     CliJsonContext.Default.CliLoginExchangeRequest, CliJsonContext.Default.CliLoginToken,
-                    new CallOptions { Idempotent = false, Retry = false, Authenticated = false }, cancellationToken).ConfigureAwait(false);
+                    new CallOptions
+                    {
+                        Idempotent = false,
+                        Retry = false,
+                        Authenticated = false,
+                        LostHint = "Run orvano login again: the sign in may have finished on the server.",
+                    }, cancellationToken).ConfigureAwait(false);
             }
             catch (NotSentException)
             {
