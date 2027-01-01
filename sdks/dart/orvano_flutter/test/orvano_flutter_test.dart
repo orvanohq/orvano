@@ -220,6 +220,39 @@ void main() {
     );
 
     test(
+      'a listener already there hears the session once the keychain opens',
+      () async {
+        storage.data['orvano.session.$project'] = storedSession(5);
+        storage.failReads = PlatformException(
+          code: 'errSecInteractionNotAllowed',
+        );
+        final orvano = await start();
+        final users = <String?>[];
+        orvano.client.session.changes.listen(
+          (state) => users.add(state.session?.user.id),
+          onError: (Object _) {},
+        );
+        await pumpEventQueue();
+        expect(users, isEmpty);
+
+        storage.failReads = null;
+        await orvano.client.session.restore();
+        await pumpEventQueue();
+        expect(users, ['usr_1']);
+      },
+    );
+
+    test('one failed read on Android keeps the session', () async {
+      storage.data['orvano.session.$project'] = storedSession(5);
+      storage.failReads = PlatformException(code: 'keystore');
+      storage.failedReads = 1;
+      final orvano = await start(platform: TargetPlatform.android);
+
+      expect(orvano.client.session.user?.id, 'usr_1');
+      expect(storage.calls.map((call) => call.$1), ['read', 'read']);
+    });
+
+    test(
       'an Android value that cannot be decrypted reads as signed out',
       () async {
         storage.data['orvano.session.$project'] = 'garbled';
@@ -228,7 +261,11 @@ void main() {
         final orvano = await start(platform: TargetPlatform.android);
 
         expect(orvano.client.session.current, isNull);
-        expect(storage.calls.map((call) => call.$1), ['read', 'delete']);
+        expect(storage.calls.map((call) => call.$1), [
+          'read',
+          'read',
+          'delete',
+        ]);
         storage.failReads = null;
         expect((await orvano.client.session.restore()).session, isNull);
       },
@@ -574,6 +611,20 @@ void main() {
       expect(result.action, AuthLinkAction.verifyEmail);
       expect(result.user?.id, 'usr_verified');
       expect(server.to('/v1/auth/email/verify').single.json!['token'], 'orv_1');
+    });
+
+    test('dispose returns inside a loop over the results', () async {
+      final orvano = await start();
+      links.add(verify);
+      Future<void> loop() async {
+        await for (final _ in orvano.linkResults) {
+          await orvano.dispose();
+          break;
+        }
+      }
+
+      await loop().timeout(const Duration(seconds: 2));
+      expect(() => orvano.client.auth.getSession(), throwsStateError);
     });
 
     test('hands a reset token on and does nothing else', () async {

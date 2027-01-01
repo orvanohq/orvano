@@ -9,8 +9,9 @@ import 'package:orvano/orvano.dart';
 /// On iOS the item is readable after the first unlock (so a refresh in the
 /// background works), stays on this device and is never synced to iCloud. On
 /// Android it lives in a namespace of its own, so a reset never touches the
-/// app's own keys. A value Android can no longer decrypt (after a backup
-/// restore, say) reads as signed out; a locked iOS keychain is not a lost
+/// app's own keys. A read that fails on Android is tried once more after a
+/// short wait; a value that still cannot be read (after a backup restore, say)
+/// is deleted and reads as signed out. A locked iOS keychain is not a lost
 /// session, so that read fails and the next call reads again.
 final class SecureSessionStorage implements SessionStorage {
   /// The storage for [project].
@@ -27,6 +28,8 @@ final class SecureSessionStorage implements SessionStorage {
     aOptions: AndroidOptions(storageNamespace: 'orvano', resetOnError: true),
   );
 
+  static const Duration _retryWait = Duration(milliseconds: 300);
+
   @override
   Future<String?> read() async {
     try {
@@ -35,6 +38,12 @@ final class SecureSessionStorage implements SessionStorage {
       if (defaultTargetPlatform != TargetPlatform.android) {
         rethrow;
       }
+    }
+    // The Keystore may fail once and work a moment later, with the value intact.
+    await Future<void>.delayed(_retryWait);
+    try {
+      return await _storage.read(key: key);
+    } on PlatformException {
       try {
         await _storage.delete(key: key);
       } on PlatformException {
