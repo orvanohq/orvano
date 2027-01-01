@@ -59,6 +59,22 @@ public sealed class SetupCheckUnitTests
     }
 
     [Fact]
+    public async Task A_service_that_fails_to_dispose_costs_no_source_its_answer()
+    {
+        var (checks, logs) = Build(new()
+        {
+            [typeof(FirstFour)] = [SetupCheckIds.Domain, SetupCheckIds.Https, SetupCheckIds.FunctionRunner, SetupCheckIds.Database],
+            [typeof(BadlyEnding)] = [.. SetupCheckIds.All.Except([SetupCheckIds.Domain, SetupCheckIds.Https, SetupCheckIds.FunctionRunner, SetupCheckIds.Database])],
+        });
+
+        var run = await checks.GetAsync(TimeSpan.Zero, Cancel);
+
+        Assert.DoesNotContain(run.Checks, c => c.Reason == SetupCheckIds.CheckFailed);
+        Assert.Contains(logs.Lines, line => line.Contains(nameof(NotSupportedException), StringComparison.Ordinal));
+        Assert.DoesNotContain(logs.Lines, line => line.Contains(Throwing.Secret, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_source_that_ignores_its_token_keeps_its_services_until_it_ends()
     {
         Lingering.Reset();
@@ -264,6 +280,15 @@ public sealed class SetupCheckUnitTests
         public static IReadOnlyList<string> Ids => [];
 
         public Task<IReadOnlyList<SetupCheckResult>> RunAsync(CancellationToken cancellationToken) => throw new InvalidOperationException(Secret);
+    }
+
+    private sealed class BadlyEnding : ISetupCheck, IDisposable
+    {
+        public static IReadOnlyList<string> Ids => [];
+
+        public Task<IReadOnlyList<SetupCheckResult>> RunAsync(CancellationToken cancellationToken) => Task.FromResult(Pass(SetupCheckIds.All.Skip(4)));
+
+        public void Dispose() => throw new NotSupportedException(Throwing.Secret);
     }
 
     private sealed class Hanging : ISetupCheck
