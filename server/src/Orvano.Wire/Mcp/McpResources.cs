@@ -76,10 +76,12 @@ public readonly record struct McpResourceUri(McpResourceKind Kind, string? Slug)
 
         // A database's schema: one segment between the prefix and /schema. The reader checks the name's grammar, so a bad
         // name answers the same not found as a database the project lacks.
-        if (text.StartsWith(McpResources.DatabasesPrefix, StringComparison.Ordinal) && text.EndsWith(McpResources.SchemaSuffix, StringComparison.Ordinal))
+        // The length comes first: without a name, the prefix and the suffix share their slash.
+        if (text.Length > McpResources.DatabasesPrefix.Length + McpResources.SchemaSuffix.Length
+            && text.StartsWith(McpResources.DatabasesPrefix, StringComparison.Ordinal) && text.EndsWith(McpResources.SchemaSuffix, StringComparison.Ordinal))
         {
             var name = text[McpResources.DatabasesPrefix.Length..^McpResources.SchemaSuffix.Length];
-            if (name.Length == 0 || name.Contains('/', StringComparison.Ordinal))
+            if (name.Contains('/', StringComparison.Ordinal))
             {
                 return false;
             }

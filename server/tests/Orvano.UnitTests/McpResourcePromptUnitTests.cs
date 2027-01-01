@@ -49,6 +49,7 @@ public sealed class McpResourcePromptUnitTests
     [InlineData("ORVANO://databases")]
     [InlineData("orvano://schema")]
     [InlineData("orvano://databases/")]
+    [InlineData("orvano://databases/schema")]
     [InlineData("orvano://databases//schema")]
     [InlineData("orvano://databases/a/b/schema")]
     [InlineData("orvano://databases/default")]
@@ -269,6 +270,7 @@ public sealed class McpResourcePromptUnitTests
         Assert.True(McpPrompts.Check(McpPrompts.DebugRequest, new Dictionary<string, string> { ["request_id"] = RequestId, ["notes"] = "It said 403." }, out var debug, out _));
         var debugText = McpPrompts.Render(McpPrompts.DebugRequest, debug, ["logs.read"]);
         Assert.StartsWith($"Find out why the request {RequestId} failed and fix the cause. What the person saw: It said 403.\n\nSteps:\n1. Call explain_error", debugText, StringComparison.Ordinal);
+        Assert.Contains("describe_schema (it needs the scope database.read)", debugText, StringComparison.Ordinal);
 
         Assert.True(McpPrompts.Check(McpPrompts.DesignSchema, new Dictionary<string, string> { ["idea"] = "Recipes with photos." }, out var design, out _));
         Assert.StartsWith("Design the database tables for this idea: Recipes with photos.\n\nSteps:\n1. Read the resource orvano://databases", McpPrompts.Render(McpPrompts.DesignSchema, design, ["database.read", "database.write"]), StringComparison.Ordinal);

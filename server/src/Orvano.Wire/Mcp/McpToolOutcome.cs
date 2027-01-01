@@ -69,9 +69,10 @@ public sealed record McpToolOutcome(bool IsError, string Text, JsonObject Struct
             || contentType.StartsWith("application/problem+json", StringComparison.OrdinalIgnoreCase));
         if (status is >= 200 and < 300)
         {
+            var replayed = string.Equals(Header(headers, "Idempotency-Replayed"), "true", StringComparison.OrdinalIgnoreCase) ? "\n" + ReplayedLine : "";
             if (status == 204 || body.IsEmpty)
             {
-                return new McpToolOutcome(false, DoneText, [], McpOutcomeKind.Ok, null);
+                return new McpToolOutcome(false, DoneText + replayed, [], McpOutcomeKind.Ok, null);
             }
 
             if (!json || Parse(body) is not { } node)
@@ -80,13 +81,7 @@ public sealed record McpToolOutcome(bool IsError, string Text, JsonObject Struct
             }
 
             var structured = node as JsonObject ?? new JsonObject { ["result"] = node };
-            var text = new StringBuilder(node.ToJsonString());
-            if (string.Equals(Header(headers, "Idempotency-Replayed"), "true", StringComparison.OrdinalIgnoreCase))
-            {
-                text.Append('\n').Append(ReplayedLine);
-            }
-
-            return new McpToolOutcome(false, text.ToString(), structured, McpOutcomeKind.Ok, null);
+            return new McpToolOutcome(false, node.ToJsonString() + replayed, structured, McpOutcomeKind.Ok, null);
         }
 
         if (status >= 400 && json && Parse(body) is JsonObject problem && problem["code"] is JsonValue codeValue && codeValue.TryGetValue(out string? code))

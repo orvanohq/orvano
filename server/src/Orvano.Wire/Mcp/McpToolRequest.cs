@@ -140,7 +140,7 @@ public sealed record McpToolRequest(
         }
 
         var dryRun = false;
-        if (tool.DryRun && arguments.TryGetValue(McpTools.DryRunArgument, out var dry) && dry.ValueKind != JsonValueKind.Null)
+        if (tool.DryRun && arguments.TryGetValue(McpTools.DryRunArgument, out var dry))
         {
             if (dry.ValueKind is JsonValueKind.True or JsonValueKind.False)
             {
@@ -153,7 +153,7 @@ public sealed record McpToolRequest(
         }
 
         string? key = null;
-        if (tool.IdempotencyKey && arguments.TryGetValue(McpTools.IdempotencyKeyArgument, out var keyValue) && keyValue.ValueKind != JsonValueKind.Null)
+        if (tool.IdempotencyKey && arguments.TryGetValue(McpTools.IdempotencyKeyArgument, out var keyValue))
         {
             key = keyValue.ValueKind == JsonValueKind.String ? keyValue.GetString() : null;
             if (key is not { Length: >= 1 and <= 255 } || key.Any(c => c is < ' ' or > '~'))
