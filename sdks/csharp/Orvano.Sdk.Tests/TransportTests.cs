@@ -90,6 +90,40 @@ public sealed class TransportTests
         Assert.Equal("mine", handler.Seen[0].Header("Idempotency-Key"));
     }
 
+    [Theory]
+    [InlineData("a\r\nX-Other: 1")]
+    [InlineData("a\nb")]
+    [InlineData("a\rb")]
+    [InlineData("a\0b")]
+    [InlineData("a\tb")]
+    [InlineData("a\u007fb")]
+    [InlineData("clé")]
+    public async Task A_header_value_that_is_not_printable_ascii_is_refused_and_sends_nothing(string value)
+    {
+        var handler = new FakeHandler().Json(201, Samples.Widget).Json(200, "{}").Json(200, "{}").Empty(204);
+        var fixture = Fakes.Fixture(handler);
+        var widget = new CreateWidgetRequest { Name = "Gear", Dimensions = new() { Width = 1, Height = 2 } };
+
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => fixture.Widget.CreateAsync(widget, idempotencyKey: value, cancellationToken: Token));
+        Assert.Contains("Idempotency-Key", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(value, refused.ToString(), StringComparison.Ordinal);
+        refused = await Assert.ThrowsAsync<ArgumentException>(() => fixture.Gauge.ReadAsync(value, cancellationToken: Token));
+        Assert.Contains("Orvano-Gauge-Token", refused.Message, StringComparison.Ordinal);
+        using var server = Fakes.Server(handler);
+        await Assert.ThrowsAsync<ArgumentException>(() => server.Db.From("posts").DeleteAsync("row_1", idempotencyKey: value, cancellationToken: Token));
+        Assert.Empty(handler.Seen);
+    }
+
+    [Fact]
+    public async Task Every_printable_ascii_character_of_a_key_is_sent_as_given()
+    {
+        var key = string.Concat(Enumerable.Range('!', '~' - '!' + 1).Select(c => (char)c));
+        var handler = new FakeHandler().Json(201, Samples.Widget);
+        await Fakes.Fixture(handler).Widget.CreateAsync(new CreateWidgetRequest { Name = "Gear", Dimensions = new() { Width = 1, Height = 2 } }, idempotencyKey: key, cancellationToken: Token);
+
+        Assert.Equal(key, handler.Seen[0].Header("Idempotency-Key"));
+    }
+
     [Fact]
     public async Task A_dry_run_sends_the_header_and_no_key()
     {

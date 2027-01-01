@@ -65,6 +65,18 @@ internal static partial class Validation
         }
     }
 
+    /// <summary>
+    /// Refuses a header value a caller gave that holds anything but printable ASCII, so the value is exactly one header.
+    /// The message never repeats it.
+    /// </summary>
+    public static void CheckHeader(string name, string value)
+    {
+        if (value.Any(c => c is < ' ' or > '~'))
+        {
+            throw new ArgumentException($"The value for the {name} header can hold only printable ASCII characters.");
+        }
+    }
+
     /// <summary><c>127.0.0.1</c>, <c>::1</c>, <c>localhost</c> and any <c>*.localhost</c> (spec 0012).</summary>
     public static bool IsLoopbackHost(string host)
     {

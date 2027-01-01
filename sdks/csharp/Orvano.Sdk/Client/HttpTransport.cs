@@ -74,9 +74,19 @@ internal sealed class HttpTransport : ITransport, IDisposable
         ArgumentNullException.ThrowIfNull(call);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         Validation.CheckPath(call.Path);
+        foreach (var (name, value) in call.Headers)
+        {
+            Validation.CheckHeader(name, value);
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
 
         var key = call.Idempotent && !call.DryRun ? call.IdempotencyKey ?? Hex(_seams.Key()) : null;
+        if (key is not null)
+        {
+            Validation.CheckHeader("Idempotency-Key", key);
+        }
+
         var safe = call.Method == HttpMethod.Get || key is not null || call.DryRun;
         var once = call.Form is { IsReplayable: false };
 
