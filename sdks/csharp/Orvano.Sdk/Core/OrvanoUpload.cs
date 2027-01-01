@@ -1,3 +1,5 @@
+using System.Net.Http.Headers;
+
 namespace Orvano.Sdk;
 
 /// <summary>
@@ -46,7 +48,7 @@ public sealed class OrvanoUpload
     /// <param name="stream">A readable stream.</param>
     /// <param name="fileName">The file name, such as <c>report.pdf</c>.</param>
     /// <param name="contentType">The media type; <c>application/octet-stream</c> when you leave it out.</param>
-    /// <param name="length">The length in bytes, when you know it and the stream cannot tell.</param>
+    /// <param name="length">The length in bytes, when you know it and the stream cannot tell. With no length at all the upload is sent without an idempotency key of the SDK.</param>
     public static OrvanoUpload FromStream(Stream stream, string fileName, string contentType = "application/octet-stream", long? length = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -73,6 +75,11 @@ public sealed class OrvanoUpload
         {
             throw new ArgumentException("The file name and content type cannot hold control characters.");
         }
+
+        if (!MediaTypeHeaderValue.TryParse(contentType, out _))
+        {
+            throw new ArgumentException("The content type must be a media type such as image/png.", nameof(contentType));
+        }
     }
 }
 
@@ -86,6 +93,9 @@ internal sealed class OrvanoForm
 
     /// <summary>Whether every part can be sent again.</summary>
     public bool IsReplayable => _parts.All(p => p.Upload is null || p.Upload.IsReplayable);
+
+    /// <summary>Whether the length of every part is known, so the request can name its own.</summary>
+    public bool HasLength => _parts.All(p => p.Upload is null or { Length: not null });
 
     /// <summary>Adds a text part.</summary>
     public OrvanoForm Text(string name, string? value)

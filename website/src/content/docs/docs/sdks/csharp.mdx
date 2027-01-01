@@ -59,7 +59,7 @@ Every failure derives from `OrvanoException`:
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OrvanoApiException`       | The server answered with a [problem](/docs/api/errors/). It carries `Status`, the stable `Code`, `Hint`, `RequestId`, `FieldErrors` and `RetryAfter` |
 | `OrvanoResponseException`  | The server answered with something that is not a problem, such as a proxy's error page                                                               |
-| `OrvanoNetworkException`   | The server could not be reached, or the call took longer than `Timeout` (`IsTimeout`)                                                                |
+| `OrvanoNetworkException`   | The server could not be reached, its answer broke off, or the call took longer than `Timeout` (`IsTimeout`)                                          |
 | `OrvanoRowHiddenException` | A row insert succeeded, but the table's rules do not let you read the row back. It carries the new `Ids`                                             |
 
 `OrvanoErrorCodes` lists every code the server can send, so you compare with `OrvanoErrorCodes.UserNotFound` instead of a string.
@@ -70,13 +70,13 @@ Your own `CancellationToken` stops a call at once with `OperationCanceledExcepti
 
 ## Retries and timeouts
 
-A call is retried, up to `MaxAttempts` attempts in all (3 by default, at most 10), only when sending it twice cannot do harm: a `GET`, a dry run, or a call with an [idempotency key](/docs/api/idempotency/). Every change the SDK sends gets its own key unless you pass `idempotencyKey`, so a lost answer is safe to retry. It retries a network failure, a timeout, a `503`, a `502` or `504` from a proxy, a `429` `rate_limit.exceeded` and a `409` `idempotency.in_progress`. A call whose answer holds a secret shown once (a new key or token) is retried only on `429`, `503` and `idempotency.in_progress`, never after a lost answer. It waits a little longer each time, or as long as the server's `Retry-After` asks when that is 10 seconds or less; a longer `Retry-After` is not retried, so your code decides. Each attempt may take `Timeout` (30 seconds by default).
+A call is retried, up to `MaxAttempts` attempts in all (3 by default, at most 10), only when sending it twice cannot do harm: a `GET`, a dry run, or a call with an [idempotency key](/docs/api/idempotency/). Every change the SDK sends gets its own key unless you pass `idempotencyKey`, so a lost answer is safe to retry. It retries a network failure, a timeout, a `503`, a `502` or `504` from a proxy, a `429` `rate_limit.exceeded` and a `409` `idempotency.in_progress`. A call whose answer holds a secret shown once (a new key or token) is retried only on `429`, `503` and `idempotency.in_progress`, never after a lost answer. It waits a little longer each time, or as long as the server's `Retry-After` asks when that is 10 seconds or less; a longer `Retry-After` is not retried, so your code decides. Each attempt may take `Timeout` (30 seconds by default, at most 49 days).
 
 ## Pages, dry runs and uploads
 
 - A list call answers one `Page<T>` with `Data` and `NextCursor`; its `ListAllAsync` twin walks every page for you as an `IAsyncEnumerable<T>`. See [pagination](/docs/api/pagination/).
 - `DryRun` on each group holds a twin of every change that supports a [dry run](/docs/api/dry-runs/): `orvano.User.DryRun.CreateAsync(...)` answers a `DryRunResult<User>` and changes nothing.
-- An upload takes an `OrvanoUpload`: `OrvanoUpload.FromBytes(...)` is retried like any call with a key, a `FromStream(...)` upload is sent once. A download answers the bytes.
+- An upload takes an `OrvanoUpload`: `OrvanoUpload.FromBytes(...)` is retried like any call with a key, a `FromStream(...)` upload is sent once. Pass `length` when you know it and the stream cannot tell it, such as a request body: an upload of unknown length goes out without an idempotency key. The SDK never closes your stream. A download answers the bytes.
 - Request records track which properties you set, so `new UpdateUserRequest { Blocked = true }` sends only `blocked`, and `Email = null` sends `null`.
 
 The SDK has no realtime client yet; your server can [subscribe with webhooks](/docs/webhooks/) instead.

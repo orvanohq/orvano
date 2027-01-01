@@ -140,6 +140,45 @@ public sealed class SdkIntegrationTests
         Assert.Equal("storage.file_not_found", gone.Code);
     }
 
+    // A stream that cannot seek, with its length and without, and a name that needs filename*.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_stream_of_known_or_unknown_length_uploads_under_its_own_name(bool known)
+    {
+        var server = TestServer.Read();
+        using var orvano = Connect(server);
+        byte[] bytes = [9, 8, 7, 0, 255];
+        var name = $"cs \"{Unique}\" é.bin";
+        await using var stream = new System.IO.Compression.DeflateStream(new MemoryStream(Deflate(bytes)), System.IO.Compression.CompressionMode.Decompress);
+
+        var stored = await orvano.File.UploadAsync(server.Bucket, new UploadFileForm
+        {
+            File = OrvanoUpload.FromStream(stream, name, length: known ? bytes.Length : null),
+        }, cancellationToken: Token);
+        try
+        {
+            Assert.Equal(name, stored.Name);
+            Assert.Equal(bytes, await orvano.File.DownloadAsync(server.Bucket, stored.Id, cancellationToken: Token));
+            Assert.True(stream.CanRead);
+        }
+        finally
+        {
+            await orvano.File.DeleteAsync(server.Bucket, stored.Id, cancellationToken: Token);
+        }
+    }
+
+    private static byte[] Deflate(byte[] bytes)
+    {
+        using var packed = new MemoryStream();
+        using (var deflate = new System.IO.Compression.DeflateStream(packed, System.IO.Compression.CompressionMode.Compress))
+        {
+            deflate.Write(bytes);
+        }
+
+        return packed.ToArray();
+    }
+
     [Fact]
     public async Task A_template_is_created_read_and_deleted()
     {
