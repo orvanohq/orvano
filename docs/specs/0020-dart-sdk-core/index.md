@@ -14,6 +14,8 @@
 > Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): `Orvano` and `OrvanoServer` expose `db` (`OrvanoDb`): `db.from('posts')` builds queries on maps, and `db.table(Tables.posts)` builds typed ones through the file `orvano types --lang dart` writes. The sealed `OrvanoException` family adds `OrvanoRowHiddenException`.
 
 > Amended 2026-12-10 by [spec 0048](../0048-realtime-sdks/index.md): `Orvano` and `OrvanoServer` gain `realtime` (`OrvanoRealtime`: channels as broadcast Streams, presence, broadcast, reconnect and resume on their own); `SessionManager` gains the internal `RealtimeAuth`; `Seams` gains `connect` and `timer`. The package gains its second dependency, `web_socket` ("`http` is the only dependency" no longer holds), and the sealed `OrvanoException` family adds `OrvanoRealtimeException`.
+>
+> Amended 2027-01-01: the transport refuses an empty, `.` or `..` part of a call's path before sending (`ArgumentError`, `checkPath`), since a URL drops such a part.
 
 ## Summary
 

@@ -4,14 +4,16 @@ namespace Orvano.ArchitectureTests;
 
 /// <summary>
 /// The threat model (<c>docs/security/threat-model.md</c>, spec 0097, AC-3) names, for every threat, the test that proves its
-/// control. This keeps those names honest: every <c>`…Tests`</c> it names is a test class under <c>server/tests</c>, every
-/// <c>`…​.sh`</c> script it names exists, and every finding spec 0097 marks <c>fixed</c> names a test method (or, for a fix outside the .NET code, a CI script)
+/// control. This keeps those names honest: every <c>`…Tests`</c> it names is a test class under <c>server/tests</c> or in
+/// the CLI's or the C# SDK's tests, every <c>`…​.sh`</c> script it names exists, and every finding spec 0097 marks <c>fixed</c> names a test method (or, for a fix outside the .NET code, a CI script)
 /// that exists. A
 /// renamed or deleted test fails here instead of leaving the model pointing at nothing.
 /// </summary>
 public sealed partial class ThreatModelDriftTests
 {
     private static readonly string[] SkippedFolders = ["bin", "obj", "node_modules"];
+
+    private static readonly string[] TestFolders = ["server/tests", "cli/Orvano.Cli.Tests", "sdks/csharp/Orvano.Sdk.Tests"];
 
     [Fact]
     public void Every_test_class_the_threat_model_names_exists()
@@ -118,7 +120,7 @@ public sealed partial class ThreatModelDriftTests
     private static Dictionary<string, string> TestClasses(string root)
     {
         var classes = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "server", "tests"), "*.cs", SearchOption.AllDirectories))
+        foreach (var path in TestFolders.SelectMany(folder => Directory.EnumerateFiles(Path.Combine(root, folder), "*.cs", SearchOption.AllDirectories)))
         {
             if (Path.GetRelativePath(root, path).Replace('\\', '/').Split('/').Any(SkippedFolders.Contains))
             {

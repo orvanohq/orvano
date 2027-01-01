@@ -50,6 +50,21 @@ internal static partial class Validation
         return url.GetLeftPart(UriPartial.Authority);
     }
 
+    /// <summary>
+    /// Refuses a path one of whose parts is empty, <c>.</c> or <c>..</c>: a URL drops such a part, so the call would reach
+    /// another operation than the one its caller named. Generated code escapes every argument, so only these values get here.
+    /// </summary>
+    public static void CheckPath(string path)
+    {
+        foreach (var part in path.Split('/').Skip(1))
+        {
+            if (part is "" or "." or "..")
+            {
+                throw new ArgumentException("An ID or a name in the path is empty, \".\" or \"..\".");
+            }
+        }
+    }
+
     /// <summary><c>127.0.0.1</c>, <c>::1</c>, <c>localhost</c> and any <c>*.localhost</c> (spec 0012).</summary>
     public static bool IsLoopbackHost(string host)
     {

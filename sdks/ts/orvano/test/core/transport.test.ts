@@ -10,6 +10,7 @@ import {
   isOrvanoError,
   type ApiCall,
 } from "../../src/index.ts";
+import { createAdminClient } from "../../src/server.ts";
 import { parseRetryAfter } from "../../src/core/create-transport.ts";
 import { FakeFetch, json, problem, project, url } from "./fake-fetch.ts";
 
@@ -96,6 +97,56 @@ test('createClient accepts the url "/" with no page, and a request then needs on
 });
 
 // ---- AC-2: the request
+
+for (const value of ["", ".", ".."]) {
+  test(`a call with ${JSON.stringify(value)} for an ID is refused and sends nothing`, async () => {
+    const fake = new FakeFetch();
+    const admin = createAdminClient({
+      url,
+      project,
+      apiKey: "ork_test",
+      fetch: fake.fetch,
+    });
+    const refused = (error: unknown) =>
+      error instanceof TypeError &&
+      /an ID or a name in its path/.test(error.message);
+
+    await assert.rejects(
+      admin.user.endSession("usr_1", value as never),
+      refused,
+    );
+    await assert.rejects(
+      admin.user.endSession(value as never, "uss_1"),
+      refused,
+    );
+    await assert.rejects(admin.db.from("posts").find(value), refused);
+    await assert.rejects(
+      admin.file.upload(
+        value,
+        { file: new Blob(["a"]) },
+        { resumable: "always" },
+      ),
+      refused,
+    );
+    assert.equal(fake.requests.length, 0);
+  });
+}
+
+test("an ID that only holds dots and a slash stays one part of the path", async () => {
+  const fake = new FakeFetch(json(200, {}), json(200, {}));
+  const transport = createTransport({ url, project, fetch: fake.fetch });
+  await transport.request(
+    read({ path: `/v1/widgets/${encodeURIComponent("../x")}` }),
+  );
+  await transport.request(
+    read({ path: `/v1/widgets/${encodeURIComponent("...")}` }),
+  );
+
+  assert.deepEqual(
+    fake.requests.map((sent) => sent.url),
+    [`${url}/v1/widgets/..%2Fx`, `${url}/v1/widgets/...`],
+  );
+});
 
 test("a call goes to url plus path with its query, headers, body and project", async () => {
   const fake = new FakeFetch(json(200, { ok: true }));

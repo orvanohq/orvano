@@ -85,6 +85,7 @@ final class HttpTransport implements Transport {
     if (isClosed) {
       throw StateError('This Orvano client is closed.');
     }
+    checkPath(call.operation, call.path);
     final signal = CallSignal(call.abortTrigger, _closed.future);
     // A trigger that completed before the call fires the signal one microtask later: let it, then send nothing.
     await Future<void>.value();
@@ -511,6 +512,7 @@ Future<TusAnswer> sendTus(
   if (transport.isClosed) {
     throw StateError('This Orvano client is closed.');
   }
+  checkPath(operation, path);
   final signal = CallSignal(abortTrigger, transport._closed.future);
   await Future<void>.value();
   signal.check();

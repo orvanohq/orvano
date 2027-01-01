@@ -27,6 +27,33 @@ public sealed class TransportTests
         Assert.Null(seen.Header("Orvano-Dry-Run"));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(".")]
+    [InlineData("..")]
+    public async Task An_id_that_is_no_part_of_a_path_is_refused_and_sends_nothing(string value)
+    {
+        var handler = new FakeHandler();
+        using var server = Fakes.Server(handler);
+
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => server.User.EndSessionAsync("usr_1", value, cancellationToken: Token));
+        Assert.Contains("An ID or a name in the path", refused.Message, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<ArgumentException>(() => server.User.EndSessionAsync(value, "ses_1", cancellationToken: Token));
+        await Assert.ThrowsAsync<ArgumentException>(() => server.Db.From("posts").FindAsync(value, cancellationToken: Token));
+        Assert.Empty(handler.Seen);
+    }
+
+    [Fact]
+    public async Task An_id_of_dots_and_a_slash_stays_one_part_of_the_path()
+    {
+        var handler = new FakeHandler().Json(200, Samples.Widget).Json(200, Samples.Widget);
+        await Fakes.Fixture(handler).Widget.GetAsync("../x", Token);
+        await Fakes.Fixture(handler).Widget.GetAsync("...", Token);
+
+        Assert.Equal("https://orvano.example.com/v1/widgets/..%2Fx", handler.Seen[0].Uri.AbsoluteUri);
+        Assert.Equal("https://orvano.example.com/v1/widgets/...", handler.Seen[1].Uri.AbsoluteUri);
+    }
+
     [Fact]
     public async Task A_project_operation_names_the_project()
     {

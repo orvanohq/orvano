@@ -43,6 +43,20 @@ String checkEndpoint(String endpoint, {required bool allowInsecureHttp}) {
   return '${uri.scheme}://${uri.authority}';
 }
 
+/// Refuses a path one of whose parts is empty, `.` or `..`: a URL drops such a part, so the call would reach another
+/// operation than the one its caller named. Generated code escapes every argument, so only these values get here.
+void checkPath(String operation, String path) {
+  for (final part in path.split('/').skip(1)) {
+    if (part.isEmpty || part == '.' || part == '..') {
+      throw ArgumentError.value(
+        path,
+        'path',
+        '$operation: an ID or a name in its path is empty, "." or ".."',
+      );
+    }
+  }
+}
+
 /// `127.0.0.1`, `::1`, `localhost` and any `*.localhost` (the server's own loopback rule, spec 0012).
 bool isLoopbackHost(String host) {
   final lower = host.toLowerCase();

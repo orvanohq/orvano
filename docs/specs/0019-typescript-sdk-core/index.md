@@ -12,6 +12,8 @@
 > Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): `createClient<D>()` and `createAdminClient<D>()` take an optional `Database` type argument (from `orvano types --lang ts`) and expose `db`, the chained query builder over `row.*` (`db.from('posts').select(...).eq(...)`); `createAdminClient` now answers `AdminClient<D>`, the server services plus `db`. The SDK adds `OrvanoRowHiddenError` (`sdk.row_hidden`).
 
 > Amended 2026-12-10 by [spec 0048](../0048-realtime-sdks/index.md): `createClient` and `createAdminClient` gain `realtime` (`OrvanoRealtime`: channels as callbacks and async iterators, presence, broadcast, reconnect and resume on their own) and the `webSocket` option; the session gains the internal `RealtimeAuth` (token, renew, identity changes). The package gains the `./react` export (`orvano/react`, the realtime hooks), and `OrvanoRealtimeError` joins the errors.
+>
+> Amended 2027-01-01: the transport and the resumable upload refuse an empty, `.` or `..` part of a call's path before sending (`TypeError`), since a URL drops such a part.
 
 ## Summary
 

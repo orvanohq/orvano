@@ -288,7 +288,22 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/**
+ * Refuses a path one of whose parts is empty, `.` or `..`: a URL drops such a part, so the call would reach another
+ * operation than the one its caller named. Generated code escapes every argument, so only these values get here.
+ */
+function checkPath(call: ApiCall): void {
+  for (const part of call.path.split("/").slice(1)) {
+    if (part === "" || part === "." || part === "..") {
+      throw new TypeError(
+        `${call.operation}: an ID or a name in its path is empty, "." or "..".`,
+      );
+    }
+  }
+}
+
 function buildUrl(base: string, call: ApiCall): string {
+  checkPath(call);
   if (base === "" && typeof browserGlobals().location?.href !== "string") {
     throw new TypeError(
       `The url "/" needs a page to resolve against; ${call.operation} has none here.`,
