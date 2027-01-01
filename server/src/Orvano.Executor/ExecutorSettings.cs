@@ -326,9 +326,10 @@ internal sealed partial class ExecutorSettingsValidator : IValidateOptions<Execu
 
         if (poolOk && s.SubnetPrefix is >= 24 and <= 28)
         {
-            // Every address of a project network but the network address, the broadcast address and the executor's .2.
-            var usable = (1L << (32 - s.SubnetPrefix)) - 3;
-            Need(usable >= s.MaxContainersPerProject + b.MaxConcurrent, "Sandbox:SubnetPrefix",
+            // Every address of a project network but the network address, the broadcast address, .1 (Docker's gateway) and the
+            // executor's .2. Limits one above it were always accepted and still are: the container too many is answered busy.
+            var usable = (1L << (32 - s.SubnetPrefix)) - 4;
+            Need(usable + 1 >= s.MaxContainersPerProject + b.MaxConcurrent, "Sandbox:SubnetPrefix",
                 $"leaves {usable.ToString(CultureInfo.InvariantCulture)} addresses per project network, fewer than Sandbox:MaxContainersPerProject plus Builds:MaxConcurrent");
         }
 
