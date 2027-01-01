@@ -311,6 +311,19 @@ public sealed class SourcePackageTests : IDisposable
     }
 
     [Fact]
+    public async Task An_entry_with_more_metadata_than_the_cap_is_refused()
+    {
+        static byte[] WithComment(int length) => TarGz(w =>
+            w.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "a.js", new Dictionary<string, string> { ["comment"] = new('a', length) })
+            {
+                DataStream = new MemoryStream(Text("x")),
+            }));
+
+        Assert.Equal(["a.js"], (await PackAsync(WithComment(512 * 1024))).Files.Keys);
+        await RefusedAsync<SourceRefusedException>(WithComment(3 * 512 * 1024));
+    }
+
+    [Fact]
     public async Task A_sparse_entry_is_refused()
     {
         // TarWriter will not write a sparse entry, so a regular GNU entry gets the type 'S' and a fixed checksum.
@@ -372,6 +385,16 @@ public sealed class SourcePackageTests : IDisposable
         var error = await RefusedAsync<SourceTooLargeException>(bomb);
 
         Assert.True(error.IsUnpacked);
+    }
+
+    [Fact]
+    public async Task A_zip_that_names_fewer_entries_than_it_has_is_refused()
+    {
+        var zip = Zip([.. Enumerable.Range(0, 50).Select(i => ($"f{i}.js", Text("x")))]);
+        zip[^12] = 1; // The end record's entry counts: on this disk, and in all.
+        zip[^14] = 1;
+
+        await RefusedAsync<SourceRefusedException>(zip);
     }
 
     [Fact]

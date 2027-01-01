@@ -30,8 +30,8 @@ internal static class SourceArchive
 
         try
         {
-            await using var reader = new TarReader(counted, leaveOpen: true);
-            while (await reader.GetNextEntryAsync(copyData: false, ct) is { } entry)
+            await using var reader = new SourceTarReader(counted);
+            while (await reader.GetNextEntryAsync(ct) is { } entry)
             {
                 paths.CountEntry();
                 var path = Clean(entry.Name)

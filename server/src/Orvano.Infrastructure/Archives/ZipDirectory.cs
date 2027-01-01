@@ -27,11 +27,16 @@ public static class ZipDirectory
     /// <param name="Encrypted">Whether the entry is encrypted.</param>
     public readonly record struct Header(int Method, bool Encrypted);
 
-    /// <summary>Reads the headers of a seekable zip, then puts the stream back at 0.</summary>
-    /// <exception cref="InvalidDataException">The central directory is missing or malformed.</exception>
-    public static IReadOnlyList<Header> Read(Stream zip)
+    /// <summary>
+    /// Reads the headers of a seekable zip, then puts the stream back at 0. Called before <see cref="System.IO.Compression.ZipArchive.Entries"/>,
+    /// which makes an object of every entry the directory holds, whatever count the zip declares.
+    /// A directory over <paramref name="maxEntries"/> throws what <paramref name="tooMany"/> makes.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The central directory is missing, malformed or longer than it says.</exception>
+    public static IReadOnlyList<Header> Read(Stream zip, int maxEntries, Func<Exception> tooMany)
     {
         ArgumentNullException.ThrowIfNull(zip);
+        ArgumentNullException.ThrowIfNull(tooMany);
         var length = zip.Length;
         var tailLength = (int)Math.Min(length, 22 + 65535);
         var tail = new byte[tailLength];
@@ -54,7 +59,7 @@ public static class ZipDirectory
 
         long count = U16(tail, end + 10);
         long offset = U32(tail, end + 16);
-        if (count == 0xFFFF || offset == 0xFFFFFFFF)
+        if (count == 0xFFFF || offset == 0xFFFFFFFF || U16(tail, end + 4) == 0xFFFF)
         {
             var buffer = new byte[56];
             var locator = length - tailLength + end - 20;
@@ -90,9 +95,14 @@ public static class ZipDirectory
             // With no ZIP64 record, 65,535 is the count itself: some tools write a zip of exactly that many entries so.
         }
 
-        if (offset < 0 || offset > length || count > 1_000_000)
+        if (offset < 0 || offset > length || count < 0)
         {
             throw new InvalidDataException(NotAZip);
+        }
+
+        if (count > maxEntries)
+        {
+            throw tooMany();
         }
 
         var headers = new List<Header>((int)count);
@@ -114,6 +124,15 @@ public static class ZipDirectory
             var flags = U16(fixedPart, 8);
             headers.Add(new Header(U16(fixedPart, 10), (flags & 1) != 0));
             zip.Position += U16(fixedPart, 28) + U16(fixedPart, 30) + U16(fixedPart, 32);
+        }
+
+        if (zip.Position + 4 <= length)
+        {
+            zip.ReadExactly(fixedPart.AsSpan(0, 4));
+            if (U32(fixedPart, 0) == EntrySignature)
+            {
+                throw new InvalidDataException("the zip's central directory holds more entries than it says");
+            }
         }
 
         zip.Position = 0;

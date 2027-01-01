@@ -206,6 +206,30 @@ public sealed class SiteArchiveTests : IDisposable
         Assert.Empty(Blobs());
     }
 
+    [Fact]
+    public async Task An_entry_with_more_metadata_than_the_cap_is_refused()
+    {
+        static byte[] WithComment(int length) => TarGz(w =>
+            w.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "a.html", new Dictionary<string, string> { ["comment"] = new('a', length) })
+            {
+                DataStream = new MemoryStream(Text("x")),
+            }));
+        var room = Limits with { MaxSiteBytes = 4 * 1024 * 1024 };
+
+        await RefusedAsync<SiteArchiveRefusedException>(WithComment(3 * 512 * 1024), New(limits: room));
+        Assert.Single((await ReadAsync(WithComment(512 * 1024), New(limits: room))).Files);
+    }
+
+    [Fact]
+    public async Task A_zip_that_names_fewer_entries_than_it_has_is_refused()
+    {
+        var zip = Zip([.. Enumerable.Range(0, 15).Select(i => ($"f{i}.html", "x"))]);
+        zip[^12] = 1; // The end record's entry counts: on this disk, and in all.
+        zip[^14] = 1;
+
+        await RefusedAsync<SiteArchiveRefusedException>(zip);
+    }
+
     public static TheoryData<string, string> RefusedZips => new()
     {
         { "../escape.html", "" },

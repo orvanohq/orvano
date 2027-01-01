@@ -11,7 +11,7 @@ public sealed class ZipDirectoryTests
     [InlineData(65_535)]
     public void A_zip_with_no_zip64_record_keeps_its_own_count_up_to_the_largest_it_can_hold(int count)
     {
-        var headers = ZipDirectory.Read(new MemoryStream(Directory(count)));
+        var headers = Read(Directory(count));
 
         Assert.Equal(count, headers.Count);
         Assert.All(headers, h => Assert.Equal(new ZipDirectory.Header(ZipDirectory.Deflate, false), h));
@@ -23,7 +23,7 @@ public sealed class ZipDirectoryTests
         var zip = Directory(65_535);
         BinaryPrimitives.WriteUInt32LittleEndian(zip.AsSpan(zip.Length - 6), 0xFFFFFFFF);
 
-        Assert.Throws<InvalidDataException>(() => ZipDirectory.Read(new MemoryStream(zip)));
+        Assert.Throws<InvalidDataException>(() => Read(zip));
     }
 
     [Fact]
@@ -32,8 +32,18 @@ public sealed class ZipDirectoryTests
         var zip = Directory(3);
         BinaryPrimitives.WriteUInt16LittleEndian(zip.AsSpan(zip.Length - 12), 0xFFFF);
 
-        Assert.Throws<InvalidDataException>(() => ZipDirectory.Read(new MemoryStream(zip)));
+        Assert.Throws<InvalidDataException>(() => Read(zip));
     }
+
+    [Fact]
+    public void A_zip_with_more_entries_than_the_cap_is_refused_and_one_at_the_cap_is_read()
+    {
+        Assert.Equal(3, Read(Directory(3), maxEntries: 3).Count);
+        Assert.Throws<NotSupportedException>(() => Read(Directory(4), maxEntries: 3));
+    }
+
+    private static IReadOnlyList<ZipDirectory.Header> Read(byte[] zip, int maxEntries = 1_000_000) =>
+        ZipDirectory.Read(new MemoryStream(zip), maxEntries, () => new NotSupportedException("over the cap"));
 
     // Only the directory and its end record: the entries have no name and no data, which the reader never looks at.
     private static byte[] Directory(int count)

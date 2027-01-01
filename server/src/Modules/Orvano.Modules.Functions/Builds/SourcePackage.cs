@@ -128,13 +128,13 @@ internal static class SourcePackage
                 await using (gzip.ConfigureAwait(false))
                 {
                     var inflated = new CountingStream(gzip, archiveLimits.MaxInflatedBytes, SourceTooLargeException.Inflated);
-                    var reader = new TarReader(inflated, leaveOpen: true);
+                    var reader = new SourceTarReader(inflated);
                     await using (reader.ConfigureAwait(false))
                     {
                         string? top = null;
                         var entries = 0;
                         var prefix = folder.Length == 0 ? null : folder + "/";
-                        while (await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false) is { } entry)
+                        while (await reader.GetNextEntryAsync(cancellationToken).ConfigureAwait(false) is { } entry)
                         {
                             if (++entries > archiveLimits.MaxArchiveEntries)
                             {
@@ -294,7 +294,7 @@ internal static class SourcePackage
                 IReadOnlyList<ZipDirectory.Header> headers;
                 try
                 {
-                    headers = ZipDirectory.Read(copy);
+                    headers = ZipDirectory.Read(copy, limits.MaxEntries, () => new SourceRefusedException($"the archive has more than {limits.MaxEntries} entries"));
                 }
                 catch (InvalidDataException e)
                 {
@@ -373,10 +373,10 @@ internal static class SourcePackage
             var inflated = new CountingStream(gzip, limits.MaxSourceBytes, SourceTooLargeException.Unpacked);
             try
             {
-                var reader = new TarReader(inflated, leaveOpen: true);
+                var reader = new SourceTarReader(inflated);
                 await using (reader.ConfigureAwait(false))
                 {
-                    while (await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false) is { } entry)
+                    while (await reader.GetNextEntryAsync(cancellationToken).ConfigureAwait(false) is { } entry)
                     {
                         builder.CountEntry();
                         var mode = entry.Mode;

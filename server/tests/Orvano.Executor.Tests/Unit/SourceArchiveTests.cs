@@ -85,6 +85,59 @@ public sealed class SourceArchiveTests
         await Assert.ThrowsAsync<SourceInvalidException>(() => RewriteAsync(Tar(entries)));
     }
 
+    /// <summary>A PAX record, a global one, a GNU long name and a GNU long link, each declaring more than it may hold, or than memory can.</summary>
+    [Theory]
+    [InlineData('x', 500L * 1024 * 1024)]
+    [InlineData('g', 500L * 1024 * 1024)]
+    [InlineData('L', 500L * 1024 * 1024)]
+    [InlineData('K', 500L * 1024 * 1024)]
+    [InlineData('x', 4L * 1024 * 1024 * 1024)]
+    [InlineData('g', 4L * 1024 * 1024 * 1024)]
+    [InlineData('L', 4L * 1024 * 1024 * 1024)]
+    [InlineData('K', 4L * 1024 * 1024 * 1024)]
+    public async Task Metadata_over_the_cap_is_refused_before_it_is_read(char type, long size)
+    {
+        var header = new byte[1024];
+        System.Text.Encoding.ASCII.GetBytes("name").CopyTo(header, 0);
+        System.Text.Encoding.ASCII.GetBytes("0000644\00000000\00000000\0").CopyTo(header, 100);
+        System.Text.Encoding.ASCII.GetBytes(Convert.ToString(size, 8).PadLeft(11, '0') + "\000000000000\0        ").CopyTo(header, 124);
+        header[156] = (byte)type;
+        System.Text.Encoding.ASCII.GetBytes(type is 'x' or 'g' ? "ustar\000" : "ustar  \0").CopyTo(header, 257);
+        System.Text.Encoding.ASCII.GetBytes(Convert.ToString(header.Sum(b => b), 8).PadLeft(6, '0') + "\0 ").CopyTo(header, 148);
+
+        // Every stream here is in memory, so the whole read runs on this thread.
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        await Assert.ThrowsAsync<SourceInvalidException>(() => RewriteAsync(new MemoryStream(header)));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 8 * 1024 * 1024);
+    }
+
+    [Fact]
+    public async Task Long_names_and_links_within_the_cap_are_read_and_an_entry_with_a_larger_record_is_refused()
+    {
+        var name = string.Join('/', Enumerable.Repeat(new string('n', 90), 8));
+        foreach (var format in new[] { TarEntryFormat.Gnu, TarEntryFormat.Pax })
+        {
+            var stream = new MemoryStream();
+            using (var writer = new TarWriter(stream, format, leaveOpen: true))
+            {
+                TarEntry file = format is TarEntryFormat.Gnu ? new GnuTarEntry(TarEntryType.RegularFile, name) : new PaxTarEntry(TarEntryType.RegularFile, name);
+                file.DataStream = new MemoryStream(new byte[700]);
+                writer.WriteEntry(file);
+                TarEntry link = format is TarEntryFormat.Gnu ? new GnuTarEntry(TarEntryType.SymbolicLink, name + "l") : new PaxTarEntry(TarEntryType.SymbolicLink, name + "l");
+                link.LinkName = new string('n', 90) + "m";
+                writer.WriteEntry(link);
+            }
+
+            stream.Position = 0;
+            var entries = await RewriteAsync(stream);
+            Assert.Equal(700, entries.Single(e => e.Name == "workspace/" + name).Length);
+            Assert.Contains(entries, e => e.Name == "workspace/" + name + "l");
+        }
+
+        var bloated = new PaxTarEntry(TarEntryType.RegularFile, "a.txt", new Dictionary<string, string> { ["comment"] = new('a', 3 * 512 * 1024) });
+        await Assert.ThrowsAsync<SourceInvalidException>(() => RewriteAsync(Tar(bloated)));
+    }
+
     [Fact]
     public async Task A_folder_entry_after_its_files_keeps_the_implied_folder()
     {

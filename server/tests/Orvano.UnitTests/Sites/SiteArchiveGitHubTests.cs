@@ -99,6 +99,13 @@ public sealed class SiteArchiveGitHubTests : IDisposable
     }
 
     [Fact]
+    public async Task An_entry_with_more_metadata_than_the_cap_is_refused_even_outside_the_folder()
+    {
+        var bloated = new PaxTarEntry(TarEntryType.RegularFile, Top + "other.txt", new Dictionary<string, string> { ["comment"] = new('a', 3 * 512 * 1024) });
+        await RefusedAsync<SiteArchiveRefusedException>(Commit([Folder(Top), File(Top + "site/index.html", "x"), bloated]), "site");
+    }
+
+    [Fact]
     public async Task A_link_outside_the_folder_is_skipped_but_one_inside_is_refused()
     {
         var outside = new PaxTarEntry(TarEntryType.SymbolicLink, Top + "scripts/run") { LinkName = "/etc/passwd" };
