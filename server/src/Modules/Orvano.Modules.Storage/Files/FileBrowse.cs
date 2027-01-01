@@ -126,7 +126,10 @@ internal static class FileBrowse
         }
 
         prefix ??= "";
-        await using var transaction = await StorageSql.BeginAsync(db, callers, cancellationToken).ConfigureAwait(false);
+
+        // The walk and the file rows come from one snapshot: a file deleted between the two reads would shorten the page,
+        // and a short page has no next cursor.
+        await using var transaction = await StorageSql.BeginAsync(db, callers, cancellationToken, oneSnapshot: true).ConfigureAwait(false);
         var bucket = await BucketEndpoints.FindAsync(db, bucketName, tracked: false, cancellationToken).ConfigureAwait(false);
         if (bucket is null)
         {
@@ -161,11 +164,7 @@ internal static class FileBrowse
                 continue;
             }
 
-            if (!files.TryGetValue(step.Id, out var file))
-            {
-                continue;
-            }
-
+            var file = files[step.Id];
             string? url = null;
             DateTimeOffset? urlExpires = null;
             if (transform is not null && transforms.CanThumbnail(file))

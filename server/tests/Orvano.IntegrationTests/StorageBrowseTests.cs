@@ -1,7 +1,11 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Modules.Storage.Persistence;
 using Orvano.Wire.Ids;
 using SkiaSharp;
 using static Orvano.IntegrationTests.AgentTestSupport;
@@ -150,6 +154,34 @@ public sealed class StorageBrowseTests(PostgresFixture postgres) : IClassFixture
 
         // The other project's bucket of the same name stays apart both ways.
         Assert.Equal(["folder big big/", "file leak leak", "folder q q/"], Entries(await BrowseAsync(client, admin, other)));
+    }
+
+    // covers: AC-3
+    [Fact]
+    public async Task A_file_deleted_while_a_page_is_read_never_ends_the_list_early()
+    {
+        var delete = new DeleteBeforeFiles();
+        var (host, owner, admin) = await StartAsync(postgres, Cancel, null, services =>
+            services.ConfigureDbContext<StorageDbContext>(options => options.AddInterceptors(delete)));
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.StorageProjectAsync(admin);
+        await PlantAsync(owner, project, ["a", "b", "c", "d", "e"]);
+
+        // b goes away after the walk found a, b and c, and before their rows are read.
+        delete.Next = () => ExecuteAsync(owner, "DELETE FROM storage.files WHERE name = 'b' AND project_id = $1", Cancel, ProjectId.Parse(project, null).Value);
+        var names = new List<string>();
+        string? next = null;
+        do
+        {
+            var page = await BrowseAsync(client, admin, project, "limit=2" + (next is null ? "" : "&cursor=" + Q(next)));
+            names.AddRange(page.GetProperty("data").EnumerateArray().Select(e => e.GetProperty("name").GetString()!));
+            next = page.GetProperty("next_cursor").GetString();
+        }
+        while (next is not null);
+
+        Assert.Null(delete.Next);
+        Assert.Equal(["a", "c", "d", "e"], names.Where(n => n != "b"));
     }
 
     // covers: AC-4
@@ -305,4 +337,22 @@ public sealed class StorageBrowseTests(PostgresFixture postgres) : IClassFixture
             FROM storage.buckets b, unnest($2::text[]) AS n
             WHERE b.project_id = $1 AND b.name = 'photos'
             """, Cancel, ProjectId.Parse(project, null).Value, names);
+
+    /// <summary>Runs <see cref="Next"/> once, just before the context reads file rows by their IDs.</summary>
+    private sealed class DeleteBeforeFiles : DbCommandInterceptor
+    {
+        public Func<Task>? Next { get; set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (Next is { } next && command.CommandText.Contains("FROM storage.files", StringComparison.Ordinal))
+            {
+                Next = null;
+                await next();
+            }
+
+            return result;
+        }
+    }
 }
