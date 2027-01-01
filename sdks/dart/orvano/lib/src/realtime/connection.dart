@@ -111,15 +111,25 @@ Map<String, Object?>? _checkFilter(String name, Map<String, Object?>? filter) {
     throw ArgumentError.value(filter, 'filter', 'has 1 to 8 columns');
   }
   for (final MapEntry(:key, :value) in filter.entries) {
-    if (value != null && value is! String && value is! num && value is! bool) {
+    if (value != null &&
+        value is! String &&
+        value is! bool &&
+        !(value is num && value.isFinite)) {
       throw ArgumentError.value(
         value,
         'filter',
-        'the value of "$key" must be a string, a number, a boolean or null',
+        'the value of "$key" must be a string, a finite number, a boolean or null',
       );
     }
   }
   return Map.unmodifiable(filter);
+}
+
+/// A room message that waits for the send window to move (AC-14).
+final class _RoomFrame {
+  _RoomFrame(this.core, this.text);
+  final ChannelCore core;
+  final String text;
 }
 
 /// One socket the connection opened. The WebSocket arrives when the handshake ends.
@@ -187,13 +197,19 @@ final class RealtimeConnection implements ChannelHost {
   DateTime? _expiresAt;
   bool _renewing = false;
   bool _renewQueued = false;
-  bool _renewAfterResume = false;
+
+  /// A renew that came up during a resume, and whether it was forced; null for none.
+  bool? _renewAfterResume;
   int _attempt = 0;
   int _refusals = 0;
   OrvanoRealtimeException? _closeError;
   final Set<String> _resumeIds = {};
   List<String> _held = [];
-  final List<String> _outbound = [];
+
+  /// What waits for the send window to move: a ping, the client's own frames, then the rooms' messages (AC-14).
+  bool _pingWaits = false;
+  final List<String> _ownFrames = [];
+  final List<_RoomFrame> _roomFrames = [];
   final List<int> _sentAt = [];
 
   // ---- The public surface
@@ -281,7 +297,9 @@ final class RealtimeConnection implements ChannelHost {
     _offAuth();
     _cursor = null;
     _setStatus(RealtimeStatus.idle);
-    await Future.wait([_statuses.close(), _errors.close()]);
+    // Not waited for: a loop over one of them that called this would never end.
+    unawaited(_statuses.close());
+    unawaited(_errors.close());
   }
 
   // ---- ChannelHost
@@ -303,6 +321,14 @@ final class RealtimeConnection implements ChannelHost {
       if (_phase == _Phase.resuming) {
         _held.add(text);
       } else {
+        // What the room accepted goes before its end; a presence state would be gone with it.
+        if (core.kind == ChannelKind.broadcast) {
+          _ownFrames.addAll([
+            for (final frame in _roomFrames)
+              if (identical(frame.core, core)) frame.text,
+          ]);
+        }
+        _roomFrames.removeWhere((frame) => identical(frame.core, core));
         _sendText(text);
       }
     }
@@ -320,8 +346,7 @@ final class RealtimeConnection implements ChannelHost {
     }
     final text = jsonEncode(frame);
     checkFrame(text, _limits);
-    _sendText(text);
-    return true;
+    return _sendRoom(core, text);
   }
 
   @override
@@ -458,8 +483,7 @@ final class RealtimeConnection implements ChannelHost {
     }
     _generation++;
     _phase = _Phase.opening;
-    _sentAt.clear();
-    _outbound.clear();
+    _clearOutbound();
     _setStatus(RealtimeStatus.connecting);
 
     final socket = _Socket(_generation);
@@ -622,12 +646,11 @@ final class RealtimeConnection implements ChannelHost {
       _clearTimer(name);
     }
     _phase = _Phase.none;
-    _outbound.clear();
+    _clearOutbound();
     _held = [];
-    _sentAt.clear();
     _renewing = false;
     _renewQueued = false;
-    _renewAfterResume = false;
+    _renewAfterResume = null;
     _resumeIds.clear();
     _expiresAt = null;
     for (final core in _cores.values.toList()) {
@@ -711,6 +734,8 @@ final class RealtimeConnection implements ChannelHost {
     } on Object {
       if (flight == _flight) {
         _pendingOpen = false;
+        // No answer is a drop, not a refusal: the next 4001 asks again.
+        _refusals--;
         _retry(0, error);
       }
       return;
@@ -779,7 +804,8 @@ final class RealtimeConnection implements ChannelHost {
         }
         core.subscribed();
         if (core is PresenceCore && core.tracked != null) {
-          _sendText(
+          _sendRoom(
+            core,
             jsonEncode({
               'type': 'presence',
               'id': core.id,
@@ -940,9 +966,10 @@ final class RealtimeConnection implements ChannelHost {
     _held = [];
     held.forEach(_sendText);
     _goLive();
-    if (_renewAfterResume) {
-      _renewAfterResume = false;
-      unawaited(_renew(forced: false));
+    final renew = _renewAfterResume;
+    if (renew != null) {
+      _renewAfterResume = null;
+      unawaited(_renew(forced: renew));
     }
   }
 
@@ -967,20 +994,25 @@ final class RealtimeConnection implements ChannelHost {
       if (_socket == null) {
         return;
       }
-      // Armed before the ping goes, so an answer that comes at once clears it.
-      if (!_timers.containsKey(_TimerName.pong)) {
-        _setTimer(_TimerName.pong, RealtimeTimings.pongTimeout, () {
-          _lose(
-            _sdkError(
-              'sdk.ping_timeout',
-              'The realtime server stopped answering.',
-              4000,
-            ),
-          );
-        });
-      }
-      _sendText(jsonEncode({'type': 'ping'}));
+      _pingWaits = true;
+      _pump();
       _armPing();
+    });
+  }
+
+  /// Gives the server 25 seconds to send anything after a ping (AC-5).
+  void _armPong() {
+    if (_timers.containsKey(_TimerName.pong)) {
+      return;
+    }
+    _setTimer(_TimerName.pong, RealtimeTimings.pongTimeout, () {
+      _lose(
+        _sdkError(
+          'sdk.ping_timeout',
+          'The realtime server stopped answering.',
+          4000,
+        ),
+      );
     });
   }
 
@@ -1007,7 +1039,7 @@ final class RealtimeConnection implements ChannelHost {
       return;
     }
     if (_phase == _Phase.resuming) {
-      _renewAfterResume = true;
+      _renewAfterResume = forced || (_renewAfterResume ?? false);
       return;
     }
     if (_renewing) {
@@ -1046,6 +1078,9 @@ final class RealtimeConnection implements ChannelHost {
     _authKnown = true;
     if (!_socketKnown) {
       // No socket was ever ready: the next `auth` asks the source, and its `ready` is compared then.
+      if (change.kind != RealtimeAuthKind.updated) {
+        _restart();
+      }
       return;
     }
     final sameCaller =
@@ -1056,10 +1091,20 @@ final class RealtimeConnection implements ChannelHost {
       _identityChanged();
       return;
     }
+    if (change.kind == RealtimeAuthKind.refreshed) {
+      _restart();
+    }
     if (change.kind == RealtimeAuthKind.refreshed &&
         _socket != null &&
         (_phase == _Phase.live || _phase == _Phase.resuming)) {
       unawaited(_renew(forced: false));
+    }
+  }
+
+  /// A stopped client tries again with a new credential (AC-8).
+  void _restart() {
+    if (_stopped && !_disconnected && _activeCount() > 0) {
+      connect();
     }
   }
 
@@ -1087,10 +1132,39 @@ final class RealtimeConnection implements ChannelHost {
 
   // ---- Sending, status and timers
 
-  /// Sends in order, at most `max_messages_per_window` minus 10 per window (AC-14).
+  /// What may go per window: `max_messages_per_window` minus a reserve, which pings may use (AC-14).
+  int get _budget =>
+      max(1, _limits.maxMessagesPerWindow - RealtimeTimings.pacingReserve);
+
+  /// Sends one of the client's own frames, in order and before every waiting room message.
   void _sendText(String text) {
-    _outbound.add(text);
+    _ownFrames.add(text);
     _pump();
+  }
+
+  /// Sends a room message, or lets it wait. A presence room keeps only its newest waiting state; a broadcast answers
+  /// false, sending nothing, once a whole window of room messages waits (AC-14).
+  bool _sendRoom(ChannelCore core, String text) {
+    final frame = _RoomFrame(core, text);
+    if (core.kind == ChannelKind.presence) {
+      final waiting = _roomFrames.indexWhere((f) => identical(f.core, core));
+      if (waiting >= 0) {
+        _roomFrames[waiting] = frame;
+        return true;
+      }
+    } else if (_roomFrames.length >= _budget) {
+      return false;
+    }
+    _roomFrames.add(frame);
+    _pump();
+    return true;
+  }
+
+  void _clearOutbound() {
+    _pingWaits = false;
+    _ownFrames.clear();
+    _roomFrames.clear();
+    _sentAt.clear();
   }
 
   void _pump() {
@@ -1099,16 +1173,11 @@ final class RealtimeConnection implements ChannelHost {
       return;
     }
     final windowMs = _limits.windowSeconds * 1000;
-    final budget = max(
-      1,
-      _limits.maxMessagesPerWindow - RealtimeTimings.pacingReserve,
-    );
     final now = _seams.now().millisecondsSinceEpoch;
     while (_sentAt.isNotEmpty && _sentAt.first <= now - windowMs) {
       _sentAt.removeAt(0);
     }
-    while (_outbound.isNotEmpty && _sentAt.length < budget) {
-      final text = _outbound.removeAt(0);
+    void send(String text) {
       _sentAt.add(now);
       try {
         ws.sendText(text);
@@ -1116,7 +1185,24 @@ final class RealtimeConnection implements ChannelHost {
         // The socket is closing; its close event follows.
       }
     }
-    if (_outbound.isNotEmpty &&
+
+    if (_pingWaits &&
+        _sentAt.length < max(_budget, _limits.maxMessagesPerWindow)) {
+      _pingWaits = false;
+      // Armed before the ping goes, so an answer that comes at once clears it.
+      _armPong();
+      send(jsonEncode({'type': 'ping'}));
+    }
+    while (_sentAt.length < _budget) {
+      if (_ownFrames.isNotEmpty) {
+        send(_ownFrames.removeAt(0));
+      } else if (_roomFrames.isNotEmpty) {
+        send(_roomFrames.removeAt(0).text);
+      } else {
+        break;
+      }
+    }
+    if ((_pingWaits || _ownFrames.isNotEmpty || _roomFrames.isNotEmpty) &&
         _sentAt.isNotEmpty &&
         !_timers.containsKey(_TimerName.pace)) {
       _setTimer(

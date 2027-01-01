@@ -51,6 +51,12 @@ void main() {
           () => rig.realtime.channel('db.Notes'),
           () => rig.realtime.channel('account', filter: {'a': 1}),
           () => rig.realtime.channel('db.default.notes', filter: {}),
+          for (final odd in [
+            double.nan,
+            double.infinity,
+            double.negativeInfinity,
+          ])
+            () => rig.realtime.channel('db.default.notes', filter: {'a': odd}),
           () =>
               rig.realtime.channel('db.default.notes', filter: {'a': <int>[]}),
           () => rig.realtime.presence('a..b'),
@@ -362,6 +368,65 @@ void main() {
     );
 
     test(
+      'a renewal that could not reach the server is asked for again (AC-8)',
+      () async {
+        final rig = Rig();
+        rig.realtime.channel('db.default.notes');
+        final s = await rig.connect();
+        rig.auth.renewWith = (_) async => throw StateError('offline');
+        s.serverClose(4001);
+        await pumpEventQueue();
+        expect(rig.realtime.status, RealtimeStatus.reconnecting);
+
+        rig.auth.renewWith = (_) async => 'tok_2';
+        await rig.clock.advance(const Duration(seconds: 1));
+        expect(rig.socket, isNot(same(s)));
+        rig.socket.serverClose(4001);
+        await pumpEventQueue();
+        expect(rig.auth.renewCalls, hasLength(2));
+        expect(rig.connector.all, hasLength(3));
+        expect(rig.socket.frames.first, {'type': 'auth', 'token': 'tok_2'});
+      },
+    );
+
+    for (final wasReady in [true, false]) {
+      test('a stopped client connects again when the session is refreshed, '
+          '${wasReady ? 'after' : 'before'} its first ready (AC-8)', () async {
+        final rig = Rig();
+        rig.realtime.channel('db.default.notes');
+        if (wasReady) {
+          await rig.connect();
+        } else {
+          await pumpEventQueue();
+        }
+        rig.socket.serverClose(4001);
+        await pumpEventQueue();
+        expect(rig.realtime.status, RealtimeStatus.failed);
+
+        rig.auth.current = 'tok_2';
+        rig.auth.emit(RealtimeAuthKind.refreshed, 'usr_1');
+        await pumpEventQueue();
+        expect(rig.connector.all, hasLength(2));
+        expect(rig.socket.frames.first, {'type': 'auth', 'token': 'tok_2'});
+        await rig.connect();
+        expect(rig.realtime.status, RealtimeStatus.connected);
+      });
+    }
+
+    test('a refresh leaves a stopped, disconnected client offline', () async {
+      final rig = Rig();
+      rig.realtime.channel('db.default.notes');
+      final s = await rig.connect();
+      s.serverClose(4001);
+      await pumpEventQueue();
+      rig.realtime.disconnect();
+      rig.auth.emit(RealtimeAuthKind.refreshed, 'usr_1');
+      await pumpEventQueue();
+      expect(rig.realtime.status, RealtimeStatus.disconnected);
+      expect(rig.connector.all, hasLength(1));
+    });
+
+    test(
       '4003 retries once; a second refusal before 10 stable seconds stops (AC-8)',
       () async {
         final rig = Rig();
@@ -515,6 +580,29 @@ void main() {
     );
 
     test(
+      'a renewal that comes due during a resume still refreshes after it (AC-6)',
+      () async {
+        final rig = Rig();
+        rig.realtime.channel('db.default.notes');
+        var s = await rig.connect();
+        await rig.subscribeAll(s);
+        s.serverClose(1006);
+        await rig.clock.advance(const Duration(seconds: 1));
+        s = await rig.connect(
+          expiresAt: rig.clock.now.add(const Duration(seconds: 80)),
+        );
+        expect(s.types, ['auth', 'resume']);
+        rig.auth.renewWith = (_) async => 'tok_2';
+        await rig.clock.advance(const Duration(seconds: 6));
+        expect(rig.auth.renewCalls, isEmpty);
+        s.receive({'type': 'resumed', 'cursor': 'c2', 'complete': true});
+        await pumpEventQueue();
+        expect(rig.auth.renewCalls, [('tok_1', 'sdk.renew')]);
+        expect(s.frames.last, {'type': 'auth', 'token': 'tok_2'});
+      },
+    );
+
+    test(
       'a refresh of the same user sends one auth; a sign out reconnects as a guest and resyncs (AC-6)',
       () async {
         final rig = Rig();
@@ -597,6 +685,39 @@ void main() {
       },
     );
 
+    test('a channel closes inside a loop over its own events', () async {
+      final rig = Rig();
+      final notes = rig.realtime.channel('db.default.notes');
+      Future<void> loop() async {
+        await for (final _ in notes.events) {
+          await notes.close();
+          break;
+        }
+      }
+
+      final done = loop();
+      final s = await rig.connect();
+      await rig.subscribeAll(s);
+      s.receive(event('evt_1', ['s1']));
+      await done.timeout(const Duration(seconds: 2));
+      expect(notes.status, ChannelStatus.closed);
+    });
+
+    test('the client closes inside a loop over the status', () async {
+      final rig = Rig();
+      Future<void> loop() async {
+        await for (final _ in rig.realtime.statusChanges) {
+          await rig.realtime.close();
+          break;
+        }
+      }
+
+      final done = loop();
+      rig.realtime.channel('db.default.notes');
+      await done.timeout(const Duration(seconds: 2));
+      expect(rig.realtime.status, RealtimeStatus.idle);
+    });
+
     test(
       'close() closes every channel and a channel afterwards throws sdk.realtime_closed',
       () async {
@@ -641,6 +762,88 @@ void main() {
         ]);
       },
     );
+
+    test(
+      'a busy room never delays a ping, so the connection stays (AC-5, AC-14)',
+      () async {
+        FakeSocket.autoPong = true;
+        final rig = Rig();
+        final room = rig.realtime.broadcast('chat');
+        final s = await rig.connect();
+        await rig.subscribeAll(s);
+        for (var second = 0; second < 90; second++) {
+          for (var i = 0; i < 20; i++) {
+            room.send('move', i);
+          }
+          await rig.clock.advance(const Duration(seconds: 1));
+        }
+        expect(rig.connector.all, hasLength(1));
+        expect(rig.realtime.status, RealtimeStatus.connected);
+        expect(s.types.where((t) => t == 'ping'), hasLength(4));
+      },
+    );
+
+    test(
+      'send answers false once a window of messages waits, and a new channel goes first (AC-13, AC-14)',
+      () async {
+        final rig = Rig();
+        final room = rig.realtime.broadcast('chat');
+        final s = await rig.connect();
+        await rig.subscribeAll(s);
+        final answers = [for (var i = 0; i < 200; i++) room.send('move', i)];
+        // 88 went at once (`auth` and `subscribe` took 2 of the 90), and 90 wait.
+        expect(answers, [for (var i = 0; i < 200; i++) i < 178]);
+        expect(s.take(), hasLength(88));
+
+        rig.realtime.channel('db.default.notes');
+        await rig.clock.advance(const Duration(seconds: 10));
+        final next = s.take();
+        expect(next, hasLength(90));
+        expect(next.first['type'], 'subscribe');
+        expect(next[1]['payload'], 88);
+        expect(room.send('move', 200), isTrue);
+      },
+    );
+
+    test('a room sends only its newest waiting state (AC-12, AC-14)', () async {
+      final rig = Rig();
+      final here = rig.realtime.presence('doc.1');
+      final there = rig.realtime.presence('doc.2');
+      // Four frames per window: `auth`, two `subscribe` and one more.
+      final s = await rig.connect(
+        limits: {'max_messages_per_window': 14, 'window_seconds': 10},
+      );
+      await rig.subscribeAll(s);
+      here.track({'x': 0});
+      for (var x = 1; x < 5; x++) {
+        here.track({'x': x});
+        there.track({'x': x * 10});
+      }
+      await rig.clock.advance(const Duration(seconds: 10));
+      expect(
+        [for (final f in s.take()) '${f['id']} ${f['state']}'],
+        ['s1 {x: 0}', 's1 {x: 4}', 's2 {x: 40}'],
+      );
+    });
+
+    test('a room that closes still sends what it accepted first', () async {
+      final rig = Rig();
+      final room = rig.realtime.broadcast('chat');
+      // Three frames per window: `auth`, `subscribe` and one more.
+      final s = await rig.connect(
+        limits: {'max_messages_per_window': 13, 'window_seconds': 10},
+      );
+      await rig.subscribeAll(s);
+      expect(room.send('a'), isTrue);
+      expect(room.send('b'), isTrue);
+      await room.close();
+      rig.realtime.channel('db.default.notes');
+      await rig.clock.advance(const Duration(seconds: 10));
+      expect(
+        [for (final f in s.take()) f['event'] ?? f['type']],
+        ['a', 'b', 'unsubscribe', 'subscribe'],
+      );
+    });
 
     test('paces sends to max_messages_per_window minus 10 (AC-14)', () async {
       final rig = Rig();
