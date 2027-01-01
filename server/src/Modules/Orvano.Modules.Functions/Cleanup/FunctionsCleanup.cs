@@ -148,7 +148,7 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, Source
 /// The daily <c>functions.builds.trim</c> (spec 0055, AC-13): per project, deletes failed and canceled builds older than
 /// <c>KeepFinished</c>, fails with <c>interrupted</c> any build still active past <c>Timeout</c> plus <c>QueueTimeout</c>
 /// plus 1 hour, and removes source files with no active or succeeded build older than 1 day (a succeeded build keeps its source for
-/// an image rebuild after a restore, spec 0092, AC-18).
+/// an image rebuild after a restore, spec 0092, AC-18). It queues again a rebuild whose mark outlived its job.
 /// </summary>
 internal sealed partial class TrimJob(
     NpgsqlDataSource database,
@@ -219,6 +219,7 @@ internal sealed partial class TrimJob(
                         cancellationToken).ConfigureAwait(false);
                 }
 
+                await RestoreImagesJob.QueueStaleAsync(connection, transaction, queue, project, now, cancellationToken).ConfigureAwait(false);
                 await using (var read = FunctionsSql.Command("SELECT id FROM functions.builds WHERE project_id = $1 AND status IN ('queued', 'building', 'succeeded')",
                     connection, transaction, FunctionsSql.Uuid(project.Id.Value)))
                 await using (var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))

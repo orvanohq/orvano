@@ -58,11 +58,41 @@ internal sealed partial class RestoreImagesJob(
 {
     public static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
 
+    /// <summary>A rebuild still marked after this long is queued again, by this walk and by the daily cleanup.</summary>
+    public static readonly TimeSpan StaleMark = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// Queues again each rebuild marked over <see cref="StaleMark"/> ago whose job is gone: a mark left behind would answer
+    /// <c>503</c> as long as it stands. One whose job still waits keeps it (the same dedupe key). The caller holds the project
+    /// and set its wall.
+    /// </summary>
+    public static async Task QueueStaleAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IJobQueue queue, ProjectSummary project,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var stale = new List<BuildId>();
+        await using (var command = FunctionsSql.Command("SELECT id FROM functions.builds WHERE project_id = $1 AND status = 'succeeded' AND rebuild_queued_at < $2 ORDER BY id",
+            connection, transaction, FunctionsSql.Uuid(project.Id.Value), FunctionsSql.Time(now - StaleMark)))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                stale.Add(BuildId.From(reader.GetGuid(0)));
+            }
+        }
+
+        foreach (var build in stale)
+        {
+            await queue.EnqueueAsync(connection, transaction, FunctionsJobs.RebuildImage, new RebuildImage(project.Id, build),
+                new EnqueueOptions { DedupeKey = $"functions.rebuild_image:{build}", OrganizationId = project.OrganizationId, ProjectId = project.Id },
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
     {
         foreach (var project in await projects.ListAsync(cancellationToken).ConfigureAwait(false))
         {
-            var builds = await ActiveBuildsAsync(project.Id, cancellationToken).ConfigureAwait(false);
+            var builds = await ActiveBuildsAsync(project, cancellationToken).ConfigureAwait(false);
             var queued = 0;
             foreach (var build in builds)
             {
@@ -95,9 +125,11 @@ internal sealed partial class RestoreImagesJob(
         }
     }
 
-    // The builds of the project's active deployments that have no rebuild queued, read while the project is held.
-    private async Task<List<BuildId>> ActiveBuildsAsync(ProjectId projectId, CancellationToken cancellationToken)
+    // The builds of the project's active deployments that have no rebuild queued, read while the project is held;
+    // a rebuild marked long ago is queued again first.
+    private async Task<List<BuildId>> ActiveBuildsAsync(ProjectSummary project, CancellationToken cancellationToken)
     {
+        var projectId = project.Id;
         var builds = new List<BuildId>();
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -107,6 +139,7 @@ internal sealed partial class RestoreImagesJob(
         }
 
         await FunctionsSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        await QueueStaleAsync(connection, transaction, queue, project, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         await using (var command = FunctionsSql.Command("""
             SELECT b.id FROM functions.deployments d JOIN functions.builds b ON b.id = d.build_id
              WHERE d.project_id = $1 AND d.active AND b.status = 'succeeded' AND b.rebuild_queued_at IS NULL
@@ -270,7 +303,14 @@ internal sealed partial class RebuildImageJob(
         {
             // An earlier try committed the image under this build's name: take it.
             var existing = await FindAsync(build, lastTry, cancellationToken).ConfigureAwait(false);
-            return existing is null ? (null, null, FunctionBuildFailures.Internal) : (existing, null, null);
+            if (existing is not null)
+            {
+                return (existing, null, null);
+            }
+
+            // That try's build still runs, so there is no image yet.
+            Wait(projectId, build.Id, lastTry, problem.Problem.Code);
+            return (null, null, FunctionBuildFailures.Internal);
         }
         catch (ExecutorProblemException problem) when (BuildJob.IsRetryCode(problem.Problem.Code))
         {

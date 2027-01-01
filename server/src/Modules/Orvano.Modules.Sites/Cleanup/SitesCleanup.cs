@@ -142,6 +142,23 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
         }
 
         await DetachDanglingAsync(cancellationToken).ConfigureAwait(false);
+        await QueueStaleRebuildsAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Spec 0092, AC-18: an image rebuild whose mark outlived its job is queued again.</summary>
+    private async Task QueueStaleRebuildsAsync(CancellationToken cancellationToken)
+    {
+        foreach (var project in await projects.ListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            if (await projects.HoldAsync(connection, transaction, project.Id, cancellationToken).ConfigureAwait(false))
+            {
+                await SitesSql.UseProjectAsync(connection, transaction, project.Id, cancellationToken).ConfigureAwait(false);
+                await Builds.RestoreSiteImagesJob.QueueStaleAsync(connection, transaction, queue, project, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     private async Task SweepFilesAsync(CancellationToken cancellationToken)
