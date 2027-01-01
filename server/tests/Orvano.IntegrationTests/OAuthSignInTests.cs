@@ -205,6 +205,15 @@ public sealed class OAuthSignInTests(PostgresFixture postgres, OidcStubFixture o
 
         var pkce = Pkce.New();
         var code = await client.AuthorizeAsync(stub, project, "google", pkce, Cancel);
+
+        // A dry run answers the same and keeps the code.
+        using (var dry = OAuthSignIn(project, code, pkce.Verifier))
+        {
+            dry.Headers.Add("Orvano-Dry-Run", "true");
+            await ApiTestHost.ProblemAsync(await client.SendAsync(dry, Cancel), HttpStatusCode.Forbidden, "auth.user_blocked");
+        }
+
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_flows", Cancel));
         await ApiTestHost.ProblemAsync(await client.SendAsync(OAuthSignIn(project, code, pkce.Verifier), Cancel), HttpStatusCode.Forbidden, "auth.user_blocked");
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_flows", Cancel));
 
