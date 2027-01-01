@@ -71,6 +71,7 @@ On `/fn` your function's status and body come back as they are. Of its headers o
 | Cap                              | Default                 | Past it                                  |
 | -------------------------------- | ----------------------- | ---------------------------------------- |
 | Request body                     | 6 MiB                   | `413` `function_call.body_too_large`     |
+| Time for the whole body          | 2 minutes               | `408` `request.timeout`                  |
 | Path / query                     | 1,024 / 8,192 bytes     | `414` `function_call.uri_too_long`       |
 | Forwarded headers                | 64 headers, 16 KiB      | `431` `function_call.headers_too_large`  |
 | Answer                           | 6 MiB body, 100 headers | `502` `function_call.response_too_large` |
@@ -86,7 +87,7 @@ Every failure is problem+json with `Orvano-Request-Id`, and with `Orvano-Run` wh
 | -------------------------------------------------------- | ------ | -------------------------------------------------------------------- |
 | `function.not_found`                                     | 404    | No such function, or the caller may not call it                      |
 | `function_call.not_deployed`                             | 503    | The function has no active deployment                                |
-| `function_call.busy`                                     | 503    | At its concurrency, or the server is full; retry after `Retry-After` |
+| `function_call.busy`                                     | 503    | At its concurrency or its room for bodies; retry after `Retry-After` |
 | `function_call.unavailable`                              | 503    | The executor cannot be reached                                       |
 | `function_call.timeout`                                  | 504    | The run passed its timeout                                           |
 | `function_call.out_of_memory`                            | 502    | The run passed its memory                                            |

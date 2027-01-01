@@ -176,6 +176,7 @@ What crosses: calls to functions over `/fn` and `function.invoke`, and the funct
 | E | A function key used in another project, after its call, or on `management` | an `IKeyedHash` over project, function, run, depth and expiry; refused on `management` (spec 0062) | `FunctionKeyCallerTests`, `FunctionCallTests` |
 | I | A secret opened for a caller who may not invoke | the `invoke` rule is checked before any secret opens (spec 0062) | `FunctionCallTests` |
 | I | A key or token reaches a run's logs or answer | redacted from the answer and the logs (spec 0062) | `FunctionCallLeakTests` |
+| D | Callers use up the call bodies the process may hold | a call holds only the bytes it has sent, for a bounded time, after its function's rule passed, and one project at most a quarter of the whole (spec 0062) (SR-32, fixed) | `FunctionCallBodyTests`, `FunctionCallUnitTests` |
 | D | One function exhausts the executor | run limits lowered to `Functions:Runs` on every call, enforced by the executor (spec 0060) | `FunctionRunLimitsTests`, `ConcurrencyTests` |
 
 ### B9. Realtime

@@ -123,6 +123,18 @@ internal sealed class CallOptions
     /// <summary>Call bodies one process holds at once, 16 MiB to 4 GiB (default 256 MiB).</summary>
     public long MaxInFlightBytes { get; set; } = 256L * 1024 * 1024;
 
+    /// <summary>
+    /// How long a call's whole body may take to arrive, 5 seconds to 10 minutes (default 2 minutes, in which the largest body
+    /// arrives at about 420 kbit/s).
+    /// </summary>
+    public TimeSpan BodyTimeout { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>The largest JSON body of a direct call as sent: <see cref="MaxBodyBytes"/> as base64, and 64 KiB for the rest (AC-9).</summary>
+    public long MaxJsonBodyBytes => ((long)MaxBodyBytes * 4 / 3) + (64 * 1024);
+
+    /// <summary>The call bodies one project holds at once: a quarter of <see cref="MaxInFlightBytes"/>, and never less than one largest body.</summary>
+    public long MaxProjectInFlightBytes => Math.Max(MaxInFlightBytes / 4, MaxJsonBodyBytes);
+
     /// <summary>The URL a function reaches Orvano's API at, through the executor's API route: <c>ORVANO_API_URL</c>.</summary>
     public string ApiUrl { get; set; } = "http://orvano.internal";
 }
@@ -329,6 +341,7 @@ internal sealed class FunctionsOptionsValidator : IValidateOptions<FunctionsOpti
         Need(c.KeyGrace >= TimeSpan.FromSeconds(5) && c.KeyGrace <= TimeSpan.FromMinutes(5), "Calls:KeyGrace", "must be from 5 seconds to 5 minutes");
         Need(c.MaxInFlightBytes >= 16L * 1024 * 1024 && c.MaxInFlightBytes <= 4L * 1024 * 1024 * 1024 && c.MaxInFlightBytes >= c.MaxBodyBytes, "Calls:MaxInFlightBytes",
             "must be from 16 MiB to 4 GiB and at least Functions:Calls:MaxBodyBytes");
+        Need(c.BodyTimeout >= TimeSpan.FromSeconds(5) && c.BodyTimeout <= TimeSpan.FromMinutes(10), "Calls:BodyTimeout", "must be from 5 seconds to 10 minutes");
         Need(Uri.TryCreate(c.ApiUrl, UriKind.Absolute, out var api) && api.Scheme == Uri.UriSchemeHttp && api.PathAndQuery == "/" && string.IsNullOrEmpty(api.UserInfo),
             "Calls:ApiUrl", "must be an absolute http URL with no path, such as http://orvano.internal");
         var h = o.RunHistory;
