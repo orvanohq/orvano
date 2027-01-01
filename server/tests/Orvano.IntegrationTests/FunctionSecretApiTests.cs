@@ -43,6 +43,21 @@ public sealed class FunctionSecretApiTests(PostgresFixture postgres) : IClassFix
         return queued.GetProperty("id").GetString()!;
     }
 
+    // covers: AC-7
+    [Fact]
+    public async Task A_secret_may_be_white_space_but_never_empty()
+    {
+        var (host, _, admin) = await StartWithFunctionsAsync(postgres, new FakeExecutor());
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Blank", Cancel);
+
+        await SetAsync(client, admin, project, "SEPARATOR", "\n");
+        await SetAsync(client, admin, project, "SPACE", " ");
+        Assert.Equal("request.validation_failed",
+            await CodeAsync(await client.SendAsync(Secret(HttpMethod.Post, "", admin, project, new { name = "EMPTY", value = "" }), Cancel), HttpStatusCode.BadRequest));
+    }
+
     // covers: AC-7, AC-8, AC-12
     [Fact]
     public async Task A_secret_is_set_updated_listed_without_its_value_and_unset_and_its_event_and_audit_name_only_the_name()

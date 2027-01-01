@@ -161,6 +161,7 @@ public sealed class FunctionDeploymentApiTests(PostgresFixture postgres) : IClas
             {
                 new { path = "index.js", content = "export default () => new Response('" + Planted + "');" },
                 new { path = "lib/run.sh", content = Convert.ToBase64String(Encoding.UTF8.GetBytes("#!/bin/sh\n")), encoding = "base64", executable = true },
+                new { path = "lib/__init__.py", content = "" },
             },
         }), Cancel), HttpStatusCode.Created, Cancel);
         Assert.True(queued.GetProperty("deploy").GetBoolean());
@@ -168,7 +169,7 @@ public sealed class FunctionDeploymentApiTests(PostgresFixture postgres) : IClas
         await host.RunBuildsAsync();
 
         var build = Assert.Single(executor.Builds);
-        Assert.Equal(["d lib/", "f index.js", "f lib/run.sh"], build.Entries().Order(StringComparer.Ordinal));
+        Assert.Equal(["d lib/", "f index.js", "f lib/__init__.py", "f lib/run.sh"], build.Entries().Order(StringComparer.Ordinal));
         Assert.Contains(Planted, build.FileText("index.js"), StringComparison.Ordinal);
         Assert.NotEqual(JsonValueKind.Null, (await client.BuildAsync(admin, project, queued.GetProperty("id").GetString()!)).GetProperty("deployment_id").ValueKind);
 

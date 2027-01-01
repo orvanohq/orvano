@@ -9,28 +9,59 @@ namespace Orvano.Modules.Functions.Secrets;
 
 /// <summary>
 /// A project's sealed secrets kept for at most <see cref="Lifetime"/> on this process (spec 0082, AC-11): never an opened
-/// value. <c>secret.set</c> and <c>secret.delete</c> drop the project's entry at once.
+/// value. <c>secret.set</c> and <c>secret.delete</c> drop the project's entry at once, and a read that began before the drop
+/// is never kept.
 /// </summary>
 internal sealed class SealedSecretCache(TimeProvider time)
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(5);
 
     private readonly ConcurrentDictionary<ProjectId, (List<(string Name, byte[] Sealed)> Values, DateTimeOffset Until)> _entries = new();
+    private readonly Lock _gate = new();
+    private long _drops;
 
     public List<(string Name, byte[] Sealed)>? Find(ProjectId projectId) =>
         _entries.TryGetValue(projectId, out var entry) && entry.Until > time.GetUtcNow() ? entry.Values : null;
 
-    public void Keep(ProjectId projectId, List<(string Name, byte[] Sealed)> values)
+    /// <summary>How many drops there were so far, of any project: taken before a read, handed to <see cref="Keep"/> after it.</summary>
+    public long Drops
     {
-        if (_entries.Count > 10_000)
+        get
         {
-            _entries.Clear();
+            lock (_gate)
+            {
+                return _drops;
+            }
         }
-
-        _entries[projectId] = (values, time.GetUtcNow() + Lifetime);
     }
 
-    public void Drop(ProjectId projectId) => _entries.TryRemove(projectId, out _);
+    /// <summary>Keeps what a read answered, unless an entry was dropped since <paramref name="dropsBefore"/> was taken.</summary>
+    public void Keep(ProjectId projectId, List<(string Name, byte[] Sealed)> values, long dropsBefore)
+    {
+        lock (_gate)
+        {
+            if (_drops != dropsBefore)
+            {
+                return;
+            }
+
+            if (_entries.Count > 10_000)
+            {
+                _entries.Clear();
+            }
+
+            _entries[projectId] = (values, time.GetUtcNow() + Lifetime);
+        }
+    }
+
+    public void Drop(ProjectId projectId)
+    {
+        lock (_gate)
+        {
+            _drops++;
+            _entries.TryRemove(projectId, out _);
+        }
+    }
 }
 
 /// <summary>Opens sealed secrets of a project, every one or none (spec 0060, AC-10); shared by the invoker and <see cref="RunSecrets"/>.</summary>
@@ -76,8 +107,9 @@ internal sealed partial class RunSecrets(FunctionsDbContext db, ISecretProtector
         var sealedSecrets = cache.Find(projectId);
         if (sealedSecrets is null)
         {
+            var drops = cache.Drops;
             sealedSecrets = await SecretOpener.ReadAsync(db, projectId, cancellationToken).ConfigureAwait(false);
-            cache.Keep(projectId, sealedSecrets);
+            cache.Keep(projectId, sealedSecrets, drops);
         }
 
         var (values, failure) = await SecretOpener.OpenAsync(protector, projectId, sealedSecrets, cancellationToken).ConfigureAwait(false);

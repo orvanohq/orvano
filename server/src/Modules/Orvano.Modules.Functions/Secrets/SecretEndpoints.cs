@@ -32,7 +32,7 @@ internal sealed class SetSecretRequest
     public string? Name { get; init; }
 
     /// <summary>The value: text of 1 to 32768 UTF-8 bytes with no NUL. It is never answered back.</summary>
-    [Required]
+    [Required(AllowEmptyStrings = true)]
     public string? Value { get; init; }
 }
 
