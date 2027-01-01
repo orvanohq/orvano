@@ -381,6 +381,146 @@ public sealed class ImageRebuildTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
+    public async Task Activating_a_deployment_whose_image_is_gone_queues_its_rebuild_and_calls_answer_503_rebuilding_until_then()
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Back", Cancel);
+        await client.DeployedAsync(host, admin, project, ["any"]);
+        var old = await BuildIdAsync(client, admin, project);
+        await JsonAsync(await client.SendAsync(Fn(HttpMethod.Post, "/hello/builds?deploy=true", admin, project, content: SourceForm(NodeSource())), Cancel),
+            HttpStatusCode.Created, Cancel);
+        await host.RunBuildsAsync();
+        var deployments = (await JsonAsync(await client.SendAsync(Fn(HttpMethod.Get, "/hello/deployments", admin, project), Cancel), HttpStatusCode.OK, Cancel))
+            .GetProperty("data").EnumerateArray().ToList();
+        Assert.Equal(2, deployments.Count);
+        var (newest, oldest) = (deployments[0].GetProperty("id").GetString()!, deployments[1].GetProperty("id").GetString()!);
+        Assert.Equal(old, deployments[1].GetProperty("build_id").GetString());
+        HttpRequestMessage Activate(string deployment) => Fn(HttpMethod.Post, $"/hello/deployments/{deployment}/activate", admin, project);
+
+        // An executor that cannot be asked never stops a rollback, and an image that is there queues nothing.
+        executor.ImageCheckFailure = new ExecutorUnavailableException("away");
+        await JsonAsync(await client.SendAsync(Activate(oldest), Cancel), HttpStatusCode.OK, Cancel);
+        executor.ImageCheckFailure = null;
+        await JsonAsync(await client.SendAsync(Activate(newest), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Empty(await QueuedKindsAsync(superuser, "functions.rebuild_image"));
+
+        executor.MissingImages[old] = true;
+        using (var dry = Activate(oldest))
+        {
+            dry.Headers.Add("Orvano-Dry-Run", "true");
+            await JsonAsync(await client.SendAsync(dry, Cancel), HttpStatusCode.OK, Cancel);
+        }
+
+        Assert.Empty(await QueuedKindsAsync(superuser, "functions.rebuild_image"));
+        await JsonAsync(await client.SendAsync(Activate(oldest), Cancel), HttpStatusCode.OK, Cancel);
+
+        Assert.Equal(["functions.rebuild_image"], await QueuedKindsAsync(superuser, "functions.rebuild_image"));
+        await ProblemAsync(await client.SendAsync(Call(HttpMethod.Get, project, "hello"), Cancel), HttpStatusCode.ServiceUnavailable, "function.rebuilding");
+        Assert.Empty(executor.Invocations);
+
+        executor.Behavior = _ => Task.FromResult(FakeExecutor.Succeeded("sha256:rebuilt"));
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+
+        Assert.Equal(("sha256:rebuilt", false), await ActiveBuildAsync(superuser));
+        Assert.Equal(old, Assert.Single(await PayloadsAsync(superuser, FunctionBuildRebuilt.Type)).GetProperty("build_id").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Call(HttpMethod.Get, project, "hello"), Cancel)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_deployment_made_active_from_a_build_whose_image_is_gone_queues_its_rebuild()
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Late", Cancel);
+        await client.CreateFunctionAsync(admin, project);
+        var build = (await client.UploadBuildAsync(admin, project, NodeSource())).GetProperty("id").GetString()!;
+        await host.RunBuildsAsync();
+        executor.MissingImages[build] = true;
+
+        await JsonAsync(await client.SendAsync(Fn(HttpMethod.Post, "/hello/deployments", admin, project, new { build }), Cancel), HttpStatusCode.Created, Cancel);
+
+        Assert.Equal(["functions.rebuild_image"], await QueuedKindsAsync(superuser, "functions.rebuild_image"));
+        Assert.True((await ActiveBuildAsync(superuser)).Queued);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Moving_a_site_to_a_deployment_whose_image_is_gone_queues_its_rebuild(bool promote)
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Shop", Cancel);
+        await client.CreateNextSiteAsync(admin, project);
+        var first = (await client.DeployAsync(admin, project, NextSource(), "shop", "?promote=true")).GetProperty("id").GetString()!;
+        await host.RunBuildsAsync();
+        await client.DeployAsync(admin, project, NextSource(), "shop", "?promote=true");
+        await host.RunBuildsAsync();
+        executor.MissingImages[first] = true;
+
+        var path = promote ? $"/shop/deployments/{first}/promote" : "/shop/rollback";
+        var site = await JsonAsync(await client.SendAsync(Sites(HttpMethod.Post, path, admin, project), Cancel), HttpStatusCode.OK, Cancel);
+
+        Assert.Contains(first, site.ToString(), StringComparison.Ordinal);
+        Assert.Equal(["sites.rebuild_image"], await QueuedKindsAsync(superuser, "sites.rebuild_image"));
+        Assert.Equal(1L, await ScalarAsync<long>(superuser, "SELECT count(*) FROM sites.deployments WHERE rebuild_queued_at IS NOT NULL", Cancel));
+
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        var payload = Assert.Single(await PayloadsAsync(superuser, SiteDeploymentRebuilt.Type));
+        Assert.Equal(first, payload.GetProperty("deployment_id").GetString());
+        Assert.True(payload.GetProperty("rebuilt").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_image_rebuilt_for_a_project_that_went_meanwhile_is_removed(bool site)
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Gone", Cancel);
+        string id;
+        if (site)
+        {
+            await client.CreateNextSiteAsync(admin, project);
+            id = (await client.DeployAsync(admin, project, NextSource(), "shop", "?promote=true")).GetProperty("id").GetString()!;
+            await host.RunBuildsAsync();
+        }
+        else
+        {
+            await client.DeployedAsync(host, admin, project, ["any"]);
+            id = await BuildIdAsync(client, admin, project);
+        }
+
+        await StartConsumersAsync(host);
+        executor.MissingImages[id] = true;
+        await RestoredAsync(host);
+        executor.Behavior = async _ =>
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{project}", admin), Cancel)).StatusCode);
+            return FakeExecutor.Succeeded("sha256:rebuilt");
+        };
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+
+        Assert.Equal(2, executor.Builds.Count);
+        var removal = site ? "sites.delete_images" : "functions.delete_images";
+        Assert.Single(await ColumnAsync(superuser, "SELECT kind FROM core.jobs WHERE kind = $1", Cancel, removal));
+    }
+
+    [Fact]
     public async Task Functions_forget_project_waits_for_a_backup_then_deletes()
     {
         var executor = new FakeExecutor();

@@ -168,24 +168,10 @@ internal sealed partial class RestoreImagesJob(
         }
 
         await FunctionsSql.UseProjectAsync(connection, transaction, project.Id, cancellationToken).ConfigureAwait(false);
-        int marked;
-        await using (var command = FunctionsSql.Command("""
-            UPDATE functions.builds SET rebuild_queued_at = $3
-             WHERE id = $1 AND project_id = $2 AND status = 'succeeded' AND rebuild_queued_at IS NULL
-            """, connection, transaction, FunctionsSql.Uuid(buildId.Value), FunctionsSql.Uuid(project.Id.Value), FunctionsSql.Time(time.GetUtcNow())))
-        {
-            marked = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        if (marked == 1)
-        {
-            await queue.EnqueueAsync(connection, transaction, FunctionsJobs.RebuildImage, new RebuildImage(project.Id, buildId),
-                new EnqueueOptions { DedupeKey = $"functions.rebuild_image:{buildId}", OrganizationId = project.OrganizationId, ProjectId = project.Id },
-                cancellationToken).ConfigureAwait(false);
-        }
-
+        var marked = await ImageRebuilds.QueueAsync(connection, transaction, queue, project.OrganizationId, project.Id, buildId, time.GetUtcNow(), cancellationToken)
+            .ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return marked == 1;
+        return marked;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Project {ProjectId}: {Queued} of {Active} active function images missing after a restore, rebuilds queued")]
@@ -385,8 +371,8 @@ internal sealed partial class RebuildImageJob(
         var build = held ? await BuildStore.FindAsync(connection, transaction, projectId, buildId, null, cancellationToken, "FOR UPDATE OF b").ConfigureAwait(false) : null;
         if (build is null || !await IsQueuedAsync(connection, transaction, buildId, cancellationToken).ConfigureAwait(false))
         {
-            // The build went (or another try ended it) while this one built: its image goes too.
-            if (imageId is not null && held)
+            // The project or the build went (or another try ended it) while this one built: its image goes too.
+            if (imageId is not null)
             {
                 await queue.EnqueueAsync(connection, transaction, FunctionsJobs.DeleteImages, new DeleteImages(projectId, [buildId]),
                     new EnqueueOptions { OrganizationId = project.OrganizationId, ProjectId = projectId, RunAt = time.GetUtcNow() + FunctionsJobs.ImageRemovalDelay },

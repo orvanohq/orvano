@@ -174,24 +174,10 @@ internal sealed partial class RestoreSiteImagesJob(
         }
 
         await SitesSql.UseProjectAsync(connection, transaction, project.Id, cancellationToken).ConfigureAwait(false);
-        int marked;
-        await using (var command = SitesSql.Command("""
-            UPDATE sites.deployments SET rebuild_queued_at = $3
-             WHERE id = $1 AND project_id = $2 AND kind = 'nextjs' AND status = 'ready' AND rebuild_queued_at IS NULL
-            """, connection, transaction, SitesSql.Uuid(deploymentId.Value), SitesSql.Uuid(project.Id.Value), SitesSql.Time(time.GetUtcNow())))
-        {
-            marked = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        if (marked == 1)
-        {
-            await queue.EnqueueAsync(connection, transaction, SitesJobs.RebuildImage, new RebuildSiteImage(project.Id, deploymentId),
-                new EnqueueOptions { DedupeKey = $"sites.rebuild_image:{deploymentId}", OrganizationId = project.OrganizationId, ProjectId = project.Id },
-                cancellationToken).ConfigureAwait(false);
-        }
-
+        var marked = await SiteImageRebuilds.QueueAsync(connection, transaction, queue, project.OrganizationId, project.Id, deploymentId, time.GetUtcNow(), cancellationToken)
+            .ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return marked == 1;
+        return marked;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Project {ProjectId}: {Queued} of {Served} served Next.js images missing after a restore, rebuilds queued")]
@@ -390,8 +376,8 @@ internal sealed partial class RebuildSiteImageJob(
                 : null;
             if (deployment is null || !await IsQueuedAsync(connection, transaction, deploymentId, cancellationToken).ConfigureAwait(false))
             {
-                // The deployment went (or another try ended it) while this one built: its image goes too.
-                if (imageId is not null && held)
+                // The project or the deployment went (or another try ended it) while this one built: its image goes too.
+                if (imageId is not null)
                 {
                     await queue.EnqueueAsync(connection, transaction, SitesJobs.DeleteImages, new DeleteSiteImages(projectId, [deploymentId]),
                         new EnqueueOptions { OrganizationId = project.OrganizationId, ProjectId = projectId }, cancellationToken).ConfigureAwait(false);
