@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -548,10 +549,17 @@ internal sealed partial class JobRunnerService(
 
     private TimeSpan Wait(JobOptions jobOptions, int attempts) => jobOptions.RetryDelay(attempts) * jitter.Next();
 
+    /// <summary>The type and message, at most 2,000 characters, always text Postgres can store: no NUL and no half of a surrogate pair.</summary>
     internal static string Describe(Exception error)
     {
-        var text = $"{error.GetType().FullName}: {error.Message}";
-        return text.Length <= 2000 ? text : text[..2000];
+        var text = $"{error.GetType().FullName}: {error.Message}".Replace('\0', '\uFFFD');
+        if (text.Length > 2000)
+        {
+            text = text[..(char.IsHighSurrogate(text[1999]) ? 1999 : 2000)];
+        }
+
+        // Encoding replaces a half that was already in the message.
+        return Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text));
     }
 
     private static NpgsqlParameter Uuid(Guid value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Uuid };

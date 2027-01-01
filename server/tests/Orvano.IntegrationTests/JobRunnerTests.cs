@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Orvano.Infrastructure.Jobs;
+using Orvano.Infrastructure.Pipeline;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
@@ -75,6 +76,33 @@ public sealed class JobRunnerTests(PostgresFixture postgres) : IClassFixture<Pos
         await ExecuteAsync(owner, "UPDATE core.jobs SET attempts = 7, run_at = $1", Cancel, clock.GetUtcNow());
         await factory.Jobs().RunJobsOnceAsync(Cancel);
         Assert.StartsWith("dead|8|", await ScalarAsync<string>(owner, JobState, Cancel, clock.GetUtcNow()), StringComparison.Ordinal);
+    }
+
+    private static readonly JobDefinition<ProbeJob> Garbled = new("probe.garbled", PipelineProbeJson.Default.ProbeJob);
+
+    // covers: AC-9: the end of a try is written whatever text its exception carries.
+    [Fact]
+    public async Task An_error_with_text_postgres_cannot_hold_still_ends_its_try()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        var clock = new ManualClock();
+        await using var factory = await PipelineTestHost.Create(owner, clock: clock,
+            configure: services => services.AddJob<ProbeJob, GarbledHandler>(Garbled)).StartAsync(Cancel);
+
+        await factory.EnqueueAsync(Garbled, "garbled", Cancel);
+        await factory.Jobs().RunJobsOnceAsync(Cancel);
+
+        Assert.Equal("queued|1", await ScalarAsync<string>(owner, "SELECT state || '|' || attempts FROM core.jobs", Cancel));
+        Assert.Equal(GarbledPrefix + "a\uFFFDb\uFFFDc" + new string('x', 1994 - GarbledPrefix.Length), await ScalarAsync<string>(owner, "SELECT last_error FROM core.jobs", Cancel));
+    }
+
+    private const string GarbledPrefix = "System.InvalidOperationException: ";
+
+    /// <summary>Throws text with a NUL, half a character in its middle, and a whole one across the cut at 2,000.</summary>
+    private sealed class GarbledHandler : IJobHandler<ProbeJob>
+    {
+        public Task HandleAsync(JobContext<ProbeJob> job, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("a\0b\uD83Dc" + new string('x', 1994 - GarbledPrefix.Length) + "\U0001F600 and more");
     }
 
     [Fact]
