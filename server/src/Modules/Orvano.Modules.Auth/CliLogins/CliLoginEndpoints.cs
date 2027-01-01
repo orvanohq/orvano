@@ -231,7 +231,16 @@ internal static partial class CliLoginEndpoints
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var connection = db.Database.GetDbConnection();
         var raw = SessionIssuer.Raw(transaction);
-        var row = await CliLoginStore.LockByDeviceCodeAsync(connection, raw, hash, cancellationToken).ConfigureAwait(false);
+
+        // The account row lock orders this exchange against a password change or reset, and against another exchange for
+        // the same account (the cap). It comes before the request's own lock, the order a reset takes the two in.
+        var decidedBy = (await CliLoginStore.FindByDeviceCodeAsync(connection, raw, hash, forUpdate: false, cancellationToken).ConfigureAwait(false))?.AccountId;
+        if (decidedBy is { } decider)
+        {
+            await AccountResetStore.LockAccountAsync(connection, raw, decider, cancellationToken).ConfigureAwait(false);
+        }
+
+        var row = await CliLoginStore.FindByDeviceCodeAsync(connection, raw, hash, forUpdate: true, cancellationToken).ConfigureAwait(false);
         if (row is null || !row.IsLive(now))
         {
             await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
@@ -250,7 +259,9 @@ internal static partial class CliLoginEndpoints
         }
 
         await CliLoginStore.PolledAsync(connection, raw, row.Id, now, row.IntervalSeconds, cancellationToken).ConfigureAwait(false);
-        if (row.Status == CliLoginStatus.Pending)
+
+        // One decided since the first read answers this poll as pending too: its account is not locked, the next poll does it.
+        if (row.Status == CliLoginStatus.Pending || row.AccountId != decidedBy)
         {
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return AuthErrors.CliLoginPending.Problem("Nobody has approved this CLI sign in yet.")
@@ -264,9 +275,7 @@ internal static partial class CliLoginEndpoints
             return AuthErrors.CliLoginDenied.Problem("This CLI sign in was denied in the console.");
         }
 
-        // The account row lock orders this exchange against a password change or reset, and against another exchange
-        // for the same account (the cap). A password changed after the approval ends the approval.
-        await AccountResetStore.LockAccountAsync(connection, raw, accountId, cancellationToken).ConfigureAwait(false);
+        // A password changed after the approval ends the approval.
         var account = await db.Accounts.SingleOrDefaultAsync(a => a.Id == accountId, cancellationToken).ConfigureAwait(false);
         if (account is null || account.PasswordChangedAt > row.DecidedAt)
         {
