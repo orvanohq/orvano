@@ -163,7 +163,8 @@ internal static class GitHubLinkEndpoints
         }
 
         var before = await GitHubLinkStore.FindAsync(conn, tx, function.Id, cancellationToken).ConfigureAwait(false);
-        if (before is not null && before.RepositoryId == repository.RepositoryId && before.Branch == request.Branch && before.Folder == folder)
+        if (before is not null && before.RepositoryId == repository.RepositoryId && before.Repository == repository.FullName
+            && before.Branch == request.Branch && before.Folder == folder)
         {
             var last = await GitHubLinkStore.LastBuildAsync(conn, tx, function.Id, cancellationToken).ConfigureAwait(false);
             await idempotency.MarkCommittedAsync(conn, tx, cancellationToken).ConfigureAwait(false);
