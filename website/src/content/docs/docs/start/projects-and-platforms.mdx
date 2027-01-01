@@ -25,7 +25,7 @@ A platform is a client app you register on a project. There are three types:
 | iOS     | The app's bundle id: two or more parts of letters, digits and hyphens, joined by dots    | `com.example.app`         |
 | Android | The app's package name: two or more parts, each starting with a letter, joined by dots   | `com.example.app`         |
 
-A web identifier is an origin only: no path, no query, no user name and no `*`. Orvano stores it in a normal form, so `HTTPS://App.Example.com:443/` becomes `https://app.example.com`.
+A web identifier is an origin only: no path, no query, no user name and no `*`. Orvano stores it in a normal form, so `HTTPS://App.Example.com:443/` becomes `https://app.example.com`. Write an IPv4 address in its usual form, such as `http://192.168.1.10:3000`: a short or padded one (`127.1`, `192.168.001.010`) is refused, because a browser never sends it that way.
 
 **Ports.** On the machine itself (`localhost`, a name ending in `.localhost`, `127.0.0.1` or `[::1]`), an origin with no port matches **any** port, so `http://localhost` covers every dev server you run. Write a port, such as `http://localhost:3000`, to allow only that one. On any other host, no port means the scheme's own (443 or 80).
 

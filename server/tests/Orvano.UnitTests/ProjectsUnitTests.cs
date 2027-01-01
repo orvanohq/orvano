@@ -20,6 +20,10 @@ public sealed class PlatformIdentifierTests
     [InlineData("http://app.localhost:3000", "http://app.localhost:3000")]
     [InlineData("http://127.0.0.1:8080", "http://127.0.0.1:8080")]
     [InlineData("http://[::1]:3000", "http://[::1]:3000")]
+    [InlineData("http://192.168.1.10:3000", "http://192.168.1.10:3000")]
+    [InlineData("http://0.0.0.0", "http://0.0.0.0")]
+    [InlineData("https://0x7f.1.example.com", "https://0x7f.1.example.com")]
+    [InlineData("https://app.0xyz", "https://app.0xyz")]
     [InlineData("https://bücher.example", "https://xn--bcher-kva.example")]
     [InlineData("  https://app.example.com  ", "https://app.example.com")]
     public void A_good_web_origin_is_stored_in_its_normal_form(string raw, string expected)
@@ -43,6 +47,14 @@ public sealed class PlatformIdentifierTests
     [InlineData("https://-bad.example.com")]
     [InlineData("https://[nope]")]
     [InlineData("null")]
+    [InlineData("http://127.1")]
+    [InlineData("http://2130706433")]
+    [InlineData("http://0x7f.0.0.1")]
+    [InlineData("http://127.0.0.0x1")]
+    [InlineData("http://192.168.001.010")]
+    [InlineData("http://999.1.1.1")]
+    [InlineData("http://1.2.3.4.5")]
+    [InlineData("http://app.example.0x")]
     public void A_bad_web_origin_is_refused_with_the_rule(string raw)
     {
         Assert.False(PlatformIdentifier.TryCreate(PlatformType.Web, raw, out _, out var reason));
