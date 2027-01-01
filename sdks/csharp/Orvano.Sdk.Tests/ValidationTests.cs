@@ -95,6 +95,19 @@ public sealed class ValidationTests
     }
 
     [Fact]
+    public void A_timeout_longer_than_a_timer_can_run_is_refused()
+    {
+        var longest = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+        using var server = new OrvanoServer(Valid() with { Timeout = longest });
+        foreach (var timeout in new[] { longest + TimeSpan.FromMilliseconds(1), TimeSpan.MaxValue })
+        {
+            var error = Assert.Throws<ArgumentException>(() => new OrvanoServer(Valid() with { Timeout = timeout }));
+            Assert.Equal("Timeout", error.ParamName);
+            Assert.Contains("49.17:02:47.2940000", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void Null_options_throw()
     {
         Assert.Throws<ArgumentNullException>(() => new OrvanoServer(null!));

@@ -24,7 +24,7 @@ public sealed record OrvanoServerOptions
     /// </summary>
     public HttpClient? HttpClient { get; init; }
 
-    /// <summary>How long one attempt may take. Default 30 seconds.</summary>
+    /// <summary>How long one attempt may take, up to about 49.7 days. Default 30 seconds.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Attempts of a safe call in all, 1 to 10. Default 3.</summary>

@@ -81,7 +81,7 @@ internal static class OrvanoJson
         }
         catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException)
         {
-            throw new OrvanoResponseException(answer.Status, null, error);
+            throw new OrvanoResponseException(answer.Status, answer.RequestId, error);
         }
     }
 
@@ -99,7 +99,7 @@ internal static class OrvanoJson
         }
         catch (JsonException error)
         {
-            throw new OrvanoResponseException(answer.Status, null, error);
+            throw new OrvanoResponseException(answer.Status, answer.RequestId, error);
         }
     }
 
@@ -131,7 +131,7 @@ internal static class OrvanoJson
         }
         catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException)
         {
-            throw new OrvanoResponseException(answer.Status, null, error);
+            throw new OrvanoResponseException(answer.Status, answer.RequestId, error);
         }
     }
 
@@ -161,7 +161,7 @@ internal static class OrvanoJson
         }
         catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException or KeyNotFoundException or FormatException)
         {
-            throw new OrvanoResponseException(answer.Status, null, error);
+            throw new OrvanoResponseException(answer.Status, answer.RequestId, error);
         }
     }
 

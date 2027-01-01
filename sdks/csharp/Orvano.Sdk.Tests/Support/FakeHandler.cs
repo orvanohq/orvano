@@ -5,7 +5,7 @@ using System.Text;
 namespace Orvano.Sdk.Tests.Support;
 
 /// <summary>One request the fake saw, read before the SDK disposed it.</summary>
-internal sealed record SeenRequest(HttpMethod Method, Uri Uri, IReadOnlyDictionary<string, string> Headers, string? ContentType, byte[] Body)
+internal sealed record SeenRequest(HttpMethod Method, Uri Uri, IReadOnlyDictionary<string, string> Headers, string? ContentType, long? ContentLength, byte[] Body)
 {
     public string Text => Encoding.UTF8.GetString(Body);
 
@@ -38,6 +38,18 @@ internal sealed class FakeHandler : HttpMessageHandler
 
     public FakeHandler Drop() => Then((_, _) => throw new HttpRequestException("connection reset"));
 
+    /// <summary>An answer whose status and headers arrive and whose body breaks off.</summary>
+    public FakeHandler Cut(int status, params (string Name, string Value)[] headers) => Then((_, _) =>
+    {
+        var response = new HttpResponseMessage((HttpStatusCode)status) { Content = new StreamContent(new BrokenStream()) };
+        foreach (var (name, value) in headers)
+        {
+            response.Headers.TryAddWithoutValidation(name, value);
+        }
+
+        return Task.FromResult(response);
+    });
+
     public FakeHandler Hang() => Then(async (_, token) =>
     {
         await Task.Delay(Timeout.InfiniteTimeSpan, token);
@@ -53,8 +65,9 @@ internal sealed class FakeHandler : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase);
+        var length = request.Content?.Headers.ContentLength;
         var body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken);
-        Seen.Add(new SeenRequest(request.Method, request.RequestUri!, headers, request.Content?.Headers.ContentType?.ToString(), body));
+        Seen.Add(new SeenRequest(request.Method, request.RequestUri!, headers, request.Content?.Headers.ContentType?.ToString(), length, body));
         if (_answers.Count == 0)
         {
             throw new InvalidOperationException($"No answer queued for {request.Method} {request.RequestUri}.");
@@ -76,6 +89,34 @@ internal sealed class FakeHandler : HttpMessageHandler
 
         return response;
     }
+}
+
+/// <summary>A stream that cannot tell its length, like a request body or a network stream.</summary>
+internal class ForwardStream(byte[] bytes) : MemoryStream(bytes)
+{
+    public override bool CanSeek => false;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+}
+
+/// <summary>A stream whose connection breaks at the first read.</summary>
+internal sealed class BrokenStream() : ForwardStream([])
+{
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("connection reset");
+
+    public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken) => throw new IOException("connection reset");
+}
+
+/// <summary>A stream that never sends a byte.</summary>
+internal sealed class SilentStream() : ForwardStream([])
+{
+    public override async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken) => await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
 }
 
 /// <summary>Builds clients over a <see cref="FakeHandler"/> with no real waits and fixed keys.</summary>

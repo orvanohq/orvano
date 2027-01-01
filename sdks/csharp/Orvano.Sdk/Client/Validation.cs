@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 // AC-5 names the option the caller set, not this method's parameter.
@@ -12,6 +13,9 @@ namespace Orvano.Sdk;
 internal static partial class Validation
 {
     public const int MaxAttemptsLimit = 10;
+
+    /// <summary>The longest wait a .NET timer takes, about 49.7 days.</summary>
+    public static readonly TimeSpan MaxTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
     /// <summary>The URL without a trailing <c>/</c>: <c>https</c>, or <c>http</c> for a loopback host or when allowed.</summary>
     public static string CheckUrl(Uri? url, bool allowInsecureHttp)
@@ -110,9 +114,9 @@ internal static partial class Validation
     }
 
     public static TimeSpan CheckTimeout(TimeSpan timeout) =>
-        timeout > TimeSpan.Zero && timeout != System.Threading.Timeout.InfiniteTimeSpan
+        timeout > TimeSpan.Zero && timeout <= MaxTimeout
             ? timeout
-            : throw new ArgumentException("The Timeout must be positive and finite.", nameof(OrvanoServerOptions.Timeout));
+            : throw new ArgumentException("The Timeout must be positive and at most " + MaxTimeout.ToString("c", CultureInfo.InvariantCulture) + " (49.7 days).", nameof(OrvanoServerOptions.Timeout));
 
     public static int CheckMaxAttempts(int maxAttempts) =>
         maxAttempts is >= 1 and <= MaxAttemptsLimit
