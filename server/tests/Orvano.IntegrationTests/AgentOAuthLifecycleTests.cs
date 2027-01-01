@@ -1,6 +1,8 @@
 using System.Net;
+using Npgsql;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Ai.OAuth;
+using static Orvano.IntegrationTests.AgentOAuthTestSupport;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
@@ -67,6 +69,70 @@ public sealed class AgentOAuthLifecycleTests(PostgresFixture postgres) : IClassF
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{gone}", admin), Cancel)).StatusCode);
         await PumpAsync(host, "ai_projects");
         Assert.Equal([kept], await ColumnAsync(owner, "SELECT core.typeid('prj', project_id) FROM ai.oauth_codes", Cancel));
+    }
+
+    // covers: AC-7, AC-9, AC-21
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_sign_in_that_starts_while_its_client_is_deleted_is_kept_or_refused_never_lost(bool trim)
+    {
+        var (host, owner, _) = await StartAsync(postgres, Cancel, new Dictionary<string, string> { ["Ai:OAuth:Clients:MaxUnused"] = "100" });
+        await using var _h = host;
+        using var client = host.Client();
+        var clientId = await client.RegisterAsync(Cancel, "Old");
+        await ExecuteAsync(owner, $"""
+            UPDATE ai.oauth_clients SET created_at = now() - interval '2 days';
+            INSERT INTO ai.oauth_clients (id, kind, client_id, name, redirect_uris, created_ip, created_at, updated_at)
+            SELECT gen_random_uuid(), 'registered', 'oac_' || lpad(g::text, 26, '0'), 'Filler', ARRAY['{RedirectUri}'], '192.0.2.1', now(), now()
+            FROM generate_series(1, 99) g;
+            CREATE FUNCTION ai.test_hold() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN PERFORM pg_advisory_xact_lock(4711); RETURN NULL; END';
+            CREATE TRIGGER test_hold BEFORE DELETE ON ai.oauth_clients FOR EACH STATEMENT EXECUTE FUNCTION ai.test_hold();
+            """, Cancel);
+
+        // The delete stops right after its statement began, and the sign in runs while it waits.
+        await using var gate = new NpgsqlConnection(owner);
+        await gate.OpenAsync(Cancel);
+        await RunAsync("SELECT pg_advisory_lock(4711)");
+        Task deleting;
+        if (trim)
+        {
+            await host.EnqueueJobAsync(OAuthJobs.Trim, NoPayload.Value, Cancel);
+            deleting = host.Jobs().RunJobsOnceAsync(Cancel);
+        }
+        else
+        {
+            deleting = client.RegisterAsync(Cancel, "New");
+        }
+
+        await WaitAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = 4711 AND NOT granted", () => deleting.IsCompleted);
+        var authorizing = client.GetAsync(AuthorizeUrl(clientId, Pkce().Challenge), Cancel);
+        await WaitAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'transactionid' AND NOT granted", () => false,
+            orElse: () => authorizing.IsCompleted);
+        await RunAsync("SELECT pg_advisory_unlock(4711)");
+        await deleting;
+        using var answer = await authorizing;
+
+        Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
+        var started = HandleOf(answer) is not null;
+        Assert.Equal(started ? 1 : 0, await ScalarAsync<long>(owner, "SELECT count(*) FROM ai.oauth_requests", Cancel));
+        Assert.Equal(started ? 1 : 0, await ScalarAsync<long>(owner, $"SELECT count(*) FROM ai.oauth_clients WHERE client_id = '{clientId}'", Cancel));
+        Assert.EndsWith(started ? "/console/authorize/" : "/console/authorize/#error=invalid_client", answer.Headers.Location!.ToString(), StringComparison.Ordinal);
+
+        async Task RunAsync(string sql)
+        {
+            await using var command = new NpgsqlCommand(sql, gate);
+            await command.ExecuteNonQueryAsync(Cancel);
+        }
+
+        async Task WaitAsync(string count, Func<bool> failed, Func<bool>? orElse = null)
+        {
+            for (var i = 0; orElse?.Invoke() != true && await ScalarAsync<long>(owner, count, Cancel) == 0; i++)
+            {
+                Assert.True(i < 400 && !failed(), "The statement never waited.");
+                await Task.Delay(25, Cancel);
+            }
+        }
     }
 
     // covers: AC-21

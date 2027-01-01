@@ -177,8 +177,19 @@ internal static partial class AuthorizeEndpoint
         var userAgent = context.Request.Headers[HeaderNames.UserAgent].ToString();
         var request = new NewOAuthRequest(client!.Id, redirectUri!, challenge!, state, scopes, resource, caller,
             userAgent.Length == 0 ? null : userAgent.Length > MaxUserAgentLength ? userAgent[..MaxUserAgentLength] : userAgent);
-        var handle = await OAuthRequestStore.InsertAsync(database, request, settings.MaxPendingPerAddress, settings.MaxPending, time.GetUtcNow(),
-            settings.RequestLifetime, context.RequestAborted).ConfigureAwait(false);
+        string? handle;
+        try
+        {
+            handle = await OAuthRequestStore.InsertAsync(database, request, settings.MaxPendingPerAddress, settings.MaxPending, time.GetUtcNow(),
+                settings.RequestLifetime, context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            // The cap or the trim deleted the client after step 3 read it, so it is unknown now.
+            Refused(context, metrics, publicUrl, "invalid_client");
+            return;
+        }
+
         if (handle is null)
         {
             Back(context, metrics, redirectUri!, origin, sentState, "temporarily_unavailable", "Too many sign ins are waiting from this address. Try again later.");
