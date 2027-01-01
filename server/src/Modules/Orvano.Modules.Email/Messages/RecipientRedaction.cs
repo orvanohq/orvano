@@ -1,3 +1,5 @@
+using Orvano.Modules.Email.Smtp;
+
 namespace Orvano.Modules.Email.Messages;
 
 /// <summary>
@@ -23,6 +25,6 @@ internal static class RecipientRedaction
             text = text.Replace(local, Mark, StringComparison.OrdinalIgnoreCase);
         }
 
-        return text.Length <= MaxError ? text : text[..MaxError];
+        return SmtpFailure.Cut(text, MaxError);
     }
 }

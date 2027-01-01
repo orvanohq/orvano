@@ -93,6 +93,7 @@ public sealed class EmailTemplateTests(PostgresFixture postgres, MailpitFixture 
         await Refused(new { key = "k", name = "", subject = "S", text = "T" }, "name");
         await Refused(new { key = "k", name = "N", subject = "Two\nlines", text = "T" }, "subject");
         await Refused(new { key = "k", name = "N", subject = "S" }, "text");
+        await Refused(new { key = "k", name = "N", subject = "S", text = "a\0b" }, "text");
         await Refused(new { key = "k", name = "N", subject = "S", text = $"{{{{{new string('a', 41)}}}}}" }, "text");
         var many = string.Concat(Enumerable.Range(0, 51).Select(i => $"{{{{v{(char)('a' + (i / 26))}{(char)('a' + (i % 26))}}}}} "));
         await Refused(new { key = "k", name = "N", subject = "S", text = many }, "text");

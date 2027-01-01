@@ -54,6 +54,10 @@ internal static partial class TemplateRules
         {
             errors.Add(new FieldError("body", "subject", "invalid_format", "The subject must be one line, with no line break."));
         }
+        else if (HasNul(subject))
+        {
+            errors.Add(NulError("subject"));
+        }
         else if (Unknown(subject, names) is { } unknownInSubject)
         {
             errors.Add(UnknownError("subject", unknownInSubject, kind));
@@ -70,6 +74,10 @@ internal static partial class TemplateRules
         {
             errors.Add(new FieldError("body", field, "invalid_length", $"The {field} must be 1 to {max:N0} characters."));
         }
+        else if (HasNul(value))
+        {
+            errors.Add(NulError(field));
+        }
         else if (Unknown(value, names) is { } unknown)
         {
             errors.Add(UnknownError(field, unknown, kind));
@@ -79,6 +87,12 @@ internal static partial class TemplateRules
             errors.Add(new FieldError("body", field, "missing_variable", $"The {field} must contain {{{{{required}}}}}: without it the email is useless."));
         }
     }
+
+    /// <summary>Whether the text holds the NUL character, which Postgres cannot store.</summary>
+    public static bool HasNul(string value) => value.Contains('\0', StringComparison.Ordinal);
+
+    public static FieldError NulError(string field) =>
+        new("body", field, "invalid_format", $"The {field} must not contain the character U+0000.");
 
     private static string? Unknown(string value, HashSet<string> names) =>
         Placeholder().Matches(value).Select(m => m.Groups[1].Value).FirstOrDefault(n => !names.Contains(n));

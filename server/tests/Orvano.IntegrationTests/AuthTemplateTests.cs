@@ -96,6 +96,7 @@ public sealed class AuthTemplateTests(PostgresFixture postgres, MailpitFixture m
     [InlineData("html", "<p>No link here</p>", "missing_variable")]
     [InlineData("text", "Use {{code}}", "unknown_variable")]
     [InlineData("text", "No link", "missing_variable")]
+    [InlineData("text", "{{link}}\0", "invalid_format")]
     public async Task A_bad_field_answers_400_on_that_field(string field, string value, string code)
     {
         var (host, owner, admin) = await StartAsync(postgres, Cancel);

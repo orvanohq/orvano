@@ -107,6 +107,15 @@ public sealed class TemplateRulesTests
         Assert.Equal([("subject", "invalid_format"), ("html", "unknown_variable"), ("text", "missing_variable")], errors.Select(e => (e.Field, e.Code)));
     }
 
+    // covers: Postgres stores no NUL, so each field refuses it.
+    [Fact]
+    public void A_nul_character_is_refused_on_its_field()
+    {
+        var errors = new List<FieldError>();
+        Assert.False(TemplateRules.Check(AuthEmailKind.MagicLink, "a\0b", "<p>{{link}}\0</p>", "\0{{link}}", errors));
+        Assert.Equal([("subject", "invalid_format"), ("html", "invalid_format"), ("text", "invalid_format")], errors.Select(e => (e.Field, e.Code)));
+    }
+
     [Fact]
     public void Kind_names_round_trip()
     {
@@ -186,6 +195,15 @@ public sealed class SmtpFailureTests
     {
         Assert.Equal("a b c", SmtpFailure.Clean("a\r\nb\u0007\tc"));
         Assert.Equal(1000, SmtpFailure.Clean(new string('x', 5000)).Length);
+    }
+
+    // covers: the cut never leaves half a character, which Npgsql refuses to write.
+    [Fact]
+    public void The_cut_never_splits_a_surrogate_pair()
+    {
+        Assert.Equal(new string('x', 999), SmtpFailure.Clean(new string('x', 999) + "\U0001F600 and more"));
+        Assert.Equal(new string('x', 998) + "\U0001F600", SmtpFailure.Clean(new string('x', 998) + "\U0001F600 and more"));
+        Assert.Equal(new string('x', 998), SmtpFailure.Clean(new string('x', 998) + " \U0001F600").TrimEnd());
     }
 }
 
