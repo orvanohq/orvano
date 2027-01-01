@@ -201,6 +201,24 @@ public sealed class FunctionCallUnitTests
         Assert.Equal("""no json {"password":"[redacted]","n":1}""", all[2].GetProperty("message").GetString());
     }
 
+    [Theory]
+    [InlineData("""{"message":"half a pair \ud800","password":"made-up"}""")]
+    [InlineData("""{"msg":"text","note":"\udc00","password":"made-up"}""")]
+    [InlineData("""{"message":"text","\ud800":1,"password":"made-up"}""")]
+    [InlineData("""{"message":"text","level":"\ud800","password":"made-up"}""")]
+    [InlineData("""{"message":"text","deep":[{"\ud800":"x"}],"password":"made-up"}""")]
+    public void A_json_line_with_half_a_surrogate_pair_is_plain_text(string line) // covers: AC-13
+    {
+        var shaped = RunLogShaper.Shape([new SandboxLogLine(Now, "stderr", line), new SandboxLogLine(Now, "stdout", "next")], 0, [], "orf_k.t", null, 65536);
+        using var doc = System.Text.Json.JsonDocument.Parse(shaped.Json);
+        var all = doc.RootElement.EnumerateArray().ToList();
+        Assert.Equal(line.Replace("made-up", "[redacted]", StringComparison.Ordinal), all[0].GetProperty("message").GetString());
+        Assert.Equal("error", all[0].GetProperty("level").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, all[0].GetProperty("fields").ValueKind);
+        Assert.Equal("next", all[1].GetProperty("message").GetString());
+        Assert.Equal(0, shaped.Dropped);
+    }
+
     [Fact]
     public void The_budget_reserves_until_released_and_refuses_past_its_size()
     {

@@ -103,6 +103,30 @@ public sealed class FunctionCallTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
+    public async Task A_log_line_that_is_no_text_costs_neither_the_answer_nor_the_run() // covers: AC-13, AC-14
+    {
+        var executor = new FakeExecutor
+        {
+            InvokeBehavior = async request => await Echo()(request) with
+            {
+                Logs = [new SandboxLogLine(DateTimeOffset.UtcNow, "stdout", """{"message":"half a pair \ud800"}"""), new SandboxLogLine(DateTimeOffset.UtcNow, "stdout", "next")],
+            },
+        };
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Half a pair", Cancel);
+        await client.DeployedAsync(host, admin, project, ["any"]);
+
+        using var response = await client.SendAsync(Call(HttpMethod.Get, project, "hello"), Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["ok http guest 1"], await RunsAsync(owner, project));
+        Assert.Equal("""{"message":"half a pair \ud800"}|next""",
+            await ScalarAsync<string>(owner, "SELECT (logs->0->>'message') || '|' || (logs->1->>'message') FROM functions.runs", Cancel));
+    }
+
+    [Fact]
     public async Task A_closed_function_a_missing_one_and_an_unknown_project_answer_the_same_404_and_nothing_runs() // covers: AC-1, AC-3
     {
         var executor = new FakeExecutor { InvokeBehavior = Echo() };
