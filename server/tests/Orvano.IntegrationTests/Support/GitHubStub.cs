@@ -383,7 +383,7 @@ public sealed class GitHubStub : IAsyncDisposable
     }
 
     private IResult ListInstallations(HttpContext context) =>
-        WithJwt(context, "GET app/installations", () => Results.Json(Installations.Select(i => new
+        WithJwt(context, "GET app/installations", () => Results.Json(PageOf(context, Installations.OrderBy(i => i.Key)).Select(i => new
         {
             id = i.Key,
             account = new { login = i.Value, type = "User" },
@@ -394,6 +394,14 @@ public sealed class GitHubStub : IAsyncDisposable
                 : new Dictionary<string, string> { ["contents"] = "read", ["metadata"] = "read" },
             events = PullRequestPermission ? PullRequestEvents : PushOnly,
         }).ToArray()));
+
+    /// <summary>The page <c>per_page</c> and <c>page</c> name, as GitHub cuts it.</summary>
+    private static IEnumerable<T> PageOf<T>(HttpContext context, IEnumerable<T> items)
+    {
+        int Number(string name, int missing) => int.TryParse(context.Request.Query[name], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : missing;
+        var size = Number("per_page", 30);
+        return items.Skip((Number("page", 1) - 1) * size).Take(size);
+    }
 
     private async Task<IResult> IssueTokenAsync(HttpContext context, long id)
     {
@@ -441,7 +449,7 @@ public sealed class GitHubStub : IAsyncDisposable
         return Results.Json(new
         {
             total_count = repositories.Length,
-            repositories = repositories.Select(r => new { id = r.Id, full_name = r.FullName, @private = true, default_branch = "main" }).ToArray(),
+            repositories = PageOf(context, repositories).Select(r => new { id = r.Id, full_name = r.FullName, @private = true, default_branch = "main" }).ToArray(),
         });
     }
 

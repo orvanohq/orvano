@@ -1,5 +1,8 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orvano.Infrastructure.Outbound;
@@ -252,6 +255,60 @@ public sealed class GitHubAppTests(PostgresFixture postgres, GitHubStubFixture g
 
         using var missing = await client.SendAsync(Request(HttpMethod.Get, "/v1/github/installations/999/repositories", admin), Cancel);
         Assert.Equal("github.installation_not_found", (await JsonAsync(missing, HttpStatusCode.NotFound, Cancel)).GetProperty("code").GetString());
+    }
+
+    // covers: AC-5
+    [Fact]
+    public async Task The_next_page_keeps_the_size_of_the_page_its_cursor_came_from()
+    {
+        var stub = Stub;
+        var (host, _, admin) = await StartWithGitHubAsync(postgres, stub);
+        await using var _h = host;
+        using var client = host.Client();
+        await CreateAppAsync(client, admin, stub);
+        var commit = GitHubStub.NewCommit();
+        for (var i = 1; i <= 5; i++)
+        {
+            stub.AddRepository($"octo/r{i}", 9300 + i, 510, "main", commit, []);
+            stub.Installations[510 + i] = $"octo{i}";
+        }
+
+        async Task<(long[] Ids, string? Cursor)> PageAsync(string path, string query)
+        {
+            var page = await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, $"{path}?{query}", admin), Cancel), HttpStatusCode.OK, Cancel);
+            return ([.. page.GetProperty("data").EnumerateArray().Select(r => r.GetProperty("id").GetInt64())], page.GetProperty("next_cursor").GetString());
+        }
+
+        var repositories = "/v1/github/installations/510/repositories";
+        var (first, cursor) = await PageAsync(repositories, "limit=2");
+        Assert.Equal([9301L, 9302L], first);
+        var (second, next) = await PageAsync(repositories, $"limit=50&cursor={cursor}");
+        Assert.Equal([9303L, 9304L], second);
+        var (third, end) = await PageAsync(repositories, $"limit=1&cursor={next}");
+        Assert.Equal([9305L], third);
+        Assert.Null(end);
+
+        (first, cursor) = await PageAsync("/v1/github/installations", "limit=4");
+        Assert.Equal([510L, 511L, 512L, 513L], first);
+        (second, end) = await PageAsync("/v1/github/installations", $"limit=1&cursor={cursor}");
+        Assert.Equal([514L, 515L], second);
+        Assert.Null(end);
+
+        // A cursor made before it held the size names only the page, and the page's size is the request's.
+        static string Rewrite(string cursor, string keys)
+        {
+            var json = JsonNode.Parse(WebEncoders.Base64UrlDecode(cursor))!;
+            json["k"] = JsonNode.Parse(keys);
+            return WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(json.ToJsonString()));
+        }
+
+        (second, _) = await PageAsync(repositories, $"limit=2&cursor={Rewrite(next!, "[2]")}");
+        Assert.Equal([9303L, 9304L], second);
+        foreach (var keys in new[] { "[2,0]", "[2,101]", "[2,\"2\"]", "[2,1.5]", "[1,2]", "[2,2,2]", "[]" })
+        {
+            using var refused = await client.SendAsync(Request(HttpMethod.Get, $"{repositories}?cursor={Rewrite(next!, keys)}", admin), Cancel);
+            Assert.Equal("pagination.cursor_invalid", (await JsonAsync(refused, HttpStatusCode.BadRequest, Cancel)).GetProperty("code").GetString());
+        }
     }
 
     // covers: AC-12
