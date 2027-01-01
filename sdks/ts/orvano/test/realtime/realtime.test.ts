@@ -306,6 +306,28 @@ test("a socket that does not open in 10 seconds is a drop", () => {
   assert.equal(realtime.error?.code, "sdk.open_timeout");
 });
 
+test("a socket that opens but is not ready in 25 seconds is a drop (AC-5)", async () => {
+  const { realtime, clock } = rig();
+  realtime.channel("db.default.notes");
+  const socket = FakeSocket.last;
+  socket.open();
+  await flush();
+  clock.advance(24_999);
+  assert.equal(realtime.status, "connecting");
+  clock.advance(1);
+  assert.equal(realtime.status, "reconnecting");
+  assert.equal(realtime.error?.code, "sdk.open_timeout");
+  assert.equal(socket.closedWith?.code, 1000);
+
+  // A socket that got its ready is left alone.
+  clock.advance(1_000);
+  await connect(FakeSocket.last);
+  FakeSocket.autoPong = true;
+  clock.advance(60_000);
+  assert.equal(realtime.status, "connected");
+  assert.equal(FakeSocket.all.length, 2);
+});
+
 test("the backoff doubles from 1 second to 30 with 50 to 100% jitter and resets after 10 stable seconds (AC-7)", async () => {
   const { realtime, clock } = rig();
   realtime.channel("db.default.notes");

@@ -60,7 +60,7 @@ A presence state over 1 KiB, a payload over 8 KiB or any message over 16 KiB (th
 
 ## Reconnecting and the credential
 
-After a drop the client waits a random 50 to 100% of 1 second, doubling up to 30 seconds (at least 5 seconds after `4029`), then reconnects and resumes from its last cursor; `connect()` and the browser's `online` event skip the wait. It retries until you close it.
+After a drop the client waits a random 50 to 100% of 1 second, doubling up to 30 seconds (at least 5 seconds after `4029`), then reconnects and resumes from its last cursor; `connect()` and the browser's `online` event skip the wait. It retries until you close it. A connection that does not open within 10 seconds, or is not signed in 25 seconds after that, counts as a drop too.
 
 On a user client the session drives the socket. A refreshed access token is sent on the open socket, and a timer refreshes the session 90 seconds before the token runs out. A sign in of another user or a sign out reconnects at once as the new caller, with a `resync` for every data channel, and channels the old caller was refused try again.
 

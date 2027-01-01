@@ -120,6 +120,7 @@ export const realtimeTimings = {
   pingJitterMs: 5_000,
   pongTimeoutMs: 25_000,
   openTimeoutMs: 10_000,
+  readyTimeoutMs: 25_000,
   backoffBaseMs: 1_000,
   backoffMaxMs: 30_000,
   rateLimitedMinMs: 5_000,
@@ -632,7 +633,16 @@ class Realtime implements OrvanoRealtime, ChannelHost {
 
     const onOpen = (): void => {
       if (this.#socket === ws) {
-        this.#clearTimer("open");
+        // No ping runs before `ready`, so this is what notices a connection that dies in between.
+        this.#setTimer("open", realtimeTimings.readyTimeoutMs, () => {
+          this.#lose(
+            sdkError(
+              "sdk.open_timeout",
+              "The realtime server did not answer the sign in within 25 seconds.",
+              null,
+            ),
+          );
+        });
         this.#phase = "authing";
         void this.#signIn(ws);
       }
@@ -1062,6 +1072,7 @@ class Realtime implements OrvanoRealtime, ChannelHost {
       return;
     }
 
+    this.#clearTimer("open");
     this.#socketUser = frame.caller.user_id;
     if (
       this.#authUser !== undefined &&
