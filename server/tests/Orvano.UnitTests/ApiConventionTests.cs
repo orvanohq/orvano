@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Api.Paging;
@@ -125,6 +126,43 @@ public sealed class ApiConventionTests
         Assert.Equal(distance, JsonBodyFailures.EditDistance(a, b));
 
     // ---- AC-10: cursors ---------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("?filter=a&Limit=1", "?filter=a&Limit=1&Cursor=")]
+    [InlineData("?filter=a&limit=1", "?filter=a&LIMIT=2&cursor=")]
+    public async Task A_cursor_is_followed_however_limit_and_cursor_are_cased(string first, string next)
+    {
+        var page = await BindAsync(first);
+        var cursor = page.ToPage(["a", "b"], row => [row]).NextCursor;
+
+        Assert.Equal("a", Assert.Single((await BindAsync(next + cursor)).AfterKeys(1)!).GetString());
+    }
+
+    // The longest file name that can be stored (1,024 bytes) has to come back in a request line of 8 KiB (Kestrel's limit),
+    // beside a prefix.
+    [Theory]
+    [InlineData("'", 1024)]
+    [InlineData("&", 1024)]
+    [InlineData("\"", 1024)]
+    [InlineData("\u00e9", 512)]
+    [InlineData("\ud83d\ude00", 256)]
+    [InlineData("\ue000", 341)]
+    public void A_cursor_of_the_longest_file_name_stays_short_and_reads_back(string text, int times)
+    {
+        var name = string.Concat(Enumerable.Repeat(text, times));
+        var cursor = Cursor.Encode("0123456789abcdef", [name, "fil_01jf3m9x8y7w6v5t4s3r2q1p0n"]);
+
+        Assert.InRange(cursor.Length, 1, 4400);
+        Assert.Equal(name, Cursor.Decode(cursor, "0123456789abcdef", 4400)![0].GetString());
+    }
+
+    private static async Task<PageRequest> BindAsync(string query)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/v1/test/rows";
+        context.Request.QueryString = new QueryString(query);
+        return (await PageRequest.BindAsync(context, null!))!;
+    }
 
     [Fact]
     public void A_cursor_round_trips_and_belongs_to_its_fingerprint_only()

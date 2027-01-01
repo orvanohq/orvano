@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Orvano.Infrastructure.Api.Errors;
@@ -109,7 +110,7 @@ public sealed class PageRequest
     internal static string FingerprintOf(HttpRequest request)
     {
         var pairs = request.Query
-            .Where(pair => pair.Key is not "limit" and not "cursor")
+            .Where(pair => !pair.Key.Equals("limit", StringComparison.OrdinalIgnoreCase) && !pair.Key.Equals("cursor", StringComparison.OrdinalIgnoreCase))
             .SelectMany(pair => pair.Value.Select(value => (pair.Key, Value: value ?? "")))
             .OrderBy(pair => pair.Key, StringComparer.Ordinal)
             .ThenBy(pair => pair.Value, StringComparer.Ordinal)
@@ -142,10 +143,13 @@ public static class CursorLimits
 
 internal static class Cursor
 {
+    // base64url needs no HTML escaping, and "'" as "\u0027" would make a long key six times longer, past a request line.
+    private static readonly JsonWriterOptions Writing = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     public static string Encode(string fingerprint, object?[] keys)
     {
         using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
+        using (var writer = new Utf8JsonWriter(buffer, Writing))
         {
             writer.WriteStartObject();
             writer.WriteNumber("v", 1);

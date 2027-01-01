@@ -50,7 +50,7 @@ internal sealed class IdempotencyStore(NpgsqlDataSource appLogin, DatabaseReadin
 
     private const string TakeOver = """
         UPDATE core.idempotency_keys SET claim_token = $2, locked_until = $3
-        WHERE id = $1 AND state = 'started' AND claim_token = $4
+        WHERE id = $1 AND state = 'started' AND claim_token = $4 AND locked_until <= $5
         """;
 
     private const string Complete = """
@@ -60,7 +60,7 @@ internal sealed class IdempotencyStore(NpgsqlDataSource appLogin, DatabaseReadin
         """;
 
     private const string Extend = """
-        UPDATE core.idempotency_keys SET locked_until = $3
+        UPDATE core.idempotency_keys SET locked_until = GREATEST(locked_until, $3)
         WHERE id = $1 AND claim_token = $2 AND state = 'started'
         """;
 
@@ -124,7 +124,7 @@ internal sealed class IdempotencyStore(NpgsqlDataSource appLogin, DatabaseReadin
                 }
 
                 var newToken = Guid.CreateVersion7();
-                await using var takeOver = Command(connection, TakeOver, Uuid(row.Id), Uuid(newToken), Time(now + options.ClaimLock), Uuid(row.ClaimToken));
+                await using var takeOver = Command(connection, TakeOver, Uuid(row.Id), Uuid(newToken), Time(now + options.ClaimLock), Uuid(row.ClaimToken), Time(now));
                 if (await takeOver.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1)
                 {
                     return new ClaimOutcome.Claimed(row.Id, newToken);
@@ -155,7 +155,7 @@ internal sealed class IdempotencyStore(NpgsqlDataSource appLogin, DatabaseReadin
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Moves a held claim's lock to <paramref name="lockedUntil"/> (spec 0041: a streamed body still being read).</summary>
+    /// <summary>Moves a held claim's lock forward to <paramref name="lockedUntil"/>, never back (spec 0041: a streamed body still being read).</summary>
     public async Task ExtendAsync(Guid id, Guid token, DateTimeOffset lockedUntil, CancellationToken cancellationToken)
     {
         await using var connection = await appLogin.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
