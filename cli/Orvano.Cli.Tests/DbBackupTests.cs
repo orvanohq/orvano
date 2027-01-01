@@ -223,6 +223,23 @@ public sealed class DbBackupTests : IDisposable
         Assert.Single(_cli.Api.To(HttpMethod.Post, RestorePath), sent => sent.Header("Orvano-Dry-Run") != "true");
     }
 
+    [Theory]
+    [InlineData("restore")]
+    [InlineData("backup")]
+    public async Task Stopping_while_following_says_the_work_keeps_running(string command)
+    {
+        ScriptRestoreRequest();
+        _cli.Api.On(HttpMethod.Get, RestoreGet, 200, Restore("running"));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/backups", 201, Backup("queued"));
+        _cli.Api.On(HttpMethod.Get, BackupPath, 200, Backup("running"));
+        _cli.StopAfterWaits = 2;
+
+        Assert.Equal(ExitCodes.Interrupted, await _cli.RunAsync(command == "restore" ? ["db", "restore", BackupId, "--yes", "--json"] : ["db", "backup", "--json"]));
+
+        Assert.Equal("cli.interrupted", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Contains("keeps running on the server", _cli.ErrorJson["error"]!["hint"]?.GetValue<string>() ?? "", StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Restore_with_no_wait_prints_the_queued_restore()
     {
