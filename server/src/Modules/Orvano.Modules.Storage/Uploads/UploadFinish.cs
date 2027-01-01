@@ -5,6 +5,7 @@ using Npgsql;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
 using Orvano.Modules.Storage.Access;
 using Orvano.Modules.Storage.Blobs;
 using Orvano.Modules.Storage.Buckets;
@@ -22,7 +23,8 @@ namespace Orvano.Modules.Storage.Uploads;
 /// <c>storage.file.created</c> and its audit row and marks the upload finished. Spec 0047 (AC-6) puts the bytes in place
 /// before that transaction opens (a move on disk, a send on S3 that keeps the partial blob, removed after the commit).
 /// A refusal undoes the placement and deletes the upload; any other failure undoes it and leaves the upload one byte
-/// short, so the client sends its last chunk again.
+/// short, so the client sends its last chunk again. A commit that fails without proving a rollback may have gone through,
+/// so the placed bytes stay unless the upload's row, read again, says it did not; the sweep removes what no row names.
 /// </summary>
 internal static partial class UploadFinish
 {
@@ -76,7 +78,8 @@ internal static partial class UploadFinish
             var fileKey = new BlobKey(projectId, upload.BucketId, Guid.CreateVersion7());
 
             // Spec 0047, AC-6: the bytes go into place before the transaction opens (no store call runs inside an open
-            // transaction): a move on disk, a send on S3 that keeps the partial blob. Every outcome but a commit undoes it.
+            // transaction): a move on disk, a send on S3 that keeps the partial blob. Every outcome but a commit undoes it, except
+            // a failed commit that may have gone through.
             var placed = false;
             if (!changes.DryRun.Active)
             {
@@ -93,7 +96,7 @@ internal static partial class UploadFinish
             }
 
             ProblemResult? refusal = null;
-            var committed = false;
+            var (committing, committed) = (false, false);
             try
             {
                 await using var transaction = await StorageSql.BeginAsync(db, changes.Callers, cancellationToken).ConfigureAwait(false);
@@ -153,6 +156,7 @@ internal static partial class UploadFinish
                         changes.DryRun.RecordFile(fileKey.Path, "create");
                     }
 
+                    committing = true;
                     await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                     committed = true;
                     db.ChangeTracker.Clear();
@@ -168,6 +172,20 @@ internal static partial class UploadFinish
                     var finished = await ReadAsync(changes, upload).ConfigureAwait(false) ?? upload;
                     return new Outcome(finished, heldBucket, file, null);
                 }
+            }
+            catch (Exception exception) when (committing && !committed && !CommitFailure.ProvesRollback(exception))
+            {
+                // The row knows, when the database can be asked. When it cannot, the bytes stay where a committed row would name
+                // them: on disk a finish that did not go through then has no part, so the client starts over (AC-12).
+                db.ChangeTracker.Clear();
+                LogCommitUnclear(logger, key.UploadId.ToString(), exception);
+                if (await DidNotCommitAsync(changes, upload, lease).ConfigureAwait(false))
+                {
+                    await UnplaceAsync(changes, logger, placed, fileKey, key).ConfigureAwait(false);
+                }
+
+                return new Outcome(null, null, null, StorageErrors.Unavailable.Problem(
+                    "The database did not confirm the file, so it may be stored. Ask HEAD: at the full length the upload is finished; otherwise send the last chunk again, and start over if the upload is gone."));
             }
             catch (Exception exception) when (!committed && exception is DbUpdateException or NpgsqlException or BlobStoreUnavailableException or TimeoutException)
             {
@@ -214,6 +232,23 @@ internal static partial class UploadFinish
         return row;
     }
 
+    // Whether the finish surely did not commit: its transaction held the upload's row lock to its end, so once this read has
+    // the lock the row says how it ended. False when the database cannot be asked.
+    private static async Task<bool> DidNotCommitAsync(Changes changes, UploadRecord upload, Guid lease)
+    {
+        try
+        {
+            await using var transaction = await StorageSql.BeginAsync(changes.Db, changes.Callers, CancellationToken.None).ConfigureAwait(false);
+            var row = await UploadStore.LockAsync(changes.Db, upload.Id, CancellationToken.None).ConfigureAwait(false);
+            await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+            return row is { IsFinished: false } && row.LeaseId == lease;
+        }
+        catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or TimeoutException or System.Net.Sockets.SocketException)
+        {
+            return false;
+        }
+    }
+
     // Undoes a placed finish: moves the blob back on disk, deletes the sent object on S3 (the part was kept).
     private static async Task UnplaceAsync(Changes changes, ILogger logger, bool placed, BlobKey fileKey, UploadKey key)
     {
@@ -244,6 +279,9 @@ internal static partial class UploadFinish
             LogPartLeft(logger, key.UploadId.ToString(), exception);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The finish of upload {UploadId} got no answer to its commit; its bytes stay unless its row says the commit did not go through")]
+    private static partial void LogCommitUnclear(ILogger logger, string uploadId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Could not undo the placed bytes of upload {UploadId} after its finish did not commit; on disk the client must start over, on S3 the sweep removes the object")]
     private static partial void LogMoveBackFailed(ILogger logger, string uploadId, Exception exception);
