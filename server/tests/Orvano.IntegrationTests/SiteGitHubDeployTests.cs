@@ -707,6 +707,53 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         Assert.Single(await DeploymentsAsync(world));
     }
 
+    // covers: AC-9 (a deployment of the commit for production, or from before the link last changed, is not its preview)
+    [Theory]
+    [InlineData("pull_requests")]
+    [InlineData("all")]
+    public async Task A_pull_request_from_the_old_production_branch_gets_its_own_preview(string previews)
+    {
+        await using var world = await StartAsync(new { repository = Repo, production_branch = "release", folder = "site", previews });
+        var head = await PushAsync(world, "release", "release v1");
+        Assert.Equal((HttpStatusCode.OK, "<p>release v1</p>"), await world.Client.SiteTextAsync("blog"));
+
+        await LinkAsync(world, new { repository = Repo, production_branch = "main", folder = "site", previews });
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "opened", 12, "release", head));
+        await RunAsync(world);
+        await RunAsync(world);
+
+        Assert.Equal((HttpStatusCode.OK, "<p>release v1</p>"), await world.Client.SiteTextAsync("pr-12--blog"));
+        Assert.Equal(["preview", "production"],
+            (await DeploymentsAsync(world)).Select(d => d.GetProperty("git").GetProperty("target").GetString()!).Order(StringComparer.Ordinal));
+    }
+
+    // covers: AC-9 (the folder changed while the pull request was closed)
+    [Theory]
+    [InlineData("pull_requests")]
+    [InlineData("all")]
+    public async Task A_pull_request_reopened_after_the_folder_changed_shows_the_new_folder(string previews)
+    {
+        await using var world = await StartAsync(new { repository = Repo, production_branch = "main", folder = "site", previews });
+        var head = GitHubStub.NewCommit();
+        world.Repository.Branches["topic"] = head;
+        world.Repository.Archives[head] = Source(head, "whole site");
+        var at = DateTimeOffset.UtcNow.AddMinutes(-5);
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "opened", 12, "topic", head, at));
+        await RunAsync(world);
+        await RunAsync(world);
+        Assert.Equal((HttpStatusCode.OK, "<p>whole site</p>"), await world.Client.SiteTextAsync("pr-12--blog"));
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "closed", 12, "topic", head, at.AddSeconds(1)));
+        await RunAsync(world);
+
+        await LinkAsync(world, new { repository = Repo, production_branch = "main", folder = "site/about", previews });
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "reopened", 12, "topic", head, at.AddSeconds(2)));
+        await RunAsync(world);
+        await RunAsync(world);
+
+        Assert.Equal((HttpStatusCode.OK, "<p>about</p>"), await world.Client.SiteTextAsync("pr-12--blog"));
+        Assert.Equal(2, (await DeploymentsAsync(world)).Length);
+    }
+
     // covers: AC-9 (reopening while GitHub cannot say what the head is)
     [Fact]
     public async Task A_reopened_pull_request_whose_head_cannot_be_read_records_no_failure_for_a_deployed_commit()

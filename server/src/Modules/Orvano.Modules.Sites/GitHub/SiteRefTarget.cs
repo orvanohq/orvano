@@ -282,8 +282,8 @@ internal sealed class PullRequestJob(
 
     /// <summary>
     /// Whether an opening pull request queues a deploy of its head (AC-9): always when previews are only for pull requests
-    /// (the job ends when the head is deployed already), else only when the linked repository has no deployment of the
-    /// head branch at all, since every push deployed by itself.
+    /// (the job ends when the head is deployed already), else only when the linked repository has no preview of the head
+    /// branch made since the link last changed (its production branch or folder may have), since every push deployed by itself.
     /// </summary>
     private static async Task<bool> NeedsDeployAsync(NpgsqlConnection connection, NpgsqlTransaction raw, SiteRow site, SiteLinkRow link, SitePullRequestEvent e,
         CancellationToken cancellationToken)
@@ -294,8 +294,9 @@ internal sealed class PullRequestJob(
         }
 
         await using var command = SitesSql.Command(
-            "SELECT EXISTS (SELECT 1 FROM sites.deployments WHERE site_id = $1 AND git_branch = $2 AND git_repository_id = $3)", connection, raw,
-            SitesSql.Uuid(site.Id.Value), SitesSql.Text(e.HeadBranch), SitesSql.Long(link.RepositoryId));
+            "SELECT EXISTS (SELECT 1 FROM sites.deployments WHERE site_id = $1 AND git_branch = $2 AND git_repository_id = $3 "
+            + "AND git_target = 'preview' AND created_at >= $4)", connection, raw,
+            SitesSql.Uuid(site.Id.Value), SitesSql.Text(e.HeadBranch), SitesSql.Long(link.RepositoryId), SitesSql.Time(link.UpdatedAt));
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not true;
     }
 }
