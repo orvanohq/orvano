@@ -199,8 +199,9 @@ internal static class ServerBackups
         string[] command = ["backup", "create", "--kind", "manual"];
         var running = await stack.OrvanoRunningAsync(cancellationToken).ConfigureAwait(false);
 
-        // Stopped: a one off container that starts postgres first, as the backup reads the database.
-        var arguments = running ? stack.ExecArguments(command) : stack.RunArguments(command, null, withDependencies: true);
+        // A container of its own, which reads .env as it is now: the running orvano keeps the settings it started with, and
+        // takes no exec while it restarts. With orvano stopped it starts postgres first, as the backup reads the database.
+        var arguments = stack.RunArguments(command, null, withDependencies: !running);
         if (context.DryRun)
         {
             PrintPlan(context, session, null, [arguments],
@@ -252,9 +253,8 @@ internal static class ServerBackups
     private static async Task<IReadOnlyList<BackupEntry>> ListBackupsAsync(Session session, string? source, CancellationToken cancellationToken)
     {
         var stack = session.Stack;
-        var running = await stack.OrvanoRunningAsync(cancellationToken).ConfigureAwait(false);
         string[] command = ["backup", "list", .. source is null ? [] : SourceArgument];
-        var arguments = running && source is null ? stack.ExecArguments(command) : stack.RunArguments(command, source, withDependencies: false);
+        var arguments = stack.RunArguments(command, source, withDependencies: false);
         var outcome = await stack.RunBackupCommandAsync(arguments, stage => Progress(session.Context, stage), cancellationToken).ConfigureAwait(false);
         var listed = Expect(session, outcome, ServerJsonContext.Default.BackupListed, "The backup list command");
         return [.. (listed.Backups ?? []).Where(b => BackupLines.IsBackupId(b?.Id)).Select(b => b with
@@ -347,9 +347,8 @@ internal static class ServerBackups
         }
 
         // 2. Verify it (AC-14), which changes nothing.
-        var running = await stack.OrvanoRunningAsync(cancellationToken).ConfigureAwait(false);
         string[] verify = ["backup", "verify", id, .. sourceArguments];
-        var verifyArguments = running && source is null ? stack.ExecArguments(verify) : stack.RunArguments(verify, source, withDependencies: false);
+        var verifyArguments = stack.RunArguments(verify, source, withDependencies: false);
         var verifyOutcome = await stack.RunBackupCommandAsync(verifyArguments, stage => Progress(context, stage), cancellationToken).ConfigureAwait(false);
         var verified = Expect(session, verifyOutcome, ServerJsonContext.Default.BackupVerified, "The backup verify command");
 

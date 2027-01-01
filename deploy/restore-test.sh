@@ -13,8 +13,8 @@
 # backup, and the test checks through Caddy: A's admin signs in, the rows read back with A's API key, the file
 # downloads with equal bytes, the site answers, the function answers after its image rebuild (polling up to 5 minutes
 # through 503 function.rebuilding), the secret is there (never its value), and instance.restored is in the audit log.
-# Last, B restores A's S3 backup from the bucket; B is claimed by then, so a safety backup is taken first, and
-# `orvano server backups` lists both.
+# Last, B's .env is pointed at the bucket with no restart, and B restores A's S3 backup from there; B is claimed by
+# then, so a safety backup is taken first, and `orvano server backups` lists both.
 #
 # Two ways to drive the server commands (ORVANO_RESTORE_TEST_MODE, default by the OS):
 #   cli     (Linux): the real `orvano server backup|backups|restore`, built from this checkout (or ORVANO_RESTORE_TEST_CLI),
@@ -22,7 +22,7 @@
 #           compose.yaml alone, so a `docker` shim first on its PATH renames the project to this test's and adds the
 #           test's override file after that compose.yaml; every argument list is otherwise the CLI's own.
 #   direct  (any OS, the default off Linux, where the CLI refuses to run): the same image commands through
-#           docker compose, in the CLI's order (exec `backup create`; `backup verify` in a one off container, postgres
+#           docker compose, in the CLI's order (`backup create`, `list` and `verify` in a one off container, postgres
 #           up, orvano stopped, `backup restore` in a one off container, the stack started).
 #
 # The S3 bucket is a Versity S3 gateway container (versity/versitygw, the repo's S3 test server, spec 0047): MinIO no
@@ -257,13 +257,19 @@ run_cli() { # stack, CLI arguments...: as root, with the shim first on PATH; std
 result_of() { jq -cR 'fromjson? | select(type == "object" and has("result")) | .result' "$1" | tail -n1; }
 error_of() { jq -cR 'fromjson? | select(type == "object" and has("error")) | .error' "$1" | tail -n1; }
 
+# An image command in a one off container of stack $1's orvano, beside the running one.
+one_off() { # stack, command...
+  local s=$1
+  shift
+  stack_compose "$s" run --rm --no-deps -T --entrypoint dotnet orvano Orvano.Host.dll "$@" --json >"$WORK/cmd.out" 2>"$WORK/cmd.err"
+}
+
 server_backup() { # stack. Prints the new backup's ID.
   if [[ "$MODE" == cli ]]; then
     run_cli "$1" server backup || fail "orvano server backup failed: $(cat "$WORK/cli.err")"
     jq -r .backup_id "$WORK/cli.out"
   else
-    stack_compose "$1" exec -T orvano dotnet Orvano.Host.dll backup create --json >"$WORK/cmd.out" 2>"$WORK/cmd.err" \
-      || fail "backup create failed: $(error_of "$WORK/cmd.out") $(tail -n 3 "$WORK/cmd.err")"
+    one_off "$1" backup create || fail "backup create failed: $(error_of "$WORK/cmd.out") $(tail -n 3 "$WORK/cmd.err")"
     result_of "$WORK/cmd.out" | jq -r .backup_id
   fi
 }
@@ -273,8 +279,7 @@ server_backups() { # stack. Prints the backups on the stack's target as a JSON a
     run_cli "$1" server backups || fail "orvano server backups failed: $(cat "$WORK/cli.err")"
     jq -c .backups "$WORK/cli.out"
   else
-    stack_compose "$1" exec -T orvano dotnet Orvano.Host.dll backup list --json >"$WORK/cmd.out" 2>"$WORK/cmd.err" \
-      || fail "backup list failed: $(error_of "$WORK/cmd.out") $(tail -n 3 "$WORK/cmd.err")"
+    one_off "$1" backup list || fail "backup list failed: $(error_of "$WORK/cmd.out") $(tail -n 3 "$WORK/cmd.err")"
     result_of "$WORK/cmd.out" | jq -c .backups
   fi
 }
@@ -300,15 +305,15 @@ server_restore() {
     mount=(--volume "$from:/restore-source:ro")
     source=(--source /restore-source)
   fi
-  one_off() { stack_compose "$s" run --rm --no-deps -T ${mount[@]+"${mount[@]}"} --entrypoint dotnet orvano Orvano.Host.dll "$@"; }
+  mounted() { stack_compose "$s" run --rm --no-deps -T ${mount[@]+"${mount[@]}"} --entrypoint dotnet orvano Orvano.Host.dll "$@"; }
   # As the CLI: verify first, which changes nothing, then postgres up, orvano stopped, the restore, the stack started.
-  if ! one_off backup verify "$id" ${source[@]+"${source[@]}"} --json >"$WORK/cmd.out" 2>"$WORK/cmd.err"; then
+  if ! mounted backup verify "$id" ${source[@]+"${source[@]}"} --json >"$WORK/cmd.out" 2>"$WORK/cmd.err"; then
     { error_of "$WORK/cmd.out"; tail -n 3 "$WORK/cmd.err"; } >"$WORK/restore.err"
     return 1
   fi
   stack_compose "$s" up --detach --wait postgres >/dev/null 2>&1 || fail "postgres did not start on stack $s"
   stack_compose "$s" stop orvano >/dev/null 2>&1 || fail "orvano did not stop on stack $s"
-  if ! one_off backup restore "$id" ${source[@]+"${source[@]}"} --json >"$WORK/cmd.out" 2>"$WORK/cmd.err"; then
+  if ! mounted backup restore "$id" ${source[@]+"${source[@]}"} --json >"$WORK/cmd.out" 2>"$WORK/cmd.err"; then
     { error_of "$WORK/cmd.out"; tail -n 3 "$WORK/cmd.err"; } >"$WORK/restore.err"
     return 1
   fi
@@ -577,8 +582,8 @@ sandbox_clean
 pass "stack A, its volumes and its function images are gone"
 
 # ---------------------------------------------------------------------------------------------------------------
-step "Stack B: a fresh server, new volumes and a new .env holding A's master key, backups to the bucket"
-make_stack b s3
+step "Stack B: a fresh server, new volumes and a new .env holding A's master key, backups to its own folder"
+make_stack b local
 stack_compose b up --wait --wait-timeout 300 >/dev/null 2>&1 || fail "stack B did not become healthy"
 wait_ready b
 [[ "$(api GET /v1/setup)" == 200 && "$(jq -r .claimed "$WORK/api.body")" == false ]] || fail "stack B is not a fresh, unclaimed instance: $(cat "$WORK/api.body")"
@@ -653,17 +658,21 @@ pass "the function answers after its image rebuild (${function_elapsed}ms; 503 f
 [[ "$(api GET '/v1/audit_events?action=instance.restored&limit=5' "${session_headers[@]}")" == 200 \
   && "$(jq -r '.data[0].action' "$WORK/api.body")" == instance.restored ]] || fail "instance.restored is not in the audit log: $(cat "$WORK/api.body")"
 pass "instance.restored is in the audit log"
-# B keeps its backups in the bucket, which does not hold the one from A's folder, so B must not offer it.
+# B's own backup folder does not hold the one from A's folder, so B must not offer it.
 [[ "$(api GET "/v1/backups/$backup_local" "${session_headers[@]}")" == 404 && "$(jq -r .code "$WORK/api.body")" == backup.not_found ]] \
   || fail "B shows $backup_local, whose files it does not have: $(cat "$WORK/api.body")"
 pass "B does not show $backup_local, whose files only A's folder holds"
 
 # ---------------------------------------------------------------------------------------------------------------
-step "orvano server backups on B lists A's S3 backup as one it can restore"
+step "orvano server backups on B lists A's S3 backup, with the bucket set in .env after B started"
+# No restart, as the docs ask on a fresh server: the running orvano still has its local folder.
+set_env b ORVANO_BACKUP_TARGET s3
+grep -qx 'Backups__Target=local' <<<"$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(stack_compose b ps --quiet orvano)")" \
+  || fail "stack B's orvano does not run with the local target"
 server_backups b >"$WORK/backups.json"
 [[ "$(jq -r --arg id "$backup_s3" '.[] | select(.id == $id) | .usable' "$WORK/backups.json")" == true ]] \
   || fail "B does not list $backup_s3 as usable: $(cat "$WORK/backups.json")"
-pass "$backup_s3 is listed and usable on B"
+pass "$backup_s3 is listed and usable on B, whose running orvano still uses its folder"
 
 step "orvano server restore from the bucket on B, now claimed, takes a safety backup first"
 safety="$(server_restore b "$backup_s3")" || fail "the restore from the bucket failed: $(cat "$WORK/restore.err")"

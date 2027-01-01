@@ -54,8 +54,6 @@ public sealed class ServerBackupCommandTests : IDisposable
 
     private static string Prefix(string dir) => $"compose --project-name orvano --project-directory {dir} --file {dir}/compose.yaml --env-file {dir}/.env";
 
-    private string Exec(string command) => $"{Prefix(Dir)} exec -T orvano dotnet Orvano.Host.dll {command}";
-
     private string RunNoDeps(string command, string? source = null) =>
         $"{Prefix(Dir)} run --rm --no-deps -T {(source is null ? "" : $"--volume {source}:/restore-source:ro ")}--entrypoint dotnet orvano Orvano.Host.dll {command}";
 
@@ -113,7 +111,7 @@ public sealed class ServerBackupCommandTests : IDisposable
     // ---- orvano server backup --------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task Backup_runs_create_in_the_running_orvano_and_makes_the_folder()
+    public async Task Backup_of_a_running_orvano_runs_create_beside_it_and_makes_the_folder()
     {
         _cli.Docker.Containers = _cli.Docker.Running = true;
         _cli.Docker.On("backup create", 0, $$$"""
@@ -128,8 +126,9 @@ public sealed class ServerBackupCommandTests : IDisposable
         Assert.Equal(Newest, (string?)_cli.OutJson["backup_id"]);
         Assert.Equal("succeeded", (string?)_cli.OutJson["status"]);
         Assert.Equal(123, (long)_cli.OutJson["total_bytes"]!);
-        Assert.Contains(Exec("backup create --kind manual"), Lines);
-        Assert.DoesNotContain(Lines, line => line.Contains(" run ", StringComparison.Ordinal));
+        // A container of its own reads .env as it is now; nothing else starts and the running one is left alone.
+        Assert.Contains(RunNoDeps("backup create --kind manual"), Lines);
+        Assert.DoesNotContain(Lines, line => line.Contains(" exec ", StringComparison.Ordinal) || line.Contains(" stop ", StringComparison.Ordinal) || line.Contains(" up ", StringComparison.Ordinal));
 
         // The folder, 0700, given to the image's user through chown (an argument list), with the scrubbed environment.
         Assert.True(Directory.Exists(BackupPath));
@@ -201,7 +200,7 @@ public sealed class ServerBackupCommandTests : IDisposable
 
         Assert.Equal(0, code);
         Assert.True((bool)_cli.OutJson["dry_run"]!);
-        Assert.Equal($"docker {Exec("backup create --kind manual")}", (string?)_cli.OutJson["commands"]![0]);
+        Assert.Equal($"docker {RunNoDeps("backup create --kind manual")}", (string?)_cli.OutJson["commands"]![0]);
         Assert.DoesNotContain(Lines, line => line.Contains("Orvano.Host.dll", StringComparison.Ordinal));
         Assert.DoesNotContain(_cli.Docker.Runs, r => r.File == "chown");
         Assert.False(Directory.Exists(BackupPath));
@@ -236,7 +235,7 @@ public sealed class ServerBackupCommandTests : IDisposable
         var code = await RunAsync("server", "backups");
 
         Assert.Equal(0, code);
-        Assert.Contains(Exec("backup list"), Lines);
+        Assert.Contains(RunNoDeps("backup list"), Lines);
         var lines = _cli.Out.Split('\n');
         Assert.StartsWith("ID", lines[0], StringComparison.Ordinal);
         Assert.StartsWith(Newest, lines[1], StringComparison.Ordinal);
@@ -277,8 +276,8 @@ public sealed class ServerBackupCommandTests : IDisposable
         // The order of AC-16: list, verify, postgres up, stop orvano, the one off restore, then the stack up.
         var lines = Lines;
         int At(string line) => lines.IndexOf(line) is var i and >= 0 ? i : throw new InvalidOperationException($"No docker run {line}");
-        var list = At(Exec("backup list"));
-        var verify = At(Exec($"backup verify {Newest}"));
+        var list = At(RunNoDeps("backup list"));
+        var verify = At(RunNoDeps($"backup verify {Newest}"));
         var postgres = At($"{Prefix(Dir)} up --detach --wait postgres");
         var stop = At($"{Prefix(Dir)} stop orvano");
         var restore = At(RunNoDeps($"backup restore {Newest}"));
@@ -292,6 +291,38 @@ public sealed class ServerBackupCommandTests : IDisposable
         Assert.Contains($"Safety backup: {Safety}", _cli.Out, StringComparison.Ordinal);
         Assert.Contains("Orvano is running at https://orvano.example.com/console/", _cli.Out, StringComparison.Ordinal);
         AssertNoSecretLeaked();
+    }
+
+    /// <summary>
+    /// The bucket (and the master key) put into .env after orvano started, as the recovery onto a new server asks: the
+    /// running container does not know them, and one in a restart loop refuses <c>exec</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("the running container's own settings")]
+    [InlineData("a restart loop")]
+    public async Task Every_backup_command_reads_env_as_it_is_now_and_needs_nothing_of_the_running_container(string why)
+    {
+        File.AppendAllText(Path.Combine(Dir, ".env"), "ORVANO_BACKUP_TARGET=s3\nORVANO_BACKUP_S3_BUCKET=offsite\n");
+        _cli.Docker.Containers = _cli.Docker.Running = true;
+        ScriptList();
+        ScriptVerify(Newest);
+        ScriptRestore(Newest, null);
+        _cli.Docker.On("backup create", 0, $$$"""{"result":{"backup_id":"{{{Newest}}}","status":"succeeded","total_bytes":2048}}""" + "\n");
+        _cli.Docker.On(" exec -T orvano", _ => why == "a restart loop"
+            ? new ProcessResult(1, "", "Error response from daemon: Container c0ffee is restarting, wait until the container is running\n")
+            : new ProcessResult(0, """{"result":{"backups":[]}}""" + "\n", ""));
+
+        Assert.True(await RunAsync("server", "restore", "--yes", "--json") == 0, _cli.Error);
+        Assert.Contains(RunNoDeps("backup list"), Lines);
+        Assert.Contains(RunNoDeps($"backup verify {Newest}"), Lines);
+
+        Assert.True(await RunAsync("server", "backups", "--json") == 0, _cli.Error);
+        Assert.Equal("s3://offsite/", (string?)_cli.OutJson["location"]);
+        Assert.Equal(3, _cli.OutJson["backups"]!.AsArray().Count);
+
+        Assert.True(await RunAsync("server", "backup", "--json") == 0, _cli.Error);
+        Assert.Equal(Newest, (string?)_cli.OutJson["backup_id"]);
+        Assert.DoesNotContain(Lines, line => line.Contains(" exec ", StringComparison.Ordinal));
     }
 
     [Fact]
