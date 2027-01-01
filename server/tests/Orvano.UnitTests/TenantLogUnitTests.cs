@@ -371,6 +371,39 @@ public sealed class TenantLogUnitTests
         Assert.Contains("3 entries while this server's log buffer was full", notice.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(62)] // the same day, when the day notices' hour is over
+    [InlineData(13 * 60)] // the next day, when the project's counters are forgotten
+    public void A_notice_the_full_buffer_refuses_keeps_its_time_and_goes_in_at_the_next_room(int minutes) // covers: AC-9
+    {
+        var options = Options.Create(new LogsOptions { Buffer = new LogBufferOptions { Capacity = 2 }, Limits = new LogLimitsOptions { PerDay = 1 } });
+        var clock = new Clock(Now);
+        using var meters = new Meters();
+        var buffer = new TenantLogBuffer(options, new ProjectLogLimits(options), new LogsMetrics(meters), clock);
+        var past = ProjectId.New();
+        TenantLogEntry Api() => TenantLogEntry.Request(past, clock.Now, RequestId.New(), "GET", "/r", "r.get", 200, 1, null, ActorType.Account, Guid.NewGuid());
+
+        // Past its day cap, the project hears of it once, and the next minute's loss waits for the hour.
+        buffer.Write(Api());
+        buffer.Write(Api());
+        clock.Now = Now.AddMinutes(1);
+        buffer.OfferNotices();
+        buffer.Write(Api());
+        clock.Now = Now.AddMinutes(2);
+        buffer.OfferNotices();
+        Assert.Equal(2, buffer.Depth);
+
+        // The notice is due but the buffer is still full, so it is put back; with room it goes in with its own time.
+        clock.Now = Now.AddMinutes(minutes);
+        buffer.OfferNotices();
+        Assert.True(buffer.Reader.TryRead(out _));
+        Assert.True(buffer.Reader.TryRead(out _));
+        buffer.OfferNotices();
+        Assert.True(buffer.Reader.TryRead(out var notice));
+        Assert.Equal(TenantLogService.Logs, notice!.Service);
+        Assert.Equal(new DateTimeOffset(2026, 12, 12, 12, 2, 0, TimeSpan.Zero), notice.At);
+    }
+
     [Fact]
     public void A_cursor_reads_back_for_its_project_and_caller_only() // covers: AC-6
     {

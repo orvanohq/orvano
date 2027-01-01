@@ -142,13 +142,13 @@ internal sealed class ProjectLogLimits(IOptions<LogsOptions> options)
     }
 
     /// <summary>Puts a notice's counts back when the buffer could not take it, so the next one names them.</summary>
-    public void Restore(ProjectId projectId, TenantLogDrops drops)
+    public void Restore(ProjectId projectId, TenantLogDrops drops, DateTimeOffset at)
     {
         ArgumentNullException.ThrowIfNull(drops);
         var window = _projects.GetOrAdd(projectId, _ => new ProjectWindow());
         lock (window)
         {
-            window.Pending.Add(drops);
+            window.Restore(drops, at);
         }
     }
 
@@ -211,6 +211,17 @@ internal sealed class ProjectLogLimits(IOptions<LogsOptions> options)
 
         /// <summary>When the latest closed window with drops ended: the notice's time.</summary>
         public DateTimeOffset PendingAt { get; private set; }
+
+        /// <summary>Takes back a notice nobody got: its counts, its time, and its place in the day notices' hour.</summary>
+        public void Restore(TenantLogDrops drops, DateTimeOffset at)
+        {
+            Pending.Add(drops);
+            PendingAt = at > PendingAt ? at : PendingAt;
+            if (drops.Day > 0)
+            {
+                LastDayNotice = null;
+            }
+        }
 
         public void Roll(DateTimeOffset now)
         {
