@@ -266,6 +266,52 @@ public sealed class PlatformEndpointsTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
+    public async Task Two_changes_of_one_platform_at_once_take_turns_and_a_delete_records_what_it_removed()
+    {
+        var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Acme", Cancel);
+        var id = (await client.CreatePlatformAsync(admin, project, "web", "https://old.example.com", Cancel, "Old")).GetProperty("id").GetString()!;
+        HttpRequestMessage Change(HttpMethod method, object? body = null) => InProject(method, $"/v1/platforms/{id}", admin, project, body);
+
+        // Sends both while the row is held, the second only once the first waits, so both started before either could write.
+        async Task<HttpResponseMessage[]> AtOnceAsync(HttpRequestMessage first, HttpRequestMessage second)
+        {
+            await using var holder = new Npgsql.NpgsqlConnection(owner);
+            await holder.OpenAsync(Cancel);
+            await using var held = await holder.BeginTransactionAsync(Cancel);
+            await using (var take = new Npgsql.NpgsqlCommand("SELECT id FROM projects.platforms FOR UPDATE", holder, held))
+            {
+                await take.ExecuteNonQueryAsync(Cancel);
+            }
+
+            Task Waiting(long count) => PipelineTestHost.WaitUntilAsync(
+                async () => await ScalarAsync<long>(postgres.SuperuserFor(owner),
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() AND query LIKE '%projects.platforms%'", Cancel) == count,
+                TimeSpan.FromSeconds(10), $"{count} changes to wait on the platform");
+            var one = client.SendAsync(first, Cancel);
+            await Waiting(1);
+            var two = client.SendAsync(second, Cancel);
+            await Waiting(2);
+            await held.CommitAsync(Cancel);
+            return await Task.WhenAll(one, two);
+        }
+
+        var renamed = await AtOnceAsync(Change(HttpMethod.Patch, new { name = "New" }), Change(HttpMethod.Patch, new { identifier = "https://new.example.com" }));
+        Assert.Equal("https://old.example.com", (await JsonAsync(renamed[0], HttpStatusCode.OK, Cancel)).GetProperty("identifier").GetString());
+        var second = await JsonAsync(renamed[1], HttpStatusCode.OK, Cancel);
+        Assert.Equal(("New", "https://new.example.com"), (second.GetProperty("name").GetString(), second.GetProperty("identifier").GetString()));
+        Assert.Equal(["New https://old.example.com", "New https://new.example.com"], await ColumnAsync(owner,
+            "SELECT (payload->>'name') || ' ' || (payload->>'identifier') FROM core.outbox_events WHERE type = 'platform.updated' ORDER BY seq", Cancel));
+
+        var removed = await AtOnceAsync(Change(HttpMethod.Patch, new { identifier = "https://last.example.com" }), Change(HttpMethod.Delete));
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.NoContent], removed.Select(r => r.StatusCode));
+        Assert.Equal(["https://last.example.com"], await ColumnAsync(owner, "SELECT payload->>'identifier' FROM core.outbox_events WHERE type = 'platform.deleted'", Cancel));
+        Assert.Equal(["https://last.example.com"], await ColumnAsync(owner, "SELECT diff->'before'->>'identifier' FROM core.audit_events WHERE action = 'platform.deleted'", Cancel));
+    }
+
+    [Fact]
     public async Task A_platform_of_one_project_is_not_found_under_another_projects_header()
     {
         var (host, owner, admin) = await StartAsync(postgres, Cancel);

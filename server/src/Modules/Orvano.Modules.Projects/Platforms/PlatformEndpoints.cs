@@ -271,7 +271,7 @@ internal static partial class PlatformEndpoints
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            var found = await db.Platforms.FirstOrDefaultAsync(p => p.Id == platformId, cancellationToken).ConfigureAwait(false);
+            var found = await LockAsync(db, platformId, cancellationToken).ConfigureAwait(false);
             if (found is null)
             {
                 return NotFound(platformId);
@@ -337,7 +337,7 @@ internal static partial class PlatformEndpoints
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            var platform = await db.Platforms.FirstOrDefaultAsync(p => p.Id == platformId, cancellationToken).ConfigureAwait(false);
+            var platform = await LockAsync(db, platformId, cancellationToken).ConfigureAwait(false);
             if (platform is null)
             {
                 return NotFound(platformId);
@@ -364,6 +364,10 @@ internal static partial class PlatformEndpoints
 
         return ApiResults.NoContent();
     }
+
+    /// <summary>Reads the platform under its row lock: changes of one platform take turns, so each answers and records what is stored.</summary>
+    private static Task<Platform?> LockAsync(ProjectsDbContext db, PlatformId platformId, CancellationToken cancellationToken) =>
+        db.Platforms.FromSql($"SELECT * FROM projects.platforms WHERE id = {platformId.Value} FOR NO KEY UPDATE").SingleOrDefaultAsync(cancellationToken);
 
     private static ProblemResult NotFound(PlatformId platformId) =>
         ProjectsErrors.PlatformNotFound.Problem($"The project has no platform with the ID {platformId}.");
