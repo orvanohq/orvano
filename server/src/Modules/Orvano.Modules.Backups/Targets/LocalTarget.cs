@@ -173,7 +173,7 @@ internal sealed class LocalTarget(string root) : IBackupTarget
 
     private sealed class Writer(LocalTarget target, string folder) : IBackupWriter
     {
-        public Task<ITargetFile> CreateFileAsync(string fileName, CancellationToken cancellationToken)
+        public Task<ITargetFile> CreateFileAsync(string fileName, long expected, CancellationToken cancellationToken)
         {
             var path = Path.Combine(folder, CheckedName(fileName));
             try
@@ -201,7 +201,7 @@ internal sealed class LocalTarget(string root) : IBackupTarget
 
         public async Task WriteManifestAsync(byte[] manifest, CancellationToken cancellationToken)
         {
-            var file = await CreateFileAsync(BackupManifest.FileName, cancellationToken).ConfigureAwait(false);
+            var file = await CreateFileAsync(BackupManifest.FileName, manifest.Length, cancellationToken).ConfigureAwait(false);
             await using (file.ConfigureAwait(false))
             {
                 await file.Stream.WriteAsync(manifest, cancellationToken).ConfigureAwait(false);

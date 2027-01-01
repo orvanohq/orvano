@@ -55,6 +55,8 @@ ORVANO_BACKUP_S3_SECRET_ACCESS_KEY=...
 
 Leave the endpoint empty for AWS itself, which then needs the region. `ORVANO_BACKUP_S3_PREFIX` puts the backups under a folder of the bucket (empty, or ending in `/`). The access key needs to list, read, write and delete objects in that bucket. Orvano writes each backup's files under `<prefix><backup id>/`, and the manifest last, so a backup with no manifest is one that did not finish.
 
+Orvano uploads each file in parts and keeps one part in memory: 16 MiB, or more when the database or a folder is larger than 125 GiB (about 130 MiB at 1 TiB).
+
 The setup check's database row says whether the last backup worked, and the Instance settings page shows where backups go.
 
 ## See and make backups

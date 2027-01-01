@@ -11,14 +11,12 @@ namespace Orvano.Modules.Backups.Targets;
 
 /// <summary>
 /// The S3 target (spec 0092, AC-4): the prefix <c>&lt;Backups:S3:Prefix&gt;&lt;bkp_id&gt;/</c> in the backups' own bucket,
-/// each file a multipart upload in 16 MiB parts, the manifest a single <c>PUT</c> written last. A failed run aborts its open
+/// each file a multipart upload in the parts of a <see cref="PartPlan"/>, the manifest a single <c>PUT</c> written last. A failed run aborts its open
 /// upload and deletes what it wrote. Errors become <see cref="BackupTargetException"/> with the store's status and code
 /// only; no credential, key or message of the store is logged or answered.
 /// </summary>
 internal sealed class S3Target : IBackupTarget, IDisposable
 {
-    public const int PartSize = 16 * 1024 * 1024;
-
     private readonly AmazonS3Client _client;
     private readonly string _bucket;
     private readonly string _prefix;
@@ -54,6 +52,9 @@ internal sealed class S3Target : IBackupTarget, IDisposable
     }
 
     public string Name => BackupsOptions.S3Target;
+
+    /// <summary>Chooses a file's parts from its expected size. Tests use smaller ones.</summary>
+    internal Func<long, PartPlan> Plan { get; set; } = PartPlan.For;
 
     public Task<IBackupWriter> BeginAsync(BackupId id, CancellationToken cancellationToken) =>
         Task.FromResult<IBackupWriter>(new Writer(this, id));
@@ -210,7 +211,7 @@ internal sealed class S3Target : IBackupTarget, IDisposable
     {
         private readonly List<UploadFile> _open = [];
 
-        public async Task<ITargetFile> CreateFileAsync(string fileName, CancellationToken cancellationToken)
+        public async Task<ITargetFile> CreateFileAsync(string fileName, long expected, CancellationToken cancellationToken)
         {
             var key = target.Key(id, fileName);
             var started = await CallAsync(t => target._client.InitiateMultipartUploadAsync(new InitiateMultipartUploadRequest
@@ -219,7 +220,7 @@ internal sealed class S3Target : IBackupTarget, IDisposable
                 Key = key,
                 ContentType = "application/octet-stream",
             }, t), cancellationToken).ConfigureAwait(false);
-            var file = new UploadFile(target, key, started.UploadId);
+            var file = new UploadFile(target, key, started.UploadId, target.Plan(expected));
             _open.Add(file);
             return file;
         }
@@ -246,10 +247,10 @@ internal sealed class S3Target : IBackupTarget, IDisposable
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    /// <summary>A multipart upload fed by a write stream that sends a part every 16 MiB.</summary>
-    private sealed class UploadFile(S3Target target, string key, string uploadId) : Stream, ITargetFile
+    /// <summary>A multipart upload fed by a write stream that sends a part each time its buffer, one part long, is full.</summary>
+    private sealed class UploadFile(S3Target target, string key, string uploadId, PartPlan plan) : Stream, ITargetFile
     {
-        private readonly byte[] _buffer = new byte[PartSize];
+        private byte[] _buffer = new byte[plan.SizeOf(1)];
         private readonly List<PartETag> _parts = [];
         private int _filled;
         private bool _done;
@@ -270,6 +271,7 @@ internal sealed class S3Target : IBackupTarget, IDisposable
 
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
+            ObjectDisposedException.ThrowIf(_done, this);
             while (!buffer.IsEmpty)
             {
                 var take = Math.Min(buffer.Length, _buffer.Length - _filled);
@@ -301,6 +303,7 @@ internal sealed class S3Target : IBackupTarget, IDisposable
                 PartETags = _parts,
             }, t), cancellationToken).ConfigureAwait(false);
             _done = true;
+            _buffer = [];
         }
 
         public async Task AbortAsync(CancellationToken cancellationToken)
@@ -311,6 +314,7 @@ internal sealed class S3Target : IBackupTarget, IDisposable
             }
 
             _done = true;
+            _buffer = [];
             try
             {
                 await target._client.AbortMultipartUploadAsync(target._bucket, key, uploadId, cancellationToken).ConfigureAwait(false);
@@ -349,6 +353,12 @@ internal sealed class S3Target : IBackupTarget, IDisposable
             }, t), cancellationToken).ConfigureAwait(false);
             _parts.Add(new PartETag(number, response.ETag));
             _filled = 0;
+            if (plan.SizeOf(number + 1) is var next && next != _buffer.Length)
+            {
+                // Let go of the old buffer first, so the two are not both needed.
+                _buffer = [];
+                _buffer = new byte[next];
+            }
         }
     }
 

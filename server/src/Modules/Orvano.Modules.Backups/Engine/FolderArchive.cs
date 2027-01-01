@@ -12,52 +12,52 @@ namespace Orvano.Modules.Backups.Engine;
 /// </summary>
 internal static class FolderArchive
 {
-    /// <summary>Whether the folder holds anything to archive.</summary>
-    public static bool HasContent(IBackedUpRoot root)
+    /// <summary>The most a tar entry adds to its file's bytes: two headers, the PAX records of a long name and the padding.</summary>
+    private const long EntryBytes = 4096;
+
+    /// <summary>
+    /// About how large the archive gets, or null when the folder holds nothing to archive: startup makes empty folders
+    /// (<c>projects/</c>), which are not worth one. What is gone while it looks counts as nothing.
+    /// </summary>
+    public static long? Measure(IBackedUpRoot root, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(root);
-        if (!Directory.Exists(root.Path))
-        {
-            return false;
-        }
-
-        // At least one regular file outside the excluded folders, found without following a link: startup makes
-        // empty folders (projects/), which are not worth an archive.
-        var pending = new Stack<DirectoryInfo>();
-        foreach (var entry in new DirectoryInfo(root.Path).EnumerateFileSystemInfos())
-        {
-            if (root.Excluded.Contains(entry.Name, StringComparer.Ordinal) || entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
-            {
-                continue;
-            }
-
-            if (entry is FileInfo)
-            {
-                return true;
-            }
-
-            pending.Push((DirectoryInfo)entry);
-        }
-
+        long bytes = 0;
+        var files = false;
+        var top = new DirectoryInfo(root.Path);
+        var pending = new Stack<DirectoryInfo>([top]);
         while (pending.TryPop(out var folder))
         {
-            foreach (var entry in folder.EnumerateFileSystemInfos())
+            cancellationToken.ThrowIfCancellationRequested();
+            try
             {
-                if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                foreach (var entry in folder.EnumerateFileSystemInfos())
                 {
-                    continue;
-                }
+                    if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                        || (ReferenceEquals(folder, top) && root.Excluded.Contains(entry.Name, StringComparer.Ordinal)))
+                    {
+                        continue;
+                    }
 
-                if (entry is FileInfo)
-                {
-                    return true;
+                    bytes += EntryBytes;
+                    if (entry is FileInfo file)
+                    {
+                        files = true;
+                        bytes += file.Exists ? file.Length : 0;
+                    }
+                    else
+                    {
+                        pending.Push((DirectoryInfo)entry);
+                    }
                 }
-
-                pending.Push((DirectoryInfo)entry);
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // Deleted meanwhile.
             }
         }
 
-        return false;
+        return files ? bytes : null;
     }
 
     /// <summary>Writes the archive into <paramref name="output"/> (left open) and answers how many files were skipped.</summary>
