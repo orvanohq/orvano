@@ -76,6 +76,9 @@ internal sealed class DomainDns : IDomainDns, IDisposable
     private readonly SiteDomainDnsOptions _options;
     private LookupClient? _fixedClient;
 
+    /// <summary>The lookup of a resolver given by name, a seam for the tests.</summary>
+    internal Func<string, CancellationToken, Task<IPAddress[]>> Lookup { get; init; } = Dns.GetHostAddressesAsync;
+
     public DomainDns(IOptions<SitesOptions> options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -255,10 +258,11 @@ internal sealed class DomainDns : IDomainDns, IDisposable
             }
 
             // Only the operator's resolver name is ever looked up here; never a tenant's name.
+            // On Linux a lookup that has started does not look at its token, so the wait does.
             named = true;
             try
             {
-                foreach (var resolved in await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false))
+                foreach (var resolved in await Lookup(host, cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false))
                 {
                     servers.Add(new NameServer(resolved, port));
                 }
