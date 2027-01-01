@@ -27,15 +27,15 @@ internal sealed class EgressProxy(
     private static readonly TimeSpan FirstAcceptWait = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan MaxAcceptWait = TimeSpan.FromSeconds(5);
 
-    // How long a client may go on sending a body that was answered before its end, so that it reads the answer.
-    private static readonly TimeSpan LingerTimeout = TimeSpan.FromSeconds(10);
-
     private readonly byte[] _sourceKey = SandboxSource.DeriveKey(options.Value.Token!);
     private readonly SemaphoreSlim _resolves = new(32, 32);
     private readonly ConcurrentDictionary<string, int> _perProject = new();
     private int _total;
     private DeniedRanges? _denied;
     private (IReadOnlyList<IPNetwork> Networks, DateTimeOffset At) _ownSubnets = ([], DateTimeOffset.MinValue);
+
+    /// <summary>How long a client may go on sending what was answered or refused before its end, so that it reads the answer.</summary>
+    internal TimeSpan LingerLimit { get; set; } = TimeSpan.FromSeconds(10);
 
     private EgressSettings Settings => options.Value.Egress;
 
@@ -92,6 +92,7 @@ internal sealed class EgressProxy(
         if (source is null)
         {
             await RefuseAsync(stream, 403, null, "the connection does not come from a sandbox container on this network");
+            TakeArrived(client);
             logger.EgressUnregistered(remote.ToString(), local.ToString());
             metrics.EgressDenied("not_registered");
             return;
@@ -103,7 +104,9 @@ internal sealed class EgressProxy(
         {
             if (projectCount > Settings.MaxTunnelsPerProject || all > Settings.MaxTunnels)
             {
+                // Past its share, so it is not held while its client sends: that would be a way around the limit.
                 await RefuseAsync(stream, 503, null, "too many egress connections");
+                TakeArrived(client);
                 metrics.EgressDenied("busy");
                 return;
             }
@@ -129,15 +132,18 @@ internal sealed class EgressProxy(
         if (head is null)
         {
             await RefuseAsync(stream, 400, null, "bad request");
+            await DrainAsync(Unread.ToTheEnd(stream, client, headTimeout), stopping);
             return;
         }
 
         var parsed = EgressRequest.Parse(head);
         if (parsed.Request is not { } request)
         {
-            await DenyAsync(stream, source, parsed.Refusal, "?", 0);
+            await DenyAsync(stream, source, parsed.Refusal, "?", 0, Unread.ToTheEnd(stream, client, headTimeout), stopping);
             return;
         }
+
+        var unread = Unread.Of(request, extra, stream, client);
 
         if (request.Host == Settings.ApiHost)
         {
@@ -147,21 +153,21 @@ internal sealed class EgressProxy(
 
         if (!Settings.PortList.Contains(request.Port))
         {
-            await DenyAsync(stream, source, EgressRefusal.PortNotAllowed, request.Host, request.Port);
+            await DenyAsync(stream, source, EgressRefusal.PortNotAllowed, request.Host, request.Port, unread, stopping);
             return;
         }
 
         var hosts = source.Kind == SandboxKind.Build ? Settings.BuildHostList : Settings.RunHostList;
         if (!HostPattern.Matches(hosts, request.Host))
         {
-            await DenyAsync(stream, source, EgressRefusal.HostNotAllowed, request.Host, request.Port);
+            await DenyAsync(stream, source, EgressRefusal.HostNotAllowed, request.Host, request.Port, unread, stopping);
             return;
         }
 
         var targets = await ResolveAsync(request.Host, stopping);
         if (targets.Count == 0 || targets.Any(Denied.IsDenied))
         {
-            await DenyAsync(stream, source, EgressRefusal.AddressNotAllowed, request.Host, request.Port);
+            await DenyAsync(stream, source, EgressRefusal.AddressNotAllowed, request.Host, request.Port, unread, stopping);
             return;
         }
 
@@ -169,6 +175,7 @@ internal sealed class EgressProxy(
         if (upstream is null)
         {
             await RefuseAsync(stream, 502, null, "the destination did not answer");
+            await DrainAsync(unread, stopping);
             return;
         }
 
@@ -205,15 +212,16 @@ internal sealed class EgressProxy(
     private async Task ServeApiAsync(NetworkStream stream, Socket client, AddressLease source, EgressRequest request, byte[] extra, CancellationToken stopping)
     {
         var upstreamUri = Settings.ApiUpstreamUri;
+        var unread = Unread.Of(request, extra, stream, client);
         if (source.Kind == SandboxKind.Build || upstreamUri is null)
         {
-            await DenyAsync(stream, source, EgressRefusal.HostNotAllowed, request.Host, request.Port);
+            await DenyAsync(stream, source, EgressRefusal.HostNotAllowed, request.Host, request.Port, unread, stopping);
             return;
         }
 
         if (request.Port != 80)
         {
-            await DenyAsync(stream, source, EgressRefusal.PortNotAllowed, request.Host, request.Port);
+            await DenyAsync(stream, source, EgressRefusal.PortNotAllowed, request.Host, request.Port, unread, stopping);
             return;
         }
 
@@ -254,32 +262,34 @@ internal sealed class EgressProxy(
         var (head, more) = await ReadHeadAsync(tunnel, headTimeout.Token);
         if (head is null || ApiRoute.AbsoluteForm(head) is not { } absolute)
         {
-            await DenyAsync(stream, source, EgressRefusal.BadRequest, request.Host, request.Port);
+            await DenyAsync(stream, source, EgressRefusal.BadRequest, request.Host, request.Port, Unread.ToTheEnd(tunnel, client, headTimeout), stopping);
             return;
         }
 
         var parsed = EgressRequest.Parse(absolute);
         if (parsed.Request is not { } inner)
         {
-            await DenyAsync(stream, source, parsed.Refusal, request.Host, request.Port);
+            await DenyAsync(stream, source, parsed.Refusal, request.Host, request.Port, Unread.ToTheEnd(tunnel, client, headTimeout), stopping);
             return;
         }
 
+        unread = Unread.Of(inner, more, tunnel, client);
+
         if (inner.IsConnect)
         {
-            await DenyAsync(stream, source, EgressRefusal.BadRequest, inner.Host, inner.Port);
+            await DenyAsync(stream, source, EgressRefusal.BadRequest, inner.Host, inner.Port, unread, stopping);
             return;
         }
 
         if (inner.Host != Settings.ApiHost)
         {
-            await DenyAsync(stream, source, EgressRefusal.HostNotAllowed, inner.Host, inner.Port);
+            await DenyAsync(stream, source, EgressRefusal.HostNotAllowed, inner.Host, inner.Port, unread, stopping);
             return;
         }
 
         if (inner.Port != 80)
         {
-            await DenyAsync(stream, source, EgressRefusal.PortNotAllowed, inner.Host, inner.Port);
+            await DenyAsync(stream, source, EgressRefusal.PortNotAllowed, inner.Host, inner.Port, unread, stopping);
             return;
         }
 
@@ -290,9 +300,10 @@ internal sealed class EgressProxy(
     private async Task ForwardApiAsync(Stream from, NetworkStream to, Socket client, AddressLease source, EgressRequest request, byte[] extra, Uri upstreamUri,
         CancellationToken stopping)
     {
+        var unread = Unread.Of(request, extra, from, client);
         if (!ApiRoute.IsAllowedPath(request.PathAndQuery))
         {
-            await DenyAsync(to, source, EgressRefusal.PathNotAllowed, request.Host, request.Port);
+            await DenyAsync(to, source, EgressRefusal.PathNotAllowed, request.Host, request.Port, unread, stopping);
             return;
         }
 
@@ -311,6 +322,7 @@ internal sealed class EgressProxy(
         if (upstream is null)
         {
             await RefuseAsync(to, 502, null, "the destination did not answer");
+            await DrainAsync(unread, stopping);
             return;
         }
 
@@ -329,7 +341,7 @@ internal sealed class EgressProxy(
     /// Sends a plain request's head and its body by its one <c>Content-Length</c>, and copies the answer back as it comes:
     /// a <c>100 Continue</c> the client waits for, and an answer that comes before the body's end, pass at once.
     /// </summary>
-    private static async Task ForwardPlainAsync(
+    private async Task ForwardPlainAsync(
         Stream from, Stream to, Socket client, NetworkStream up, byte[] head, long contentLength, byte[] extra, IdleWatch idle, CancellationToken ct)
     {
         await up.WriteAsync(head, ct);
@@ -338,7 +350,7 @@ internal sealed class EgressProxy(
         var body = SendBodyAsync(from, up, contentLength, extra, answer, idle, sending.Token);
         if (await Task.WhenAny(body, answer) == answer)
         {
-            sending.CancelAfter(LingerTimeout);
+            sending.CancelAfter(LingerLimit);
         }
 
         if (!await body && !answer.IsCompleted)
@@ -375,23 +387,26 @@ internal sealed class EgressProxy(
             }
         }
 
+        return await TakeAsync(new PrefixedStream(extra, from), length, SendAsync, idle, ct);
+    }
+
+    /// <summary>Reads <paramref name="length"/> bytes the client sends and hands them on. Answers whether all of them came.</summary>
+    private static async Task<bool> TakeAsync(Stream from, long length, Func<ReadOnlyMemory<byte>, Task> handOn, IdleWatch idle, CancellationToken ct)
+    {
         try
         {
-            var first = (int)Math.Min(extra.Length, length);
-            await SendAsync(extra.AsMemory(0, first));
-            var remaining = length - first;
             var buffer = new byte[81920];
-            while (remaining > 0)
+            while (length > 0)
             {
-                var n = await from.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), ct);
+                var n = await from.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, length)), ct);
                 if (n == 0)
                 {
                     return false;
                 }
 
                 idle.Touch();
-                await SendAsync(buffer.AsMemory(0, n));
-                remaining -= n;
+                await handOn(buffer.AsMemory(0, n));
+                length -= n;
             }
 
             return true;
@@ -402,7 +417,41 @@ internal sealed class EgressProxy(
         }
     }
 
-    private async Task DenyAsync(Stream stream, AddressLease source, EgressRefusal refusal, string host, int port)
+    /// <summary>
+    /// After a refusal: ends the answer, then reads and drops what the client still sends, as after an early answer, since
+    /// closing on it would cost it the refusal. The connection counts against its project's share until this ends.
+    /// </summary>
+    private async Task DrainAsync(Unread unread, CancellationToken stopping)
+    {
+        unread.Client.Shutdown(SocketShutdown.Send);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        lifetime.CancelAfter(LingerLimit);
+        var idle = new IdleWatch(Settings.IdleTimeout, lifetime);
+        await TakeAsync(unread.From, unread.Length, _ => Task.CompletedTask, idle, lifetime.Token);
+        idle.Stop();
+    }
+
+    /// <summary>Drops what has already come from a client that is let go at once, and waits for nothing.</summary>
+    private static void TakeArrived(Socket client)
+    {
+        try
+        {
+            client.Shutdown(SocketShutdown.Send);
+            var buffer = new byte[81920];
+            for (var i = 0; i < 16 && client.Available > 0; i++)
+            {
+                client.Receive(buffer);
+            }
+        }
+        catch (SocketException)
+        {
+            // The client went away.
+        }
+    }
+
+    /// <summary>Counts and logs a refusal, answers it, and lets the client finish what it sends.</summary>
+    private async Task DenyAsync(
+        Stream stream, AddressLease source, EgressRefusal refusal, string host, int port, Unread unread, CancellationToken stopping)
     {
         var reason = refusal switch
         {
@@ -415,13 +464,13 @@ internal sealed class EgressProxy(
 
         if (reason is null)
         {
-            await RefuseAsync(stream, 400, null, "bad request");
             metrics.EgressDenied("bad_request");
             logger.EgressMalformed(source.ProjectId);
+            await RefuseAsync(stream, 400, null, "bad request");
+            await DrainAsync(unread, stopping);
             return;
         }
 
-        await RefuseAsync(stream, 403, reason, $"egress denied: {reason}");
         metrics.EgressDenied(reason);
         logger.EgressDenied(source.ProjectId, host, port,
             refusal switch
@@ -430,6 +479,8 @@ internal sealed class EgressProxy(
                 EgressRefusal.UserInfo => "user_info",
                 _ => reason,
             });
+        await RefuseAsync(stream, 403, reason, $"egress denied: {reason}");
+        await DrainAsync(unread, stopping);
     }
 
     private static async Task RefuseAsync(Stream stream, int status, string? reason, string text)
@@ -644,6 +695,18 @@ internal sealed class EgressProxy(
         }
 
         return new IPAddress(bytes);
+    }
+
+    /// <summary>What a client may still send on a connection that was refused.</summary>
+    private readonly record struct Unread(Stream From, Socket Client, long Length)
+    {
+        /// <summary>The rest of a request: its body, or for a <c>CONNECT</c> whatever comes, which has no length.</summary>
+        public static Unread Of(EgressRequest request, byte[] extra, Stream from, Socket client) =>
+            new(new PrefixedStream(extra, from), client, request.IsConnect ? long.MaxValue : request.ContentLength);
+
+        /// <summary>All that comes after a head that says no length. A client that did not even send its head in time gets no more.</summary>
+        public static Unread ToTheEnd(Stream from, Socket client, CancellationTokenSource headTimeout) =>
+            new(from, client, headTimeout.IsCancellationRequested ? 0 : long.MaxValue);
     }
 
     /// <summary>Cancels a tunnel after <c>Egress:IdleTimeout</c> with no bytes either way.</summary>

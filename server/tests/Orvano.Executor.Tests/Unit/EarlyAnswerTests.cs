@@ -128,9 +128,9 @@ public sealed class EarlyAnswerTests
     private static string Head(int length, string more = "") =>
         $"POST http://orvano.internal/v1/files HTTP/1.1\r\nHost: orvano.internal\r\nContent-Length: {length}\r\n{more}\r\n";
 
-    private static async Task WriteAsync(NetworkStream stream, string text) => await stream.WriteAsync(Encoding.ASCII.GetBytes(text), Cancel);
+    internal static async Task WriteAsync(NetworkStream stream, string text) => await stream.WriteAsync(Encoding.ASCII.GetBytes(text), Cancel);
 
-    private static async Task<string> ReadHeadAsync(NetworkStream stream)
+    internal static async Task<string> ReadHeadAsync(NetworkStream stream)
     {
         var head = new StringBuilder();
         var one = new byte[1];
@@ -143,7 +143,7 @@ public sealed class EarlyAnswerTests
         return head.ToString();
     }
 
-    private static async Task<string> ReadAllAsync(NetworkStream stream)
+    internal static async Task<string> ReadAllAsync(NetworkStream stream)
     {
         using var all = new MemoryStream();
         await stream.CopyToAsync(all, Cancel).WaitAsync(TimeSpan.FromSeconds(5), Cancel);
@@ -151,14 +151,14 @@ public sealed class EarlyAnswerTests
     }
 
     /// <summary>The proxy on a loopback address that plays a project network, its API route leading to a server the test plays.</summary>
-    private sealed class Proxy : IAsyncDisposable
+    internal sealed class Proxy : IAsyncDisposable
     {
         private readonly Meters _meters = new();
         private readonly TcpListener _server = new(IPAddress.Loopback, 0);
         private readonly EgressProxy _proxy;
         private readonly int _port;
 
-        private Proxy()
+        private Proxy(Action<ExecutorSettings>? more, TimeSpan? linger)
         {
             _server.Start();
             using (var free = new TcpListener(IPAddress.Loopback, 0))
@@ -172,17 +172,20 @@ public sealed class EarlyAnswerTests
                 s.Sandbox.SubnetPool = "127.0.0.0/8";
                 s.Egress.Port = _port;
                 s.Egress.ApiUpstream = $"http://127.0.0.1:{((IPEndPoint)_server.LocalEndpoint).Port}";
+                more?.Invoke(s);
             });
             var addresses = new AddressMap();
             addresses.AddNetwork(IPAddress.Loopback, Project);
             addresses.Register(new AddressLease(Project, IPAddress.Loopback, SandboxKind.Run, "client"));
             var metrics = new ExecutorMetrics(_meters, new RunPool(options, new Naming(options), TimeProvider.System));
             _proxy = new EgressProxy(addresses, options, metrics, NullLogger<EgressProxy>.Instance);
+            _proxy.LingerLimit = linger ?? _proxy.LingerLimit;
         }
 
-        public static async Task<Proxy> StartAsync(Func<NetworkStream, Task> serve)
+        public static async Task<Proxy> StartAsync(
+            Func<NetworkStream, Task> serve, Action<ExecutorSettings>? more = null, TimeSpan? linger = null)
         {
-            var proxy = new Proxy();
+            var proxy = new Proxy(more, linger);
             await proxy._proxy.StartAsync(Cancel);
             _ = Task.Run(async () =>
             {
