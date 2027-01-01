@@ -43,7 +43,7 @@ Orvano asks GitHub whether the App is installed on the repository and remembers 
 
 ## What a push does
 
-GitHub sends each push to `<your public URL>/github/webhook`. Orvano checks its signature against the App's webhook secret, takes each delivery once, and answers quickly; the build runs in a job afterwards. For every function linked to the pushed branch it queues a deploy, unless the push changed nothing under the link's folder (then the function's logs say `skipped`). A forced push, or one GitHub sends without the list of changed files, always builds.
+GitHub sends each push to `<your public URL>/github/webhook`. Orvano checks its signature against the App's webhook secret, takes each delivery once, and answers quickly; the build runs in a job afterwards. For every function linked to the pushed branch it queues a deploy, unless the push changed nothing under the link's folder (then the function's logs say `skipped`). A forced push, or one in which GitHub lists no changed files for a commit that is not a merge, always builds.
 
 The job then:
 

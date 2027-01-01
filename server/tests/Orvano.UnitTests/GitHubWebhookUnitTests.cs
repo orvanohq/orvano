@@ -116,12 +116,33 @@ public sealed class GitHubWebhookUnitTests
     [InlineData("""[{"added":"fn/a.js"}]""")]
     [InlineData("""[{"added":[1]}]""")]
     [InlineData("""[{"added":[]}]""")]
+    [InlineData("""[{"added":["fn/a.js"]},{"added":[],"modified":[],"removed":[]}]""")]
+    [InlineData("""[{},{"modified":["fn/a.js"]}]""")]
+    [InlineData("""[{"added":["fn/a.js"]},{"message":"Merged the new assets","added":[]}]""")]
+    [InlineData("""[{"added":["fn/a.js"]},{"message":"Add assets\n\nMerge branch 'assets'","added":[]}]""")]
+    [InlineData("""[{"added":["fn/a.js"]},{"message":["Merge branch 'assets'"]}]""")]
+    [InlineData("""[{"message":"Merge branch 'assets'","added":[],"modified":[],"removed":[]}]""")]
     public void Paths_that_cannot_be_trusted_are_unknown(string commits) => Assert.Null(Read(PushJson(commits: commits)).Push!.ChangedPaths);
 
     [Theory]
     [InlineData(""", "forced": true""")]
     [InlineData(""", "created": true""")]
     public void A_forced_or_new_branch_has_unknown_paths(string extra) => Assert.Null(Read(PushJson(extra: extra)).Push!.ChangedPaths);
+
+    [Theory]
+    [InlineData("Merge pull request #7 from acme/api")]
+    [InlineData("Merge branch 'main' into feature")]
+    [InlineData("Merge branches 'a' and 'b'")]
+    [InlineData("Merge remote-tracking branch 'origin/main'")]
+    [InlineData("Merge commit '0a1b2c3'")]
+    [InlineData("Merge tag 'v1.0.0'")]
+    public void A_merge_that_names_no_path_leaves_the_paths_of_the_commits_it_brings(string message) =>
+        Assert.Equal(["fn/a.js"], Read(PushJson(commits: $$"""[{"added":["fn/a.js"]},{"message":"{{message}}","added":[],"modified":[],"removed":[]}]""")).Push!.ChangedPaths!);
+
+    [Fact]
+    public void Commits_that_each_name_a_path_give_their_union() =>
+        Assert.Equal(["a", "b", "c"], Read(PushJson(commits: """[{"added":["a"]},{"modified":["b"],"added":[]},{"removed":["c","a"]}]""")).Push!.ChangedPaths!
+            .Order(StringComparer.Ordinal));
 
     [Fact]
     public void Twenty_listed_commits_mean_unknown_paths()

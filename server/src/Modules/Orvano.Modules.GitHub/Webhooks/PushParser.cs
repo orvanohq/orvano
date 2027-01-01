@@ -65,6 +65,9 @@ internal static partial class PushParser
     /// <summary>A union of changed paths larger than this is treated as unknown.</summary>
     public const int MaxPaths = 20_000;
 
+    private static readonly string[] MergeMessages =
+        ["Merge pull request #", "Merge branch ", "Merge branches ", "Merge remote-tracking branch ", "Merge commit ", "Merge tag "];
+
     public static PushReading Read(JsonElement body, Guid deliveryId, DateTimeOffset receivedAt, TimeSpan maxAge)
     {
         if (body.ValueKind != JsonValueKind.Object)
@@ -119,8 +122,9 @@ internal static partial class PushParser
 
     /// <summary>
     /// The union of every commit's <c>added</c>, <c>modified</c> and <c>removed</c>, or null (unknown) when
-    /// <c>commits</c> is empty or missing, <c>forced</c> or <c>created</c> is true, 20 or more commits are listed, the
-    /// union is empty, or it passes <see cref="MaxPaths"/>.
+    /// <c>commits</c> is empty or missing, <c>forced</c> or <c>created</c> is true, 20 or more commits are listed, a
+    /// commit that is not a merge names no path (GitHub leaves the lists of a very large one empty), no commit names one,
+    /// or the union passes <see cref="MaxPaths"/>. What a merge brings is listed in the same push, commit by commit.
     /// </summary>
     public static IReadOnlySet<string>? ChangedPaths(JsonElement body)
     {
@@ -148,6 +152,7 @@ internal static partial class PushParser
                 return null;
             }
 
+            var named = false;
             foreach (var list in new[] { "added", "modified", "removed" })
             {
                 if (!commit.TryGetProperty(list, out var entries))
@@ -167,6 +172,7 @@ internal static partial class PushParser
                         return null;
                     }
 
+                    named = true;
                     paths.Add(entry.GetString()!);
                     if (paths.Count > MaxPaths)
                     {
@@ -174,10 +180,20 @@ internal static partial class PushParser
                     }
                 }
             }
+
+            if (!named && !IsMerge(commit))
+            {
+                return null;
+            }
         }
 
         return paths.Count == 0 ? null : paths;
     }
+
+    /// <summary>Whether the message starts as git or GitHub writes a merge commit's.</summary>
+    private static bool IsMerge(JsonElement commit) =>
+        commit.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
+            && MergeMessages.Any(start => message.GetString()!.StartsWith(start, StringComparison.Ordinal));
 
     private static bool TryPushedAt(JsonElement repository, out DateTimeOffset pushedAt)
     {
