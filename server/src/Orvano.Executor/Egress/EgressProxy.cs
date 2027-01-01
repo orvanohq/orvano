@@ -24,6 +24,8 @@ internal sealed class EgressProxy(
     private static readonly TimeSpan HeadTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ResolveTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan FirstAcceptWait = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan MaxAcceptWait = TimeSpan.FromSeconds(5);
 
     private readonly byte[] _sourceKey = SandboxSource.DeriveKey(options.Value.Token!);
     private readonly SemaphoreSlim _resolves = new(32, 32);
@@ -44,16 +46,26 @@ internal sealed class EgressProxy(
         listener.Bind(new IPEndPoint(IPAddress.Any, Settings.Port));
         listener.Listen(512);
         logger.EgressListening(Settings.Port);
+        var wait = FirstAcceptWait;
         while (!stoppingToken.IsCancellationRequested)
         {
             Socket client;
             try
             {
                 client = await listener.AcceptAsync(stoppingToken);
+                wait = FirstAcceptWait;
             }
             catch (OperationCanceledException)
             {
                 return;
+            }
+            catch (SocketException e)
+            {
+                // One failed accept (a peer that left, no file handle free) never ends the proxy.
+                logger.EgressAcceptFailed(e.SocketErrorCode.ToString(), wait.TotalMilliseconds);
+                await Task.Delay(wait, stoppingToken);
+                wait = wait * 2 > MaxAcceptWait ? MaxAcceptWait : wait * 2;
+                continue;
             }
 
             _ = Task.Run(() => ServeAsync(client, stoppingToken), CancellationToken.None);

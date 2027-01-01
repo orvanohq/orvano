@@ -64,7 +64,7 @@ internal sealed class StartupCleanup(DockerClient docker, Naming naming, ILogger
                 _done.TrySetResult();
                 return;
             }
-            catch (Exception e) when (e is DockerException or DockerUnavailableException)
+            catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 logger.CleanupRetry(e.Message);
                 await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
