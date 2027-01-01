@@ -15,7 +15,9 @@ internal sealed class PrometheusOptions
 }
 
 /// <summary>Checks <see cref="PrometheusOptions"/> against the main addresses; each error names its setting.</summary>
-internal sealed class PrometheusOptionsValidator(IReadOnlyList<int> mainPorts) : IValidateOptions<PrometheusOptions>
+/// <param name="mainPorts">The ports of the main addresses.</param>
+/// <param name="kestrelEndpoints">Whether <c>Kestrel:Endpoints</c> is set, which replaces every address, this one too.</param>
+internal sealed class PrometheusOptionsValidator(IReadOnlyList<int> mainPorts, bool kestrelEndpoints) : IValidateOptions<PrometheusOptions>
 {
     public ValidateOptionsResult Validate(string? name, PrometheusOptions options)
     {
@@ -23,6 +25,13 @@ internal sealed class PrometheusOptionsValidator(IReadOnlyList<int> mainPorts) :
         if (options.Port is < 1024 or > 65535)
         {
             return ValidateOptionsResult.Fail("The setting Telemetry:Prometheus:Port must be between 1024 and 65535.");
+        }
+
+        if (options.Enabled && kestrelEndpoints)
+        {
+            return ValidateOptionsResult.Fail(
+                "The setting Kestrel:Endpoints cannot be used while Telemetry:Prometheus:Enabled is true: its endpoints replace every other "
+                + "address, the metrics port's too. Set the main addresses with ASPNETCORE_URLS or ASPNETCORE_HTTP_PORTS instead.");
         }
 
         if (options.Enabled && mainPorts.Contains(options.Port))
