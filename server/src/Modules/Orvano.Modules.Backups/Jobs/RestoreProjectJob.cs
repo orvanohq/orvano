@@ -67,6 +67,13 @@ internal sealed partial class RestoreProjectJob(
             return;
         }
 
+        if (restore.BackupId is null)
+        {
+            // Its backup expired between the request and this job.
+            await FailAsync(restore, "download_failed", cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (!await StartAsync(restore, cancellationToken).ConfigureAwait(false))
         {
             return;

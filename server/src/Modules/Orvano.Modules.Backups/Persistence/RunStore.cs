@@ -256,19 +256,24 @@ internal static class RunStore
         return await ReadAsync(command, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Deletes failed rows that finished before <paramref name="before"/>; their files were removed when they failed.</summary>
-    public static async Task<int> DeleteFailedAsync(NpgsqlConnection connection, DateTimeOffset before, CancellationToken cancellationToken)
+    /// <summary>The IDs of the failed runs that finished before <paramref name="before"/>.</summary>
+    public static async Task<List<BackupId>> FailedBeforeAsync(NpgsqlConnection connection, DateTimeOffset before, CancellationToken cancellationToken)
     {
-        await using var command = new NpgsqlCommand("DELETE FROM backups.runs WHERE status = 'failed' AND coalesce(finished_at, created_at) < $1", connection);
+        await using var command = new NpgsqlCommand("SELECT id FROM backups.runs WHERE status = 'failed' AND coalesce(finished_at, created_at) < $1 ORDER BY id", connection);
         command.Parameters.Add(BackupsSql.Time(before));
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return await ReadIdsAsync(command, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The ID of every row, whatever its status.</summary>
     public static async Task<HashSet<BackupId>> AllIdsAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("SELECT id FROM backups.runs", connection);
-        var ids = new HashSet<BackupId>();
+        return [.. await ReadIdsAsync(command, cancellationToken).ConfigureAwait(false)];
+    }
+
+    private static async Task<List<BackupId>> ReadIdsAsync(NpgsqlCommand command, CancellationToken cancellationToken)
+    {
+        var ids = new List<BackupId>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -298,14 +303,7 @@ internal static class RunStore
     public static async Task<List<BackupId>> RunningIdsAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("SELECT id FROM backups.runs WHERE status = 'running'", connection);
-        var ids = new List<BackupId>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            ids.Add(BackupId.From(reader.GetGuid(0)));
-        }
-
-        return ids;
+        return await ReadIdsAsync(command, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Whether any backup run or project restore is queued or running, across the instance.</summary>

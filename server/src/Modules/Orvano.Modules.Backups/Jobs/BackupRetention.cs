@@ -46,8 +46,8 @@ internal sealed class BackupExpiry(NpgsqlDataSource database, IBackupTarget targ
 /// <summary>
 /// <c>backups.trim</c>, hourly at half past (spec 0092, AC-7). It holds the run lock, so it never deletes under a running
 /// backup or restore, and skips the hour when the lock is taken. It expires each succeeded backup past <c>expires_at</c>
-/// except the newest succeeded instance backup and any a queued restore names, then deletes failed rows older than the
-/// retention, folders or prefixes with no manifest and no row older than a day, and S3 multipart leftovers older than a
+/// except the newest succeeded instance backup and any a queued restore names, then deletes failed runs older than the
+/// retention (their files first; a row stays while its files cannot be deleted), folders or prefixes with no manifest and no row older than a day, and S3 multipart leftovers older than a
 /// day. Those three write no event (a named exception of spec 0092).
 /// </summary>
 internal sealed partial class TrimBackupsJob(
@@ -79,17 +79,31 @@ internal sealed partial class TrimBackupsJob(
     {
         var now = clock.GetUtcNow();
         List<BackupRun> expired;
+        List<BackupId> failed;
         HashSet<BackupId> known;
         await using (var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
         {
             expired = await RunStore.ExpiredAsync(connection, now, cancellationToken).ConfigureAwait(false);
-            await RunStore.DeleteFailedAsync(connection, now - TimeSpan.FromDays(options.Value.RetentionDays), cancellationToken).ConfigureAwait(false);
-            known = await RunStore.AllIdsAsync(connection, cancellationToken).ConfigureAwait(false);
+            failed = await RunStore.FailedBeforeAsync(connection, now - TimeSpan.FromDays(options.Value.RetentionDays), cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var run in expired)
         {
-            await expiry.ExpireAsync(run, cancellationToken).ConfigureAwait(false);
+            // A restore asked for since the list was read keeps its backup until it ended.
+            if (!await IsRestoringAsync(run.Id, cancellationToken).ConfigureAwait(false))
+            {
+                await expiry.ExpireAsync(run, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        foreach (var id in failed)
+        {
+            await DeleteFailedAsync(id, cancellationToken).ConfigureAwait(false);
+        }
+
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            known = await RunStore.AllIdsAsync(connection, cancellationToken).ConfigureAwait(false);
         }
 
         // A folder or prefix with no manifest and no row is a crash's leftover; one with a row belongs to a running or
@@ -105,6 +119,34 @@ internal sealed partial class TrimBackupsJob(
         await target.CleanLeftoversAsync(now - LeftoverAge, cancellationToken).ConfigureAwait(false);
         LogTrimmed(logger, expired.Count);
     }
+
+    private async Task<bool> IsRestoringAsync(BackupId id, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await RestoreStore.AnyOpenForAsync(connection, id, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A run may fail with files it could not delete, a manifest among them, which the leftover rule would never take.
+    private async Task DeleteFailedAsync(BackupId id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await target.DeleteAsync(id, cancellationToken).ConfigureAwait(false);
+        }
+        catch (BackupTargetException exception)
+        {
+            LogKept(logger, id, exception.Reason);
+            return;
+        }
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await RunStore.DeleteAsync(connection, transaction, id, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The files of the failed backup {BackupId} could not be deleted ({Reason}); the next trim tries again")]
+    private static partial void LogKept(ILogger logger, BackupId backupId, string reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "A backup or restore holds the run lock; the trim waits for the next hour")]
     private static partial void LogBusy(ILogger logger);
