@@ -57,7 +57,7 @@ internal sealed class DeployFile
     public string? Path { get; init; }
 
     /// <summary>Its content: text when encoding is utf8, else base64.</summary>
-    [Required]
+    [Required(AllowEmptyStrings = true)]
     public string? Content { get; init; }
 
     /// <summary>utf8 (the default) or base64.</summary>
