@@ -92,12 +92,12 @@ internal static partial class Validation
             ? maxAttempts
             : throw new ArgumentException("The MaxAttempts must be 1 to 10.", nameof(OrvanoServerOptions.MaxAttempts));
 
-    [GeneratedRegex("^prj_[0-9a-hjkmnp-tv-z]{26}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^prj_[0-9a-hjkmnp-tv-z]{26}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex ProjectPattern();
 
-    [GeneratedRegex("^ork_[0-9a-hjkmnp-tv-z]{48}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^ork_[0-9a-hjkmnp-tv-z]{48}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex ApiKeyPattern();
 
-    [GeneratedRegex("^ora_[0-9a-hjkmnp-tv-z]{48}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^ora_[0-9a-hjkmnp-tv-z]{48}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex AgentTokenPattern();
 }

@@ -49,6 +49,15 @@ public sealed class ValidationTests
         Assert.Equal("Project", error.ParamName);
     }
 
+    // "$" in a pattern also matches before a last line feed.
+    [Fact]
+    public void A_last_line_feed_is_refused_in_the_project_and_each_credential()
+    {
+        Assert.Throws<ArgumentException>(() => new OrvanoServer(Valid() with { Project = Fakes.Project + "\n" }));
+        Assert.Throws<ArgumentException>(() => new OrvanoServer(Valid() with { ApiKey = Fakes.ApiKey + "\n" }));
+        Assert.Throws<ArgumentException>(() => new OrvanoServer(Valid() with { ApiKey = null, AgentToken = Fakes.AgentToken + "\n" }));
+    }
+
     [Fact]
     public void Exactly_one_credential_is_needed_and_the_secret_never_shows()
     {

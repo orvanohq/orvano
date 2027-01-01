@@ -187,5 +187,6 @@ public sealed class DbTests
         Assert.Equal("analytics", server.Db.Database("analytics").Name);
         Assert.Throws<ArgumentException>(() => server.Db.Database("Analytics"));
         Assert.Throws<ArgumentException>(() => server.Db.Database(new string('a', 33)));
+        Assert.Throws<ArgumentException>(() => server.Db.Database("analytics\n"));
     }
 }

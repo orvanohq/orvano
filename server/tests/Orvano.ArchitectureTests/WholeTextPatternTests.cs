@@ -10,7 +10,7 @@ namespace Orvano.ArchitectureTests;
 /// </summary>
 public sealed partial class WholeTextPatternTests
 {
-    private static readonly string[] Folders = ["server/src", "cli/Orvano.Cli", "tools"];
+    private static readonly string[] Folders = ["server/src", "cli/Orvano.Cli", "sdks/csharp", "tools"];
 
     // Reads the docs' own pages, one line at a time.
     private static readonly string[] AllowedFiles = ["server/src/Modules/Orvano.Modules.Ai/Docs/MdxConverter.cs"];
