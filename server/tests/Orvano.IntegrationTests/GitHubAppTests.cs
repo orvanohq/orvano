@@ -311,6 +311,32 @@ public sealed class GitHubAppTests(PostgresFixture postgres, GitHubStubFixture g
         }
     }
 
+    // covers: AC-3
+    [Fact]
+    public async Task A_callback_the_database_ends_says_to_start_again_since_its_state_is_spent()
+    {
+        var stub = Stub;
+        var (host, owner, admin) = await StartWithGitHubAsync(postgres, stub);
+        await using var _h = host;
+        using var client = host.Client();
+        var (_, state, nonce) = await StartManifestAsync(client, admin);
+        stub.Code = "code_db";
+
+        await ExecuteAsync(owner, "ALTER TABLE github.app RENAME TO app_away", Cancel);
+        using var failed = await client.SendAsync(Callback(state, "code_db", nonce), Cancel);
+        await ExecuteAsync(owner, "ALTER TABLE github.app_away RENAME TO app", Cancel);
+
+        var problem = await JsonAsync(failed, HttpStatusCode.ServiceUnavailable, Cancel);
+        Assert.Equal("service.unavailable", problem.GetProperty("code").GetString());
+        Assert.Contains("Start again in the console", problem.GetProperty("hint").GetString(), StringComparison.Ordinal);
+        Assert.Contains("delete", problem.GetProperty("hint").GetString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Try again", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
+
+        // The same link again cannot finish: the state was taken.
+        using var again = await client.SendAsync(Callback(state, "code_db", nonce), Cancel);
+        Assert.Equal("state_invalid", ErrorOf(again));
+    }
+
     // covers: AC-12
     [Fact]
     public async Task Deliveries_with_only_failures_are_not_reachable()
