@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Orvano.Executor.Egress;
+using Orvano.Infrastructure.Outbound;
 
 namespace Orvano.Executor.Tests.Unit;
 
@@ -79,6 +80,9 @@ public sealed class EgressRuleTests
     [InlineData("::ffff:10.0.0.1")]
     [InlineData("64:ff9b::a00:1")]
     [InlineData("2001:db8::1")]
+    [InlineData("2001:2::1")]
+    [InlineData("2001:10::1")]
+    [InlineData("3fff::1")]
     public void Private_loopback_link_local_and_reserved_addresses_are_denied(string address) =>
         Assert.True(Ranges().IsDenied(IPAddress.Parse(address)));
 
@@ -109,6 +113,58 @@ public sealed class EgressRuleTests
         Assert.True(ranges.IsDenied(IPAddress.Parse("::ffff:10.213.4.5")));
         Assert.False(ranges.IsDenied(IPAddress.Parse("10.9.9.9")));
     }
+
+    [Theory]
+    [InlineData("169.254.169.254")]
+    [InlineData("169.254.170.2")]
+    [InlineData("169.254.170.23")]
+    [InlineData("169.254.1.1")]
+    [InlineData("100.100.100.200")]
+    [InlineData("0.0.0.0")]
+    [InlineData("::")]
+    [InlineData("::1")]
+    [InlineData("fe80::1")]
+    [InlineData("fe80::1%2")]
+    [InlineData("fd00:ec2::254")]
+    [InlineData("fd00:ec2::254%2")]
+    [InlineData("fd00:ec2::23")]
+    [InlineData("fd20:ce::254")]
+    [InlineData("::ffff:169.254.169.254")]
+    [InlineData("64:ff9b::a9fe:a9fe")]
+    public void Allow_private_never_lifts_metadata_credential_link_local_or_unspecified_addresses(string address)
+    {
+        var all = Ranges(allow: ["0.0.0.0/0", "::/0"]);
+        var named = Ranges(allow: ["169.254.0.0/16", "100.64.0.0/10", "fe80::/10", "fd00::/8", "0.0.0.0/8", "::/96"]);
+
+        Assert.True(all.IsDenied(IPAddress.Parse(address)));
+        Assert.True(named.IsDenied(IPAddress.Parse(address)));
+        Assert.False(named.IsDenied(IPAddress.Parse("100.64.0.1")));
+        Assert.False(named.IsDenied(IPAddress.Parse("fd00::1")));
+    }
+
+    [Theory]
+    [InlineData("1.1.1.1")]
+    [InlineData("10.0.0.1")]
+    [InlineData("100.64.0.1")]
+    [InlineData("192.0.0.1")]
+    [InlineData("198.18.0.1")]
+    [InlineData("203.0.113.1")]
+    [InlineData("240.0.0.1")]
+    [InlineData("2606:4700::1111")]
+    [InlineData("64:ff9b::101:101")]
+    [InlineData("64:ff9b:1::1")]
+    [InlineData("100::1")]
+    [InlineData("2001::1")]
+    [InlineData("2001:2::1")]
+    [InlineData("2001:10::1")]
+    [InlineData("2001:20::1")]
+    [InlineData("2001:db8::1")]
+    [InlineData("2002::1")]
+    [InlineData("3fff::1")]
+    [InlineData("4000::1")]
+    [InlineData("fec0::1")]
+    public void The_proxy_refuses_what_an_outbound_request_of_orvano_refuses(string address) =>
+        Assert.Equal(!OutboundAddressRule.Strict.IsAllowed(IPAddress.Parse(address)), Ranges().IsDenied(IPAddress.Parse(address)));
 
     [Fact]
     public void A_connect_names_its_host_and_port()

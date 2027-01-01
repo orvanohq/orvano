@@ -355,4 +355,4 @@ No Compose variable passes them except `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES` (f
 ## Follow-up
 
 - [ ] Feature 63 builds on *Handed to later specs*.
-- [ ] Unify `OutboundAddressRule` with the executor's `DeniedRanges` and Email's `PrivateAddresses` (Email's list misses ranges; flag to the Email owner).
+- [x] Unify `OutboundAddressRule` with the executor's `DeniedRanges` and Email's `PrivateAddresses`: Email uses the guard since spec 0101, and both lists are `SpecialAddresses` in `Orvano.Wire` since 2026-12-31.

@@ -214,7 +214,7 @@ What crosses: `orvano` asks `orvano-executor` to build and run tenant code; that
 | | Threat | Control | Proof |
 |---|---|---|---|
 | E | Tenant code escapes the container | every create body from `SandboxPolicy` and checked against the canonical one; Docker only through `docker-guard`, then `docker-socket-proxy` (specs 0053, 0101) | `SandboxPolicyTests`, `EscapeTests`, `SocketProxyTests` |
-| I | Tenant code reaches `orvano`, Postgres, the executor or another project | each project on its own internal network with no DNS; egress only through the proxy with its allowlist and denied ranges | `IsolationTests`, `EgressRuleTests` |
+| I | Tenant code reaches `orvano`, Postgres, the executor or another project | each project on its own internal network with no DNS; egress only through the proxy with its allowlist and denied ranges, the same list the outbound guard uses (`SpecialAddresses`); loopback, link local and cloud metadata addresses stay refused whatever range an operator lifts (SR-36, fixed) | `IsolationTests`, `EgressRuleTests` |
 | D | Tenant code exhausts the host | memory, CPU, pids and time limits in `SandboxPolicy`; run limits per call | `FunctionRunLimitsTests`, `RunPoolTests` |
 | D | Tenant code's answers use up the executor, which every project shares | a readiness check reads an answer's status and headers only; every other answer is read up to a cap or passed on as a stream, its headers capped (SR-27, fixed) | `ReadyCheckTests`, `RunTests` |
 | S | Something other than `orvano` drives the executor | the executor's API is on the internal network only, authenticated by its shared token | `ApiRouteTests` |
