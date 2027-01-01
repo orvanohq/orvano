@@ -52,17 +52,13 @@ internal sealed class ServerProbe(CliContext context, ServerFolder folder)
                 throw CliErrors.ServerStateExists(folder.Dir);
             }
 
-            foreach (var port in new[] { 80, 443 })
+            // Caddy publishes each of these, and Docker starts no container whose port is taken.
+            foreach (var (port, udp) in new[] { (80, false), (443, false), (443, true) })
             {
-                if (!Host.CanBind(port, false))
+                if (!Host.CanBind(port, udp))
                 {
-                    throw CliErrors.ServerPortInUse(port);
+                    throw CliErrors.ServerPortInUse(port, udp);
                 }
-            }
-
-            if (!Host.CanBind(443, true))
-            {
-                Warnings.Add("UDP port 443 is in use, so HTTP/3 stays off. HTTPS over TCP works as usual.");
             }
         }
 

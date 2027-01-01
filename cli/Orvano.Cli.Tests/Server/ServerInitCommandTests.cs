@@ -301,6 +301,37 @@ public sealed class ServerInitCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_typed_from_name_the_server_would_refuse_is_asked_again()
+    {
+        FreshApi();
+        _cli.TlsOk = true;
+        _cli.Terminal = true;
+        _cli.Input = string.Join('\n',
+            "orvano.example.com", "ada@example.com", "", "", Password, Password,
+            "y", "smtp.example.com", "", "", "", "", new string('x', 101), "Acme mail") + "\n";
+
+        var code = await RunAsync("server", "init", "--dir", Dir);
+
+        Assert.True(code == 0, _cli.Error);
+        Assert.Contains("Use up to 100 characters with no control characters.", _cli.Error, StringComparison.Ordinal);
+        Assert.Equal("Acme mail", (string?)Assert.Single(_cli.Api.To(HttpMethod.Patch, "/v1/email/smtp")).Json!["from_name"]);
+    }
+
+    /// <summary>Compose expands <c>$</c> and cuts at <c> #</c> in a value with no quotes, so the path is written in some.</summary>
+    [Fact]
+    public async Task A_folder_compose_would_misread_is_quoted_in_env()
+    {
+        FreshApi();
+        var dir = Path.Combine(_cli.Work, "srv", "a$b #1");
+
+        var code = await RunAsync("server", "init", "--dir", dir, "--domain", "localhost", "--admin-email", "ada@example.com", "--admin-password-file", PasswordFile, "--no-smtp", "--json");
+
+        Assert.True(code == 0, _cli.Error);
+        Assert.Contains($"\nORVANO_BACKUP_PATH='{dir}/backups'\n", await File.ReadAllTextAsync(Path.Combine(dir, ".env"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(["1654:1654", $"{dir}/backups"], Assert.Single(_cli.Docker.Runs, r => r.File == "chown").Arguments);
+    }
+
+    [Fact]
     public async Task Localhost_checks_no_dns_or_https()
     {
         FreshApi();
@@ -365,6 +396,19 @@ public sealed class ServerInitCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_docker_that_does_not_say_whether_it_is_rootless_is_refused()
+    {
+        _cli.Docker.On("info --format {{json .SecurityOptions}}", 1, error: "ERROR: permission denied\n");
+
+        var code = await RunAsync([.. Flags("--no-smtp"), "--json"]);
+
+        Assert.Equal(ExitCodes.Unavailable, code);
+        Assert.Equal("cli.docker_unavailable", (string?)_cli.ErrorJson["error"]!["code"]);
+        Assert.Contains("permission denied", (string?)_cli.ErrorJson["error"]!["detail"], StringComparison.Ordinal);
+        Assert.False(File.Exists(EnvPath));
+    }
+
+    [Fact]
     public async Task An_old_compose_is_refused()
     {
         _cli.Docker.ComposeVersion = "2.20.2";
@@ -389,29 +433,30 @@ public sealed class ServerInitCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData(80)]
-    [InlineData(443)]
-    public async Task A_busy_port_is_refused(int port)
+    [InlineData(80, false)]
+    [InlineData(443, false)]
+    [InlineData(443, true)]
+    public async Task A_busy_port_is_refused(int port, bool udp)
     {
-        _cli.BusyBinds.Add((port, false));
+        _cli.BusyBinds.Add((port, udp));
 
         var code = await RunAsync([.. Flags("--no-smtp"), "--json"]);
 
         Assert.Equal(ExitCodes.Conflict, code);
         Assert.Equal("cli.server_port_in_use", (string?)_cli.ErrorJson["error"]!["code"]);
-        Assert.Contains($"Port {port}", (string?)_cli.ErrorJson["error"]!["detail"], StringComparison.Ordinal);
+        Assert.Contains($"{(udp ? "UDP port" : "Port")} {port}", (string?)_cli.ErrorJson["error"]!["detail"], StringComparison.Ordinal);
+        Assert.False(File.Exists(EnvPath));
         Assert.Contains("coolify-and-dokploy", (string?)_cli.ErrorJson["error"]!["hint"], StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_small_machine_and_a_busy_udp_port_are_warnings()
+    public async Task A_small_machine_and_a_taken_sandbox_range_are_warnings()
     {
         FreshApi();
         _cli.TlsOk = true;
         _cli.Cpus = 1;
         _cli.Memory = 2L * 1024 * 1024 * 1024;
         _cli.Free = 5L * 1024 * 1024 * 1024;
-        _cli.BusyBinds.Add((443, true));
         _cli.Interfaces.Add(IPAddress.Parse("10.213.4.1"));
 
         var code = await RunAsync([.. Flags("--no-smtp"), "--json"]);
@@ -421,7 +466,6 @@ public sealed class ServerInitCommandTests : IDisposable
         Assert.Contains(warnings, w => w.Contains("1 CPU", StringComparison.Ordinal));
         Assert.Contains(warnings, w => w.Contains("2 GiB of memory", StringComparison.Ordinal));
         Assert.Contains(warnings, w => w.Contains("5 GiB is free", StringComparison.Ordinal));
-        Assert.Contains(warnings, w => w.Contains("HTTP/3", StringComparison.Ordinal));
         Assert.Contains(warnings, w => w.Contains("ORVANO_SANDBOX_SUBNET_POOL", StringComparison.Ordinal));
     }
 
@@ -856,6 +900,26 @@ public sealed class ServerInitCommandTests : IDisposable
         Assert.Contains(result["warnings"]!.AsArray(), w => ((string)w!).Contains("orvano server upgrade", StringComparison.Ordinal));
         Assert.Empty(_cli.Api.To(HttpMethod.Post, "/v1/setup/claim"));
         AssertNoSecretLeaked();
+    }
+
+    /// <summary>Spec 0095, AC-15: what init puts back is its own again; a changed file stays the owner's for the next upgrade.</summary>
+    [Theory]
+    [InlineData("Caddyfile", "compose.yaml")]
+    [InlineData("compose.yaml", "Caddyfile")]
+    public async Task A_rerun_that_puts_a_file_back_still_knows_the_other_was_changed(string deleted, string changed)
+    {
+        FreshApi();
+        Assert.Equal(0, await RunAsync([.. Flags("--no-smtp"), "--json"]));
+        var folder = new ServerFolder(_cli.Host(TextWriter.Null, TextWriter.Null), Dir);
+        var before = UpgradeFiles.ReadRelease(folder);
+        File.Delete(Path.Combine(Dir, deleted));
+        await File.AppendAllTextAsync(Path.Combine(Dir, changed), "# mine\n", TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, await RunAsync([.. Flags("--no-smtp"), "--json"]));
+
+        Assert.True(File.Exists(Path.Combine(Dir, deleted)));
+        Assert.Equal(before, UpgradeFiles.ReadRelease(folder));
+        Assert.Equal([changed], UpgradeFiles.LocalChanges(folder));
     }
 
     [Fact]

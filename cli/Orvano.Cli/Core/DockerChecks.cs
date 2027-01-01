@@ -66,7 +66,12 @@ internal static class DockerChecks
             }
 
             var info = await RunAsync(host, ["info", "--format", "{{json .SecurityOptions}}"], cancellationToken).ConfigureAwait(false);
-            if (info.Succeeded && RootlessMode(info.Output) is { } mode)
+            if (!info.Succeeded)
+            {
+                throw CliErrors.DockerUnavailable($"docker info failed, so this cannot tell whether Docker runs rootless: {FirstLine(info.Error) ?? "no reason given"}.");
+            }
+
+            if (RootlessMode(info.Output) is { } mode)
             {
                 throw CliErrors.ServerDockerUnsupported(mode);
             }
