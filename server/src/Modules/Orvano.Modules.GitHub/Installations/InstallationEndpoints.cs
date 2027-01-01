@@ -18,7 +18,8 @@ namespace Orvano.Modules.GitHub.Installations;
 
 /// <summary>
 /// <c>/v1/github/installations</c> (spec 0066, AC-5): the App's installations and each one's repositories, read live from
-/// GitHub and stored nowhere. A page holds at most 100; the cursor carries GitHub's page number, 1 to 1,000.
+/// GitHub and stored nowhere. A page holds at most 100; the cursor carries GitHub's page number, 1 to 1,000, and the
+/// page size, since a page number means another place in the list at another size.
 /// </summary>
 internal static class InstallationEndpoints
 {
@@ -80,7 +81,7 @@ internal static class InstallationEndpoints
                 rows.Add(new GitHubInstallation(id.Value, login, type, selection, String(item, "html_url") ?? "", PullRequestComments(item)));
             }
 
-            return TypedResults.Ok(ToPage(page, rows, seen >= perPage, number));
+            return TypedResults.Ok(ToPage(page, rows, seen >= perPage, number, perPage));
         }
         catch (GitHubSourceException exception)
         {
@@ -136,7 +137,7 @@ internal static class InstallationEndpoints
                     rows.Add(new GitHubRepository(id.Value, fullName, String(item, "default_branch") ?? "", isPrivate, String(item, "html_url") ?? ""));
                 }
 
-                return (Results<Ok<Page<GitHubRepository>>, ProblemResult>)TypedResults.Ok(ToPage(page, rows, seen >= perPage, number));
+                return (Results<Ok<Page<GitHubRepository>>, ProblemResult>)TypedResults.Ok(ToPage(page, rows, seen >= perPage, number, perPage));
             }, cancellationToken).ConfigureAwait(false);
         }
         catch (GitHubSourceException exception)
@@ -146,24 +147,28 @@ internal static class InstallationEndpoints
         }
     }
 
-    /// <summary>The page number from the cursor (1 on the first page) and the page size, at most <see cref="MaxPerPage"/>.</summary>
+    /// <summary>
+    /// The page number and the page size, at most <see cref="MaxPerPage"/>: the cursor's, whatever <c>limit</c> says now;
+    /// the first page, and a cursor made before it held the size, take <c>limit</c>.
+    /// </summary>
     private static (int Number, int PerPage) PageOf(PageRequest page)
     {
-        var keys = page.AfterKeys(1);
-        var number = 1;
-        if (keys is not null)
+        var limit = Math.Min(page.Limit, MaxPerPage);
+        if (page.After is null)
         {
-            if (keys[0].ValueKind != JsonValueKind.Number || !keys[0].TryGetInt32(out number) || number is < 2 or > MaxPage)
-            {
-                throw PageRequest.InvalidCursor();
-            }
+            return (1, limit);
         }
 
-        return (number, Math.Min(page.Limit, MaxPerPage));
+        var keys = page.AfterKeys(page.After.Count == 1 ? 1 : 2)!;
+        var number = Key(keys[0], 2, MaxPage);
+        return (number, keys.Count == 1 ? limit : Key(keys[1], 1, MaxPerPage));
     }
 
-    /// <summary>A page whose cursor names GitHub's next page when GitHub filled this one.</summary>
-    private static Page<T> ToPage<T>(PageRequest page, List<T> rows, bool full, int number)
+    private static int Key(JsonElement key, int min, int max) =>
+        key.ValueKind == JsonValueKind.Number && key.TryGetInt32(out var value) && value >= min && value <= max ? value : throw PageRequest.InvalidCursor();
+
+    /// <summary>A page whose cursor names GitHub's next page, and this one's size, when GitHub filled this one.</summary>
+    private static Page<T> ToPage<T>(PageRequest page, List<T> rows, bool full, int number, int perPage)
     {
         if (full && number < MaxPage && rows.Count > 0)
         {
@@ -174,7 +179,7 @@ internal static class InstallationEndpoints
                 padded.Add(rows[^1]);
             }
 
-            var built = page.ToPage<T>(padded, _ => [number + 1]);
+            var built = page.ToPage<T>(padded, _ => [number + 1, perPage]);
             return new Page<T>(rows, built.NextCursor);
         }
 
