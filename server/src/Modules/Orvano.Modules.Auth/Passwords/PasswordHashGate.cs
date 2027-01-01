@@ -55,14 +55,14 @@ internal sealed class PasswordHashGate : IDisposable
         RunAsync("hash", () => _hasher.Hash(PasswordRules.Normalize(password)), cancellationToken);
 
     /// <summary>
-    /// Checks a password against a stored hash. An oversized password is never normalized or hashed in full: it costs
-    /// one dummy hash like any wrong password and is never valid.
+    /// Checks a password against a stored hash. A password no hash can exist for (oversized, or with no normal form)
+    /// is never normalized or hashed in full: it costs one dummy hash like any wrong password and is never valid.
     /// </summary>
     public async Task<PasswordCheck> VerifyAsync(SecretValue password, string stored, CancellationToken cancellationToken)
     {
-        if (PasswordRules.IsOversized(password))
+        if (!PasswordRules.CanBeHashed(password))
         {
-            _ = await RunAsync("verify", () => _hasher.Verify(OversizedStandIn, _dummy.Value), cancellationToken).ConfigureAwait(false);
+            _ = await RunAsync("verify", () => _hasher.Verify(StandIn, _dummy.Value), cancellationToken).ConfigureAwait(false);
             return default;
         }
 
@@ -73,12 +73,12 @@ internal sealed class PasswordHashGate : IDisposable
     public async Task VerifyDummyAsync(SecretValue password, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(password);
-        var checkedText = PasswordRules.IsOversized(password) ? OversizedStandIn : PasswordRules.Normalize(password);
+        var checkedText = PasswordRules.CanBeHashed(password) ? PasswordRules.Normalize(password) : StandIn;
         _ = await RunAsync("verify", () => _hasher.Verify(checkedText, _dummy.Value), cancellationToken).ConfigureAwait(false);
     }
 
-    // What an oversized password is checked as: the same work as a real one, against a hash it cannot match.
-    private const string OversizedStandIn = "oversized password stand in";
+    // What a password no hash can exist for is checked as: the same work as a real one, against a hash it cannot match.
+    private const string StandIn = "password stand in";
 
     public void Dispose() => _slots.Dispose();
 

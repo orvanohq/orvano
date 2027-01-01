@@ -127,6 +127,30 @@ public sealed class PasswordSignInTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.users", Cancel));
     }
 
+    // U+FFFE is no character, so no text holding it has an NFKC form.
+    [Theory]
+    [InlineData("ada@example.com", "correct\uFFFEhorse", "password")]
+    [InlineData("ada\uFFFE@example.com", UserPassword, "email")]
+    public async Task Text_with_no_normal_form_is_refused_at_sign_up_and_matches_nobody_at_sign_in(string email, string password, string field)
+    {
+        var (host, owner, admin) = await StartAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.ProjectWithKeyAsync(admin, Cancel);
+
+        var problem = await ApiTestHost.ProblemAsync(await client.SendAsync(Anonymous(HttpMethod.Post, "/v1/auth/password/sign_up", project, new { email, password }), Cancel),
+            HttpStatusCode.BadRequest, "request.validation_failed");
+        Assert.Equal(field, Assert.Single(problem.GetProperty("errors").EnumerateArray()).GetProperty("field").GetString());
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.users", Cancel));
+
+        // With a user who has the email and with none: the same answer.
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Anonymous(HttpMethod.Post, "/v1/auth/password/sign_in", project, new { email, password }), Cancel),
+            HttpStatusCode.Unauthorized, "auth.invalid_credentials");
+        await client.SignUpAsync(project, "ada@example.com", Cancel);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Anonymous(HttpMethod.Post, "/v1/auth/password/sign_in", project, new { email, password }), Cancel),
+            HttpStatusCode.Unauthorized, "auth.invalid_credentials");
+    }
+
     [Fact]
     public async Task Eight_characters_after_nfkc_is_enough_for_an_end_user()
     {

@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
@@ -126,6 +127,38 @@ public sealed partial class AuthUnitTests
     public void A_password_with_a_control_character_is_refused(string password)
     {
         Assert.Equal("invalid", Console(new SecretValue(password))?.Code);
+    }
+
+    [Fact]
+    public void A_password_with_no_normal_form_is_refused()
+    {
+        Assert.Equal("invalid", Console(new SecretValue("correct horse\uFFFEbattery"))?.Code);
+    }
+
+    // U+FFFE is no character, and a surrogate alone is half of one: normalizing either throws on every platform.
+    [Theory]
+    [InlineData(0xFFFE)]
+    [InlineData(0xD800)]
+    [InlineData(0xDC00)]
+    public void Text_has_no_normal_form_exactly_when_normalizing_it_throws(int unit)
+    {
+        foreach (var text in new[] { $"{(char)unit}ada", $"a{(char)unit}da", $"ada{(char)unit}" })
+        {
+            Assert.Throws<ArgumentException>(() => text.Normalize(NormalizationForm.FormKC));
+            Assert.False(NormalForm.Exists(text));
+            Assert.Equal(text.Replace((char)unit, '\uFFFD'), NormalForm.OfAny(text));
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("ada@example.com")]
+    [InlineData("\uFB03 e\u0301 \U0001F511")]
+    [InlineData("\uFFFD\uFFFF\uFDD0")]
+    public void Any_other_text_has_its_normal_form(string text)
+    {
+        Assert.True(NormalForm.Exists(text));
+        Assert.Equal(text.Normalize(NormalizationForm.FormKC), NormalForm.OfAny(text));
     }
 
     [Fact]
