@@ -10,11 +10,12 @@ namespace Orvano.Modules.Logs.Writing;
 /// The per project and per process limits of spec 0065, AC-9, in memory: per project a fixed one minute window with an
 /// <c>api</c> share (with a guest sub share) and a <c>functions</c> share, a UTC day cap, and across all projects a
 /// minute cap. It also counts what each project lost, for its notice. Counters restart with the process, and a project's
-/// counters are forgotten after <see cref="IdleAfter"/> without an entry.
+/// counters are forgotten after <see cref="IdleAfter"/> without an entry, once no day count is left in them: the day's
+/// count stays until the UTC day is over.
 /// </summary>
 internal sealed class ProjectLogLimits(IOptions<LogsOptions> options)
 {
-    /// <summary>How long a project's counters live without an entry.</summary>
+    /// <summary>How long a project's counters live without an entry, once its day count is zero.</summary>
     public static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(10);
 
     /// <summary>How often a notice may name day limit drops.</summary>
@@ -130,7 +131,7 @@ internal sealed class ProjectLogLimits(IOptions<LogsOptions> options)
                     }
                 }
 
-                if (!window.Pending.Any && !window.Drops.Any && now - window.LastSeen > IdleAfter)
+                if (window.DayCount == 0 && !window.Pending.Any && !window.Drops.Any && now - window.LastSeen > IdleAfter)
                 {
                     _projects.TryRemove(new KeyValuePair<ProjectId, ProjectWindow>(projectId, window));
                 }
