@@ -275,6 +275,8 @@ public sealed class UpdateCheckerTests : IDisposable
         Assert.Equal(3, newest.Value.Count);
         Assert.Null(UpdateChecker.Newest("[]"u8.ToArray(), ReleaseVersion.Parse("0.4.1"))!.Value.Latest);
         Assert.Null(UpdateChecker.Newest("{}"u8.ToArray(), ReleaseVersion.Parse("0.4.1")));
+        // A tag that is no valid text makes the feed a bad answer, never an exception that ends the schedule.
+        Assert.Null(UpdateChecker.Newest("""[{"draft":false,"tag_name":"v1\ud800"}]"""u8.ToArray(), ReleaseVersion.Parse("0.4.1")));
     }
 
     [Theory]

@@ -59,7 +59,7 @@ internal sealed partial class DomainRoutes(NpgsqlDataSource database, IOptions<S
             {
                 _routes = await LoadAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is NpgsqlException or TimeoutException or InvalidOperationException)
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogReadFailed(logger, exception.GetType().Name);
             }

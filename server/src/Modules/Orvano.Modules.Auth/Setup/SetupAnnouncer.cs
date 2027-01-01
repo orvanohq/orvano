@@ -44,7 +44,9 @@ internal sealed partial class SetupAnnouncer(
             {
                 return;
             }
-            catch (Exception exception) when (exception is NpgsqlException or System.Net.Sockets.SocketException or TimeoutException or InvalidOperationException)
+#pragma warning disable CA1031 // No error ends the loop: the check runs again.
+            catch (Exception exception)
+#pragma warning restore CA1031
             {
                 LogCheckFailed(logger, RetryDelay.TotalSeconds, exception);
             }

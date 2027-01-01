@@ -133,7 +133,7 @@ internal sealed partial class UsageFlusher(
                 {
                     await FlushNowAsync(stoppingToken).ConfigureAwait(false);
                 }
-                catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+                catch (Exception exception) when (exception is not OutOfMemoryException && (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested))
                 {
                     // A failure outside one project's write never stops the host; the next interval tries again.
                     LogLoopFailed(logger, exception.GetType().Name);

@@ -35,7 +35,7 @@ internal sealed class WebOriginRefreshService(
             {
                 await origins.RefreshAsync(stoppingToken).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 WebOriginSnapshot.LogRefreshFailed(logger, exception);
             }
