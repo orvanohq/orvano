@@ -90,14 +90,19 @@ internal static partial class LogsCommand
         if (AgePattern().Match(value) is { Success: true } age)
         {
             var amount = long.Parse(age.Groups[1].Value, CultureInfo.InvariantCulture);
-            var span = age.Groups[2].Value switch
+            var seconds = age.Groups[2].Value switch
             {
-                "s" => TimeSpan.FromSeconds(amount),
-                "m" => TimeSpan.FromMinutes(amount),
-                "h" => TimeSpan.FromHours(amount),
-                _ => TimeSpan.FromDays(amount),
+                "s" => amount,
+                "m" => amount * 60,
+                "h" => amount * 3600,
+                _ => amount * 86400,
             };
-            return now - span;
+            if (seconds > (now - DateTimeOffset.MinValue).TotalSeconds)
+            {
+                throw CliErrors.Usage($"{flag} {value} is before the first time there is.", "Give an age such as 15m, 2h or 1d.");
+            }
+
+            return now.AddSeconds(-seconds);
         }
 
         if (OffsetPattern().IsMatch(value) && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
@@ -145,7 +150,9 @@ internal static partial class LogsCommand
             return;
         }
 
-        var follower = new LogFollower(context, entries.Count > 0 ? At(entries[^1]) : first.Date ?? context.Host.Time.GetUtcNow());
+        // What the first page left out stays out: entries before --since, and the older ones past --limit.
+        var floor = first.Body["next_cursor"] is JsonValue && entries.Count > 0 ? At(entries[0]) : filters.Since;
+        var follower = new LogFollower(context, entries.Count > 0 ? At(entries[^1]) : first.Date ?? context.Host.Time.GetUtcNow(), floor);
         follower.Print(entries);
         await follower.RunAsync((from, cursor) => GetAsync(api, project, "/v1/logs?" + Query(filters, from, "asc", OperationCommand.AllPageSize, cursor),
             DbCommands.InProject(project) with { Retry = false }, cancellationToken), cancellationToken).ConfigureAwait(false);

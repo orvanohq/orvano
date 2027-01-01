@@ -36,16 +36,16 @@ internal static class AgentTokenCommands
             && long.TryParse(text.AsSpan(0, text.Length - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var amount)
             && amount > 0)
         {
-            long? seconds = text[^1] switch
+            var unit = text[^1] switch
             {
-                'm' => amount * 60,
-                'h' => amount * 3600,
-                'd' => amount * 86400,
-                _ => null,
+                'm' => 60,
+                'h' => 3600,
+                'd' => 86400,
+                _ => 0,
             };
-            if (seconds is { } value)
+            if (unit > 0 && amount <= long.MaxValue / unit)
             {
-                return value;
+                return amount * unit;
             }
         }
 
