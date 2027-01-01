@@ -14,6 +14,7 @@ public sealed class ScriptedWebSocket : WebSocket
     private readonly Channel<byte[]> _inbound = Channel.CreateUnbounded<byte[]>();
     private readonly Channel<string> _outbound = Channel.CreateUnbounded<string>();
     private readonly CancellationTokenSource _aborted = new();
+    private readonly TaskCompletionSource _sendStuck = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private WebSocketState _state = WebSocketState.Open;
     private volatile bool _stalled;
 
@@ -30,6 +31,12 @@ public sealed class ScriptedWebSocket : WebSocket
 
     /// <summary>From now on every send waits until the socket is aborted.</summary>
     public void Stall() => _stalled = true;
+
+    /// <summary>
+    /// Ends once a send waits after <see cref="Stall"/>. Until then the connection may drop a full queue before it sends
+    /// any of it, and close without an abort.
+    /// </summary>
+    public Task SendStuck => _sendStuck.Task;
 
     public void Send(object message) => _inbound.Writer.TryWrite(JsonSerializer.SerializeToUtf8Bytes(message));
 
@@ -71,6 +78,7 @@ public sealed class ScriptedWebSocket : WebSocket
     {
         if (_stalled)
         {
+            _sendStuck.TrySetResult();
             try
             {
                 await Task.Delay(Timeout.Infinite, _aborted.Token);
