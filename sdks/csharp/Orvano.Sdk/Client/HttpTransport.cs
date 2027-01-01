@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -81,7 +82,8 @@ internal sealed class HttpTransport : ITransport, IDisposable
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var key = call.Idempotent && !call.DryRun ? call.IdempotencyKey ?? Hex(_seams.Key()) : null;
+        // The server refuses a key with no Content-Length, and an upload of unknown length is sent once anyway.
+        var key = call.Idempotent && !call.DryRun ? call.IdempotencyKey ?? (call.Form is { HasLength: false } ? null : Hex(_seams.Key())) : null;
         if (key is not null)
         {
             Validation.CheckHeader("Idempotency-Key", key);
@@ -274,7 +276,7 @@ internal sealed class HttpTransport : ITransport, IDisposable
             string? fileName = null;
             if (part.Upload is { } upload)
             {
-                body = upload.Bytes is { } bytes ? new ByteArrayContent(bytes) : new StreamContent(upload.Stream!);
+                body = upload.Bytes is { } bytes ? new ByteArrayContent(bytes) : new UploadStreamContent(upload.Stream!, upload.Length);
                 body.Headers.ContentType = MediaTypeHeaderValue.Parse(upload.ContentType);
                 if (upload.Length is { } length)
                 {
@@ -297,7 +299,12 @@ internal sealed class HttpTransport : ITransport, IDisposable
             var disposition = new ContentDispositionHeaderValue("form-data") { Name = Quote(part.Name) };
             if (fileName is not null)
             {
-                disposition.FileName = Quote(fileName);
+                // .NET takes no quote in filename, and the server reads filename* first.
+                disposition.FileName = Quote(fileName.Replace('"', '_'));
+                if (fileName.Contains('"', StringComparison.Ordinal))
+                {
+                    disposition.FileNameStar = fileName;
+                }
             }
 
             body.Headers.ContentDisposition = disposition;
@@ -305,6 +312,43 @@ internal sealed class HttpTransport : ITransport, IDisposable
         }
 
         return content;
+    }
+
+    /// <summary>
+    /// The caller's stream as a body, never closed here (.NET's own <see cref="StreamContent"/> closes it). Its length is
+    /// what is left of a stream that can seek, else the one the caller gave.
+    /// </summary>
+    private sealed class UploadStreamContent(Stream stream, long? length) : HttpContent
+    {
+        private readonly long _start = stream.CanSeek ? stream.Position : 0;
+        private readonly long? _length = stream.CanSeek ? stream.Length - stream.Position : length;
+        private bool _sent;
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = _length ?? 0;
+            return _length is not null;
+        }
+
+        protected override Task SerializeToStreamAsync(Stream target, TransportContext? context) =>
+            SerializeToStreamAsync(target, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream target, TransportContext? context, CancellationToken cancellationToken)
+        {
+            // Only a redirect the caller's own HttpClient follows sends one request's body twice.
+            if (_sent && !stream.CanSeek)
+            {
+                throw new InvalidOperationException("The upload's stream was already sent and cannot be read again.");
+            }
+
+            _sent = true;
+            if (stream.CanSeek)
+            {
+                stream.Position = _start;
+            }
+
+            await stream.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static string Quote(string value) => "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
