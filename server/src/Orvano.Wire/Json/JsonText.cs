@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
@@ -8,10 +9,17 @@ namespace Orvano.Wire.Json;
 /// Parses JSON that comes from outside and refuses text nobody can read. The parser takes a <c>\u</c> escape of half a
 /// surrogate pair, and bytes that are not UTF-8 inside a string, and only reading that string or name fails, with an
 /// <see cref="InvalidOperationException"/> far from the parse. Here both are a <see cref="JsonException"/> at the parse,
-/// so the place that refuses bad JSON refuses them too.
+/// so the place that refuses bad JSON refuses them too. <see cref="HoldsNull"/> and <see cref="NumbersFit"/> find what is
+/// JSON but what Postgres cannot keep, for a value stored as sent.
 /// </summary>
 public static class JsonText
 {
+    /// <summary>The most digits before the point of a number in <c>jsonb</c>.</summary>
+    public const int MaxWholeDigits = 131_072;
+
+    /// <summary>The most digits after the point of a number in <c>jsonb</c>.</summary>
+    public const int MaxFractionDigits = 16_383;
+
     private const string Unreadable = "A string or a name holds half a surrogate pair or bytes that are not UTF-8.";
 
     /// <summary>Parses <paramref name="json"/>; a <see cref="JsonException"/> when it is not JSON or its text cannot be read.</summary>
@@ -85,6 +93,43 @@ public static class JsonText
         JsonValueKind.Object => value.EnumerateObject().Any(p => p.Name.Contains('\0', StringComparison.Ordinal) || HoldsNull(p.Value)),
         _ => false,
     };
+
+    /// <summary>Whether Postgres can keep every number in <paramref name="value"/> in <c>jsonb</c>: its <c>numeric</c> refuses one of more digits.</summary>
+    /// <param name="value">A parsed value.</param>
+    /// <returns>False when a number has over <see cref="MaxWholeDigits"/> digits before the point or <see cref="MaxFractionDigits"/> after it, its exponent written out.</returns>
+    public static bool NumbersFit(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Number => NumberFits(value.GetRawText()),
+        JsonValueKind.Array => value.EnumerateArray().All(NumbersFit),
+        JsonValueKind.Object => value.EnumerateObject().All(p => NumbersFit(p.Value)),
+        _ => true,
+    };
+
+    // A JSON number as Postgres counts it: the exponent moves the point, zeros written after it still count as digits,
+    // and an exponent of 2^30 or more is refused even on zero.
+    private static bool NumberFits(string number)
+    {
+        var mark = number.AsSpan().IndexOfAny('e', 'E');
+        var exponent = 0;
+        if (mark >= 0 && (!int.TryParse(number.AsSpan(mark + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent)
+            || Math.Abs((long)exponent) >= 1 << 30))
+        {
+            return false;
+        }
+
+        var digits = (mark < 0 ? number.AsSpan() : number.AsSpan(0, mark)).TrimStart('-');
+        var point = digits.IndexOf('.');
+        var whole = point < 0 ? digits.Length : point;
+        var fraction = point < 0 ? 0 : digits.Length - point - 1;
+        if ((long)fraction - exponent > MaxFractionDigits)
+        {
+            return false;
+        }
+
+        var first = digits.IndexOfAnyInRange('1', '9');
+        var before = first < whole ? whole - first : whole - first + 1;
+        return first < 0 || (long)before + exponent <= MaxWholeDigits;
+    }
 
     // Plain valid UTF-8 with no escape by number always reads, so most bodies skip the walk.
     private static bool MayBeBroken(ReadOnlySpan<byte> json) => json.IndexOf("\\u"u8) >= 0 || !Utf8.IsValid(json);
