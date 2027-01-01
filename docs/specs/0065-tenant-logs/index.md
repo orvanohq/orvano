@@ -9,7 +9,7 @@
 
 > Amended 2026-12-14 by [spec 0071](../0071-unified-logs-page/index.md): the follow up for feature 87 is done. The console's Logs page searches `log.list` with every filter, pages with the cursor, explains one request with `log.explain` and follows live; sites join it by a `logServices` entry once the server writes a `sites` service. It also corrects AC-6's record: an unknown or malformed filter answers `400` `request.validation_failed`, not `422` `validation.failed`.
 
-> Amended 2026-12-31: AC-4 hides more. A quoted value is hidden to its closing quote, a name counts as the end of a longer one too (`DB_PASSWORD`, `x-api-key`), `pwd`, `passphrase`, `secret_key` and `secret_access_key` join the names, and the password in a URL is hidden with an empty user name and up to the last `@` before the path. On a line that is a JSON object, `RunLogShaper` runs the patterns on each value instead of the whole line, so the line stays JSON.
+> Amended 2026-12-31: AC-4 hides more. A quoted value is hidden to its closing quote, a name counts as the end of a longer one too (`DB_PASSWORD`, `x-api-key`), `pwd`, `passphrase`, `secret_key` and `secret_access_key` join the names, and the password in a URL is hidden with an empty user name and up to the last `@` before the path. On a line that is a JSON object, `RunLogShaper` runs the patterns on each value instead of the whole line, so the line stays JSON; a JSON line with half of a surrogate pair in it is plain text.
 
 ## Summary
 

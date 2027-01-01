@@ -155,8 +155,9 @@ internal static class RunLogShaper
                 ? (level, message, null, 1)
                 : (level, message, Encoding.UTF8.GetString(buffer.WrittenSpan), 0);
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
+            // No JSON, or a name or string in it that is no text, such as half of a surrogate pair.
             return Plain();
         }
     }
