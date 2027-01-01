@@ -196,7 +196,7 @@ internal static class DbBackupCommands
 
     /// <summary>
     /// Reads again every <see cref="PollInterval"/> until the status is <c>succeeded</c> or <c>failed</c>, noting each new status.
-    /// A read that still fails after the client's retries keeps its code and exit, with <paramref name="goesOn"/> as its hint:
+    /// A read that still fails after the client's retries keeps its code and exit, with <paramref name="goesOn"/> as its hint, and so does a stop:
     /// the work runs on the server whether or not this command is still watching it.
     /// </summary>
     private static async Task<(JsonElement Body, T Fields)> FollowAsync<T>(CliContext context, string? status, Func<Task<JsonElement>> read, Func<JsonElement, T> fields,
@@ -205,11 +205,15 @@ internal static class DbBackupCommands
         var last = status;
         while (true)
         {
-            await context.Host.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
             JsonElement body;
             try
             {
+                await context.Host.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
                 body = await read().ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw CliErrors.Interrupted(goesOn);
             }
             catch (CliException e)
             {
