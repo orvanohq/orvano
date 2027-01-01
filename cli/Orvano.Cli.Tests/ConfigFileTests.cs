@@ -224,6 +224,60 @@ public sealed class ConfigFileTests : IDisposable
     }
 
     [Fact]
+    public void A_source_under_a_linked_folder_is_taken_only_when_it_stays_in_the_root()
+    {
+        var outside = Path.Combine(Path.GetTempPath(), "orvano-config-outside-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(outside, "worker"));
+        Directory.CreateDirectory(Path.Combine(_root, "code", "worker"));
+        Directory.CreateDirectory(Path.Combine(_root, "deep", "code"));
+        try
+        {
+            // A parent of the source is the link, directly, through a second link, and through a .. after a link.
+            Directory.CreateSymbolicLink(Path.Combine(_root, "functions"), outside);
+            Directory.CreateSymbolicLink(Path.Combine(_root, "again"), "functions");
+            Directory.CreateSymbolicLink(Path.Combine(_root, "up"), Path.Combine("functions", "..", Path.GetFileName(outside)));
+            Assert.Null(ConfigFile.SourceFolder(_root, "functions/worker"));
+            Assert.Null(ConfigFile.SourceFolder(_root, "again/worker"));
+            Assert.Null(ConfigFile.SourceFolder(_root, "up/worker"));
+            Assert.Null(ConfigFile.SourceFolder(_root, "functions/not-there"));
+
+            // Links that go round name no folder at all.
+            Directory.CreateSymbolicLink(Path.Combine(_root, "one"), "two");
+            Directory.CreateSymbolicLink(Path.Combine(_root, "two"), "one");
+            Assert.Null(ConfigFile.SourceFolder(_root, "one/worker"));
+
+            // A link that stays inside the root is fine, relative or absolute.
+            Directory.CreateSymbolicLink(Path.Combine(_root, "inside"), "code");
+            Directory.CreateSymbolicLink(Path.Combine(_root, "deep", "back"), Path.Combine("..", "code"));
+            Directory.CreateSymbolicLink(Path.Combine(_root, "absolute"), Path.Combine(_root, "code"));
+            Assert.NotNull(ConfigFile.SourceFolder(_root, "inside/worker"));
+            Assert.NotNull(ConfigFile.SourceFolder(_root, "deep/back/worker"));
+            Assert.NotNull(ConfigFile.SourceFolder(_root, "absolute/worker"));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_source_link_inside_a_project_reached_through_a_link_is_taken()
+    {
+        var real = Path.Combine(_root, "real");
+        Directory.CreateDirectory(Path.Combine(real, "project", "code", "worker"));
+        Directory.CreateSymbolicLink(Path.Combine(_root, "linked"), real);
+
+        // The link names the folder by its real path, while the project is reached through the linked parent.
+        Directory.CreateSymbolicLink(Path.Combine(real, "project", "worker"), Path.Combine(real, "project", "code", "worker"));
+        Assert.NotNull(ConfigFile.SourceFolder(Path.Combine(_root, "linked", "project"), "worker"));
+
+        // A folder beside the project whose name starts with the project's is still outside.
+        Directory.CreateDirectory(Path.Combine(real, "project-other"));
+        Directory.CreateSymbolicLink(Path.Combine(real, "project", "other"), Path.Combine(real, "project-other"));
+        Assert.Null(ConfigFile.SourceFolder(Path.Combine(_root, "linked", "project"), "other"));
+    }
+
+    [Fact]
     public void A_path_names_a_key_that_is_not_plain_in_brackets()
     {
         Assert.Equal("realtime.rooms[\"chat.team\"]", ConfigSchema.Child("realtime.rooms", "chat.team"));

@@ -120,26 +120,75 @@ internal static class ConfigFile
             return null;
         }
 
-        // Each existing part of the path may be a link; the place it finally names must still be under the root.
-        if (Directory.Exists(full) || File.Exists(full))
+        if (File.Exists(full))
         {
-            var info = new DirectoryInfo(full);
-            if (File.Exists(full))
-            {
-                return null;
-            }
+            return null;
+        }
 
-            var target = info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? full;
-            var realRoot = new DirectoryInfo(root).ResolveLinkTarget(returnFinalTarget: true)?.FullName is { } resolved
-                ? resolved.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar
-                : root;
-            if (!target.StartsWith(root, StringComparison.Ordinal) && !target.StartsWith(realRoot, StringComparison.Ordinal))
+        // Any part of either path may be a link, so the two are compared by the places they really name.
+        if (RealPath(root) is not { } realRoot || RealPath(full) is not { } realFull)
+        {
+            return null;
+        }
+
+        return WithSeparator(realFull).StartsWith(WithSeparator(realRoot), StringComparison.Ordinal) ? full : null;
+    }
+
+    private static string WithSeparator(string path) => path.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+    // The path with every link on the way followed, one part at a time; a part that does not exist stays as written.
+    // Null when the links go round.
+    private static string? RealPath(string full)
+    {
+        const int MaxLinks = 40;
+        var current = Path.GetPathRoot(full)!;
+        var left = new Stack<string>();
+        void Push(string path)
+        {
+            foreach (var part in path.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Reverse())
             {
-                return null;
+                left.Push(part);
             }
         }
 
-        return full;
+        Push(full[current.Length..]);
+        var links = 0;
+        while (left.TryPop(out var part))
+        {
+            if (part == ".")
+            {
+                continue;
+            }
+
+            if (part == "..")
+            {
+                current = Path.GetDirectoryName(current) ?? current;
+                continue;
+            }
+
+            var next = Path.Combine(current, part);
+            if (new DirectoryInfo(next).LinkTarget is not { } target)
+            {
+                current = next;
+                continue;
+            }
+
+            if (++links > MaxLinks)
+            {
+                return null;
+            }
+
+            target = OperatingSystem.IsWindows() ? Path.GetFullPath(target, current) : target;
+            if (Path.IsPathRooted(target))
+            {
+                current = Path.GetPathRoot(target)!;
+                target = target[current.Length..];
+            }
+
+            Push(target);
+        }
+
+        return current;
     }
 
     // AC-1: a list entry that repeats a key.

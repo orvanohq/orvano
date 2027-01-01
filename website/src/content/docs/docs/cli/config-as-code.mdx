@@ -80,7 +80,7 @@ In a script, in CI or from a coding agent, pass `--yes`, and `--confirm <name>` 
 
 Apply stops at the first failure and says what was done and what was not. Run it again: it reads the project again, so it does the rest and repeats nothing.
 
-A function with `source` (a folder in your project) is deployed when apply creates it or it has no active deployment. `--deploy` deploys every function with a `source`. Function code is not part of the comparison, so later code changes go through `orvano functions deploy` or `--deploy`.
+A function with `source` (a folder in your project) is deployed when apply creates it or it has no active deployment. The folder has to be inside your project, also when a folder on the way to it is a link. `--deploy` deploys every function with a `source`. Function code is not part of the comparison, so later code changes go through `orvano functions deploy` or `--deploy`.
 
 `orvano apply --dry-run` checks every change and changes nothing.
 

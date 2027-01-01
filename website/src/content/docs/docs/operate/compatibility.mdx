@@ -64,6 +64,10 @@ What a beta broke, and what you change, newest first. A version that is not on t
 
 **What to change:** keep a longer number as a string, and split a write that has very many numbers with a large exponent.
 
+**A function's `source` in `orvano.json` has to be inside the project, with every link followed.** `orvano plan` and `orvano apply` exit `2` with `cli.orvano_json_invalid` when a folder on the way to it is a link that leads out of the project.
+
+**What to change:** move that code into the project, or deploy it with `orvano functions deploy <name> --dir <folder>`.
+
 ### From 0.3.0-beta.1 to 0.3.0-beta.2
 
 **`orvano db migrate up` and `orvano apply` no longer run without a yes.** In `0.3.0-beta.1`, a run with no terminal (a script, a CI job, a coding agent) applied its changes without asking, unless they deleted data. From `0.3.0-beta.2` on, such a run without `--yes` applies nothing: it prints what would change and exits `8` with `cli.confirmation_required`, and its hint is the exact command to run. A change that deletes data needs its `--confirm <name>` as well, and `--confirm` alone is not a yes.
