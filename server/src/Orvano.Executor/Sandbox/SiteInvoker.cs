@@ -177,9 +177,9 @@ internal sealed class SiteInvoker(
                 siteLogs.Stopped(container, "start_failed");
             }
         }
-        catch (Exception e) when (e is SandboxBusyException or SandboxProblemException or DockerException or DockerUnavailableException)
+        catch (Exception e)
         {
-            // StartAsync took the instance out and removed it; the waiting requests answer start_failed.
+            // StartAsync took the instance out and removed it, whatever went wrong; the waiting requests answer start_failed.
             container.Logs?.Dispose();
             logger.SiteStartFailed(request.ProjectId, e.GetType().Name);
         }
