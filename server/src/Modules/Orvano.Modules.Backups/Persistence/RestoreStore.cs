@@ -101,6 +101,16 @@ internal static class RestoreStore
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
     }
 
+    /// <summary>Whether a queued or running restore names the backup.</summary>
+    public static async Task<bool> AnyOpenForAsync(NpgsqlConnection connection, BackupId backupId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT EXISTS (SELECT 1 FROM backups.restores WHERE status IN ('queued', 'running') AND (backup_id = $1 OR safety_backup_id = $1))
+            """, connection);
+        command.Parameters.Add(BackupsSql.Uuid(backupId.Value));
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
     /// <summary>The IDs of restores marked running (a crash left them), for the job to fail as interrupted.</summary>
     public static async Task<List<RestoreId>> RunningIdsAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
