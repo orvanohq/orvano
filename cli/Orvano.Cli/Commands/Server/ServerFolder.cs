@@ -32,6 +32,9 @@ internal sealed partial class ServerFolder(CliHost host, string dir)
     /// <summary>The host the folder's writes go through (modes, clock).</summary>
     public CliHost Host => host;
 
+    /// <summary>An <c>orvano server</c> command for this folder, with <c>--dir</c> only when it is not the default.</summary>
+    public string Command(string rest) => $"sudo orvano server {rest}{(Dir == DefaultDir ? "" : $" --dir {Dir}")}";
+
     public string EnvPath => Path.Combine(Dir, EnvFile);
 
     public string ComposePath => Path.Combine(Dir, ComposeFile);

@@ -139,6 +139,31 @@ internal static partial class UpgradeFiles
         return changed;
     }
 
+    /// <summary>
+    /// The files that already are this CLI's own though the release record still names the old ones: a swap of AC-12 cut off
+    /// before it was recorded. Each has its old bytes in <c>previous/&lt;from&gt;/</c>, which the swap copies there first.
+    /// </summary>
+    public static IReadOnlyList<string> HalfSwapped(ServerFolder folder, string from)
+    {
+        var release = ReadRelease(folder);
+        var half = new List<string>();
+        foreach (var (name, own, recorded) in new[]
+        {
+            (ServerFolder.ComposeFile, ServerAssets.Compose, release?.ComposeSha256), (ServerFolder.CaddyFile, ServerAssets.Caddyfile, release?.CaddyfileSha256),
+        })
+        {
+            var path = Path.Combine(folder.Dir, name);
+            var old = Path.Combine(PreviousDir(folder, from), name);
+            if (File.Exists(path) && File.Exists(old) && Sha256(own) is var hash && hash != recorded
+                && Sha256(File.ReadAllBytes(path)) == hash && Sha256(File.ReadAllBytes(old)) != hash)
+            {
+                half.Add(name);
+            }
+        }
+
+        return half;
+    }
+
     // ---- previous/<version>/ -------------------------------------------------------------------------------------
 
     public static string PreviousDir(ServerFolder folder, string version) => Path.Combine(folder.Dir, PreviousFolder, version);
@@ -168,12 +193,13 @@ internal static partial class UpgradeFiles
     public static bool HasPrevious(ServerFolder folder, string version) =>
         File.Exists(Path.Combine(PreviousDir(folder, version), ServerFolder.ComposeFile)) && File.Exists(Path.Combine(PreviousDir(folder, version), ServerFolder.CaddyFile));
 
-    /// <summary>Copies the files in <c>previous/&lt;version&gt;/</c> back into the folder.</summary>
-    public static void RestorePrevious(ServerFolder folder, string version)
+    /// <summary>Copies the files in <c>previous/&lt;version&gt;/</c> back into the folder, or only <paramref name="names"/>.</summary>
+    public static void RestorePrevious(ServerFolder folder, string version, IReadOnlyList<string>? names = null)
     {
-        var dir = PreviousDir(folder, version);
-        folder.Write(ServerFolder.ComposeFile, File.ReadAllBytes(Path.Combine(dir, ServerFolder.ComposeFile)), ServerFolder.SharedMode);
-        folder.Write(ServerFolder.CaddyFile, File.ReadAllBytes(Path.Combine(dir, ServerFolder.CaddyFile)), ServerFolder.SharedMode);
+        foreach (var name in names ?? [ServerFolder.ComposeFile, ServerFolder.CaddyFile])
+        {
+            folder.Write(name, File.ReadAllBytes(Path.Combine(PreviousDir(folder, version), name)), ServerFolder.SharedMode);
+        }
     }
 
     // ---- .env ------------------------------------------------------------------------------------------------------

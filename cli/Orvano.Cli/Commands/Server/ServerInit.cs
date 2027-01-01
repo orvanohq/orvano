@@ -88,10 +88,9 @@ internal static class ServerInit
         else
         {
             // An upgrade that did not end owns the stack until it is finished or rolled back (spec 0095, AC-14).
-            if (UpgradeFiles.ReadRecord(folder) is { Status: UpgradeStatuses.Running } upgrading)
+            if (UpgradeFiles.ReadRecord(folder) is { } upgrading && (upgrading.Status == UpgradeStatuses.Running || UpgradeState.GoingBack(upgrading)))
             {
-                throw UpgradeErrors.Blocked("upgrade_unfinished", $"the upgrade from {upgrading.FromVersion} to {upgrading.ToVersion} did not finish.",
-                    $"Finish it with sudo orvano server upgrade (the CLI of version {upgrading.ToVersion}), or go back with sudo orvano server rollback.");
+                throw UpgradeErrors.Blocked("upgrade_unfinished", $"{UpgradeState.Name(upgrading)} did not finish.", UpgradeState.HowToEnd(folder, upgrading));
             }
 
             var env = ReadEnv(folder);

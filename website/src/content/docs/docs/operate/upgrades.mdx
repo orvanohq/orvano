@@ -43,7 +43,7 @@ sudo orvano server upgrade
 
 The first command installs the CLI of the new version and nothing else. If you installed the CLI with Homebrew, Scoop, winget or npm, update it with that tool instead. The second command always upgrades to **the CLI's own version**: the CLI carries that version's `compose.yaml`, `Caddyfile` and `.env.example`.
 
-Run it inside `tmux` or `screen`, so a lost connection does not cut it short. If it is cut short anyway, run `sudo orvano server upgrade` again: it picks up where it stopped.
+Run it inside `tmux` or `screen`, so a lost connection does not cut it short. If it is cut short anyway, run `sudo orvano server upgrade` again: it picks up where it stopped. A rerun asks before it puts the old backup back over an Orvano that has run since: see [When the upgrade fails](#when-the-upgrade-fails).
 
 The upgrade shows its plan and asks you to type `upgrade` (`--yes` skips that in a script; `--dry-run` shows the plan and changes nothing). Then it:
 
@@ -70,7 +70,7 @@ Before it changes anything, the upgrade checks that the move is safe. Each refus
 | `cli.upgrade_blocked`, `override_invalid`   | Your `compose.override.yaml` does not work with the new `compose.yaml`, or with the one you have, which a failed upgrade goes back to; or it sets one of Orvano's own images to a fixed version. The message says which. Change it, or move it away until after the upgrade. A rollback checks the same (`cli.rollback_unavailable`). |
 | `cli.upgrade_blocked`, `stack_unhealthy`    | A service is not running or not healthy. Fix it first (`orvano server status` shows which), so a failure is never blamed on the upgrade.                                                                                                                                                                                              |
 | `cli.upgrade_blocked`, `version_mismatch`   | The running containers are not on the version `.env` pins. Run `sudo docker compose up -d` in the folder first.                                                                                                                                                                                                                       |
-| `cli.upgrade_blocked`, `upgrade_unfinished` | An earlier upgrade did not finish. Run that version's upgrade again, or roll it back.                                                                                                                                                                                                                                                 |
+| `cli.upgrade_blocked`, `upgrade_unfinished` | An earlier upgrade or rollback did not finish, and Orvano does not run healthy. The message names the command that finishes it.                                                                                                                                                                                                       |
 | `cli.upgrade_blocked`, `restore_unfinished` | A restore did not finish. Finish it with `orvano server restore`, or give it up with `--abandon`.                                                                                                                                                                                                                                     |
 | `cli.upgrade_blocked`, `backup_running`     | A backup or restore is running. Wait for it to end.                                                                                                                                                                                                                                                                                   |
 | `cli.upgrade_blocked`, `low_disk`           | The backup folder lacks room for the backup. The message names the folder and both sizes.                                                                                                                                                                                                                                             |
@@ -80,9 +80,17 @@ Before it changes anything, the upgrade checks that the move is safe. Each refus
 
 ### When the upgrade fails
 
-- **The backup fails**: Orvano starts again on the old version, and the command fails with `cli.upgrade_failed` and the backup's reason. Nothing else changed.
+- **The backup fails**: Orvano starts again on the old version, and the command fails with `cli.upgrade_failed` and the backup's reason. Nothing else changed. Fix what the backup needs, then run the upgrade again.
 - **The migration fails**: the upgrade rolls itself back. The old files and version come back, the `pre_upgrade` backup is restored, and Orvano starts on the old version with the database exactly as it was before the upgrade. Nothing is lost, because Orvano was stopped since that backup. Pass `--no-rollback` to keep the stack stopped instead, for example to look at the database first; then roll back with `sudo orvano server rollback`.
 - **The new version does not become healthy**: the upgrade does not roll back on its own, because the new version may already have served requests and a slow start may still recover. Check `sudo orvano server status`, then wait, fix the cause, or roll back.
+
+When that automatic rollback does not finish (Orvano takes too long to start, or the connection is lost), run `sudo orvano server upgrade` again. What it does depends on where it stopped:
+
+- The backup is already restored, or Orvano runs healthy: it restores nothing, so whatever was written since stays. It waits for Orvano and records the rollback.
+- The backup is not restored yet and Orvano stayed stopped: it restores the backup, as the first run would have.
+- The backup is not restored yet but Orvano ran after it was taken: it asks you to type `rollback` (or `--yes`) and takes a safety backup of what is there now first.
+
+The same holds for a migration that fails in an upgrade you run again: if Orvano ran after the backup, nothing is restored on its own, and the message names `sudo orvano server rollback`. A `sudo orvano server restore` that ends with Orvano running also ends an upgrade or rollback that was cut short.
 
 `/opt/orvano/upgrade.json` records every step of the last upgrade, without any secret.
 
@@ -96,6 +104,8 @@ It brings back the previous version and restores the `pre_upgrade` backup the up
 
 It asks you to type `rollback` (or `--yes`), then pulls the old images, stops Orvano, puts back the old `compose.yaml`, `Caddyfile` and version, restores the backup the same way `orvano server restore` does (with its own safety backup of the newer state first) and starts the stack. Functions and Next.js sites are rebuilt from their kept sources on the old runtimes, as after any restore.
 
+If the rollback is cut short or Orvano takes too long to start, run it again. Once the backup is restored, a rerun only starts Orvano.
+
 Only the last upgrade can be rolled back, and only while its backup is kept: at least 14 days (`ORVANO_BACKUP_RETENTION_DAYS` when that is longer). Otherwise `cli.rollback_unavailable` says why, and you can still restore any backup of the old version with `orvano server restore` after installing that version.
 
 ## Check a server
@@ -104,7 +114,7 @@ Only the last upgrade can be rolled back, and only while its backup is kept: at 
 sudo orvano server status
 ```
 
-It reports the version `.env` pins and the CLI's own version (and suggests an upgrade when the CLI is newer), each service's state, health and image, the database and its migrations, the last backups, and the last upgrade with its rollback command while that is still possible. It ends with one verdict and exits `0` when the server is healthy, or `9` (`cli.server_unhealthy`) naming what is wrong. It never sends anything off the server, so you can run it from a monitoring job. `--json` prints the same as one document.
+It reports the version `.env` pins and the CLI's own version (and suggests an upgrade when the CLI is newer), each service's state, health and image, the database and its migrations, the last backups, and the last upgrade with its rollback command while that is still possible, or the command that finishes an upgrade or a rollback that was cut short. It ends with one verdict and exits `0` when the server is healthy, or `9` (`cli.server_unhealthy`) naming what is wrong. It never sends anything off the server, so you can run it from a monitoring job. `--json` prints the same as one document.
 
 ## Before v1.0
 

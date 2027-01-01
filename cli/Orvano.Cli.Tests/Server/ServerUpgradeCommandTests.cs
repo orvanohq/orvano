@@ -12,7 +12,7 @@ namespace Orvano.Cli.Tests.Server;
 /// the checks and refusals, the order of the steps, the swap, the automatic rollback, the resume, the record and the
 /// redaction.
 /// </summary>
-public sealed class ServerUpgradeCommandTests : IDisposable
+public sealed partial class ServerUpgradeCommandTests : IDisposable
 {
     private const string MasterKey = "bWFzdGVyLWtleS1tYXN0ZXIta2V5LW1hc3Rlci1rZXk=";
     private const string PostgresPassword = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1";
@@ -480,6 +480,7 @@ public sealed class ServerUpgradeCommandTests : IDisposable
         {
             _cli.Docker.ServerStates.Enqueue(new() { ["docker-guard"] = ("running", "starting") });
             _cli.Docker.ServerStates.Enqueue([]);
+            _cli.Docker.Running = true;
             return new ProcessResult(0, "", "");
         });
 

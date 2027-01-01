@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Orvano.Cli.Core;
+using Orvano.Wire.Versions;
 
 namespace Orvano.Cli.Commands.Server;
 
@@ -72,8 +73,7 @@ internal static class ServerBackups
         }
 
         /// <summary>The command again, with <c>--dir</c> only when it is not the default.</summary>
-        public string Command(string rest) =>
-            $"sudo orvano server {rest}{(Folder.Dir == ServerFolder.DefaultDir ? "" : $" --dir {Folder.Dir}")}";
+        public string Command(string rest) => Folder.Command(rest);
     }
 
     /// <summary>
@@ -420,6 +420,7 @@ internal static class ServerBackups
                 $"See what went wrong with docker compose --project-directory {session.Folder.Dir} logs orvano.", ExitCodes.Unavailable);
         }
 
+        await SettleUpgradeAsync(session, cancellationToken).ConfigureAwait(false);
         var safety = BackupLines.IsBackupId(restored.SafetyBackupId) ? restored.SafetyBackupId : null;
         var result = new ServerRestoreResult(id, safety, Printable(restored.BackupVersion), Printable(restored.OrvanoVersion), session.Url);
         context.Output.Result(result, ServerJsonContext.Default.ServerRestoreResult, text =>
@@ -430,6 +431,36 @@ internal static class ServerBackups
                 : $"  Safety backup: {safety} (the instance as it was; go back with {session.Command($"restore --backup {safety}")})");
             text.WriteLine($"Orvano is running at {result.Url}");
         });
+    }
+
+    /// <summary>
+    /// After a restore that ended with orvano running (spec 0095, AC-14): an upgrade or a rollback that did not end is over,
+    /// so no later run of it restores its own backup over this one.
+    /// </summary>
+    private static async Task SettleUpgradeAsync(Session session, CancellationToken cancellationToken)
+    {
+        UpgradeRecord? record;
+        try
+        {
+            record = UpgradeFiles.ReadRecord(session.Folder);
+        }
+        catch (CliException)
+        {
+            // A file nobody can read says nothing that could be ended, and the restore itself is done.
+            return;
+        }
+
+        if (!UpgradeState.IsOpen(record) || ReleaseVersion.TryParse(session.Env.GetValueOrDefault(ServerEnv.Version)) is not { } pinned)
+        {
+            return;
+        }
+
+        var settled = await UpgradeState.SettleAsync(session.Stack, record, pinned, session.Context.Host.Time, cancellationToken).ConfigureAwait(false);
+        if (!ReferenceEquals(settled, record))
+        {
+            UpgradeState.Write(session.Folder, settled);
+            session.Context.Output.Notice($"{UpgradeState.Name(record!)} is over: this server runs {pinned}.");
+        }
     }
 
     /// <summary><c>--abandon</c>: with orvano stopped, removes the restore marker without restoring (AC-15).</summary>

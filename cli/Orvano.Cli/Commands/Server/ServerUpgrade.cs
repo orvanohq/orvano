@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.Text;
 using Orvano.Cli.Core;
+using Orvano.Wire.Ids;
 using Orvano.Wire.Versions;
 
 namespace Orvano.Cli.Commands.Server;
@@ -52,69 +53,89 @@ internal static class ServerUpgrade
         var resume = record is { Status: UpgradeStatuses.Running } && ReleaseVersion.Parse(record.ToVersion) == target;
         var from = resume ? record!.FromVersion : current.ToString();
 
-        // A way back cut short runs again from its restore (AC-14).
-        if (resume && record!.Stage is UpgradeStages.RollingBack or UpgradeStages.Restored)
+        // A way back cut short goes on from where it stopped (AC-14).
+        if (resume && UpgradeState.GoingBack(record))
         {
             if (context.DryRun)
             {
-                PrintPlan(context, folder, from, to, [], [$"finish the rollback to {from} that did not end: restore backup {record.BackupId} and start the stack"]);
+                PrintPlan(context, folder, from, to, [],
+                [
+                    record!.Stage == UpgradeStages.Restored
+                        ? $"finish the rollback to {from} that did not end: backup {record.BackupId} is restored, and only the start is left"
+                        : $"finish the rollback to {from} that did not end: restore backup {record.BackupId} and start the stack; if orvano ran since that backup, leave it alone when it runs healthy, else ask first and take a safety backup",
+                ]);
                 return;
             }
 
-            await new UpgradeRun(context, session, flags, from, to, record).RollBackAsync("the rollback did not end and was run again", cancellationToken).ConfigureAwait(false);
+            await new UpgradeRun(context, session, flags, from, to, record!).ResumeRollBackAsync(current, cancellationToken).ConfigureAwait(false);
             return;
+        }
+
+        // The swap writes .env after both files, so a pin that moved means it was cut off before it was recorded.
+        if (resume && record!.Stage == UpgradeStages.BackedUp && target == current)
+        {
+            record = record with { Stage = UpgradeStages.Swapped };
+            if (!context.DryRun)
+            {
+                UpgradeFiles.WriteRelease(folder, to);
+                UpgradeFiles.WriteRecord(folder, record);
+            }
         }
 
         // The checks of AC-11, in order; none changes anything.
         if (!resume)
         {
-            if (target == current)
-            {
-                if (record is { Status: UpgradeStatuses.StartFailed } failed && ReleaseVersion.Parse(failed.ToVersion) == current)
-                {
-                    await FinishStartAsync(context, session, failed, cancellationToken).ConfigureAwait(false);
-                    return;
-                }
-
-                if (record is { Status: UpgradeStatuses.Failed } stopped && ReleaseVersion.Parse(stopped.ToVersion) == current)
-                {
-                    throw UpgradeErrors.Blocked("upgrade_unfinished", $"the upgrade from {stopped.FromVersion} to {stopped.ToVersion} failed at the {stopped.Stage.Replace('_', ' ')} step.",
-                        $"Go back to {stopped.FromVersion} with {session.Command("rollback")}, which restores backup {stopped.BackupId}.");
-                }
-
-                var already = new ServerUpgradeCurrent(to, true);
-                context.Output.Result(already, ServerJsonContext.Default.ServerUpgradeCurrent, text => text.WriteLine($"This server already runs Orvano {to}. Nothing to do."));
-                return;
-            }
-
             if (target < current)
             {
                 throw UpgradeErrors.Downgrade(current.ToString(), to);
             }
 
-            if (record is { Status: UpgradeStatuses.StartFailed } startFailed && ReleaseVersion.Parse(startFailed.ToVersion) == current
-                && await AllHealthyAsync(stack, cancellationToken).ConfigureAwait(false))
+            if (target == current && record is { Status: UpgradeStatuses.StartFailed } failed && !UpgradeState.GoingBack(failed) && ReleaseVersion.Parse(failed.ToVersion) == current)
             {
-                // A slow start that recovered: the last upgrade did succeed.
-                UpgradeFiles.WriteRecord(folder, startFailed with { Status = UpgradeStatuses.Succeeded });
-                record = UpgradeFiles.ReadRecord(folder);
+                await FinishStartAsync(context, session, failed, cancellationToken).ConfigureAwait(false);
+                return;
             }
 
-            if (record is { Status: UpgradeStatuses.Running or UpgradeStatuses.StartFailed or UpgradeStatuses.Failed } unfinished)
+            // An Orvano that runs healthy on the pinned version has ended the last upgrade or rollback, whatever its record says.
+            var settled = await UpgradeState.SettleAsync(stack, record, current, context.Host.Time, cancellationToken).ConfigureAwait(false);
+            if (!ReferenceEquals(settled, record) && !context.DryRun)
+            {
+                UpgradeState.Write(folder, settled);
+            }
+
+            record = settled;
+            if (UpgradeState.IsOpen(record))
             {
                 throw UpgradeErrors.Blocked("upgrade_unfinished",
-                    $"the upgrade from {unfinished.FromVersion} to {unfinished.ToVersion} says {unfinished.Status.Replace('_', ' ')} at the {unfinished.Stage.Replace('_', ' ')} step.",
-                    unfinished.Status == UpgradeStatuses.Running
-                        ? $"Finish it with the CLI of version {unfinished.ToVersion} (sudo orvano server upgrade), or go back with {session.Command("rollback")}."
-                        : $"Check the server with {session.Command("status")}, and go back with {session.Command("rollback")} if it does not recover.");
+                    $"{UpgradeState.Name(record!)} says {record!.Status.Replace('_', ' ')} at the {record.Stage.Replace('_', ' ')} step.",
+                    record.Status == UpgradeStatuses.Running || UpgradeState.GoingBack(record)
+                        ? UpgradeState.HowToEnd(folder, record)
+                        : record.Status == UpgradeStatuses.Failed
+                            ? $"Go back to {record.FromVersion} with {session.Command("rollback")}, which restores backup {record.BackupId}."
+                            : $"Check the server with {session.Command("status")}, and go back with {session.Command("rollback")} if it does not recover.");
+            }
+
+            if (target == current)
+            {
+                var already = new ServerUpgradeCurrent(to, true);
+                context.Output.Result(already, ServerJsonContext.Default.ServerUpgradeCurrent, text => text.WriteLine($"This server already runs Orvano {to}. Nothing to do."));
+                return;
             }
         }
 
-        var changes = UpgradeFiles.LocalChanges(folder);
+        // A file the cut off swap already replaced is no change of the owner's; its old bytes are in previous/<from>/.
+        var half = resume && record!.Stage == UpgradeStages.BackedUp ? UpgradeFiles.HalfSwapped(folder, from) : [];
+        List<string> changes = [.. UpgradeFiles.LocalChanges(folder).Except(half)];
         if (changes.Count > 0 && !flags.ReplaceLocalChanges && !(resume && UpgradeStages.AtLeast(record!.Stage, UpgradeStages.Swapped)))
         {
             throw UpgradeErrors.Blocked("local_changes", $"{Join(changes)} in {folder.Dir} changed since Orvano wrote {(changes.Count == 1 ? "it" : "them")}.",
                 $"An upgrade replaces {(changes.Count == 1 ? "it" : "them")} with the new version's own. Move your change to {folder.OverridePath ?? Path.Combine(folder.Dir, "compose.override.yaml")}, which every upgrade keeps, or run the upgrade with --replace-local-changes (the old files are kept in {Path.Combine(folder.Dir, UpgradeFiles.PreviousFolder, from)}).");
+        }
+
+        // Back to the files the pin still names, so the checks, a new backup and the copy the swap keeps all see the old ones.
+        if (half.Count > 0 && !context.DryRun)
+        {
+            UpgradeFiles.RestorePrevious(folder, from, half);
         }
 
         // A failed migration rolls back to the old files with the same override, so it must fit those too, before
@@ -300,13 +321,6 @@ internal static class ServerUpgrade
         return ServerBackups.Parse(outcome, ServerJsonContext.Default.InstanceStatus);
     }
 
-    /// <summary>Whether every service runs, healthy where they have a health check.</summary>
-    public static async Task<bool> AllHealthyAsync(ServerStack stack, CancellationToken cancellationToken)
-    {
-        var services = await stack.ServicesAsync(cancellationToken).ConfigureAwait(false);
-        return stack.Expected().All(name => services.FirstOrDefault(s => s.Service == name) is { Healthy: true });
-    }
-
     /// <summary>The tag of an image reference (<c>ghcr.io/orvanohq/orvano:0.4.0</c> → <c>0.4.0</c>), or null.</summary>
     public static string? ImageTag(string? image)
     {
@@ -387,10 +401,17 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
         var previous = File.Exists(Path.Combine(Folder.Dir, UpgradeFiles.RecordFile)) ? File.ReadAllBytes(Path.Combine(Folder.Dir, UpgradeFiles.RecordFile)) : null;
         var resumed = _record.Status == UpgradeStatuses.Running && UpgradeStages.AtLeast(_record.Stage, UpgradeStages.Stopped);
 
-        // Step 3: stop orvano. A kept backup stays good only while nothing could write after it.
-        var running = await Stack.OrvanoRunningAsync(cancellationToken).ConfigureAwait(false);
+        // Step 3: stop orvano. A kept backup stays good only while nothing could write after it; past the swap it stays the
+        // way back to the old version, but no longer one that loses nothing.
+        var ranSince = BackupId.TryParse(_record.BackupId, null, out var kept) && UpgradeStages.AtLeast(_record.Stage, UpgradeStages.BackedUp)
+            && await Stack.OrvanoRanSinceAsync(kept, cancellationToken).ConfigureAwait(false);
         var keepBackup = _record.BackupId is not null && UpgradeStages.AtLeast(_record.Stage, UpgradeStages.BackedUp)
-            && (!running || UpgradeStages.AtLeast(_record.Stage, UpgradeStages.Swapped));
+            && (!ranSince || UpgradeStages.AtLeast(_record.Stage, UpgradeStages.Swapped));
+        if (!keepBackup && !session.UsesS3)
+        {
+            await BackupFolder.EnsureAsync(context.Host, session.BackupPath, cancellationToken).ConfigureAwait(false);
+        }
+
         context.Output.Notice($"Stopping orvano. Orvano {from} is down until {to} starts.");
         await Stack.StopOrvanoAsync(cancellationToken).ConfigureAwait(false);
         if (!keepBackup)
@@ -401,11 +422,6 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
         // Step 4: the pre_upgrade backup, by the old image.
         if (!keepBackup)
         {
-            if (!session.UsesS3)
-            {
-                await BackupFolder.EnsureAsync(context.Host, session.BackupPath, cancellationToken).ConfigureAwait(false);
-            }
-
             context.Output.Notice($"Backing up Orvano {from} to {session.Location} (kind pre_upgrade).");
             var outcome = await Stack.RunBackupCommandAsync(Stack.RunArguments(["backup", "create", "--kind", "pre_upgrade"], null, withDependencies: true), Progress, cancellationToken)
                 .ConfigureAwait(false);
@@ -414,11 +430,9 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
             {
                 var reason = outcome.Failure?.Reason is { Length: > 0 } r ? BackupLines.Printable(r) : "no_result";
                 var detail = outcome.Failure?.Message is { Length: > 0 } m ? BackupLines.Printable(m) : $"the backup stopped with exit code {outcome.ExitCode} and no result{(outcome.LastError is null ? "" : $": {outcome.LastError}")}";
-                if (resumed)
-                {
-                    Save(_record with { Status = UpgradeStatuses.Failed, FailureReason = "backup_failed", FinishedAt = Now });
-                }
-                else if (previous is null)
+
+                // Nothing was swapped, so nothing is left to finish or to roll back: the record goes, or the last upgrade's comes back.
+                if (resumed || previous is null)
                 {
                     File.Delete(Path.Combine(Folder.Dir, UpgradeFiles.RecordFile));
                 }
@@ -476,6 +490,13 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
                     : outcome.ExitCode == ServerStack.TimedOutExitCode
                         ? $"the migrations did not end within {flags.MigrateTimeout.TotalMinutes.ToString("0", CultureInfo.InvariantCulture)} minutes, so they were stopped (no_result)."
                         : $"the migration container stopped with exit code {outcome.ExitCode} and no result{(outcome.LastError is null ? "" : $": {outcome.LastError}")} (no_result).";
+                if (keepBackup && ranSince)
+                {
+                    Save(_record with { Status = UpgradeStatuses.Failed, FailureReason = "migration_failed", FinishedAt = Now });
+                    throw UpgradeErrors.Failed("migrate", $"{detail} Orvano ran after backup {_record.BackupId} was taken, so that backup is not restored on its own. Orvano stays stopped.",
+                        $"Go back to {from} with {session.Command("rollback")}, which asks first, takes a safety backup of what is there now and restores backup {_record.BackupId}.");
+                }
+
                 if (flags.NoRollback)
                 {
                     Save(_record with { Status = UpgradeStatuses.Failed, FailureReason = "migration_failed", FinishedAt = Now });
@@ -535,46 +556,130 @@ internal sealed class UpgradeRun(CliContext context, ServerBackups.Session sessi
     /// The automatic way back after a failed migration (AC-13): the old files and pin, then the old image restores the
     /// <c>pre_upgrade</c> backup without a safety backup, the stack starts, and the record says <c>rolled_back</c>.
     /// </summary>
-    public async Task RollBackAsync(string why, CancellationToken cancellationToken)
+    private Task RollBackAsync(string why, CancellationToken cancellationToken) => RollBackAsync(why, ranSince: false, cancellationToken);
+
+    /// <summary>
+    /// A way back that did not end, run again (AC-14). An orvano that runs healthy is left alone; after the restore only the
+    /// start is left; and before it, a backup older than what orvano wrote since is restored only after a question and behind
+    /// a safety backup.
+    /// </summary>
+    public async Task ResumeRollBackAsync(ReleaseVersion pinned, CancellationToken cancellationToken)
+    {
+        const string Why = "the migrations failed in an earlier run, whose rollback did not end.";
+        var id = BackupId.TryParse(_record.BackupId, null, out var parsed) ? parsed
+            : throw UpgradeErrors.RollbackFailed("the upgrade record names no backup.", $"Restore one made by Orvano {from} with {session.Command("restore")}.", stopped: false);
+        var settled = await UpgradeState.SettleAsync(Stack, _record, pinned, context.Host.Time, cancellationToken).ConfigureAwait(false);
+        if (settled is { Status: UpgradeStatuses.Succeeded })
+        {
+            // Someone started the new version by hand, and its own start ran the migrations.
+            Save(settled);
+            var already = new ServerUpgradeCurrent(to, true);
+            context.Output.Result(already, ServerJsonContext.Default.ServerUpgradeCurrent, text => text.WriteLine($"This server already runs Orvano {to}. The upgrade is done, and nothing was rolled back."));
+            return;
+        }
+
+        if (_record.Stage == UpgradeStages.RollingBack && ReferenceEquals(settled, _record))
+        {
+            var ranSince = await Stack.OrvanoRanSinceAsync(id, cancellationToken).ConfigureAwait(false);
+            if (ranSince && !flags.Yes)
+            {
+                ConfirmRestore(id);
+            }
+
+            await RollBackAsync(Why, ranSince, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (ReleaseVersion.Parse(from) != pinned)
+        {
+            PutOldFilesBack();
+        }
+
+        await FinishRollBackAsync(Why, "This run restored nothing.", cancellationToken).ConfigureAwait(false);
+    }
+
+    private void ConfirmRestore(BackupId id)
+    {
+        var rerun = session.Command("upgrade");
+        var wait = $"Orvano ran after backup {id} was taken, so restoring it loses what was written since. If orvano is still starting, wait and check it with {session.Command("status")}";
+        if (!context.Interactive)
+        {
+            throw new CliException("cli.confirmation_required", $"{wait}; finishing the rollback needs your confirmation.", $"Run {rerun} --yes", ExitCodes.ConfirmationRequired);
+        }
+
+        var answer = context.Ask($"{wait}. Finishing the rollback to {from} replaces every table and file with that backup; a safety backup of what is there now is taken first. Type rollback to go on: ");
+        if (!string.Equals(answer?.Trim(), "rollback", StringComparison.Ordinal))
+        {
+            throw new CliException("cli.confirmation_required", "The rollback was not confirmed. Nothing was changed.", $"Run {rerun} and type rollback, or pass --yes.", ExitCodes.ConfirmationRequired);
+        }
+    }
+
+    private async Task RollBackAsync(string why, bool ranSince, CancellationToken cancellationToken)
     {
         var id = _record.BackupId!;
-        var restore = session.Command($"restore --backup {id} --yes");
+        var again = $"Run {session.Command("upgrade")} again to finish the rollback";
         Save(_record with { Stage = UpgradeStages.RollingBack });
-        context.Output.Notice($"The migrations failed: {why} Rolling back to Orvano {from}.");
+        context.Output.Notice($"Rolling back to Orvano {from}: {why}");
+        string? safety;
         try
         {
-            // Without the old files the old images would start on the new compose.yaml: stop instead.
-            if (!UpgradeFiles.HasPrevious(Folder, from))
-            {
-                throw UpgradeErrors.RollbackFailed($"{UpgradeFiles.PreviousDir(Folder, from)} does not hold the {from} compose.yaml and Caddyfile, so they cannot be put back.",
-                    $"Put the {from} compose.yaml and Caddyfile into {UpgradeFiles.PreviousDir(Folder, from)}, then run {session.Command("upgrade")} again to finish the rollback, which restores backup {id}.");
-            }
-
             await Stack.StopOrvanoAsync(cancellationToken).ConfigureAwait(false);
-            UpgradeFiles.RestorePrevious(Folder, from);
-
-            var env = File.ReadAllText(Folder.EnvPath);
-            Folder.Write(ServerFolder.EnvFile, Encoding.UTF8.GetBytes(UpgradeFiles.Rewrite(env, from, [], null)), ServerFolder.SecretMode);
-            UpgradeFiles.WriteRelease(Folder, from);
+            PutOldFilesBack();
             await Stack.PostgresUpAsync(cancellationToken).ConfigureAwait(false);
-            var outcome = await Stack.RunBackupCommandAsync(Stack.RunArguments(["backup", "restore", id, "--skip-safety-backup"], null, withDependencies: false), Progress, cancellationToken)
-                .ConfigureAwait(false);
-            if (outcome.Failure is not null || ServerBackups.Parse(outcome, ServerJsonContext.Default.BackupRestored) is null)
+            string[] restore = ["backup", "restore", id, .. ranSince ? Array.Empty<string>() : ["--skip-safety-backup"]];
+            var outcome = await Stack.RunBackupCommandAsync(Stack.RunArguments(restore, null, withDependencies: false), Progress, cancellationToken).ConfigureAwait(false);
+            var restored = ServerBackups.Parse(outcome, ServerJsonContext.Default.BackupRestored);
+            if (outcome.Failure is not null || restored is null)
             {
                 var detail = outcome.Failure?.Message is { Length: > 0 } m ? BackupLines.Printable(m) : $"the restore stopped with exit code {outcome.ExitCode} and no result.";
-                throw UpgradeErrors.RollbackFailed($"restoring backup {id} with Orvano {from} failed: {detail}", $"Run {session.Command("upgrade")} again to finish the rollback, or restore it yourself with {restore}.");
+                throw UpgradeErrors.RollbackFailed($"restoring backup {id} with Orvano {from} failed: {detail}", $"{again}, or restore it yourself with {session.Command($"restore --backup {id} --yes")}.");
             }
 
+            safety = BackupLines.IsBackupId(restored.SafetyBackupId) ? restored.SafetyBackupId : null;
             Save(_record with { Stage = UpgradeStages.Restored });
+        }
+        catch (CliException e) when (e.Code is "cli.server_start_failed" or "cli.docker_unavailable")
+        {
+            throw UpgradeErrors.RollbackFailed(e.Message, $"{again}. Backup {id} holds the database as it was before the upgrade.");
+        }
+
+        await FinishRollBackAsync(why, !ranSince ? $"It has the database as it was before the upgrade (nothing is lost: orvano was stopped since backup {id})."
+            : $"It has the database of backup {id}. {(safety is null ? "No safety backup was taken now: an earlier run of this restore had begun." : $"What was there before is in safety backup {safety}.")}",
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The old files, pin and release record. Without the old files the old images would start on the new compose.yaml: stop instead.</summary>
+    private void PutOldFilesBack()
+    {
+        if (!UpgradeFiles.HasPrevious(Folder, from))
+        {
+            throw UpgradeErrors.RollbackFailed($"{UpgradeFiles.PreviousDir(Folder, from)} does not hold the {from} compose.yaml and Caddyfile, so they cannot be put back.",
+                $"Put the {from} compose.yaml and Caddyfile into {UpgradeFiles.PreviousDir(Folder, from)}, then run {session.Command("upgrade")} again to finish the rollback. Backup {_record.BackupId} holds the database as it was before the upgrade.");
+        }
+
+        UpgradeFiles.RestorePrevious(Folder, from);
+        var env = File.ReadAllText(Folder.EnvPath);
+        Folder.Write(ServerFolder.EnvFile, Encoding.UTF8.GetBytes(UpgradeFiles.Rewrite(env, from, [], null)), ServerFolder.SecretMode);
+        UpgradeFiles.WriteRelease(Folder, from);
+    }
+
+    /// <summary>The end of the way back: start the stack, record it, and say the upgrade failed.</summary>
+    private async Task FinishRollBackAsync(string why, string data, CancellationToken cancellationToken)
+    {
+        // From here on a rerun starts orvano and nothing else, whatever this start does.
+        Save(_record with { Stage = UpgradeStages.Restored });
+        try
+        {
             await Stack.StartAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (CliException e) when (e.Code is "cli.server_start_failed" or "cli.docker_unavailable")
         {
-            throw UpgradeErrors.RollbackFailed(e.Message, $"Backup {id} holds the database as it was before the upgrade. Restore it with {restore}.");
+            throw UpgradeErrors.RollbackFailed($"backup {_record.BackupId} is restored, but Orvano {from} did not start: {e.Message}",
+                $"A slow start can still recover: check it with {session.Command("status")}. Run {session.Command("upgrade")} again to wait once more; it restores nothing again.", stopped: false);
         }
 
-        Save(_record with { Status = UpgradeStatuses.RolledBack, FailureReason = "migration_failed", RolledBackAt = Now, FinishedAt = Now });
-        throw UpgradeErrors.Failed("migrate", $"{why} Orvano {from} runs again, with the database as it was before the upgrade (nothing is lost: orvano was stopped since backup {id}).",
+        Save(UpgradeState.RolledBack(_record, Now));
+        throw UpgradeErrors.Failed("migrate", $"{why} Orvano {from} runs again. {data}",
             $"Look at what failed with docker compose --project-directory {Folder.Dir} logs, and report it at {CliText.FeedbackUrl} before you try {to} again.");
     }
 }

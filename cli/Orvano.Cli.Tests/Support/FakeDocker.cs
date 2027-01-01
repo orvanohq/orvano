@@ -63,6 +63,12 @@ internal sealed class FakeDocker
     /// <summary>The tag the server's orvano and orvano-executor containers run (spec 0095).</summary>
     public string ServerImageTag { get; set; } = "0.3.0";
 
+    /// <summary>
+    /// When the server's orvano container last stopped, as <c>docker inspect</c> says it; by default before any backup.
+    /// A test moves it to say orvano ran again after one.
+    /// </summary>
+    public string OrvanoStoppedAt { get; set; } = "2026-01-01T00:00:00.123456789Z";
+
     /// <summary>When set, the server stack's <c>up</c> creates the containers but fails with this line.</summary>
     public string? UpError { get; set; }
 
@@ -226,12 +232,29 @@ internal sealed class FakeDocker
             }
 
             var lines = ServerServices
-                .Select(name => _serverState is { } states && states.TryGetValue(name, out var s) ? (name, s.State, s.Health) : (name, State: "running", Health: Health))
+                .Select(name => _serverState is { } states && states.TryGetValue(name, out var s) ? (name, s.State, s.Health)
+                    : name == "orvano" && !Running ? (name, State: "exited", Health: "") : (name, State: "running", Health: Health))
                 .Where(service => service.State != "missing")
                 .Select(service => $$"""{"Name":"orvano-{{service.name}}-1","Service":"{{service.name}}","State":"{{service.State}}","Health":"{{service.Health}}","Image":"{{ServerImage(service.name)}}","RunningFor":"2 days ago","Publishers":[]}""")
                 // The one shot service ends before caddy starts, and stays in the list as exited (spec 0101, AC-13).
                 .Append($$"""{"Name":"orvano-caddy-volumes-1","Service":"caddy-volumes","State":"exited","Health":"","ExitCode":{{VolumesExitCode}},"Image":"{{ServerImage("caddy")}}","RunningFor":"2 days ago","Publishers":[]}""");
             return Ok(string.Join('\n', lines) + "\n");
+        }
+
+        if (line.EndsWith(" stop orvano", StringComparison.Ordinal))
+        {
+            Running = false;
+            return new ProcessResult(0, "", " Container orvano-orvano-1  Stopped\n");
+        }
+
+        if (line.EndsWith(" ps --all --quiet orvano", StringComparison.Ordinal))
+        {
+            return Ok(Containers ? "c0ffee0123\n" : "");
+        }
+
+        if (line.StartsWith("inspect --format", StringComparison.Ordinal) && line.Contains(".State.FinishedAt", StringComparison.Ordinal))
+        {
+            return Ok($"False {(Running ? "true" : "false")} {OrvanoStoppedAt}\n");
         }
 
         if (line.EndsWith(" ps --quiet orvano", StringComparison.Ordinal))

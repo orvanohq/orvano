@@ -70,7 +70,11 @@ internal static class ServerStatus
         }
 
         var record = UpgradeFiles.ReadRecord(session.Folder);
-        if (record is { Status: UpgradeStatuses.Running })
+        if (UpgradeState.GoingBack(record))
+        {
+            problems.Add($"the rollback to {record!.FromVersion} did not finish");
+        }
+        else if (record is { Status: UpgradeStatuses.Running })
         {
             problems.Add($"the upgrade to {record.ToVersion} did not finish");
         }
@@ -132,7 +136,11 @@ internal static class ServerStatus
         {
             text.WriteLine("Last upgrade:");
             text.WriteLine($"  {record.FromVersion} to {record.ToVersion}: {record.Status.Replace('_', ' ')} (step {record.Stage.Replace('_', ' ')}, started {record.StartedAt})");
-            if (record.Status == UpgradeStatuses.Running)
+            if (UpgradeState.GoingBack(record))
+            {
+                text.WriteLine($"  The rollback to {record.FromVersion} did not finish{(record.Stage == UpgradeStages.Restored ? $": backup {record.BackupId} is restored, and only the start is left" : "")}. {UpgradeState.HowToEnd(session.Folder, record)}");
+            }
+            else if (record.Status == UpgradeStatuses.Running)
             {
                 text.WriteLine($"  It did not finish: run {session.Command("upgrade")} again to finish it.");
             }
