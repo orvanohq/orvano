@@ -42,7 +42,12 @@ internal sealed partial class PipelineHost(
         await Task.WhenAny(Task.WhenAll(_watches), Task.Delay(Timeout.Infinite, cancellationToken)).ConfigureAwait(false);
     }
 
-    public void Dispose() => _stopping.Dispose();
+    /// <summary>
+    /// Cancels and never disposes the token source, as <see cref="BackgroundService"/> does: two callers can stop one host
+    /// at once, and the first to finish disposes it while the other still stops. The source has no timer and no link, so
+    /// there is nothing to free.
+    /// </summary>
+    public void Dispose() => _stopping.Cancel();
 
     private async Task WatchAsync(BackgroundService service)
     {
