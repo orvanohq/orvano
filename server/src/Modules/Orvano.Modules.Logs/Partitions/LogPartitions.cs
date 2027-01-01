@@ -24,6 +24,7 @@ internal sealed partial class LogPartitions(OwnerDataSource owner, IOptions<Logs
     public const int DaysAhead = 2;
 
     private const string LockKey = "orvano.logs.partitions";
+    private static readonly StatementLimit DropLimit = new(TimeSpan.FromSeconds(60));
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     /// <summary>The partition name for a UTC day.</summary>
@@ -105,7 +106,7 @@ internal sealed partial class LogPartitions(OwnerDataSource owner, IOptions<Logs
         {
             await using var connection = await owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await LogsSql.ExecuteAsync(connection, null, "SET lock_timeout = '2s'", cancellationToken).ConfigureAwait(false);
-            await LogsSql.ExecuteAsync(connection, null, "SET statement_timeout = '60s'", cancellationToken).ConfigureAwait(false);
+            await DropLimit.SetAsync(connection, null, cancellationToken).ConfigureAwait(false);
             try
             {
                 foreach (var (name, state) in await ListAllAsync(connection, cancellationToken).ConfigureAwait(false))
@@ -121,16 +122,16 @@ internal sealed partial class LogPartitions(OwnerDataSource owner, IOptions<Logs
                     {
                         if (state == RelationState.DetachPending)
                         {
-                            await LogsSql.ExecuteAsync(connection, null, $"ALTER TABLE logs.entries DETACH PARTITION logs.{name} FINALIZE", cancellationToken).ConfigureAwait(false);
+                            await RunLimitedAsync(connection, $"ALTER TABLE logs.entries DETACH PARTITION logs.{name} FINALIZE", cancellationToken).ConfigureAwait(false);
                         }
                         else if (state == RelationState.Attached && expired)
                         {
-                            await LogsSql.ExecuteAsync(connection, null, $"ALTER TABLE logs.entries DETACH PARTITION logs.{name} CONCURRENTLY", cancellationToken).ConfigureAwait(false);
+                            await RunLimitedAsync(connection, $"ALTER TABLE logs.entries DETACH PARTITION logs.{name} CONCURRENTLY", cancellationToken).ConfigureAwait(false);
                         }
 
                         if (expired)
                         {
-                            await LogsSql.ExecuteAsync(connection, null, $"DROP TABLE IF EXISTS logs.{name}", cancellationToken).ConfigureAwait(false);
+                            await RunLimitedAsync(connection, $"DROP TABLE IF EXISTS logs.{name}", cancellationToken).ConfigureAwait(false);
                             dropped++;
                             LogDropped(logger, name);
                         }
@@ -153,6 +154,12 @@ internal sealed partial class LogPartitions(OwnerDataSource owner, IOptions<Logs
         }
 
         return dropped;
+    }
+
+    private static async Task RunLimitedAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)
+    {
+        await using var command = DropLimit.Command(sql, connection, null);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<HashSet<string>> ListAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)

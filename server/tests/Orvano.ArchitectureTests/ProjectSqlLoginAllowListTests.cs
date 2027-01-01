@@ -20,6 +20,7 @@ public sealed class ProjectSqlLoginAllowListTests
         "server/src/Orvano.Infrastructure/Database/DatabaseGrants.cs",
         "server/tests/Orvano.ArchitectureTests/ProjectSqlLoginAllowListTests.cs",
         "server/tests/Orvano.ArchitectureTests/OwnerDataSourceAllowListTests.cs",
+        "server/tests/Orvano.ArchitectureTests/StatementLimitAllowListTests.cs",
     ];
 
     // The SQL console's folder, and the integration tests that prove the login's walls.
