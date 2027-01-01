@@ -3,6 +3,8 @@
 **Date**: 2026-12-11
 **Status**: Accepted
 
+> Amended 2026-12-31: a source whose entry holds more than 1 MiB of metadata (PAX records, a GNU long name or long link) answers `422` `sandbox.source_invalid` too (**AC-5**), refused from that record's header before it is read.
+>
 > Amended 2026-12-13 by [PR #106](https://github.com/orvanohq/orvano/pull/106): `out_of_memory` (a run's outcome in **AC-6**, a build's reason in **AC-5**) now means the container died with `OOMKilled`, or stopped with exit code 137 (SIGKILL) that the executor did not cause, which it infers from its own state: it decides before any kill of its own, and a purge takes the container out of the pool first. Docker did not set the flag in some calls, likely because containerd misses the memory cgroup's `oom_kill` when the container exits at once, as a sandbox does when its function is killed. On the GitHub runner (Docker 29.4, kernel 7.0, cgroup v2) 3 calls in 120 stopped with exit 137, `OOMKilled` false and no `oom` event, while the kernel log showed a memory cgroup kill of the function in exactly those containers. The executor's own kills keep their outcomes: a timeout is `timeout`, a purge during a call is `crashed`, and a build's cancel and disk limit keep `cancelled` and `disk_limit`. A function that sends SIGKILL to itself is reported as `out_of_memory`.
 
 ## Summary

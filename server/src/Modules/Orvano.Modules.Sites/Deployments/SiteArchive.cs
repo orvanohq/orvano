@@ -119,13 +119,13 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
                 () => new SiteArchiveTooLargeException($"The commit's archive is over {maxInflated / SiteUploadOptions.Mib} MiB unpacked (Sites:GitHub:MaxArchiveInflatedMb)."));
             try
             {
-                var reader = new TarReader(inflated, leaveOpen: true);
+                var reader = new SourceTarReader(inflated);
                 await using (reader.ConfigureAwait(false))
                 {
                     string? top = null;
                     var entries = 0;
                     var prefix = folder.Length == 0 ? null : folder + "/";
-                    while (await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false) is { } entry)
+                    while (await reader.GetNextEntryAsync(cancellationToken).ConfigureAwait(false) is { } entry)
                     {
                         if (++entries > maxEntries)
                         {
@@ -286,7 +286,7 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
                 try
                 {
                     zip = new ZipArchive(copy, ZipArchiveMode.Read, leaveOpen: true);
-                    headers = ZipDirectory.Read(copy);
+                    headers = ZipDirectory.Read(copy, limits.MaxFiles, TooManyEntries);
                 }
                 catch (InvalidDataException e)
                 {
@@ -364,10 +364,10 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
             var inflated = new CappedReadStream(gzip, limits.MaxSiteBytes, SiteTooLarge);
             try
             {
-                var reader = new TarReader(inflated, leaveOpen: true);
+                var reader = new SourceTarReader(inflated);
                 await using (reader.ConfigureAwait(false))
                 {
-                    while (await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false) is { } entry)
+                    while (await reader.GetNextEntryAsync(cancellationToken).ConfigureAwait(false) is { } entry)
                     {
                         switch (entry.EntryType)
                         {
@@ -417,9 +417,11 @@ internal sealed class SiteArchive(SiteFiles files, ProjectId projectId, SiteId s
     {
         if (++_entries > limits.MaxFiles)
         {
-            throw new SiteArchiveTooLargeException($"The archive has more than {limits.MaxFiles} entries ({limits.FilesSetting}).");
+            throw TooManyEntries();
         }
     }
+
+    private SiteArchiveTooLargeException TooManyEntries() => new($"The archive has more than {limits.MaxFiles} entries ({limits.FilesSetting}).");
 
     private void AddFolder(string name)
     {

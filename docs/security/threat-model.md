@@ -228,6 +228,7 @@ What crosses: uploaded function and site sources, and GitHub archives.
 |---|---|---|---|
 | T | Archive slip, links or device files write outside the source folder | `SourcePackage` and `SourceArchive` check every entry through the shared `SourcePaths`; `SiteArchive` for sites (specs 0055, 0076) | `SourceArchiveTests`, `SourcePackageTests`, `SiteArchiveTests` |
 | D | Archive bombs | caps on entries, sizes and ratio | `SiteArchiveTests`, `SiteLimitsTests` |
+| D | An archive makes its reader hold more than its caps allow | one entry's metadata and a zip's directory are capped before they are read, on the server and the executor alike, by the shared `SourceTarReader` and by `ZipDirectory` (specs 0053, 0055, 0076) (SR-33, fixed) | `SourceArchiveTests`, `SourcePackageTests`, `SiteArchiveTests` |
 | E | A build picks its own base image or reads our secrets | base image only from `FunctionRuntimes`; no secret and no environment of ours (spec 0055) | `FunctionBuildSecurityTests` |
 | I | Build logs or sources reach logs, events or audit rows | none of them does (spec 0055) | `FunctionBuildTests` |
 | D | A build uses more disk or files than its caps | the build caps (spec 0055); open, SR-07 | `BuildTests` |
