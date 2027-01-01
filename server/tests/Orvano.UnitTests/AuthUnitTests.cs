@@ -634,6 +634,21 @@ public sealed partial class AuthUnitTests
         Assert.True(new AuthOptionsValidator().Validate(null, high).Succeeded);
     }
 
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 2)]
+    [InlineData(16, 16)]
+    [InlineData(64, 64)]
+    [InlineData(65, 64)]
+    [InlineData(256, 64)]
+    public void The_default_hash_limit_passes_its_own_check_on_a_machine_of_any_size(int processors, int expected)
+    {
+        var hashes = AuthOptions.PasswordSettings.DefaultHashes(processors);
+
+        Assert.Equal(expected, hashes);
+        Assert.True(new AuthOptionsValidator().Validate(null, new AuthOptions { Password = { MaxConcurrentHashes = hashes } }).Succeeded);
+    }
+
     // ---- AC-6: the hash limit ------------------------------------------------------------------------------------
 
     [Fact]

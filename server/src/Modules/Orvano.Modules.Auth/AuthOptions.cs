@@ -248,7 +248,14 @@ internal sealed class AuthOptions
 
     internal sealed class PasswordSettings
     {
-        public int MaxConcurrentHashes { get; set; } = Math.Max(2, Environment.ProcessorCount);
+        /// <summary>The most hashes a server may run at once, whatever its size.</summary>
+        public const int MaxHashes = 64;
+
+        /// <summary>Password hashes running at once: 1 to 64, by default one a processor within 2 to 64.</summary>
+        public int MaxConcurrentHashes { get; set; } = DefaultHashes(Environment.ProcessorCount);
+
+        /// <summary>The default hash limit of a machine with this many processors.</summary>
+        public static int DefaultHashes(int processors) => Math.Clamp(processors, 2, MaxHashes);
     }
 }
 
@@ -354,9 +361,9 @@ internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
             errors.Add("The setting Auth:SignIn:FailureWindow must be between 00:01:00 and 1.00:00:00.");
         }
 
-        if (options.Password.MaxConcurrentHashes is < 1 or > 64)
+        if (options.Password.MaxConcurrentHashes is < 1 or > AuthOptions.PasswordSettings.MaxHashes)
         {
-            errors.Add("The setting Auth:Password:MaxConcurrentHashes must be between 1 and 64.");
+            errors.Add($"The setting Auth:Password:MaxConcurrentHashes must be between 1 and {AuthOptions.PasswordSettings.MaxHashes}.");
         }
 
         var breached = options.BreachedPasswords;
