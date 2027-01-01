@@ -166,10 +166,16 @@ internal sealed class SiteInvoker(
                 ended: () => _ = InstanceEndedAsync(container));
             started = await runs.StartAsync(container, request.ProjectId, request.ImageId, request.Limits.MemoryMb, request.Limits.Cpus,
                 request.Env, image, CancellationToken.None);
-            if (started)
+            if (started && pool.SiteReady(container))
             {
                 siteLogs.Started(container, watch.ElapsedMilliseconds);
-                pool.SiteReady(container);
+            }
+            else if (started)
+            {
+                // A purge took it out of the pool while it started and wrote its stopped line, but may have come before Docker had it.
+                started = false;
+                container.Logs.Dispose();
+                await containers.RemoveAsync(container.Name, container.Lease);
             }
             else
             {

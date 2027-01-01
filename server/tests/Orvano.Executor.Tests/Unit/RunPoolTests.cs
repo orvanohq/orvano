@@ -233,6 +233,66 @@ public sealed class RunPoolTests
     }
 
     [Fact]
+    public void A_refused_site_request_takes_no_drained_instance_out_and_the_reaper_gets_it()
+    {
+        var pool = Pool(totalMemory: 512);
+        var old = Site(pool, "old", instances: 1, perInstance: 5).Container;
+        pool.SiteReady(old);
+        pool.ReleaseSite(old);
+
+        // Too large even with the old instance gone.
+        Assert.Throws<SandboxBusyException>(() => pool.AcquireSite(A, "img", "sdp_x:production", "new", 1024, 1, 5));
+
+        Assert.True(old.Draining);
+        Assert.True(pool.Holds(old));
+        Assert.Equal((1, 0), pool.Counts());
+        Assert.Equal([old], pool.TakeExpired(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15)));
+    }
+
+    [Fact]
+    public void A_request_refused_by_full_instances_leaves_another_sites_aged_instance_to_the_reaper()
+    {
+        var pool = Pool();
+        var aged = pool.AcquireSite(B, "img", "sdp_y:production", "other", 128, 1, 1).Container;
+        pool.SiteReady(aged);
+        pool.ReleaseSite(aged);
+        _time.Advance(TimeSpan.FromHours(5));
+        Site(pool, "w", instances: 1, perInstance: 1);
+        _time.Advance(TimeSpan.FromHours(2));
+
+        Assert.Throws<SandboxBusyException>(() => Site(pool, "w", instances: 1, perInstance: 1));
+
+        Assert.True(pool.Holds(aged));
+        Assert.Equal([aged], pool.TakeExpired(TimeSpan.FromHours(10), TimeSpan.FromHours(10)));
+    }
+
+    [Fact]
+    public void A_drained_instance_makes_room_for_the_request_that_drained_it()
+    {
+        var pool = Pool(max: 1);
+        var old = Site(pool, "old", instances: 1, perInstance: 5).Container;
+        pool.SiteReady(old);
+        pool.ReleaseSite(old);
+
+        var fresh = Site(pool, "new", instances: 1, perInstance: 5);
+
+        Assert.Equal([old], fresh.Drained);
+        Assert.Empty(fresh.Evicted);
+        Assert.False(pool.Holds(old));
+    }
+
+    [Fact]
+    public void A_site_instance_a_purge_took_while_it_started_is_not_ready_and_answers_so()
+    {
+        var pool = Pool();
+        var starting = Site(pool, "w", instances: 1, perInstance: 5).Container;
+        Assert.Equal([starting], pool.TakeAll(c => c.ProjectId == A));
+
+        Assert.False(pool.SiteReady(starting));
+        Assert.False(starting.Started.Task.IsCompleted);
+    }
+
+    [Fact]
     public void Site_instances_count_against_the_project_cap_and_only_idle_ones_are_evicted()
     {
         var pool = Pool(perProject: 2);
