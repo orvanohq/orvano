@@ -136,14 +136,15 @@ internal sealed partial class ProjectIdentifyStage(RequestDelegate next, NpgsqlD
         }
         catch (Exception exception) when (exception is NpgsqlException or SocketException or TimeoutException or DatabaseNotReadyException)
         {
-            LogLookupFailed(logger, exception);
+            var level = DatabaseFailures.LevelOf(exception);
+            LogLookupFailed(logger, level, exception);
             throw new ApiException(PlatformErrors.ServiceUnavailable, "The project could not be checked.",
                 headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "A project could not be checked; answering service.unavailable")]
-    private static partial void LogLookupFailed(ILogger logger, Exception exception);
+    [LoggerMessage(Message = "A project could not be checked; answering service.unavailable")]
+    private static partial void LogLookupFailed(ILogger logger, LogLevel level, Exception exception);
 }
 
 /// <summary>

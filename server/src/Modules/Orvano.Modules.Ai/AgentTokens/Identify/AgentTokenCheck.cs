@@ -57,7 +57,8 @@ internal sealed partial class AgentTokenCheck(
         }
         catch (Exception exception) when (DatabaseFailures.IsTransient(exception))
         {
-            LogLookupFailed(logger, exception);
+            var level = DatabaseFailures.LevelOf(exception);
+            LogLookupFailed(logger, level, exception);
             throw new ApiException(PlatformErrors.ServiceUnavailable, "The agent token could not be checked.",
                 headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
         }
@@ -95,6 +96,6 @@ internal sealed partial class AgentTokenCheck(
         return new AgentTokenOutcome(null, error, detail, headers);
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "An agent token could not be checked; answering service.unavailable")]
-    private static partial void LogLookupFailed(ILogger logger, Exception exception);
+    [LoggerMessage(Message = "An agent token could not be checked; answering service.unavailable")]
+    private static partial void LogLookupFailed(ILogger logger, LogLevel level, Exception exception);
 }

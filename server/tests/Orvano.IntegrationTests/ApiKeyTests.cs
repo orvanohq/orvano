@@ -500,6 +500,7 @@ public sealed class ApiKeyIdentifyTests(PostgresFixture postgres) : IClassFixtur
         using var response = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", secret), Cancel);
         await ApiTestHost.ProblemAsync(response, HttpStatusCode.ServiceUnavailable, "service.unavailable");
         Assert.Equal("5", response.Headers.GetValues("Retry-After").Single());
+        Assert.Contains(host.Logs.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Error && e.Message.StartsWith("An API key could not be checked", StringComparison.Ordinal));
     }
 
     [Fact]

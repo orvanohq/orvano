@@ -88,7 +88,8 @@ internal sealed partial class AccessTokenCheck(
         }
         catch (Exception exception) when (IdentifyStage.IsDatabaseFailure(exception))
         {
-            LogLookupFailed(logger, exception);
+            var level = DatabaseFailures.LevelOf(exception);
+            LogLookupFailed(logger, level, exception);
             throw new ApiException(PlatformErrors.ServiceUnavailable, "The access token could not be checked.",
                 headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
         }
@@ -147,6 +148,6 @@ internal sealed partial class AccessTokenCheck(
         return AccessTokenOutcome.Refused(error, detail, headers);
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "An access token could not be checked; answering service.unavailable")]
-    private static partial void LogLookupFailed(ILogger logger, Exception exception);
+    [LoggerMessage(Message = "An access token could not be checked; answering service.unavailable")]
+    private static partial void LogLookupFailed(ILogger logger, LogLevel level, Exception exception);
 }

@@ -105,7 +105,8 @@ internal sealed partial class ClientIpForwardingStage(
         }
         catch (Exception exception) when (IsDatabaseFailure(exception))
         {
-            LogLookupFailed(logger, exception);
+            var level = DatabaseFailures.LevelOf(exception);
+            LogLookupFailed(logger, level, exception);
             throw new ApiException(PlatformErrors.ServiceUnavailable, "The forwarding key could not be checked.",
                 headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
         }
@@ -206,8 +207,8 @@ internal sealed partial class ClientIpForwardingStage(
     [LoggerMessage(Level = LogLevel.Debug, Message = "The forwarding key {KeyId} vouched for the client address of a request from {RealClientIp}")]
     private static partial void LogForwarded(ILogger logger, ApiKeyId keyId, IPAddress? realClientIp);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "A forwarding key could not be checked; answering service.unavailable")]
-    private static partial void LogLookupFailed(ILogger logger, Exception exception);
+    [LoggerMessage(Message = "A forwarding key could not be checked; answering service.unavailable")]
+    private static partial void LogLookupFailed(ILogger logger, LogLevel level, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A forwarding key's last use could not be recorded")]
     private static partial void LogTouchFailed(ILogger logger, Exception exception);

@@ -88,6 +88,7 @@ public sealed class UserTokenIdentifyTests(PostgresFixture postgres) : IClassFix
         using var response = await client.SendAsync(WithUser(HttpMethod.Get, "/v1/auth/session", user.AccessToken, project), Cancel);
         await ApiTestHost.ProblemAsync(response, HttpStatusCode.ServiceUnavailable, "service.unavailable");
         Assert.Equal("5", response.Headers.GetValues("Retry-After").Single());
+        Assert.Contains(host.Logs.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Error && e.Message.StartsWith("An access token could not be checked", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -104,6 +105,7 @@ public sealed class UserTokenIdentifyTests(PostgresFixture postgres) : IClassFix
         using var response = await client.SendAsync(Refresh(project, user.RefreshToken), Cancel);
         await ApiTestHost.ProblemAsync(response, HttpStatusCode.ServiceUnavailable, "service.unavailable");
         Assert.Equal("5", response.Headers.GetValues("Retry-After").Single());
+        Assert.Contains(host.Logs.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Error && e.Message.StartsWith("A refresh token could not be checked", StringComparison.Ordinal));
     }
 }
 
