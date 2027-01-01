@@ -107,6 +107,53 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
 
     // covers: AC-17
     [Fact]
+    public async Task A_dispatcher_that_takes_its_place_at_the_head_closes_who_joined_before_it_and_keeps_no_rules()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, AnyNotes);
+        var writer = await client.SignedInUserAsync(key, project, Cancel);
+        var reader = await client.SignedInUserAsync(key, project, Cancel);
+        await host.Services.GetRequiredService<Orvano.Infrastructure.Events.OutboxRelayService>().RelayOnceAsync(Cancel);
+
+        // No round has run, so the dispatcher has no place in the log yet. The second socket never leaves: it holds the
+        // project's entry, and with it the rules the first one's subscribe read.
+        Assert.Equal(-1, host.Dispatcher().Position);
+        var (early, _) = await host.SignedInAsync(project, null);
+        await using (early)
+        {
+            await early.SubscribeAsync("notes", "db.default.notes");
+            var stuck = new ScriptedWebSocket();
+            await RunScriptedAsync(host, project, stuck);
+            stuck.Send(new { type = "auth" });
+            Assert.Equal("ready", (await stuck.NextAsync()).GetProperty("type").GetString());
+            stuck.Stall();
+
+            // The rules change and a row lands before the first round, which starts at the head and so reads neither.
+            await client.MigrateAsync(admin, project, SetRules("notes", read: ["owner"], create: ["users"]));
+            await client.InsertAsync(writer.AccessToken, project, "notes", new { title = "in the gap" });
+            await host.DeliverAsync();
+
+            await early.ExpectErrorAsync("realtime.restarting");
+            Assert.Equal(4011, await early.ExpectCloseAsync());
+
+            // Whoever joins now is checked against the rules of now.
+            var (late, _) = await host.SignedInAsync(project, reader.AccessToken);
+            await using (late)
+            {
+                await late.SubscribeAsync("notes", "db.default.notes");
+                await client.InsertAsync(writer.AccessToken, project, "notes", new { title = "the writer's own" });
+                await host.DeliverAsync();
+                await late.ExpectNothingAsync();
+            }
+
+            stuck.Abort();
+        }
+    }
+
+    // covers: AC-17
+    [Fact]
     public async Task An_event_that_cannot_be_dispatched_closes_its_own_project_with_4011_and_the_stream_goes_on()
     {
         var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
