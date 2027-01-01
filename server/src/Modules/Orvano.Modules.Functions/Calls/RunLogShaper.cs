@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -22,6 +23,12 @@ internal static class RunLogShaper
     public const int MaxJsonLineBytes = 8 * 1024;
     public const int MaxFieldsBytes = 4 * 1024;
 
+    /// <summary>The digits an exponent may add to a number; Postgres stores none past 131,072 before or 16,383 after the point.</summary>
+    public const int MaxExponent = 1000;
+
+    // Deeper than this a line stays text: the row, the log stream and an answer each wrap the fields in levels of their own.
+    private static readonly JsonDocumentOptions Nesting = new() { MaxDepth = 32 };
+
     private static readonly JavaScriptEncoder Relaxed = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
 
     public static ShapedLogs Shape(IReadOnlyList<SandboxLogLine>? lines, int executorDropped, IEnumerable<string> secretValues, string key, string? userToken,
@@ -36,7 +43,7 @@ internal static class RunLogShaper
             writer.WriteStartArray();
             foreach (var line in lines ?? [])
             {
-                var text = CallAnswers.RedactText(line.Line, needles);
+                var text = CallAnswers.RedactText(Storable(line.Line), needles);
                 var (level, message, fields, fieldsDropped) = Read(text, line.Stream, needles);
                 dropped += fieldsDropped;
                 var size = Encoding.UTF8.GetByteCount(message) + (fields?.Length ?? 0);
@@ -102,7 +109,7 @@ internal static class RunLogShaper
 
         try
         {
-            using var document = JsonDocument.Parse(text);
+            using var document = JsonDocument.Parse(text, Nesting);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
@@ -188,6 +195,9 @@ internal static class RunLogShaper
 
                 writer.WriteEndArray();
                 break;
+            case JsonValueKind.Number when !IsStorable(element.GetRawText()):
+                writer.WriteStringValue(element.GetRawText());
+                break;
             default:
                 element.WriteTo(writer);
                 break;
@@ -195,7 +205,19 @@ internal static class RunLogShaper
     }
 
     // Spec 0065, AC-4: the exact values first (only this call knows them), then the shared credential patterns.
-    private static string Clean(string text, IReadOnlyList<string> needles) => CredentialPatterns.Redact(CallAnswers.RedactText(text, needles));
+    private static string Clean(string text, IReadOnlyList<string> needles) =>
+        CredentialPatterns.Redact(CallAnswers.RedactText(Storable(text), needles));
+
+    // Postgres refuses U+0000 in text and jsonb, which would cost the whole run row. Replaced before the redaction, so taking it
+    // out never joins the halves of a value the patterns did not know.
+    private static string Storable(string text) => text.Replace('\0', '\uFFFD');
+
+    private static bool IsStorable(string number)
+    {
+        var e = number.AsSpan().IndexOfAny('e', 'E');
+        return e < 0 || (int.TryParse(number.AsSpan(e + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exponent)
+            && exponent is >= -MaxExponent and <= MaxExponent);
+    }
 
     // A sensitive member name hides its whole value (spec 0065, AC-4).
     private static void WriteField(Utf8JsonWriter writer, JsonProperty property, IReadOnlyList<string> needles)

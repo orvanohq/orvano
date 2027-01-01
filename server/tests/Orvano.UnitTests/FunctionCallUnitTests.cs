@@ -173,6 +173,35 @@ public sealed class FunctionCallUnitTests
     }
 
     [Fact]
+    public void What_postgres_refuses_in_a_log_line_is_kept_in_a_form_it_takes() // covers: AC-13
+    {
+        var deep = "{\"message\":\"deep\",\"a\":" + new string('[', 62) + new string(']', 62) + "}";
+        var lines = new List<SandboxLogLine>
+        {
+            new(Now, "stdout", "raw \0 nul"),
+            new(Now, "stdout", """{"message":"a\u0000b","na\u0000me":{"x":["v\u0000"]},"path":"C:\\u0000"}"""),
+            new(Now, "stdout", """{"message":"numbers","big":1e400000,"tiny":-1E-20000,"exponent":1e99999999999999999999,"ok":[1.5,12345678901234567890,2e+30]}"""),
+            new(Now, "stdout", deep),
+        };
+
+        var shaped = RunLogShaper.Shape(lines, 0, [], "orf_k.t", null, 65536);
+
+        using var doc = System.Text.Json.JsonDocument.Parse(shaped.Json);
+        var all = doc.RootElement.EnumerateArray().ToList();
+        Assert.Equal("raw \uFFFD nul", all[0].GetProperty("message").GetString());
+        Assert.Equal("a\uFFFDb", all[1].GetProperty("message").GetString());
+        Assert.Equal("v\uFFFD", all[1].GetProperty("fields").GetProperty("na\uFFFDme").GetProperty("x")[0].GetString());
+        Assert.Equal("C:\\u0000", all[1].GetProperty("fields").GetProperty("path").GetString());
+        var numbers = all[2].GetProperty("fields");
+        Assert.Equal("1e400000", numbers.GetProperty("big").GetString());
+        Assert.Equal("-1E-20000", numbers.GetProperty("tiny").GetString());
+        Assert.Equal("1e99999999999999999999", numbers.GetProperty("exponent").GetString());
+        Assert.Equal("[1.5,12345678901234567890,2e+30]", numbers.GetProperty("ok").GetRawText());
+        Assert.Equal(deep, all[3].GetProperty("message").GetString());
+        Assert.Equal(0, shaped.Dropped);
+    }
+
+    [Fact]
     public void A_secret_in_its_json_escaped_form_is_found_too() // covers: AC-13
     {
         var secret = "pa\"ss/word<>&é";

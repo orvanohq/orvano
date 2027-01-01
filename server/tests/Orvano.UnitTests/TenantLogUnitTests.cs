@@ -216,6 +216,18 @@ public sealed class TenantLogUnitTests
         Assert.DoesNotContain("\\ud800", fields, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("""{"a\u0000b":"x\u0000y"}""", """{"ab":"xy"}""")]
+    [InlineData("""{"path":"C:\\u0000"}""", """{"path":"C:\\u0000"}""")]
+    [InlineData("""{"path":"C:\\u0000\u0000"}""", """{"path":"C:\\u0000"}""")]
+    public void Fields_lose_a_nul_and_keep_a_backslash_before_the_same_letters(string sent, string kept) // covers: AC-8
+    {
+        using var fields = JsonDocument.Parse(sent);
+
+        Assert.Equal(kept, TenantLogEntry.FunctionLine(ProjectId.New(), FunctionId.New(), RunId.New(), null, null, null, Now, "stdout", TenantLogLevel.Info, "m",
+            fields.RootElement).FieldsJson);
+    }
+
     [Fact]
     public void A_run_end_names_its_outcome_and_the_dropped_lines() // covers: AC-2
     {

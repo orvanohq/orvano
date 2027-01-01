@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Modules.Usage.Counting;
 using Orvano.Wire.Api;
 using Orvano.Wire.Sandbox;
 using static Orvano.IntegrationTests.AgentTestSupport;
@@ -100,6 +102,46 @@ public sealed class FunctionCallTests(PostgresFixture postgres) : IClassFixture<
         Assert.False(item.TryGetProperty("logs", out _));
         var none = await JsonAsync(await client.SendAsync(Fn(HttpMethod.Get, "/hello/runs?outcome=timeout", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Empty(none.GetProperty("data").EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData("raw \0 nul", "raw \uFFFD nul")]
+    [InlineData("""{"message":"escaped \u0000","k\u0000":"v\u0000"}""", "escaped \uFFFD")]
+    [InlineData("""{"message":"backslash","path":"C:\\u0000"}""", "backslash")]
+    [InlineData("""{"message":"big","n":1e400000}""", "big")]
+    [InlineData("""{"message":"small","n":1e-20000}""", "small")]
+    [InlineData("deep", null)]
+    public async Task A_log_line_postgres_refuses_costs_neither_the_answer_nor_the_run_its_logs_or_its_usage(string line, string? message) // covers: AC-11, AC-13
+    {
+        if (message is null)
+        {
+            line = message = "{\"message\":\"deep\",\"a\":" + new string('[', 62) + new string(']', 62) + "}";
+        }
+
+        var executor = new FakeExecutor
+        {
+            InvokeBehavior = async request => await Echo()(request) with
+            {
+                Logs = [new SandboxLogLine(DateTimeOffset.UtcNow, "stdout", line), new SandboxLogLine(DateTimeOffset.UtcNow, "stdout", "next")],
+            },
+        };
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Odd lines", Cancel);
+        await client.DeployedAsync(host, admin, project, ["any"]);
+
+        using var response = await client.SendAsync(Call(HttpMethod.Get, project, "hello"), Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["ok http guest 1"], await RunsAsync(owner, project));
+        var run = await JsonAsync(await client.SendAsync(Fn(HttpMethod.Get, "/hello/runs/" + response.Headers.GetValues("Orvano-Run").Single(), admin, project), Cancel),
+            HttpStatusCode.OK, Cancel);
+        Assert.Equal([message, "next"], run.GetProperty("logs").EnumerateArray().Select(l => l.GetProperty("message").GetString()));
+        await host.FlushLogsAsync();
+        Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM logs.entries WHERE service = 'functions' AND stream IS NOT NULL", Cancel));
+        await host.Services.GetRequiredService<UsageFlusher>().FlushNowAsync(Cancel);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT sum(function_runs)::bigint FROM usage.hours", Cancel));
     }
 
     [Fact]
