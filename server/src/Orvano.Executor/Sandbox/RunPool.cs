@@ -130,7 +130,8 @@ internal sealed class RunPool(IOptions<ExecutorSettings> options, Naming naming,
     /// Admits a site request (spec 0082, AC-10): the ready or starting instance of <paramref name="warmKey"/> with the
     /// fewest requests in flight below its capacity, else a new instance under <paramref name="instances"/> and every
     /// cap of <see cref="Acquire"/>. Instances of the same address with another warm key, and those past
-    /// <c>Sandbox:SiteMaxLifetime</c>, drain first.
+    /// <c>Sandbox:SiteMaxLifetime</c>, drain first. A refused request hands out nothing: the idle ones it drained stay in
+    /// the pool, counted, and <see cref="TakeExpired"/> gives them to the reaper.
     /// </summary>
     /// <exception cref="SandboxBusyException">No instance has room and none can be added; there is no queue.</exception>
     public SiteTicket AcquireSite(string projectId, string imageId, string key, string warmKey, int memoryMb, int instances, int perInstance)
@@ -147,9 +148,14 @@ internal sealed class RunPool(IOptions<ExecutorSettings> options, Naming naming,
                 c.Draining = true;
                 if (c.InFlight == 0 && c.State != RunState.Starting)
                 {
-                    _containers.Remove(c);
                     drained.Add(c);
                 }
+            }
+
+            SiteTicket Admitted(RunContainer container, bool starter, bool coldStart, IReadOnlyList<RunContainer> evicted)
+            {
+                _containers.RemoveAll(drained.Contains);
+                return new SiteTicket(container, starter, coldStart, evicted, drained);
             }
 
             var joined = _containers
@@ -167,7 +173,7 @@ internal sealed class RunPool(IOptions<ExecutorSettings> options, Naming naming,
                 }
 
                 joined.LastUsed = now;
-                return new SiteTicket(joined, false, cold, [], drained);
+                return Admitted(joined, false, cold, []);
             }
 
             if (_containers.Count(c => c.WarmKey == warmKey && !c.Draining) >= instances)
@@ -190,26 +196,35 @@ internal sealed class RunPool(IOptions<ExecutorSettings> options, Naming naming,
                 Key = key,
                 Capacity = perInstance,
                 InFlight = 1,
-            }, out var evicted);
-            return new SiteTicket(created, true, true, evicted, drained);
+            }, out var evicted, leaving: drained);
+            return Admitted(created, true, true, evicted);
         }
     }
 
-    /// <summary>A site instance answered its readiness check: requests that waited for it go on.</summary>
-    public void SiteReady(RunContainer container)
+    /// <summary>
+    /// A site instance answered its readiness check: requests that waited for it go on. False when a purge or an image
+    /// delete took it out while it started, perhaps before Docker had it: then the caller removes it.
+    /// </summary>
+    public bool SiteReady(RunContainer container)
     {
         lock (_gate)
         {
+            if (!_containers.Contains(container))
+            {
+                return false;
+            }
+
             container.State = container.InFlight > 0 ? RunState.Busy : RunState.Idle;
             container.LastUsed = time.GetUtcNow();
         }
 
         container.Started.TrySetResult(true);
+        return true;
     }
 
     /// <summary>
-    /// Ends one request on a site instance; true when the instance must go now (it drains, or a purge took it) and the
-    /// caller removes it.
+    /// Ends one request on a site instance; true when the instance must go now (it drains) and the caller removes it. One
+    /// a purge took is the purge's to remove, or its starter's (<see cref="SiteReady"/>).
     /// </summary>
     public bool ReleaseSite(RunContainer container)
     {
@@ -238,13 +253,17 @@ internal sealed class RunPool(IOptions<ExecutorSettings> options, Naming naming,
         }
     }
 
-    /// <summary>Admits a new container under the project, executor and memory caps, evicting idle ones as needed.</summary>
-    private RunContainer Admit(string projectId, int memoryMb, Func<RunContainer> make, out List<RunContainer> evicted)
+    /// <summary>
+    /// Admits a new container under the project, executor and memory caps, evicting idle ones as needed. Those in
+    /// <paramref name="leaving"/> no longer count: the caller takes them out once the new one is in.
+    /// </summary>
+    private RunContainer Admit(
+        string projectId, int memoryMb, Func<RunContainer> make, out List<RunContainer> evicted, IReadOnlyCollection<RunContainer>? leaving = null)
     {
         var s = options.Value.Sandbox;
         evicted = [];
         var victims = evicted;
-        var remaining = _containers.ToList();
+        var remaining = _containers.Except(leaving ?? []).ToList();
 
         RunContainer? Victim(bool ownProjectOnly) => remaining
             .Where(c => c.State == RunState.Idle && (!ownProjectOnly || c.ProjectId == projectId))
