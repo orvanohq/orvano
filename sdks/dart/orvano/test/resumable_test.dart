@@ -602,6 +602,43 @@ void main() {
     expect(methods(fake), ['POST', 'POST', 'PATCH', 'POST']);
   });
 
+  test('the next chunk of an upload is not sent once its user left', () async {
+    final fake = FakeHttp([
+      json(tokens(1)),
+      created(),
+      append(0, chunk),
+      raw(204),
+    ]);
+    final orvano = client(fake);
+    await orvano.auth.signInWithPassword(email: 'a@example.com', password: 'p');
+    Future<void>? signOut;
+    await expectLater(
+      orvano.file.upload(
+        'photos',
+        file: OrvanoUpload.ranged(
+          length: chunk * 2,
+          fileName: 'big.bin',
+          read: (start, end) async* {
+            if (start > 0) {
+              await (signOut ??= orvano.session.signOut());
+            }
+            yield bytes(end - start);
+          },
+        ),
+        resumable: OrvanoResumable.always,
+        chunkSize: chunk,
+      ),
+      throwsA(
+        isA<OrvanoUserChangedException>().having(
+          (e) => e.code,
+          'code',
+          'sdk.user_changed',
+        ),
+      ),
+    );
+    expect(methods(fake), ['POST', 'POST', 'PATCH', 'DELETE']);
+  });
+
   test('a user client with no session uploads in one request', () async {
     const size = resumableThreshold + 1;
     final fake = FakeHttp([json(storedFile(size), status: 201)]);

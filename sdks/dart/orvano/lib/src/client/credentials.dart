@@ -47,17 +47,11 @@ final class CallOwner {
     }
   }
 
-  /// Throws [instead], or a `401` `auth.session_ended`, when [user] is not the owner.
+  /// Throws [instead], or an [OrvanoUserChangedException] when nothing was sent yet, when [user] is not the owner.
   void check(String? user, [OrvanoException? instead]) {
     if (user != _user) {
       changed = true;
-      throw instead ??
-          const OrvanoApiException(
-            status: 401,
-            code: 'auth.session_ended',
-            detail:
-                'The user who started this call is no longer signed in, so it was not sent.',
-          );
+      throw instead ?? const OrvanoUserChangedException();
     }
   }
 }

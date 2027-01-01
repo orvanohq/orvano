@@ -834,6 +834,8 @@ final class SessionManager implements Credentials {
       if (error.status != 401) {
         failure = error;
       }
+    } on OrvanoUserChangedException {
+      // Someone else signed in, or the session ended, before this was sent: the user is signed out here.
     } on OrvanoException catch (error) {
       failure = error;
     } finally {

@@ -69,6 +69,7 @@ Every failure is a subclass of the sealed `OrvanoException`, so a `switch` can c
 | `OrvanoResponseException`       | The server answered with something that is not a problem, such as a proxy's error page                                                               |
 | `OrvanoNetworkException`        | The server could not be reached, or the call took longer than `timeout` (`isTimeout`)                                                                |
 | `OrvanoAbortedException`        | You cancelled the call, or closed the client                                                                                                         |
+| `OrvanoUserChangedException`    | The call was not sent, because the user who started it is no longer signed in. Its `code` is `sdk.user_changed`                                      |
 | `OrvanoSessionStorageException` | Your session storage failed while a call needed it                                                                                                   |
 
 `OrvanoErrorCodes` lists every code the server can send, so you can compare with `OrvanoErrorCodes.authInvalidCredentials` instead of a string.
@@ -77,7 +78,7 @@ Every failure is a subclass of the sealed `OrvanoException`, so a `switch` can c
 
 A call is retried, up to `maxAttempts` attempts in all (3 by default), only when sending it twice cannot do harm: a `GET`, a dry run, or a call with an [idempotency key](/docs/api/idempotency/). Every change the SDK sends gets its own key unless you pass `idempotencyKey`, so a lost answer is safe to retry. It retries a network failure, a timeout, a `503`, a `502` or `504` from a proxy, a `429` `rate_limit.exceeded` and a `409` `idempotency.in_progress`. It waits a little longer each time, or as long as the server's `Retry-After` asks when that is 10 seconds or less; a longer `Retry-After` is not retried, so your code decides. Each attempt may take `timeout` (30 seconds by default).
 
-A call stays with the user who started it. When someone else signs in, or the user signs out, while it waits to be sent again, it throws the failure it already had instead.
+A call stays with the user who started it. When someone else signs in, or the user signs out, while it waits to be sent again, it throws the failure it already had instead. A call that was not sent yet, such as the next piece of a large upload, throws `OrvanoUserChangedException`.
 
 ## Cancel a call
 

@@ -134,6 +134,19 @@ final class OrvanoAbortedException extends OrvanoException {
   String toString() => 'OrvanoAbortedException()';
 }
 
+/// The call was not sent, because the user who started it is no longer the one signed in: someone else signed in, or
+/// the user signed out (spec 0020, AC-12). A call that was already sent once throws the failure it had instead.
+final class OrvanoUserChangedException extends OrvanoException {
+  /// A call that was held back.
+  const OrvanoUserChangedException();
+
+  /// The stable error code, always `sdk.user_changed`: the SDK's own, so no server answered with it.
+  String get code => 'sdk.user_changed';
+
+  @override
+  String toString() => 'OrvanoUserChangedException($code)';
+}
+
 /// The session storage failed to read, write or delete the session.
 final class OrvanoSessionStorageException extends OrvanoException {
   /// A storage failure.
