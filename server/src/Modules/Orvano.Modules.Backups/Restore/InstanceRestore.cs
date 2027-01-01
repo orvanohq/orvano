@@ -204,19 +204,19 @@ internal sealed partial class InstanceRestore(
     {
         if (intoEmpty)
         {
-            if (firstRun && !await platform.IsEmptyAsync(cancellationToken).ConfigureAwait(false))
+            if (await platform.IsEmptyAsync(cancellationToken).ConfigureAwait(false))
             {
-                RestoreMarker.Delete(work);
-                throw new RestoreException(RestoreReasons.NotEmpty, $"The database {platform.DatabaseName} holds tables, so --into-empty will not restore into it. Nothing was changed.");
+                return;
             }
 
             if (!firstRun)
             {
                 throw new RestoreException(RestoreReasons.NotEmpty,
-                    $"A restore into {platform.DatabaseName} did not finish. Empty that database by hand (drop and create it), then run the same restore again.", safety);
+                    $"A restore into {platform.DatabaseName} did not finish. Empty that database by hand (drop and create it), then run the same restore again, or give the restore up with orvano server restore --abandon.", safety);
             }
 
-            return;
+            RestoreMarker.Delete(work);
+            throw new RestoreException(RestoreReasons.NotEmpty, $"The database {platform.DatabaseName} holds tables, so --into-empty will not restore into it. Nothing was changed.");
         }
 
         try
