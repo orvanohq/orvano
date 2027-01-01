@@ -73,6 +73,7 @@ internal sealed class HttpTransport : ITransport, IDisposable
     {
         ArgumentNullException.ThrowIfNull(call);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        Validation.CheckPath(call.Path);
         cancellationToken.ThrowIfCancellationRequested();
 
         var key = call.Idempotent && !call.DryRun ? call.IdempotencyKey ?? Hex(_seams.Key()) : null;

@@ -217,8 +217,25 @@ internal sealed class ApiClient : IDisposable
         return SendCoreAsync(method, path, content, options, (answer, text) => Decode(answer, text, response), null, cancellationToken);
     }
 
+    /// <summary>
+    /// Refuses a path one of whose parts is empty, <c>.</c> or <c>..</c>: a URL drops such a part, so the call would reach
+    /// another operation than the one the command names. Every argument is escaped, so only these values get here.
+    /// </summary>
+    private static void CheckPath(string path)
+    {
+        var end = path.IndexOf('?', StringComparison.Ordinal);
+        foreach (var part in (end < 0 ? path : path[..end]).TrimStart('/').Split('/'))
+        {
+            if (part is "" or "." or "..")
+            {
+                throw CliErrors.Usage("An ID or a name cannot be empty, \".\" or \"..\".");
+            }
+        }
+    }
+
     private HttpRequestMessage Message(HttpMethod method, string path, CallOptions options, string? key)
     {
+        CheckPath(path);
         var message = new HttpRequestMessage(method, path.TrimStart('/'));
         message.Headers.TryAddWithoutValidation("User-Agent", _host.UserAgent);
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));

@@ -230,6 +230,41 @@ void main() {
       },
     );
 
+    for (final value in ['', '.', '..']) {
+      test('an ID of "$value" is refused and sends nothing', () async {
+        final http = FakeHttp();
+        final api = server(http);
+        final refused = throwsA(
+          isA<ArgumentError>().having((e) => e.name, 'name', 'path'),
+        );
+
+        await expectLater(api.user.endSession('usr_1', value), refused);
+        await expectLater(api.user.endSession(value, 'ses_1'), refused);
+        await expectLater(api.db.from('posts').find(value), refused);
+        await expectLater(
+          api.file.upload(
+            value,
+            file: OrvanoUpload.bytes([1], fileName: 'a.txt'),
+            resumable: OrvanoResumable.always,
+          ),
+          refused,
+        );
+        expect(http.sent, isEmpty);
+      });
+    }
+
+    test('an ID of dots and a slash stays one part of the path', () async {
+      final http = FakeHttp([json(null, status: 204), json(null, status: 204)]);
+      final api = server(http);
+      await api.user.endSession('usr_1', '../x');
+      await api.user.endSession('usr_1', '...');
+
+      expect(http.sent.map((s) => s.url.toString()), [
+        '$endpoint/v1/users/usr_1/sessions/..%2Fx',
+        '$endpoint/v1/users/usr_1/sessions/...',
+      ]);
+    });
+
     test('a client without a session sends no Authorization', () async {
       final http = FakeHttp([problem(401, 'auth.required')]);
       await expectLater(

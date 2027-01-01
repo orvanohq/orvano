@@ -121,6 +121,7 @@ What crosses: every `/v1` request on `client`, `server` and `management`, with t
 | D | Refused credential lookups flood the database or lock other callers out | per address refusal limits (`RejectionLimiter`), which a credential that worked before passes; a project's sandboxes count under a source the executor signs (spec 0101); a count holds for its whole window (SR-03, SR-28, fixed) | `ApiKeyEndpointsTests`, `CallerAddressTests`, `CallerAddressUnitTests`, `LimitWindowTests` |
 | I | One caller sees another's stored idempotent answer | answers keyed by actor and project, an anonymous one by its whole request, withheld when secret (specs 0006, 0101) (SR-14, fixed) | `ApiPipelineTests`, `ApiDatabaseTests` |
 | D | An answer, event or frame far larger than the JSON that was stored | a number in a stored `json` value, a `json` default or file metadata has at most 1,000 digits, its exponent written out, and a whole row write, a default or metadata takes at most four times its own limit with every number written out; a function's log, which is never refused, keeps its long numbers as strings (`JsonText.NumbersFit`, `JsonText.WrittenFits`, specs 0028, 0032, 0041, 0062) (SR-38, fixed) | `NumberSizeTests`, `RowsHardeningTests`, `FunctionCallTests` |
+| T | A value an app passes on from its own users makes an SDK or CLI call reach another operation | each SDK's transport and the CLI's client refuse an empty, `.` or `..` part of a path before sending (SR-39, fixed) | `TransportTests`, `OperationRuntimeTests` |
 
 ### B5. End users and guests
 

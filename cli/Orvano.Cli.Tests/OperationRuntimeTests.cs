@@ -81,6 +81,21 @@ public sealed class OperationRuntimeTests : IDisposable
         Assert.Equal("/v1/storage/buckets/a%2F..%2Fb", _cli.Api.Requests[^1].Path);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(".")]
+    [InlineData("..")]
+    public async Task An_argument_that_is_no_part_of_a_path_is_refused_and_sends_nothing(string value)
+    {
+        _cli.SignIn();
+        _cli.Link();
+
+        Assert.Equal(2, await _cli.RunAsync("users", "end-session", "usr_01jf0000000000000000000000", value, "--yes", "--json"));
+        Assert.Equal("cli.usage", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Equal(2, await _cli.RunAsync("storage", "buckets", "get", value, "--json"));
+        Assert.DoesNotContain(_cli.Api.Requests, r => r.Path.StartsWith("/v1/auth/", StringComparison.Ordinal) || r.Path.StartsWith("/v1/storage/", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task An_integer_argument_must_be_a_whole_number()
     {
