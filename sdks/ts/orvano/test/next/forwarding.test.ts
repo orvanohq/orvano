@@ -18,6 +18,7 @@ import {
   accessName,
   json,
   jwt,
+  problem,
   project,
   refreshName,
   resetRefreshRegistry,
@@ -172,14 +173,13 @@ test("the key comes from ORVANO_FORWARDING_KEY, and a bad key or option throws w
 });
 
 test("the token route and the proxy send the forwarding headers on their refresh and read (AC-16)", async () => {
-  const stale = { [accessName]: jwt(10), [refreshName]: "orr_1" };
-  const cookie = Object.entries(stale)
-    .map(([n, v]) => `${n}=${v}`)
-    .join("; ");
+  const cookie = (access: string) =>
+    `${accessName}=${access}; ${refreshName}=orr_1`;
 
+  // The read comes first, and its answer makes the route refresh.
   const routeFetch = new FakeFetch(
+    problem(401, "auth.token_expired"),
     json(200, tokenBody()),
-    json(200, { user, session: userSession() }),
   );
   await createRouteHandlers({
     url,
@@ -190,7 +190,7 @@ test("the token route and the proxy send the forwarding headers on their refresh
     new NextRequest("https://app.test/api/orvano/token", {
       method: "POST",
       headers: {
-        cookie,
+        cookie: cookie(jwt(600)),
         "sec-fetch-site": "same-origin",
         "x-forwarded-for": "203.0.113.7",
       },
@@ -206,7 +206,7 @@ test("the token route and the proxy send the forwarding headers on their refresh
   const proxyFetch = new FakeFetch(json(200, tokenBody()));
   await orvanoProxy(
     new NextRequest("https://app.test/account", {
-      headers: { cookie, "x-real-ip": "2001:db8::7" },
+      headers: { cookie: cookie(jwt(10)), "x-real-ip": "2001:db8::7" },
     }),
     { url, project, fetch: proxyFetch.fetch, forwardingKey },
   );
