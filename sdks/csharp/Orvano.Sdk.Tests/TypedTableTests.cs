@@ -229,4 +229,20 @@ public sealed class TypedTableTests
         Assert.Null(system.Type);
         Assert.Equal("json_objects", Tables.JsonObjects.Name);
     }
+
+    [Fact]
+    public void Columns_named_like_a_generated_member_keep_their_own_value()
+    {
+        var insert = new MarkInsert { Title = "t", TitleSet = false, Kind = MarkKind.Clone_ };
+
+        Assert.True(insert.IsSet("title"));
+        Assert.True(insert.IsSet("title_set"));
+        Assert.False(insert.IsSet("title_set_set"));
+        Assert.Equal("""{"title":"t","title_set":false,"kind":"clone"}""", insert.ToJson().ToJsonString());
+        Assert.Equal("""{"clone":"c"}""", new MarkUpdate { Clone = "c" }.ToJson().ToJsonString());
+        Assert.Equal("clone", Tables.Marks.Clone.Name);
+        // A table and an enum column whose type names a record already gives a method.
+        Assert.Equal("to_strings", Tables.ToStrings.Name);
+        Assert.Equal("all", PrintMembers_.All.Value);
+    }
 }

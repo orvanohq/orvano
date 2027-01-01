@@ -142,6 +142,25 @@ void main() {
     },
   );
 
+  test('a row with columns named other and override compares by value', () {
+    final mark = <String, Object?>{
+      ...row,
+      'title_set': true,
+      'kind': 'clone',
+      'other': 'x',
+      'override': 'y',
+    };
+
+    final a = Mark.fromJson(mark);
+
+    expect(a, Mark.fromJson(Map.of(mark)));
+    expect(a, isNot(Mark.fromJson({...mark, 'other': 'z'})));
+    expect(a, isNot(Mark.fromJson({...mark, 'override': 'z'})));
+    expect(a.toJson()['override'], 'y');
+    expect(const MarkUpdate(override$: 'z').toJson(), {'override': 'z'});
+    expect(Tables.marks.override$.name, 'override');
+  });
+
   test('Insert and Update send only what is given, and clear sends null', () {
     expect(const PostInsert(title: 'Hi').toJson(), {'title': 'Hi'});
     expect(
