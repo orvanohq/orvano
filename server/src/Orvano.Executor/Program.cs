@@ -24,109 +24,115 @@ if (File.Exists("/var/run/docker.sock") || Directory.Exists("/var/run/docker.soc
     return 1;
 }
 
-// The guard in front of the socket proxy (spec 0101, AC-12): the same image, a container and a process of its own.
-if (GuardHost.IsRequested(args))
-{
-    return await GuardHost.RunAsync(args[1..]);
-}
-
-var builder = WebApplication.CreateBuilder(args);
-
-builder.AddServiceDefaults();
-
-builder.Services.AddSingleton<IValidateOptions<ExecutorSettings>, ExecutorSettingsValidator>();
-builder.Services.AddOptions<ExecutorSettings>().BindConfiguration(ExecutorSettings.Section).ValidateOnStart();
-
-var settings = builder.Configuration.GetSection(ExecutorSettings.Section).Get<ExecutorSettings>() ?? new ExecutorSettings();
-var startupErrors = ExecutorSettingsValidator.Check(settings);
-if (startupErrors.Count > 0)
-{
-    foreach (var error in startupErrors)
-    {
-        await Console.Error.WriteLineAsync(error);
-    }
-
-    return 1;
-}
-
-builder.WebHost.ConfigureKestrel(kestrel =>
-{
-    kestrel.ListenAnyIP(settings.HttpPort);
-    kestrel.Limits.MaxRequestBodySize = 1024 * 1024;
-
-    // A site request (spec 0082, AC-9) carries its spec, env included (at most 128 KiB), as base64url in one header.
-    kestrel.Limits.MaxRequestHeadersTotalSize = 512 * 1024;
-    kestrel.Limits.MaxRequestLineSize = 16 * 1024;
-    kestrel.AddServerHeader = false;
-});
-
-builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddHttpClient<DockerClient>((services, http) =>
-    {
-        var docker = services.GetRequiredService<IOptions<ExecutorSettings>>().Value.Docker;
-        http.BaseAddress = new Uri(docker.Url);
-        http.Timeout = Timeout.InfiniteTimeSpan;
-    })
-    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-    {
-        UseProxy = false,
-        AllowAutoRedirect = false,
-        UseCookies = false,
-        ConnectTimeout = TimeSpan.FromSeconds(5),
-    });
-builder.Services.AddHttpClient(RunInvoker.ClientName, http => http.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(RunInvoker.Handler);
-
-builder.Services.AddHttpClient(SiteInvoker.ClientName, http => http.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(services => new SocketsHttpHandler
-    {
-        UseProxy = false,
-        AllowAutoRedirect = false,
-        UseCookies = false,
-        ConnectTimeout = TimeSpan.FromSeconds(2),
-        MaxResponseHeadersLength = 128,
-        AutomaticDecompression = System.Net.DecompressionMethods.None,
-        PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
-        MaxConnectionsPerServer = services.GetRequiredService<IOptions<ExecutorSettings>>().Value.Sandbox.MaxRequestsPerInstance,
-    });
-builder.Services.AddSingleton<Naming>();
-builder.Services.AddSingleton<SiteLogBuffer>();
-builder.Services.AddSingleton<SiteInvoker>();
-builder.Services.AddSingleton<AddressMap>();
-builder.Services.AddSingleton<SandboxPolicy>();
-builder.Services.AddSingleton<DockerGate>();
-builder.Services.AddSingleton<ProjectNetworks>();
-builder.Services.AddSingleton<SandboxContainers>();
-builder.Services.AddSingleton<RunPool>();
-builder.Services.AddSingleton<ContainerDeath>();
-builder.Services.AddSingleton<RunInvoker>();
-builder.Services.AddSingleton<BuildDiskQuota>();
-builder.Services.AddSingleton<BuildRunner>();
-builder.Services.AddSingleton<Purger>();
-builder.Services.AddSingleton<ImageLookup>();
-builder.Services.AddSingleton<ExecutorMetrics>();
-builder.Services.AddSingleton<StartupCleanup>();
-builder.Services.AddHostedService(services => services.GetRequiredService<StartupCleanup>());
-builder.Services.AddSingleton<SandboxReaper>();
-builder.Services.AddHostedService(services => services.GetRequiredService<SandboxReaper>());
-builder.Services.AddHostedService<EgressProxy>();
-
-var app = builder.Build();
-
-app.UseMiddleware<AccessGuard>();
-app.Use(ControlEndpoints.ProblemsMiddleware);
-
-app.MapLiveness();
-app.MapControlEndpoints();
-
+// A bad setting can throw while the host is built, not only when it starts: every failure of either process ends it with
+// exit code 1.
+var running = false;
 try
 {
+    // The guard in front of the socket proxy (spec 0101, AC-12): the same image, a container and a process of its own.
+    if (GuardHost.IsRequested(args))
+    {
+        return await GuardHost.RunAsync(args[1..]);
+    }
+
+    var builder = WebApplication.CreateBuilder(args);
+
+    builder.AddServiceDefaults();
+
+    builder.Services.AddSingleton<IValidateOptions<ExecutorSettings>, ExecutorSettingsValidator>();
+    builder.Services.AddOptions<ExecutorSettings>().BindConfiguration(ExecutorSettings.Section).ValidateOnStart();
+
+    var settings = builder.Configuration.GetSection(ExecutorSettings.Section).Get<ExecutorSettings>() ?? new ExecutorSettings();
+    var startupErrors = ExecutorSettingsValidator.Check(settings);
+    if (startupErrors.Count > 0)
+    {
+        foreach (var error in startupErrors)
+        {
+            await Console.Error.WriteLineAsync(error);
+        }
+
+        return 1;
+    }
+
+    builder.WebHost.ConfigureKestrel(kestrel =>
+    {
+        kestrel.ListenAnyIP(settings.HttpPort);
+        kestrel.Limits.MaxRequestBodySize = 1024 * 1024;
+
+        // A site request (spec 0082, AC-9) carries its spec, env included (at most 128 KiB), as base64url in one header.
+        kestrel.Limits.MaxRequestHeadersTotalSize = 512 * 1024;
+        kestrel.Limits.MaxRequestLineSize = 16 * 1024;
+        kestrel.AddServerHeader = false;
+    });
+
+    builder.Services.AddSingleton(TimeProvider.System);
+    builder.Services.AddHttpClient<DockerClient>((services, http) =>
+        {
+            var docker = services.GetRequiredService<IOptions<ExecutorSettings>>().Value.Docker;
+            http.BaseAddress = new Uri(docker.Url);
+            http.Timeout = Timeout.InfiniteTimeSpan;
+        })
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            UseProxy = false,
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            ConnectTimeout = TimeSpan.FromSeconds(5),
+        });
+    builder.Services.AddHttpClient(RunInvoker.ClientName, http => http.Timeout = Timeout.InfiniteTimeSpan)
+        .ConfigurePrimaryHttpMessageHandler(RunInvoker.Handler);
+
+    builder.Services.AddHttpClient(SiteInvoker.ClientName, http => http.Timeout = Timeout.InfiniteTimeSpan)
+        .ConfigurePrimaryHttpMessageHandler(services => new SocketsHttpHandler
+        {
+            UseProxy = false,
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            ConnectTimeout = TimeSpan.FromSeconds(2),
+            MaxResponseHeadersLength = 128,
+            AutomaticDecompression = System.Net.DecompressionMethods.None,
+            PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
+            MaxConnectionsPerServer = services.GetRequiredService<IOptions<ExecutorSettings>>().Value.Sandbox.MaxRequestsPerInstance,
+        });
+    builder.Services.AddSingleton<Naming>();
+    builder.Services.AddSingleton<SiteLogBuffer>();
+    builder.Services.AddSingleton<SiteInvoker>();
+    builder.Services.AddSingleton<AddressMap>();
+    builder.Services.AddSingleton<SandboxPolicy>();
+    builder.Services.AddSingleton<DockerGate>();
+    builder.Services.AddSingleton<ProjectNetworks>();
+    builder.Services.AddSingleton<SandboxContainers>();
+    builder.Services.AddSingleton<RunPool>();
+    builder.Services.AddSingleton<ContainerDeath>();
+    builder.Services.AddSingleton<RunInvoker>();
+    builder.Services.AddSingleton<BuildDiskQuota>();
+    builder.Services.AddSingleton<BuildRunner>();
+    builder.Services.AddSingleton<Purger>();
+    builder.Services.AddSingleton<ImageLookup>();
+    builder.Services.AddSingleton<ExecutorMetrics>();
+    builder.Services.AddSingleton<StartupCleanup>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<StartupCleanup>());
+    builder.Services.AddSingleton<SandboxReaper>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<SandboxReaper>());
+    builder.Services.AddHostedService<EgressProxy>();
+
+    var app = builder.Build();
+
+    app.UseMiddleware<AccessGuard>();
+    app.Use(ControlEndpoints.ProblemsMiddleware);
+
+    app.MapLiveness();
+    app.MapControlEndpoints();
+
+    running = true;
     await app.RunAsync();
 }
-catch (OptionsValidationException e)
+#pragma warning disable CA1031 // Every failure out of the host is fatal: only the message and the exit code are left.
+catch (Exception exception)
+#pragma warning restore CA1031
 {
-    await Console.Error.WriteLineAsync(e.Message);
-    return 1;
+    // A host that was running has logged the failure itself ("Hosting failed to start").
+    return running ? StartupFailure.ExitCode : await StartupFailure.ReportAsync(exception);
 }
 
 return 0;

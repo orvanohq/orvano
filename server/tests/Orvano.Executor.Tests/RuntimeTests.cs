@@ -78,6 +78,18 @@ public sealed class RuntimeTests(SandboxEnvironment sandbox)
         Assert.DoesNotContain("too-short", output + error, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Executor:Sandbox:MaxContainers", "Executor__Sandbox__MaxContainers", "fifty", "")]
+    [InlineData("Telemetry:Metrics:CardinalityLimit", "Telemetry__Metrics__CardinalityLimit", "many", "docker-guard")]
+    public async Task A_setting_that_is_not_a_number_stops_the_process_naming_the_setting(string named, string name, string value, string argument)
+    {
+        // Left unhandled, it would end with SIGABRT (134), which a container's PID 1 does not die from.
+        var (exit, output, error) = await RunExecutorAsync([], SettingsWith((name, value)), argument.Length > 0 ? [argument] : []);
+
+        Assert.True(exit == 1, $"Exit {exit}: {error}");
+        Assert.Contains(named, output + error, StringComparison.Ordinal);
+    }
+
     private static Dictionary<string, string> SettingsWith(params (string Name, string Value)[] changes)
     {
         var settings = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -95,7 +107,8 @@ public sealed class RuntimeTests(SandboxEnvironment sandbox)
     }
 
     /// <summary>Runs the executor once, on no network, and answers how it exited.</summary>
-    private static async Task<(int ExitCode, string Output, string Error)> RunExecutorAsync(string[] extra, Dictionary<string, string> settings)
+    private static async Task<(int ExitCode, string Output, string Error)> RunExecutorAsync(
+        string[] extra, Dictionary<string, string> settings, string[]? arguments = null)
     {
         var args = new List<string> { "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp",
             "-v", $"{SandboxEnvironment.ExecutorBinaries()}:/app:ro", "-w", "/app", "--entrypoint", "dotnet" };
@@ -105,7 +118,7 @@ public sealed class RuntimeTests(SandboxEnvironment sandbox)
             args.AddRange(["-e", $"{name}={value}"]);
         }
 
-        args.AddRange([SandboxEnvironment.ExecutorBaseImage, "/app/Orvano.Executor.dll"]);
+        args.AddRange([SandboxEnvironment.ExecutorBaseImage, "/app/Orvano.Executor.dll", .. arguments ?? []]);
         return await DockerCli.RunAsync([.. args]);
     }
 }
