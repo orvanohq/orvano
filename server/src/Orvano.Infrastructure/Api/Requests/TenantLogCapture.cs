@@ -15,7 +15,8 @@ namespace Orvano.Infrastructure.Api.Requests;
 
 /// <summary>
 /// The project a request's tenant log entry goes to (spec 0065, AC-1). Set only by the Projects stage when it resolved the
-/// project (<c>Found</c>, any caller) and by <c>/fn</c> after it found the project in its path; the capture reads nothing else.
+/// project (<c>Found</c>, any caller), by <c>/fn</c> after it found the project in its path and by the realtime upgrade after
+/// it found the project in its query; the capture reads nothing else.
 /// </summary>
 /// <param name="ProjectId">The project.</param>
 /// <param name="Guest">
@@ -61,6 +62,9 @@ internal static class TenantLogCapture
     /// <summary>What a client that went away before the answer started is recorded as.</summary>
     public const int ClientClosed = 499;
 
+    // The stream takes entries from the start of yesterday (UTC) on, which is never less than this ago.
+    private static readonly TimeSpan OldestStart = TimeSpan.FromDays(1);
+
     public static void Write(HttpContext context, RequestId requestId, DateTimeOffset at, long startedTimestamp, bool threw)
     {
         // The exception handler clears the endpoint before it answers; its feature keeps the one that failed.
@@ -87,11 +91,12 @@ internal static class TenantLogCapture
             status = response.StatusCode;
         }
 
-        // Spec 0084, AC-1: app traffic counts whatever its status, before the log's own skips (its 429 branch, a host
+        // Spec 0084, AC-1: app traffic counts in the hour it ended, whatever its status, before the log's own skips (its 429 branch, a host
         // without the Logs module, the log reads, which are management requests anyway).
+        var ended = (context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
         if (CountsAsAppTraffic(endpoint))
         {
-            context.RequestServices.GetService<IUsageCounter>()?.Request(project.ProjectId, status, at);
+            context.RequestServices.GetService<IUsageCounter>()?.Request(project.ProjectId, status, ended);
         }
 
         if (TenantLogEntry.ReadsStream(operation))
@@ -113,6 +118,13 @@ internal static class TenantLogCapture
 
         var tenant = context.RequestServices.GetService<TenantContextHolder>();
         var actor = tenant is { IsSet: true } ? tenant.Actor : null;
+
+        // A socket can be open for longer than the stream looks back: its entry then stands at its end.
+        if (ended - at > OldestStart)
+        {
+            at = ended;
+        }
+
         var duration = (long)Stopwatch.GetElapsedTime(startedTimestamp).TotalMilliseconds;
         log.Write(TenantLogEntry.Request(project.ProjectId, at, requestId, context.Request.Method, RouteOf(endpoint), operation, status,
             duration, code, actor?.Type ?? (project.Guest ? ActorType.Anonymous : null), actor?.Id));

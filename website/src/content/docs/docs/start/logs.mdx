@@ -46,7 +46,7 @@ A request made in the project:
 - **`actor_type`** and **`actor_id`** say who called: a user, an API key, an agent, a member's account, or `anonymous` for a guest.
 - **`request_id`** matches the `Orvano-Request-Id` header of the answer, and the `request_id` of any audit event the request wrote.
 
-Only requests made in a project that Orvano found are logged. A request refused before that (a wrong `Orvano-Project`, a refused key or token) writes nothing, and neither do signed file links, resumable uploads without `Orvano-Project`, unsubscribe links, or searches of the log itself.
+Only requests made in a project that Orvano found are logged. A request refused before that (a wrong `Orvano-Project`, a refused key or token) writes nothing, and neither do signed file links, resumable uploads without `Orvano-Project`, unsubscribe links, or searches of the log itself. A realtime connection writes one entry, `realtime.connect`, when it closes. Its `at` is when it opened, or when it closed if it was open for more than a day, and `duration_ms` says how long it was open.
 
 A function's line carries `function_id`, `run_id` and `stream` (`stdout` or `stderr`). When the line is a JSON object with a `message`, its `level` becomes the entry's level and its other members become `fields`. Each run ends with one entry whose `outcome` is the run's outcome as the [run history](/docs/functions/calling-functions/) names it (`ok`, `timeout`, `out_of_memory`, `crashed` and the others), with the run's status and duration, and how many lines were dropped when the run printed more than its cap.
 

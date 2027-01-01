@@ -74,6 +74,39 @@ public sealed class UsageTests(PostgresFixture postgres) : IClassFixture<Postgre
     }
 
     [Fact]
+    public async Task A_realtime_socket_counts_once_in_the_hour_it_closes() // covers: AC-1
+    {
+        var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        var (host, _, admin) = await PermissionTestSupport.StartWithRowsAsync(postgres, Cancel, clock: clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Sockets", Cancel);
+        await host.StartRealtimeAsync();
+        await FlushAsync(host);
+
+        var (socket, _) = await host.SignedInAsync(project, null);
+        await FlushAsync(host);
+        Assert.Equal(0, (await UsageAsync(client, admin, project)).GetProperty("requests").GetInt64());
+
+        clock.Advance(TimeSpan.FromHours(3));
+        await socket.DisposeAsync();
+        var until = DateTime.UtcNow.AddSeconds(20);
+        JsonElement usage;
+        do
+        {
+            Assert.True(DateTime.UtcNow < until, "The closed socket was not counted.");
+            await Task.Delay(50, Cancel);
+            await FlushAsync(host);
+            usage = await UsageAsync(client, admin, project);
+        }
+        while (usage.GetProperty("requests").GetInt64() == 0);
+
+        Assert.Equal(1, usage.GetProperty("requests").GetInt64());
+        Assert.Equal(0, usage.GetProperty("errors").GetInt64());
+        Assert.Equal(1, usage.GetProperty("hours").EnumerateArray().Last().GetProperty("requests").GetInt64());
+    }
+
+    [Fact]
     public async Task A_thrown_500_counts_an_error_and_a_429_counts_a_request() // covers: AC-1
     {
         // A whole second clock keeps the three allowed calls in one rate limit window.

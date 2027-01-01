@@ -70,6 +70,55 @@ public sealed class LogStreamTests(PostgresFixture postgres) : IClassFixture<Pos
     }
 
     [Fact]
+    public async Task A_realtime_socket_writes_one_entry_when_it_ends_however_long_it_was_open() // covers: AC-1
+    {
+        var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        var (host, _, admin) = await PermissionTestSupport.StartWithRowsAsync(postgres, Cancel, clock: clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Sockets", Cancel);
+        await host.StartRealtimeAsync();
+
+        // One of five minutes, whose entry stands at its start, and one of two days, which began before the oldest day
+        // the stream takes, so its entry stands at its end.
+        foreach (var (open, at) in new[]
+        {
+            (TimeSpan.FromMinutes(5), clock.GetUtcNow()),
+            (TimeSpan.FromHours(49), clock.GetUtcNow().AddMinutes(5).AddHours(49)),
+        })
+        {
+            var (socket, _) = await host.SignedInAsync(project, null);
+            await host.FlushLogsAsync();
+            var before = await client.SearchLogsAsync(admin, project);
+            Assert.Equal(open < TimeSpan.FromHours(1) ? 0 : 1, before.Count(e => e.Text("operation") == "realtime.connect"));
+            clock.Advance(open);
+            await socket.DisposeAsync();
+
+            System.Text.Json.JsonElement entry = default;
+            var until = DateTime.UtcNow.AddSeconds(20);
+            while (entry.ValueKind == System.Text.Json.JsonValueKind.Undefined)
+            {
+                Assert.True(DateTime.UtcNow < until, $"No entry for the socket that was open for {open}.");
+                await Task.Delay(500, Cancel);
+                await host.FlushLogsAsync();
+                entry = (await client.SearchLogsAsync(admin, project, $"since={Stamp(at.AddMinutes(-1))}&until={Stamp(at.AddMinutes(1))}"))
+                    .SingleOrDefault(e => e.Text("operation") == "realtime.connect");
+            }
+
+            Assert.True(Near(entry, at), entry.GetRawText());
+            Assert.Equal("api", entry.Text("service"));
+            Assert.Equal("GET", entry.Text("method"));
+            Assert.Equal("/v1/realtime", entry.Text("route"));
+            Assert.Equal("info", entry.Text("level"));
+            Assert.Null(entry.Text("actor_type"));
+        }
+    }
+
+    private static string Stamp(DateTimeOffset at) => Uri.EscapeDataString(at.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+
+    private static bool Near(System.Text.Json.JsonElement entry, DateTimeOffset at) => (entry.GetProperty("at").GetDateTimeOffset() - at).Duration() < TimeSpan.FromSeconds(1);
+
+    [Fact]
     public async Task Triggered_runs_reach_the_stream_as_system_and_a_refused_try_writes_its_run_end() // covers: AC-2
     {
         var (host, _, admin) = await StartWithFunctionsAsync(postgres, new FakeExecutor { InvokeBehavior = Echo() });

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Api.Requests;
 using Orvano.Modules.Realtime.Connections;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Ids;
@@ -56,6 +57,9 @@ internal static class ConnectEndpoint
         {
             return ProjectErrors.ProjectNotFound.Problem($"No project has the ID {projectId}.");
         }
+
+        // Specs 0065 and 0084, AC-1: the socket, or its refusal below, is a request of this project.
+        RequestTelemetry.SetProject(context, projectId);
 
         var settings = services.Options;
         var connection = new RealtimeConnection(summary, tenant.ClientIp, services);
