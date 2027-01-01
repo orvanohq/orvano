@@ -258,7 +258,7 @@ Every change reads `TimeProvider` once and uses that time for the rows, the even
 **A row deleted under a change**: when the project or platform a `PATCH` or `DELETE` loaded is deleted before its save, EF Core throws `DbUpdateConcurrencyException`. The handler maps it to `404` `project.not_found` or `platform.not_found`, never `500`.
 
 **Delete a project** (`project.delete`, admin): `ProjectProvisioner.DeleteAsync(organizationId, projectId)`, raw Npgsql on an owner connection, one transaction:
-1. `readiness.ThrowIfNotReady()`. `SELECT set_config('lock_timeout', $1, true)` with `Projects:DeleteLockTimeout` as whole milliseconds (`"<n>ms"`); `SET` itself takes no parameter.
+1. `readiness.ThrowIfNotReady()`. `OwnerDataSource` opens the connection with `lock_timeout` set to `Projects:DeleteLockTimeout` and no command timeout (amended 2026-12-31: Npgsql's default of 30 seconds ended a longer wait first, as a `500`).
 2. `SELECT name FROM projects.projects WHERE id = $1 AND organization_id = $2 FOR UPDATE`. No row: `NotFound`.
 3. `SELECT count(*) FROM projects.platforms WHERE project_id = $1`. In a dry run, stop here: write `project.deleted` and its audit row, and let the committer roll back. A dry run never takes the schema's locks or touches the roles, so it cannot stall live traffic.
 4. `DELETE FROM projects.platforms WHERE project_id = $1`.

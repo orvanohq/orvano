@@ -114,7 +114,6 @@ internal static partial class DatabaseEndpoints
         [Description(DatabaseNames.PathDescription)][FromRoute(Name = "database")] string databaseName,
         DeleteConfirmation confirmation,
         ITenantContext tenant,
-        DatabaseSchemas schemas,
         DatabaseDeletion deletion,
         IProjectDirectory projects,
         ChangeCommitter committer,
@@ -150,7 +149,7 @@ internal static partial class DatabaseEndpoints
         }
 
         var (projectId, organizationId) = TenantOf(tenant);
-        await using var connection = await schemas.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await deletion.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         if (!await projects.HoldAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false))
         {

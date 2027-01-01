@@ -7,12 +7,14 @@ using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.DbTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
 using static Orvano.IntegrationTests.RowsTestSupport;
+using static Orvano.IntegrationTests.UserTestSupport;
 
 namespace Orvano.IntegrationTests;
 
 /// <summary>
 /// The server's own <c>statement_timeout</c> decides how long a statement runs, never Npgsql's shorter default (spec 0005,
-/// AC-12; spec 0028, AC-12). The connection string's default is 3 seconds here, standing in for the real 30, and every
+/// AC-12; spec 0028, AC-12), and a setting for how long to wait for a lock holds the same way (spec 0012, AC-5; spec 0094,
+/// AC-7). The connection string's default is 3 seconds here, standing in for the real 30, and every
 /// limit under test is longer.
 /// </summary>
 public sealed class StatementLimitTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
@@ -122,6 +124,44 @@ public sealed class StatementLimitTests(PostgresFixture postgres) : IClassFixtur
         await using var host = await PipelineTestHost.Create(owner, settings: Settings(null), consumers: false).StartAsync(Cancel);
 
         Assert.Equal("slept", await TenancyTestHelpers.ScalarAsync<string>(owner, "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public'", Cancel));
+    }
+
+    [Theory]
+    [InlineData("project")]
+    [InlineData("row")]
+    [InlineData("database")]
+    public async Task A_delete_waits_for_a_lock_up_to_its_own_limit_then_answers_busy(string held)
+    {
+        await using var run = await StartAsync(new() { ["Projects:DeleteLockTimeout"] = "00:00:07", ["Database:Databases:DeleteLockTimeout"] = "00:00:07" });
+        var (project, key) = await run.Client.RowsProjectAsync(run.Admin, Table("posts", ("title", "text")));
+        await JsonAsync(await run.Client.SendAsync(WithUser(HttpMethod.Post, "/v1/databases", key, project, new { name = "shop" }), Cancel), HttpStatusCode.Created, Cancel);
+        using var plan = InProject(HttpMethod.Post, "/v1/db/shop/migrations", run.Admin, project, new { operations = new[] { CreateTable("orders") } });
+        var planned = await JsonAsync(await run.Client.SendAsync(plan, Cancel), HttpStatusCode.Created, Cancel);
+        using var apply = InProject(HttpMethod.Post, $"/v1/db/shop/migrations/{planned.GetProperty("id").GetString()}/apply", run.Admin, project, new { });
+        await JsonAsync(await run.Client.SendAsync(apply, Cancel), HttpStatusCode.OK, Cancel);
+
+        var schema = held == "database"
+            ? await TenancyTestHelpers.ScalarAsync<string>(run.Superuser, "SELECT schemaname::text FROM pg_tables WHERE tablename = 'orders'", Cancel)
+            : project;
+        var (path, table, code) = held switch
+        {
+            "project" => ($"/v1/projects/{project}", $"\"{schema}\".\"posts\"", "project.busy"),
+            "row" => ("/v1/databases/shop?confirm=shop", "db_meta.databases", "db.database_busy"),
+            _ => ("/v1/databases/shop?confirm=shop", $"\"{schema}\".\"orders\"", "db.database_busy"),
+        };
+
+        HttpRequestMessage Delete() => held == "project" ? Request(HttpMethod.Delete, path, run.Admin) : WithUser(HttpMethod.Delete, path, key, project);
+        await using (await run.LockAsync(table))
+        {
+            await ProblemAsync(await run.Client.SendAsync(Delete(), Cancel), HttpStatusCode.Conflict, code);
+        }
+
+        // Held for less than the limit, the delete waits and then runs.
+        await using var brief = await run.LockAsync(table);
+        var deleting = run.Client.SendAsync(Delete(), Cancel);
+        await Task.Delay(TimeSpan.FromSeconds(ClientDefault + 1), Cancel);
+        await brief.CloseAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await deleting).StatusCode);
     }
 
     private async Task<string> OwnerAsync() =>

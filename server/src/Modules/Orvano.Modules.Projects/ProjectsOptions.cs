@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.Extensions.Options;
 
 namespace Orvano.Modules.Projects;
@@ -22,9 +21,6 @@ internal sealed class ProjectsOptions
 
     /// <summary>The <c>Projects:ApiKeys</c> settings.</summary>
     public ApiKeysOptions ApiKeys { get; set; } = new();
-
-    /// <summary><see cref="DeleteLockTimeout"/> as a Postgres <c>lock_timeout</c> value in whole milliseconds.</summary>
-    public string DeleteLockTimeoutSetting => ((long)DeleteLockTimeout.TotalMilliseconds).ToString(CultureInfo.InvariantCulture) + "ms";
 }
 
 /// <summary>The <c>Projects:ApiKeys</c> settings (spec 0013, "Configuration required").</summary>

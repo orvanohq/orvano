@@ -17,7 +17,6 @@ namespace Orvano.Modules.Database.Databases;
 /// </summary>
 internal sealed class DatabaseDeleteApprovalTarget(
     NpgsqlDataSource database,
-    DatabaseSchemas schemas,
     DatabaseDeletion deletion,
     IProjectDirectory projects,
     ChangeCommitter committer) : IApprovalTarget
@@ -48,7 +47,7 @@ internal sealed class DatabaseDeleteApprovalTarget(
     {
         ArgumentNullException.ThrowIfNull(run);
         var id = DatabaseId.From(run.TargetId);
-        await using var connection = await schemas.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await deletion.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         if (!await projects.HoldAsync(connection, transaction, run.ProjectId, cancellationToken).ConfigureAwait(false))
         {

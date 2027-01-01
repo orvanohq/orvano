@@ -159,16 +159,10 @@ internal sealed partial class ProjectProvisioner(
         var now = time.GetUtcNow();
         string[] roles = [ProjectSchema.OwnerRole(projectId), ProjectSchema.ApiRole(projectId)];
 
-        await using var connection = await owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await owner.OpenConnectionAsync(options.Value.DeleteLockTimeout, cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await using (var timeout = new NpgsqlCommand("SELECT set_config('lock_timeout', $1, true)", connection, transaction))
-            {
-                timeout.Parameters.Add(new NpgsqlParameter { Value = options.Value.DeleteLockTimeoutSetting, NpgsqlDbType = NpgsqlDbType.Text });
-                await timeout.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
             string name;
             await using (var find = new NpgsqlCommand("SELECT name FROM projects.projects WHERE id = $1 AND organization_id = $2 FOR UPDATE", connection, transaction))
             {
