@@ -115,6 +115,26 @@ public sealed class AuthEmailRetryTests(PostgresFixture postgres, MailpitFixture
         Assert.Equal(0, await mailpit.Mailpit.Client.CountToAsync(to, Cancel));
     }
 
+    // covers: AC-13, a late email says how long its link still has.
+    [Fact]
+    public async Task A_delayed_email_says_the_time_its_link_has_left()
+    {
+        var (host, _, admin, client, project, clock) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        await client.SaveSmtpAsync(admin, ClosedSettings(), Cancel);
+        var to = $"delayed-{Guid.NewGuid():N}@users.example.com";
+        await host.QueueAuthEmailAsync(LinkEmail(project, AuthEmailKind.MagicLink, to, "https://app.example.com/l", clock.GetUtcNow().AddMinutes(15)), Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+
+        await client.SaveSmtpAsync(admin, PlainSettings(mailpit.Mailpit), Cancel);
+        clock.Advance(TimeSpan.FromMinutes(8));
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+
+        var text = (await mailpit.Mailpit.Client.SingleToAsync(to, Cancel)).GetProperty("Text").GetString();
+        Assert.Contains("expires in 7 minutes", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_refused_recipient_fails_at_once()
     {

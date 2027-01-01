@@ -286,7 +286,7 @@ All `management`, under `/v1`, problem+json errors; every `POST` honors `Idempot
 | Invite | `email_delivery.id` | `QueueAsync`'s `EmailId`; `email_skipped` from which rule held |
 | Invite email | `inviter_name` | The caller's `SessionCaller.Session.Name` (null for a non session caller) |
 | Invite email, reset email | `organization_name` | `IOrganizationDirectory.GetAsync().Name`, read by Auth before the transaction |
-| Invite email | `role`, `expires_in` | The invitation's role in words; `ExpiresIn` from `requested_at` to the invitation's `expires_at` |
+| Invite email | `role`, `expires_in` | The invitation's role in words; `ExpiresIn` from the moment of the send to the invitation's `expires_at` (2027-01-01, as spec 0017) |
 | Invitation read | `email_delivery` | `invitations.email_id` plus `GetStatusesAsync`; missing record by AC-5 |
 | Recovery | The account | `auth.accounts` by `email_normalized` |
 | Recovery | The 15 minute rule | `account_password_resets.created_at` and `expires_at` |
@@ -399,6 +399,7 @@ Tracer Bullet: step 1 runs one thin thread from the Members page's invite throug
 
 - 2026-12-07, during the build: the delivery status of an invite email is `email_delivery`, not `email`, because invitation bodies already use `email` for the invited address (spec 0011). AC-3, AC-5 and the API surface are updated to match; nothing else changes.
 - 2026-12-07, during the build: AC-11 said the default reset link reads "1 hour"; spec 0017's shared `expires_in` rule (minutes up to 90, which the console's template preview mirrors) words it "60 minutes", and this spec keeps that rule rather than fork it.
+- 2027-01-01: `expires_in` counts from the moment the email goes out, not from `requested_at`, so a delayed email says the time its link has left (spec 0017, "Templates and rendering"). The job's last try and a stop after the server took the email end as spec 0017's AC-14 now says.
 
 ## Follow-up
 
