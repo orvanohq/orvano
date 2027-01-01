@@ -74,12 +74,13 @@ internal static class AccountResetStore
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
 
-    /// <summary>Deletes up to <see cref="TrimBatchSize"/> expired rows (spec 0024, AC-14). No event: they are already dead.</summary>
+    /// <summary>Deletes up to <see cref="TrimBatchSize"/> expired rows (spec 0024, AC-14), never one renewed while the delete waited for it. No event: they are already dead.</summary>
     public static async Task<int> TrimBatchAsync(NpgsqlConnection connection, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("""
             DELETE FROM auth.account_password_resets
             WHERE account_id IN (SELECT account_id FROM auth.account_password_resets WHERE expires_at < $1 LIMIT $2)
+              AND expires_at < $1
             """, connection);
         command.Parameters.Add(Time(now));
         command.Parameters.Add(new NpgsqlParameter { Value = TrimBatchSize, NpgsqlDbType = NpgsqlDbType.Integer });
