@@ -23,9 +23,12 @@ internal sealed record RebuildSiteImage(ProjectId ProjectId, SiteDeploymentId De
 /// <summary>
 /// The payload of <c>sites.deploy_push</c> (spec 0087, AC-6): one commit of one branch for one site. No token, ever.
 /// <see cref="FromPush"/> is true for a push, which also checks push order by <see cref="ReceivedAt"/>.
+/// <see cref="FollowsHead"/> is true for the deploy an opening pull request queues: it deploys the branch's head as it is
+/// when the job runs, which <see cref="Commit"/> may no longer be.
 /// </summary>
 internal sealed record DeploySitePush(ProjectId ProjectId, SiteId SiteId, Guid DeliveryId, long InstallationId, long RepositoryId, string Repository,
-    string Branch, string Commit, DateTimeOffset ReceivedAt, string Target, bool FromPush);
+    string Branch, string Commit, DateTimeOffset ReceivedAt, string Target, bool FromPush,
+    bool FollowsHead = false);
 
 /// <summary>The payload of <c>sites.pull_request</c> (spec 0087, AC-9): one pull request event for one site.</summary>
 internal sealed record SitePullRequestEvent(ProjectId ProjectId, SiteId SiteId, Guid DeliveryId, long InstallationId, long RepositoryId, string Repository,

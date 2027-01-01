@@ -116,6 +116,12 @@ internal sealed partial class DeployPushJob(
 
         private string _folder = "";
 
+        // For a deploy that follows the head: whether the first check, made before the head is read, is over, and whether
+        // the head is no longer the commit of the payload.
+        private bool _headAsked;
+
+        private bool _moved;
+
         public async Task ExecuteAsync(CancellationToken cancellationToken)
         {
             var (site, link, early) = await PrecheckAsync(cancellationToken).ConfigureAwait(false);
@@ -126,11 +132,17 @@ internal sealed partial class DeployPushJob(
             }
 
             _folder = link.Folder;
+            _headAsked = true;
             var repository = new GitHubRepositoryRef(push.InstallationId, push.RepositoryId, push.Repository);
             try
             {
                 var head = await owner._github.ResolveHeadAsync(repository, push.Branch, cancellationToken).ConfigureAwait(false);
-                if (head != push.Commit)
+                if (push.FollowsHead && head is not null)
+                {
+                    _moved = head != push.Commit;
+                    push = push with { Commit = head };
+                }
+                else if (head != push.Commit)
                 {
                     owner.End(push, _site, SitePushOutcomes.Superseded, head is null ? "the branch is gone" : "the branch moved past this commit");
                     return;
@@ -144,6 +156,19 @@ internal sealed partial class DeployPushJob(
             {
                 await FailAsync(SiteDeploymentSources.SourceUnavailable, UnavailableLine(e.Failure), cancellationToken).ConfigureAwait(false);
                 return;
+            }
+
+            if (push.FollowsHead)
+            {
+                // Now the commit is known, one that is there already ends the job before its download.
+                (site, link, early) = await PrecheckAsync(cancellationToken).ConfigureAwait(false);
+                if (early is not null || site is null || link is null)
+                {
+                    owner.End(push, _site, early ?? SitePushOutcomes.LinkChanged, null);
+                    return;
+                }
+
+                _folder = link.Folder;
             }
 
             await using var held = await owner._fileLock.TryTakeAsync(site.Id, cancellationToken).ConfigureAwait(false);
@@ -265,6 +290,23 @@ internal sealed partial class DeployPushJob(
                 {
                     return (link, SitePushOutcomes.Superseded);
                 }
+            }
+
+            if (push.FollowsHead)
+            {
+                if (!_headAsked)
+                {
+                    return (link, null);
+                }
+
+                // A failed deploy of the pull request's own commit is made again when it opens; one of a commit that came
+                // after it had its try through its own push.
+                await using var made = SitesSql.Command("""
+                    SELECT EXISTS (SELECT 1 FROM sites.deployments
+                                    WHERE site_id = $1 AND git_branch = $2 AND git_repository_id = $3 AND git_commit = $4 AND ($5 OR status <> 'failed'))
+                    """, connection, raw, SitesSql.Uuid(site.Id.Value), SitesSql.Text(push.Branch), SitesSql.Long(push.RepositoryId), SitesSql.Text(push.Commit),
+                    SitesSql.Bool(_moved));
+                return (link, await made.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true ? SitePushOutcomes.DuplicateCommit : null);
             }
 
             // The same commit made from another repository, for another target or before the link last changed (its folder may

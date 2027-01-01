@@ -612,6 +612,124 @@ public sealed class SiteGitHubDeployTests(PostgresFixture postgres, GitHubStubFi
         Assert.Single(await DeploymentsAsync(world));
     }
 
+    /// <summary>A site with previews for pull requests only, whose pull request 12 of <c>topic</c> was deployed once and closed.</summary>
+    private async Task<(World World, string Head, DateTimeOffset At)> ClosedPullRequestAsync()
+    {
+        var world = await StartAsync(new { repository = Repo, production_branch = "main", folder = "site", previews = "pull_requests" });
+        var at = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var head = GitHubStub.NewCommit();
+        world.Repository.Branches["topic"] = head;
+        world.Repository.Archives[head] = Source(head, "first");
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "opened", 12, "topic", head, at));
+        await RunAsync(world);
+        await RunAsync(world);
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "closed", 12, "topic", head, at.AddSeconds(1)));
+        await RunAsync(world);
+        Assert.Single(await DeploymentsAsync(world));
+        Assert.Equal(HttpStatusCode.NotFound, (await world.Client.SiteTextAsync("pr-12--blog")).Status);
+        return (world, head, at.AddSeconds(2));
+    }
+
+    // covers: AC-9 (a push that lands between the reopened event and its job, with the branch's older deployment there)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_push_right_after_the_pull_request_reopened_still_gets_its_preview(bool synchronizeFirst)
+    {
+        var (world, head, at) = await ClosedPullRequestAsync();
+        await using var _w = world;
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "reopened", 12, "topic", head, at));
+        var next = GitHubStub.NewCommit();
+        world.Repository.Branches["topic"] = next;
+        world.Repository.Archives[next] = Source(next, "second");
+        var push = await DeliverAsync(world, "push", GitHubStub.PushBody(world.Repository, "topic", next, ["site/index.html"]));
+        Assert.Equal(0, push.GetProperty("queued").GetInt32()); // the alias is still closed
+
+        if (synchronizeFirst)
+        {
+            await HoldJobsAsync(world, "sites.pull_request", "reopened");
+            await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "synchronize", 12, "topic", next, at.AddSeconds(1)));
+            await world.Host.RunDueJobsAsync();
+            await HoldJobsAsync(world, "sites.pull_request", "reopened", hold: false);
+        }
+        else
+        {
+            await world.Host.RunDueJobsAsync();
+            await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "synchronize", 12, "topic", next, at.AddSeconds(1)));
+        }
+
+        await RunAsync(world);
+        await RunAsync(world);
+
+        Assert.Equal((HttpStatusCode.OK, "<p>second</p>"), await world.Client.SiteTextAsync("pr-12--blog"));
+        Assert.Equal(2, (await DeploymentsAsync(world)).Length);
+        Assert.Contains(next[..7], Assert.Single(github.Stub.Comments.Values).Body, StringComparison.Ordinal);
+    }
+
+    // covers: AC-9 (reopening deploys nothing that is there, and a push the folder filter skipped stays skipped)
+    [Fact]
+    public async Task A_reopened_pull_request_deploys_nothing_for_a_commit_it_has_or_a_push_outside_the_folder()
+    {
+        var (world, head, at) = await ClosedPullRequestAsync();
+        await using var _w = world;
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "reopened", 12, "topic", head, at));
+        await RunAsync(world);
+        await RunAsync(world);
+        Assert.Equal((HttpStatusCode.OK, "<p>first</p>"), await world.Client.SiteTextAsync("pr-12--blog"));
+        Assert.Single(await DeploymentsAsync(world));
+
+        var next = GitHubStub.NewCommit();
+        world.Repository.Branches["topic"] = next;
+        world.Repository.Archives[next] = Source(next, "first");
+        await DeliverAsync(world, "push", GitHubStub.PushBody(world.Repository, "topic", next, ["README.md"]));
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "synchronize", 12, "topic", next, at.AddSeconds(1)));
+        await RunAsync(world);
+        await RunAsync(world);
+        Assert.Single(await DeploymentsAsync(world));
+    }
+
+    // covers: AC-9 (reopening while GitHub cannot say what the head is)
+    [Fact]
+    public async Task A_reopened_pull_request_whose_head_cannot_be_read_records_no_failure_for_a_deployed_commit()
+    {
+        var (world, head, at) = await ClosedPullRequestAsync();
+        await using var _w = world;
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "reopened", 12, "topic", head, at));
+        await world.Host.RunDueJobsAsync();
+        Assert.Equal(1, await ScalarAsync<long>(world.Owner, """
+            WITH last AS (UPDATE core.jobs SET attempts = 19 WHERE kind = 'sites.deploy_push' AND state = 'queued' RETURNING 1) SELECT count(*) FROM last
+            """, Cancel));
+        github.Stub.Fault = GitHubStubFault.RateLimited;
+        await world.Host.RunDueJobsAsync();
+        Assert.Equal(0, await ScalarAsync<long>(world.Owner, "SELECT count(*) FROM core.jobs WHERE kind = 'sites.deploy_push' AND state = 'queued'", Cancel));
+
+        Assert.Equal("ready", Assert.Single(await DeploymentsAsync(world)).GetProperty("status").GetString());
+        Assert.Equal((HttpStatusCode.OK, "<p>first</p>"), await world.Client.SiteTextAsync("pr-12--blog"));
+    }
+
+    // covers: AC-9 (a push's failed deploy is not made again, by the event or by the reopening's own deploy)
+    [Fact]
+    public async Task A_failed_deploy_of_a_push_after_the_reopening_is_not_made_again()
+    {
+        var (world, head, at) = await ClosedPullRequestAsync();
+        await using var _w = world;
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "reopened", 12, "topic", head, at));
+        await world.Host.RunDueJobsAsync();
+        await HoldJobsAsync(world, "sites.deploy_push", "topic");
+
+        github.Stub.Fault = GitHubStubFault.ArchiveGone;
+        var next = await DeliverPushAsync(world, "topic", "second");
+        await DeliverAsync(world, "pull_request", GitHubStub.PullRequestBody(world.Repository, "synchronize", 12, "topic", next, at.AddSeconds(1)));
+        await RunAsync(world);
+        github.Stub.Fault = GitHubStubFault.None;
+        Assert.Equal(["failed", "ready"], (await DeploymentsAsync(world)).Select(d => d.GetProperty("status").GetString()!).Order(StringComparer.Ordinal));
+
+        await HoldJobsAsync(world, "sites.deploy_push", "topic", hold: false);
+        await RunAsync(world);
+        await RunAsync(world);
+        Assert.Equal(2, (await DeploymentsAsync(world)).Length);
+    }
+
     // covers: AC-9, AC-11 (only the linked repository's deployments count)
     [Fact]
     public async Task A_pull_request_of_a_newly_linked_repository_never_shows_the_old_ones_preview()
