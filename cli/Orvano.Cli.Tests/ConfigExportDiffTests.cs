@@ -193,6 +193,23 @@ public sealed class ConfigExportDiffTests
         Assert.DoesNotContain("token=other", shown, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""{ "env": "A" }""", """{ "env": "B" }""")]
+    [InlineData("""{ "env": "A" }""", "\"https://hooks.example.com/x\"")]
+    public void Two_webhooks_that_name_one_url_are_refused_without_showing_it(string first, string second)
+    {
+        const string Url = "https://hooks.example.com/x";
+        var file = $$"""{ "version": 1, "webhooks": [ { "url": "https://hooks.example.com/z", "events": ["user.created"] }, { "url": {{first}}, "events": ["user.created"] }, { "url": {{second}}, "events": ["user.deleted"] } ] }""";
+
+        var error = Assert.Throws<CliException>(() => Diff(file, new ConfigAnswers { Webhooks = [] }, env: new() { ["A"] = Url, ["B"] = Url }));
+
+        Assert.Equal("cli.orvano_json_invalid", error.Code);
+        var problem = Assert.Single(error.Errors);
+        Assert.Equal("webhooks[2].url", problem.Field);
+        Assert.Contains("webhooks[1]", problem.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain(Url, error.Detail + error.Hint + problem.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Changes_run_in_the_format_order_with_deletes_last_in_reverse()
     {

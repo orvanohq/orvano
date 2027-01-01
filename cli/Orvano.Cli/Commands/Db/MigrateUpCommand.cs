@@ -224,6 +224,10 @@ internal static class MigrateUpCommand
                     text.WriteLine($"  {MigrationChanges.Clean(statement)};");
                 }
             }
+            else if (check.Checked)
+            {
+                text.WriteLine("SQL: none, since these changes need no statement.");
+            }
             else
             {
                 text.WriteLine($"The pending files hold more than {MigrationFiles.MaxOperations} operations together, so each is checked when it is planned.");

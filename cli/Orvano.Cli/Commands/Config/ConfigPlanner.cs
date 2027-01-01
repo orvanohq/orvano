@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Orvano.Cli.Commands.Db;
 using Orvano.Cli.Commands.Functions;
@@ -66,7 +65,7 @@ internal sealed class ConfigPlan : IDisposable
     /// <summary>The plan document (*Plan document*).</summary>
     public JsonObject ToDocument(bool dryRun)
     {
-        var checks = Migrations.Where(m => m.Check is { Sql.Count: > 0 }).ToList();
+        var checks = Migrations.Where(m => m.Check is { Checked: true }).ToList();
         var migrations = new JsonObject
         {
             ["managed"] = DatabaseManaged,
@@ -76,7 +75,7 @@ internal sealed class ConfigPlan : IDisposable
                 ["file"] = p.File.File.File,
                 ["operations"] = p.File.File.Operations.Count,
                 ["changes"] = new JsonArray([.. p.Database.ChangesOf(p.File).Select(c => (JsonNode)new JsonObject { ["sign"] = c.Sign, ["text"] = c.Text })]),
-                ["sha256"] = p.Database.PendingHashes[p.File.File.File],
+                ["sha256"] = p.File.File.Sha256,
             })]),
             ["not_in_files"] = new JsonArray([.. NotInFiles.Select(n => (JsonNode)new JsonObject
             {
@@ -131,7 +130,7 @@ internal sealed class ConfigPlan : IDisposable
         ["changes"] = new JsonArray([.. Changes.Select(c => (JsonNode)c.ToJson(withChecks: false))]),
         ["pending"] = new JsonArray([.. Pending.Select(p => (JsonNode)new JsonObject
         {
-            ["database"] = p.Database.Database, ["file"] = p.File.File.File, ["sha256"] = p.Database.PendingHashes[p.File.File.File],
+            ["database"] = p.Database.Database, ["file"] = p.File.File.File, ["sha256"] = p.File.File.Sha256,
         })]),
         ["not_in_files"] = new JsonArray([.. NotInFiles.Select(n => (JsonNode)$"{n.Database.Database}/{n.Migration.Id}")]),
         ["env_urls"] = new JsonObject([.. Diff.EnvUrlHashes.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value))]),
@@ -184,7 +183,7 @@ internal sealed class ConfigPlan : IDisposable
                     }
                 }
 
-                if (database.Check is { Sql.Count: > 0 } check)
+                if (database.Check is { Checked: true } check)
                 {
                     yield return $"    Checked{database.Of}: {check.Sql.Count} SQL statement{(check.Sql.Count == 1 ? "" : "s")}.";
                     foreach (var warning in check.Warnings)
@@ -217,6 +216,11 @@ internal sealed class ConfigPlan : IDisposable
             {
                 yield return $"    Deletes data: {string.Join(", ", MigrationConfirm.Select(MigrationChanges.Printable))}. Confirm each with --confirm <name>.";
             }
+        }
+
+        foreach (var database in Migrations.Where(m => m.Waiting > 0))
+        {
+            yield return $"  {database.Waiting} migration file{(database.Waiting == 1 ? "" : "s")}{database.Of} wait{(database.Waiting == 1 ? "s" : "")} until a person creates the database.";
         }
 
         foreach (var (database, migration) in NotInFiles)
@@ -265,10 +269,10 @@ internal sealed class DatabaseMigrations
     /// <summary>Whether the plan creates the database, so nothing is applied yet and no check runs before the apply.</summary>
     public bool Created { get; init; }
 
-    public required IReadOnlyList<FileState> Pending { get; init; }
+    public required IReadOnlyList<FileState> Pending { get; set; }
 
-    /// <summary>The SHA-256 of each pending file's bytes, by file.</summary>
-    public required IReadOnlyDictionary<string, string> PendingHashes { get; init; }
+    /// <summary>How many files wait because a person has to create the database first; they are in no step of this run.</summary>
+    public int Waiting { get; set; }
 
     public required IReadOnlyList<MigrationBody> NotInFiles { get; init; }
 
@@ -427,8 +431,6 @@ internal static class ConfigPlanner
                 Created = created.Contains(name),
                 Pending = pending,
                 NotInFiles = remote,
-                PendingHashes = pending.ToDictionary(p => p.File.File,
-                    p => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(DbCommands.FolderOf(root, name), p.File.File)))), StringComparer.Ordinal),
             };
             if (pending.FirstOrDefault(f => f.File.Operations.Count == 0) is { } empty)
             {
@@ -469,6 +471,24 @@ internal static class ConfigPlanner
             }
 
             change.Refused = Refusal(problem);
+        }
+
+        // AC-10: what waits for a create a person has to make is that person's too.
+        var byPerson = plan.Changes.Where(c => c.Action == ChangeAction.Create && c.Who == Who.Person).ToList();
+        foreach (var change in plan.Changes.Where(c => c.DependsOnCreate && c.Function is not null))
+        {
+            if (byPerson.Any(c => c.Section == ConfigSections.Functions && c.Key == change.Function))
+            {
+                change.Who = Who.Person;
+            }
+        }
+
+        foreach (var database in plan.Migrations.Where(m => m.Created))
+        {
+            if (byPerson.Any(c => c.Section == ConfigSections.Databases && c.Key == database.Database))
+            {
+                (database.Waiting, database.Pending) = (database.Pending.Count, []);
+            }
         }
 
         var needed = new List<string>();

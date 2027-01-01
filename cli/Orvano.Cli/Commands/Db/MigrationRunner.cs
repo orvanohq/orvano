@@ -52,7 +52,7 @@ internal static partial class MigrationRunner
             var (file, index) = Locate(w.Operation, starts);
             return new FileWarning(file, index, w.Kind, w.Target, w.Message);
         }).ToList();
-        return new MigrateUpCheckResult(true, project, database, MigrationChanges.Files(pending, plan.Operations), plan.Sql, warnings, plan.Confirm, closed);
+        return new MigrateUpCheckResult(true, project, database, MigrationChanges.Files(pending, plan.Operations), plan.Sql, warnings, plan.Confirm, closed) { Checked = true };
     }
 
     /// <summary>A blank reason is none; a longer one than the server takes is refused before anything is sent.</summary>

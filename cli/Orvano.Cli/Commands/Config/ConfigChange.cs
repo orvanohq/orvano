@@ -59,6 +59,9 @@ internal sealed class ConfigChange
     /// <summary>Whether it waits for another change of the plan (a trigger or deploy of a function the plan creates).</summary>
     public bool DependsOnCreate { get; init; }
 
+    /// <summary>The function a trigger or deploy belongs to, so one of a new function can follow its create.</summary>
+    public string? Function { get; init; }
+
     public HttpMethod? Method { get; init; }
 
     public string? Path { get; init; }

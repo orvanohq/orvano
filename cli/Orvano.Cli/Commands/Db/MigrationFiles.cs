@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -11,7 +12,9 @@ namespace Orvano.Cli.Commands.Db;
 /// <param name="Operations">The operations, exactly as spec 0028's plan request takes them.</param>
 /// <param name="DescriptionSet">Whether the file holds a <c>description</c> field (spec 0075, AC-23).</param>
 /// <param name="FileDescription">That field's value, <see langword="null"/> included.</param>
-internal sealed record MigrationFile(string File, string Stem, IReadOnlyList<JsonElement> Operations, bool DescriptionSet = false, string? FileDescription = null)
+/// <param name="Sha256">The SHA-256 of the bytes the operations were read from, for a plan (spec 0075, AC-12).</param>
+internal sealed record MigrationFile(string File, string Stem, IReadOnlyList<JsonElement> Operations, bool DescriptionSet = false, string? FileDescription = null,
+    string Sha256 = "")
 {
     /// <summary>The migration's <c>description</c> on the server: the file's own field when present, else the stem.</summary>
     public string? Description => DescriptionSet ? FileDescription : Stem;
@@ -52,8 +55,9 @@ internal static partial class MigrationFiles
                 throw CliErrors.MigrationFileInvalid(name, "the name must be <yyyyMMddHHmmss>_<name>.json, with a lowercase name of letters, digits and underscores.");
             }
 
-            var (operations, set, description) = ParseWithDescription(name, File.ReadAllBytes(path));
-            files.Add(new MigrationFile(name, name[..^".json".Length], operations, set, description));
+            var bytes = File.ReadAllBytes(path);
+            var (operations, set, description) = ParseWithDescription(name, bytes);
+            files.Add(new MigrationFile(name, name[..^".json".Length], operations, set, description, Convert.ToHexStringLower(SHA256.HashData(bytes))));
         }
 
         return files;
@@ -132,8 +136,8 @@ internal static partial class MigrationFiles
     /// <summary>
     /// Pairs files and applied migrations (spec 0075, AC-23): the k-th file of a description (in name order) with the k-th
     /// applied migration of that description (in applied order); a file whose <c>description</c> is <see langword="null"/>
-    /// with an applied migration whose description is <see langword="null"/> and whose operations equal the file's (every
-    /// <see langword="null"/> member removed). A pending file that sorts before the newest applied file is out of order;
+    /// with an applied migration whose description is <see langword="null"/> and whose operations equal the file's
+    /// (<see cref="SameOperations"/>). A pending file that sorts before the newest applied file is out of order;
     /// the applied migrations no file pairs with are answered in applied order.
     /// </summary>
     public static (IReadOnlyList<FileState> Files, IReadOnlyList<MigrationBody> RemoteOnly) Match(IReadOnlyList<MigrationFile> files, IReadOnlyList<MigrationBody> applied)
@@ -162,11 +166,14 @@ internal static partial class MigrationFiles
         return (states, [.. ordered.Where(m => !used.Contains(m))]);
     }
 
-    /// <summary>Whether two operation lists are equal once every <see langword="null"/> member is removed.</summary>
+    /// <summary>Whether two operation lists are equal by <see cref="WithoutNulls"/>.</summary>
     public static bool SameOperations(IReadOnlyList<JsonElement> a, IReadOnlyList<JsonElement> b) =>
         a.Count == b.Count && a.Zip(b).All(pair => JsonNode.DeepEquals(WithoutNulls(pair.First), WithoutNulls(pair.Second)));
 
-    /// <summary>An operation as a tree with every <see langword="null"/> member removed, at any depth.</summary>
+    /// <summary>
+    /// An operation as a tree with every <see langword="null"/> member removed, at any depth but inside a <c>default</c>,
+    /// whose own nulls are part of the value (spec 0075, AC-24).
+    /// </summary>
     public static JsonNode? WithoutNulls(JsonElement element) => Strip(JsonNode.Parse(element.GetRawText()));
 
     private static JsonNode? Strip(JsonNode? node)
@@ -179,8 +186,13 @@ internal static partial class MigrationFiles
                     obj.Remove(key);
                 }
 
-                foreach (var (_, child) in obj)
+                foreach (var (key, child) in obj)
                 {
+                    if (key == "default")
+                    {
+                        continue;
+                    }
+
                     Strip(child);
                 }
 

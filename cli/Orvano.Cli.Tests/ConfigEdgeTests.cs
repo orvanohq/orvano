@@ -145,6 +145,34 @@ public sealed class ConfigEdgeTests : IDisposable
         Assert.Empty(_cli.OutJson["written"]!.AsArray());
     }
 
+    [Fact]
+    public async Task Db_pull_keeps_a_json_default_as_it_is_and_drops_every_other_null_member()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        const string Operations = """[{"type":"add_column","table":"users","column":"settings","column_type":"json","default":{"theme":null,"list":[{"a":null}],"size":1},"unique":null},{"type":"add_column","table":"users","column":"name","column_type":"text","default":null}]""";
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
+        _cli.Api.On(HttpMethod.Get, Applied, 200, Answers.Page(
+            Answers.Migration("mig_1", "applied", "Settings", 1).Replace("\"operations\":[]", $"\"operations\":{Operations}", StringComparison.Ordinal)));
+
+        Assert.Equal(0, await _cli.RunAsync("db", "pull", "--json"));
+
+        var written = JsonNode.Parse(File.ReadAllText(Assert.Single(Directory.GetFiles(_cli.MigrationsFolder))))!["operations"]!;
+        Assert.Equal("""{"theme":null,"list":[{"a":null}],"size":1}""", written[0]!["default"]!.ToJsonString());
+        Assert.False(written[0]!.AsObject().ContainsKey("unique"));
+        Assert.False(written[1]!.AsObject().ContainsKey("default"));
+    }
+
+    [Fact]
+    public void A_null_member_inside_a_default_is_part_of_it_when_operations_are_compared()
+    {
+        var with = Ops("""[{"type":"add_column","table":"users","column":"settings","column_type":"json","default":{"theme":null,"size":1}}]""");
+        var without = Ops("""[{"type":"add_column","table":"users","column":"settings","column_type":"json","default":{"size":1}}]""");
+
+        Assert.False(MigrationFiles.SameOperations(with, without));
+        Assert.True(MigrationFiles.SameOperations(with, Ops("""[{"type":"add_column","unique":null,"table":"users","column":"settings","column_type":"json","default":{"theme":null,"size":1}}]""")));
+    }
+
     // ---- AC-15: apply confirms a drop of a table an earlier file of the run creates --------------------------------------
 
     [Fact]
@@ -186,6 +214,53 @@ public sealed class ConfigEdgeTests : IDisposable
         Assert.DoesNotContain(_cli.Api.Requests, r => r.Method == HttpMethod.Post && r.Header("Orvano-Dry-Run") is null);
     }
 
+    [Fact]
+    public async Task The_plan_hashes_the_bytes_it_read_when_a_file_changes_meanwhile()
+    {
+        Start("""{ "version": 1, "database": { "migrations": "orvano/migrations" } }""");
+        const string Reviewed = """{"operations":[{"type":"create_table","table":"notes"}]}""";
+        var changed = _cli.WriteMigration("20261201000000_notes.json", Reviewed);
+        var gone = _cli.WriteMigration("20261202000000_tags.json", """{"operations":[{"type":"create_table","table":"tags"}]}""");
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
+        _cli.Api.On(HttpMethod.Get, Applied, _ =>
+        {
+            File.WriteAllText(changed, """{"operations":[{"type":"drop_table","table":"users"}]}""");
+            File.Delete(gone);
+            return Json(200, Answers.Page());
+        });
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations",
+            _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", "check")), ("Orvano-Dry-Run", "true")));
+
+        Assert.Equal(0, await _cli.RunAsync("plan", "--json"));
+
+        var pending = _cli.OutJson["migrations"]!["pending"]!.AsArray();
+        Assert.Equal(2, pending.Count);
+        Assert.Contains("notes", pending[0]!["changes"]![0]!["text"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(Reviewed))), pending[0]!["sha256"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_checked_plan_with_no_sql_is_shown_as_checked()
+    {
+        Start("""{ "version": 1, "database": { "migrations": "orvano/migrations" } }""");
+        _cli.WriteMigration("20261201000000_bucket.json", """{"operations":[{"type":"alter_column","table":"users","column":"photo","bucket":"photos"}]}""");
+        _cli.Api.On(HttpMethod.Get, Answers.DatabaseList, 200, Answers.Databases());
+        _cli.Api.On(HttpMethod.Get, Applied, 200, Answers.Page());
+        _cli.Api.On(HttpMethod.Post, "/v1/db/default/migrations",
+            _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", "check", sql: "[]")), ("Orvano-Dry-Run", "true")));
+
+        Assert.Equal(0, await _cli.RunAsync("plan", "--json"));
+        Assert.True(_cli.OutJson["migrations"]!["checked"]!.GetValue<bool>());
+        Assert.Equal(0, _cli.OutJson["migrations"]!["sql"]!.GetValue<int>());
+        Assert.Equal(0, await _cli.RunAsync("plan"));
+        Assert.Contains("    Checked: 0 SQL statements.\n", _cli.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("is checked when it is applied", _cli.Out, StringComparison.Ordinal);
+
+        Assert.Equal(0, await _cli.RunAsync("db", "migrate", "up", "--dry-run"));
+        Assert.Contains("SQL: none, since these changes need no statement.\n", _cli.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("500 operations", _cli.Out, StringComparison.Ordinal);
+    }
+
     // ---- AC-13, AC-18, AC-20, AC-25 --------------------------------------------------------------------------------------
 
     [Fact]
@@ -199,6 +274,43 @@ public sealed class ConfigEdgeTests : IDisposable
 
         Assert.Contains("Nothing to apply.", _cli.Out, StringComparison.Ordinal);
         Assert.DoesNotContain(_cli.Api.Requests, r => r.Method != HttpMethod.Get);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_deploy_counts_only_when_its_deployment_is_active(bool? active)
+    {
+        Start("""{ "version": 1, "functions": { "hello": { "source": "functions/hello" } } }""");
+        Directory.CreateDirectory(Path.Combine(_cli.Work, "functions", "hello"));
+        File.WriteAllText(Path.Combine(_cli.Work, "functions", "hello", "index.js"), "export default () => new Response('hi');");
+        const string Hello = """{"id":"fnc_01jf0000000000000000000000","name":"hello","runtime":"node22","created_at":"2026-12-10T12:00:00Z","updated_at":"2026-12-10T12:00:00Z","latest_build":null,"timeout_ms":30000,"memory_mb":512,"concurrency":2,"invoke":[],"active_deployment":null}""";
+        string Build(string status) => $$"""
+            {"id":"bld_1","function":"hello","runtime":"node22","base_image":"i","base_image_id":null,"status":"{{status}}","failure":null,"source_bytes":1,"source_sha256":"00",
+             "log_lines":0,"log_truncated":false,"created_at":"2026-12-10T12:00:00Z","started_at":null,"finished_at":null,"duration_ms":null,"deploy":true,
+             "deployment_id":{{(active is null || status == "queued" ? "null" : "\"dpl_1\"")}}}
+            """;
+        _cli.Api.On(HttpMethod.Get, "/v1/functions?limit=100", 200, $$"""{"data":[{{Hello}}],"next_cursor":null}""");
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello", 200, Hello);
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello/triggers", 200, """{"data":[],"next_cursor":null}""");
+        _cli.Api.On(HttpMethod.Post, "/v1/functions/hello/builds?deploy=true", 201, Build("queued"));
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello/builds/bld_1/logs?after=0&limit=1000&wait=25", 200, """{"lines":[],"next_after":0,"done":true,"truncated":false}""");
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello/builds/bld_1", 200, Build("succeeded"));
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello/deployments/dpl_1", 200,
+            $$"""{"id":"dpl_1","function":"hello","build_id":"bld_1","runtime":"node22","base_image":"i","active":{{(active == true ? "true" : "false")}},"created_at":"2026-12-10T12:00:00Z","activated_at":null}""");
+
+        var code = await _cli.RunAsync("apply", "--deploy", "--yes", "--json");
+
+        if (active == true)
+        {
+            Assert.Equal(0, code);
+            Assert.Single(_cli.OutJson["applied"]!.AsArray());
+            return;
+        }
+
+        Assert.Equal(1, code);
+        Assert.Equal("cli.deploy_not_active", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
     }
 
     [Fact]

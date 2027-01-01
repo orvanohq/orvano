@@ -259,6 +259,13 @@ internal static class ApplyCommand
                 outcome.Applied.Add(change.Id);
                 done.Add(Short(change));
             }
+            catch (CliException e) when (plan.Agent && change.Who == Who.You && !change.Checked && e is { FromApi: true, Status: 403 })
+            {
+                // AC-19: no check could tell before (a trigger or deploy of a new function, every deploy) that the
+                // server keeps this change for a person.
+                context.Output.Notice($"This token may not {Short(change)} ({e.Code}). It is left for a person.");
+                outcome.Left.Add((JsonNode)new JsonObject { ["change"] = change.Id, ["who"] = Who.Person });
+            }
             catch (CliException)
             {
                 NotDone(context, done, all.Skip(i).Where(c => c.Who != Who.Person).Select(Short).Concat(migrationsRan ? [] : PendingNames()));
