@@ -305,7 +305,7 @@ async function signOut(
               detail:
                 "Orvano did not confirm that every session ended; other devices may still be signed in.",
               code: "sdk.session_unavailable",
-              hint: "Try signing out everywhere again in a moment.",
+              hint: "Sign in again, then sign out everywhere.",
             },
             {
               status: 503,
