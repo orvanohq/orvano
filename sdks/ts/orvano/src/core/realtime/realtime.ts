@@ -220,11 +220,11 @@ function checkFilter(name: string, filter: unknown): ChannelFilter | null {
     if (
       value !== null &&
       typeof value !== "string" &&
-      typeof value !== "number" &&
+      !Number.isFinite(value) &&
       typeof value !== "boolean"
     ) {
       throw new TypeError(
-        `The filter value of "${column}" must be a string, a number, a boolean or null.`,
+        `The filter value of "${column}" must be a string, a number (not NaN or infinite), a boolean or null.`,
       );
     }
   }
@@ -235,6 +235,9 @@ function checkFilter(name: string, filter: unknown): ChannelFilter | null {
 export function createRealtime(options: RealtimeOptions): OrvanoRealtime {
   return new Realtime(options);
 }
+
+/** A room message that waits for the send window to move (AC-14). */
+type RoomFrame = { readonly core: AnyCore; readonly text: string };
 
 class Realtime implements OrvanoRealtime, ChannelHost {
   readonly #base: string;
@@ -274,13 +277,17 @@ class Realtime implements OrvanoRealtime, ChannelHost {
   #expiresAt: number | null = null;
   #renewing = false;
   #renewQueued = false;
-  #renewAfterResume = false;
+  /** A renew that came up during a resume, and whether it was forced; `null` for none. */
+  #renewAfterResume: boolean | null = null;
   #attempt = 0;
   #refusals = 0;
   #closeError: OrvanoRealtimeError | null = null;
   readonly #resumeIds = new Set<string>();
   #held: string[] = [];
-  #outbound: string[] = [];
+  /** What waits for the send window to move: a ping, the client's own frames, then the rooms' messages (AC-14). */
+  #pingWaits = false;
+  #ownFrames: string[] = [];
+  #roomFrames: RoomFrame[] = [];
   #sentAt: number[] = [];
 
   constructor(options: RealtimeOptions) {
@@ -426,6 +433,14 @@ class Realtime implements OrvanoRealtime, ChannelHost {
       if (this.#phase === "resuming") {
         this.#held.push(text);
       } else {
+        // What a broadcast room accepted goes before its end; a presence state would be gone with it.
+        const mine = this.#roomFrames.filter((frame) => frame.core === core);
+        this.#roomFrames = this.#roomFrames.filter(
+          (frame) => frame.core !== core,
+        );
+        if (core.kind === "broadcast") {
+          this.#ownFrames.push(...mine.map((frame) => frame.text));
+        }
         this.#sendText(text);
       }
     }
@@ -444,8 +459,7 @@ class Realtime implements OrvanoRealtime, ChannelHost {
     }
     const text = JSON.stringify(frame);
     checkFrame(text, this.#limits);
-    this.#sendText(text);
-    return true;
+    return this.#sendRoom(core, text);
   }
 
   limits(): RealtimeLimits {
@@ -602,11 +616,15 @@ class Realtime implements OrvanoRealtime, ChannelHost {
       return;
     }
     this.#listenOnline();
-    this.#generation++;
-    this.#phase = "opening";
-    this.#sentAt = [];
-    this.#outbound = [];
+    const generation = ++this.#generation;
+    const flight = this.#flight;
+    this.#clearOutbound();
     this.#setStatus("connecting");
+    if (generation !== this.#generation || flight !== this.#flight) {
+      // A status listener closed or disconnected the client, or opened the socket itself.
+      return;
+    }
+    this.#phase = "opening";
 
     const Ctor =
       this.#webSocket ??
@@ -768,12 +786,11 @@ class Realtime implements OrvanoRealtime, ChannelHost {
       this.#clearTimer(name);
     }
     this.#phase = "none";
-    this.#outbound = [];
+    this.#clearOutbound();
     this.#held = [];
-    this.#sentAt = [];
     this.#renewing = false;
     this.#renewQueued = false;
-    this.#renewAfterResume = false;
+    this.#renewAfterResume = null;
     this.#resumeIds.clear();
     this.#expiresAt = null;
     for (const core of this.#cores.values()) {
@@ -862,6 +879,8 @@ class Realtime implements OrvanoRealtime, ChannelHost {
     } catch {
       if (flight === this.#flight) {
         this.#pendingOpen = false;
+        // No answer is a drop, not a refusal: the next 4001 asks again.
+        this.#refusals--;
         this.#retry(0, error);
       }
       return;
@@ -888,10 +907,11 @@ class Realtime implements OrvanoRealtime, ChannelHost {
       Math.round(ceiling * (0.5 + 0.5 * this.#seams.random())),
     );
     this.#attempt++;
-    this.#setStatus("reconnecting");
+    // Armed first, so a status listener that disconnects, closes or connects finds it.
     this.#setTimer("retry", wait, () => {
       this.#open();
     });
+    this.#setStatus("reconnecting");
   }
 
   #stop(error: OrvanoRealtimeError, failChannels: boolean): void {
@@ -961,7 +981,8 @@ class Realtime implements OrvanoRealtime, ChannelHost {
         }
         core.subscribed();
         if (core.kind === "presence" && core.tracked !== null) {
-          this.#sendText(
+          this.#sendRoom(
+            core,
             JSON.stringify({
               type: "presence",
               id: core.id,
@@ -1145,9 +1166,10 @@ class Realtime implements OrvanoRealtime, ChannelHost {
       this.#sendText(text);
     }
     this.#goLive();
-    if (this.#renewAfterResume) {
-      this.#renewAfterResume = false;
-      void this.#renew(false);
+    const renew = this.#renewAfterResume;
+    if (renew !== null) {
+      this.#renewAfterResume = null;
+      void this.#renew(renew);
     }
   }
 
@@ -1168,20 +1190,25 @@ class Realtime implements OrvanoRealtime, ChannelHost {
       if (this.#socket === null) {
         return;
       }
-      // Armed before the ping goes, so an answer that comes at once clears it.
-      if (!this.#timers.has("pong")) {
-        this.#setTimer("pong", realtimeTimings.pongTimeoutMs, () => {
-          this.#lose(
-            sdkError(
-              "sdk.ping_timeout",
-              "The realtime server stopped answering.",
-              4000,
-            ),
-          );
-        });
-      }
-      this.#sendText(JSON.stringify({ type: "ping" }));
+      this.#pingWaits = true;
+      this.#pump();
       this.#armPing();
+    });
+  }
+
+  /** Gives the server 25 seconds to send anything after a ping (AC-5). */
+  #armPong(): void {
+    if (this.#timers.has("pong")) {
+      return;
+    }
+    this.#setTimer("pong", realtimeTimings.pongTimeoutMs, () => {
+      this.#lose(
+        sdkError(
+          "sdk.ping_timeout",
+          "The realtime server stopped answering.",
+          4000,
+        ),
+      );
     });
   }
 
@@ -1208,7 +1235,7 @@ class Realtime implements OrvanoRealtime, ChannelHost {
       return;
     }
     if (this.#phase === "resuming") {
-      this.#renewAfterResume = true;
+      this.#renewAfterResume = forced || this.#renewAfterResume === true;
       return;
     }
     if (this.#renewing) {
@@ -1246,6 +1273,9 @@ class Realtime implements OrvanoRealtime, ChannelHost {
     this.#authUser = change.userId;
     if (this.#socketUser === undefined) {
       // No socket was ever ready: the next `auth` asks the source, and its `ready` is compared then.
+      if (change.kind !== "updated") {
+        this.#restart();
+      }
       return;
     }
     const sameCaller =
@@ -1255,12 +1285,22 @@ class Realtime implements OrvanoRealtime, ChannelHost {
       this.#identityChanged();
       return;
     }
+    if (change.kind !== "refreshed") {
+      return;
+    }
+    this.#restart();
     if (
-      change.kind === "refreshed" &&
       this.#socket !== null &&
       (this.#phase === "live" || this.#phase === "resuming")
     ) {
       void this.#renew(false);
+    }
+  }
+
+  /** A stopped client tries again with a new credential (AC-8). */
+  #restart(): void {
+    if (this.#stopped && !this.#disconnected && this.#activeCount() > 0) {
+      this.connect();
     }
   }
 
@@ -1288,10 +1328,45 @@ class Realtime implements OrvanoRealtime, ChannelHost {
 
   // ---- Sending, status and timers
 
-  /** Sends in order, at most `max_messages_per_window` minus 10 per window (AC-14). */
+  /** What may go per window: `max_messages_per_window` minus a reserve, which pings may use (AC-14). */
+  #budget(): number {
+    return Math.max(
+      1,
+      this.#limits.maxMessagesPerWindow - realtimeTimings.pacingReserve,
+    );
+  }
+
+  /** Sends one of the client's own frames, in order and before every waiting room message. */
   #sendText(text: string): void {
-    this.#outbound.push(text);
+    this.#ownFrames.push(text);
     this.#pump();
+  }
+
+  /**
+   * Sends a room message, or lets it wait. A presence room keeps only its newest waiting state; a broadcast answers
+   * `false`, sending nothing, once a whole window of room messages waits (AC-14).
+   */
+  #sendRoom(core: AnyCore, text: string): boolean {
+    const frame: RoomFrame = { core, text };
+    if (core.kind === "presence") {
+      const waiting = this.#roomFrames.findIndex((f) => f.core === core);
+      if (waiting >= 0) {
+        this.#roomFrames[waiting] = frame;
+        return true;
+      }
+    } else if (this.#roomFrames.length >= this.#budget()) {
+      return false;
+    }
+    this.#roomFrames.push(frame);
+    this.#pump();
+    return true;
+  }
+
+  #clearOutbound(): void {
+    this.#pingWaits = false;
+    this.#ownFrames = [];
+    this.#roomFrames = [];
+    this.#sentAt = [];
   }
 
   #pump(): void {
@@ -1300,26 +1375,40 @@ class Realtime implements OrvanoRealtime, ChannelHost {
       return;
     }
     const windowMs = this.#limits.windowSeconds * 1000;
-    const budget = Math.max(
-      1,
-      this.#limits.maxMessagesPerWindow - realtimeTimings.pacingReserve,
-    );
+    const budget = this.#budget();
     const now = this.#seams.now();
     while ((this.#sentAt[0] ?? Infinity) <= now - windowMs) {
       this.#sentAt.shift();
     }
-    while (this.#outbound.length > 0 && this.#sentAt.length < budget) {
-      const text = this.#outbound.shift() as string;
+    const send = (text: string): void => {
       this.#sentAt.push(now);
       try {
         ws.send(text);
       } catch {
         // The socket is closing; its close event follows.
       }
+    };
+    if (
+      this.#pingWaits &&
+      this.#sentAt.length < Math.max(budget, this.#limits.maxMessagesPerWindow)
+    ) {
+      this.#pingWaits = false;
+      // Armed before the ping goes, so an answer that comes at once clears it.
+      this.#armPong();
+      send(JSON.stringify({ type: "ping" }));
+    }
+    while (this.#sentAt.length < budget) {
+      const text = this.#ownFrames.shift() ?? this.#roomFrames.shift()?.text;
+      if (text === undefined) {
+        break;
+      }
+      send(text);
     }
     const oldest = this.#sentAt[0];
     if (
-      this.#outbound.length > 0 &&
+      (this.#pingWaits ||
+        this.#ownFrames.length > 0 ||
+        this.#roomFrames.length > 0) &&
       oldest !== undefined &&
       !this.#timers.has("pace")
     ) {

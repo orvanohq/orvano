@@ -34,7 +34,7 @@ When the server refuses or ends the channel, the `OrvanoRealtimeException` arriv
 
 `realtime.presence(room)` answers a `PresenceChannel` with `members` (each with `key`, `caller`, `state` and `self`), a `stream` of `PresenceChange` (`event` is `sync`, `join`, `update` or `leave`), `track(state)` and `untrack()`. `track` remembers the state and sends it whenever the room is subscribed, so it comes back after every reconnect. While the connection is down `members` is empty, and the reconnect's fresh `sync` fills it again. `byUser()` groups members by user.
 
-`realtime.broadcast(room)` answers a `BroadcastChannel` whose `stream` delivers `BroadcastMessage`s (`event`, `payload`, `from`). `send(event, payload)` sends at once and answers `true` when the room is subscribed; otherwise it sends nothing and answers `false`: a broadcast is never queued.
+`realtime.broadcast(room)` answers a `BroadcastChannel` whose `stream` delivers `BroadcastMessage`s (`event`, `payload`, `from`). `send(event, payload)` answers `true` when the room is subscribed and the message goes out, at once or as soon as the send limit allows. It answers `false`, sending nothing, when the room is not subscribed or when a whole window of messages (90 by default) already waits.
 
 A presence state over 1 KiB, a payload over 8 KiB or any message over 16 KiB throws `OrvanoRealtimeException` `realtime.payload_too_large` before anything is sent.
 

@@ -124,7 +124,8 @@ export interface BroadcastChannel
   on(type: "error", fn: (error: OrvanoRealtimeError) => void): Unsubscribe;
   /**
    * Sends `event` with `payload` to everyone else in the room. Answers `false`, sending nothing, when the channel is
-   * not subscribed right now: a broadcast is never queued.
+   * not subscribed right now (a broadcast never waits for a connection), or when a whole window of room messages (90
+   * by default) already waits to go out.
    */
   send(event: string, payload?: unknown): boolean;
 }
@@ -133,7 +134,10 @@ export interface BroadcastChannel
 export interface ChannelHost {
   /** The channel's last handle closed: unsubscribe it when the server knows it. */
   closed(core: AnyCore): void;
-  /** Sends a room frame now, when the room is subscribed on a live connection; answers whether it did. */
+  /**
+   * Takes a room frame to send, when the room is subscribed on a live connection and not too much waits already;
+   * answers whether it did.
+   */
   sendRoomFrame(core: AnyCore, frame: Record<string, unknown>): boolean;
   /** The limits of the current connection, or the defaults. */
   limits(): RealtimeLimits;
@@ -185,8 +189,11 @@ class Emitter {
 /** One iterator's buffer. */
 class Queue<T> implements AsyncIterator<T> {
   readonly #items: T[] = [];
-  #waiting: ((result: IteratorResult<T>) => void) | null = null;
-  #failWaiting: ((error: unknown) => void) | null = null;
+  /** The `next()` calls that wait for a message, oldest first. */
+  readonly #waiting: {
+    readonly resolve: (result: IteratorResult<T>) => void;
+    readonly reject: (error: unknown) => void;
+  }[] = [];
   #error: OrvanoRealtimeError | null = null;
   #done = false;
   readonly #onReturn: () => void;
@@ -207,11 +214,9 @@ class Queue<T> implements AsyncIterator<T> {
     if (!this.open) {
       return;
     }
-    const waiting = this.#waiting;
-    if (waiting !== null) {
-      this.#waiting = null;
-      this.#failWaiting = null;
-      waiting({ value: item, done: false });
+    const waiting = this.#waiting.shift();
+    if (waiting !== undefined) {
+      waiting.resolve({ value: item, done: false });
       return;
     }
     this.#items.push(item);
@@ -227,12 +232,10 @@ class Queue<T> implements AsyncIterator<T> {
     this.#error = error;
     this.onFinish();
     // A waiting `next()` has nothing buffered, so it throws now; otherwise the buffer drains first.
-    const fail = this.#failWaiting;
-    this.#waiting = null;
-    this.#failWaiting = null;
-    if (fail !== null) {
-      this.#done = true;
-      fail(error);
+    const waiting = this.#waiting.shift();
+    if (waiting !== undefined) {
+      waiting.reject(error);
+      this.end();
     }
   }
 
@@ -245,10 +248,9 @@ class Queue<T> implements AsyncIterator<T> {
     if (wasOpen) {
       this.onFinish();
     }
-    const waiting = this.#waiting;
-    this.#waiting = null;
-    this.#failWaiting = null;
-    waiting?.({ value: undefined, done: true });
+    for (const waiting of this.#waiting.splice(0)) {
+      waiting.resolve({ value: undefined, done: true });
+    }
   }
 
   next(): Promise<IteratorResult<T>> {
@@ -263,8 +265,7 @@ class Queue<T> implements AsyncIterator<T> {
       return Promise.resolve({ value: undefined, done: true });
     }
     return new Promise((resolve, reject) => {
-      this.#waiting = resolve;
-      this.#failWaiting = reject;
+      this.#waiting.push({ resolve, reject });
     });
   }
 
