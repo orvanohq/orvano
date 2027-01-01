@@ -578,17 +578,14 @@ internal static class DevCommands
             var credentialRemoved = false;
             if (url is not null)
             {
-                var file = context.Config.Load();
-                credentialRemoved = file.Instances.Remove(url);
-                if (file.DefaultUrl == url)
+                context.Config.Update(file =>
                 {
-                    file.DefaultUrl = null;
-                }
-
-                if (credentialRemoved || file.DefaultUrl is null)
-                {
-                    context.Config.Save(file);
-                }
+                    credentialRemoved = file.Instances.Remove(url);
+                    if (file.DefaultUrl == url)
+                    {
+                        file.DefaultUrl = null;
+                    }
+                });
             }
 
             held?.Dispose();

@@ -32,9 +32,13 @@ internal static class WhoamiCommand
         // whoami changes nothing on the server; refreshing the saved expiry is local bookkeeping a dry run skips.
         if (!context.DryRun && credential.Stored is { } stored && stored.ExpiresAt != body.Session.ExpiresAt)
         {
-            var file = context.Config.Load();
-            file.Instances[instance.Url] = stored with { ExpiresAt = body.Session.ExpiresAt, SessionId = body.Session.Id };
-            context.Config.Save(file);
+            context.Config.Update(file =>
+            {
+                if (file.Instances.TryGetValue(instance.Url, out var now) && now.Token == stored.Token)
+                {
+                    file.Instances[instance.Url] = now with { ExpiresAt = body.Session.ExpiresAt, SessionId = body.Session.Id };
+                }
+            });
         }
 
         var project = context.Link is { } link && CliContext.SameUrl(link.Url, instance.Url) ? new ProjectRef(link.ProjectId, link.ProjectName) : null;

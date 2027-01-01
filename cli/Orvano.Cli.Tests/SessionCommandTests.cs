@@ -50,6 +50,44 @@ public sealed class SessionCommandTests : IDisposable
         Assert.Equal(3, _cli.Api.Requests.Count);
     }
 
+    // The answer was lost, so the server may have revoked the login: the hint never says it did not.
+    [Fact]
+    public async Task Logout_whose_answer_was_lost_says_the_login_may_be_revoked()
+    {
+        _cli.SignIn();
+        _cli.Api.On(HttpMethod.Delete, "/v1/account/session", Broken);
+
+        Assert.Equal(9, await _cli.RunAsync("logout", "--json"));
+
+        var hint = _cli.ErrorJson["error"]!["hint"]!.GetValue<string>();
+        Assert.DoesNotContain("Nothing was revoked", hint, StringComparison.Ordinal);
+        Assert.Contains("may have revoked", hint, StringComparison.Ordinal);
+        Assert.Contains("orvano logout --local", hint, StringComparison.Ordinal);
+        Assert.NotEmpty(_cli.Credentials!["instances"]!.AsObject());
+    }
+
+    // A login another terminal saved while the revoke was under way stays, also one for the same instance.
+    [Theory]
+    [InlineData("https://other.example.com")]
+    [InlineData(TestCli.Url)]
+    public async Task Logout_removes_only_the_login_it_revoked(string saved)
+    {
+        const string Newer = "orl_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz";
+        _cli.SignIn();
+        _cli.Api.On(HttpMethod.Delete, "/v1/account/session", _ =>
+        {
+            _cli.SignIn(saved, Newer);
+            return Empty(204);
+        });
+
+        Assert.Equal(0, await _cli.RunAsync("logout", "--json"));
+
+        var left = Assert.Single(_cli.Credentials!["instances"]!.AsObject());
+        Assert.Equal(saved, left.Key);
+        Assert.Equal(Newer, left.Value!["token"]!.GetValue<string>());
+        Assert.Equal(saved, _cli.Credentials!["default_url"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task Logout_with_no_connection_keeps_the_file()
     {

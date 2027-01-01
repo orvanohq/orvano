@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
@@ -6,11 +7,18 @@ namespace Orvano.Cli.Core;
 /// <summary>
 /// <c>credentials.json</c> (spec 0031, "Files"): the saved CLI login per instance URL and the default URL. On Unix the
 /// folder is made <c>0700</c> and each write goes to a temp file made <c>0600</c> at creation, then renamed over the
-/// old file, so there is no moment with wider modes. A folder or file found with wider modes gets a warning.
+/// old file, so there is no moment with wider modes. A folder or file found with wider modes gets a warning. A change
+/// reads the file again under a lock, so a login another terminal saved meanwhile stays.
 /// </summary>
 internal sealed class ConfigStore(CliHost host, Output output)
 {
     public const string FileName = "credentials.json";
+
+    /// <summary>The empty file a change holds open while it reads and writes.</summary>
+    public const string LockFileName = FileName + ".lock";
+
+    // A change takes milliseconds; past this something is stuck, and losing the new login would be worse than going on.
+    private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(5);
 
     private const UnixFileMode OwnerOnlyFolder = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private const UnixFileMode OwnerOnlyFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -50,14 +58,33 @@ internal sealed class ConfigStore(CliHost host, Output output)
             return _loaded;
         }
 
+        if (File.Exists(FilePath))
+        {
+            WarnIfOpen(Folder, isFolder: true);
+            WarnIfOpen(FilePath, isFolder: false);
+        }
+
+        return _loaded = Read();
+    }
+
+    /// <summary>Changes the file as it is now, not as this run first read it: reads it again, applies <paramref name="change"/> and writes it.</summary>
+    public void Update(Action<CredentialsFile> change)
+    {
+        MakeFolder();
+        using var held = Lock();
+        var file = Read();
+        change(file);
+        Save(file);
+    }
+
+    private CredentialsFile Read()
+    {
         var path = FilePath;
         if (!File.Exists(path))
         {
-            return _loaded = new CredentialsFile();
+            return new CredentialsFile();
         }
 
-        WarnIfOpen(Folder, isFolder: true);
-        WarnIfOpen(path, isFolder: false);
         CredentialsFile? file;
         try
         {
@@ -73,23 +100,40 @@ internal sealed class ConfigStore(CliHost host, Output output)
             throw CliErrors.ConfigInvalid(path, "it is not a version 1 credentials file.");
         }
 
-        return _loaded = file;
+        return file;
+    }
+
+    // Null when the lock stays taken past LockWait or the folder takes no lock file.
+    private FileStream? Lock()
+    {
+        var options = new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = FileShare.None };
+        if (host.UnixModes && !OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = OwnerOnlyFile;
+        }
+
+        var start = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                return new FileStream(Path.Combine(Folder, LockFileName), options);
+            }
+            catch (IOException) when (Stopwatch.GetElapsedTime(start) < LockWait)
+            {
+                Thread.Sleep(20);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
     }
 
     /// <summary>Writes the file: a temp file in the same folder, owner only from its creation, renamed over the old one.</summary>
-    public void Save(CredentialsFile file)
+    private void Save(CredentialsFile file)
     {
-        var folder = Folder;
-        if (host.UnixModes && !OperatingSystem.IsWindows())
-        {
-            Directory.CreateDirectory(folder, OwnerOnlyFolder);
-        }
-        else
-        {
-            Directory.CreateDirectory(folder);
-        }
-
-        var temp = Path.Combine(folder, $"{FileName}.{Guid.NewGuid():N}.tmp");
+        var temp = Path.Combine(Folder, $"{FileName}.{Guid.NewGuid():N}.tmp");
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
         if (host.UnixModes && !OperatingSystem.IsWindows())
         {
@@ -113,6 +157,18 @@ internal sealed class ConfigStore(CliHost host, Output output)
         }
 
         _loaded = file;
+    }
+
+    private void MakeFolder()
+    {
+        if (host.UnixModes && !OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(Folder, OwnerOnlyFolder);
+        }
+        else
+        {
+            Directory.CreateDirectory(Folder);
+        }
     }
 
     /// <summary>The same type info, writing indented JSON (the files a person may read).</summary>

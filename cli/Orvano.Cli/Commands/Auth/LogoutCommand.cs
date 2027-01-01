@@ -22,14 +22,13 @@ internal static class LogoutCommand
     {
         var instance = context.ResolveInstance();
         var dryRun = context.DryRun ? true : (bool?)null;
-        var file = context.Config.Load();
-        var stored = file.Instances.ContainsKey(instance.Url);
+        var stored = context.Config.Load().Instances.ContainsKey(instance.Url);
 
         if (parse.GetValue(Local))
         {
             if (stored && !context.DryRun)
             {
-                Remove(context, file, instance.Url);
+                Remove(context, instance.Url, null);
             }
 
             Print(context, new LogoutResult(dryRun, instance.Url, false, stored), local: true);
@@ -60,38 +59,48 @@ internal static class LogoutCommand
         }
         catch (NotSentException e)
         {
-            throw Retryable(e.Error, instance.Url, fromEnv);
+            throw Retryable(e.Error, instance.Url, fromEnv, sent: false);
         }
         catch (CliException e) when (e.ExitCode == ExitCodes.Unavailable)
         {
-            throw Retryable(e, instance.Url, fromEnv);
+            throw Retryable(e, instance.Url, fromEnv, sent: true);
         }
 
         var removed = !fromEnv && !context.DryRun && stored;
         if (removed)
         {
-            Remove(context, file, instance.Url);
+            Remove(context, instance.Url, credential.Token);
         }
 
         Print(context, new LogoutResult(dryRun, instance.Url, revoked && !context.DryRun, removed || (context.DryRun && !fromEnv && stored)),
             kind: credential.IsAgent ? "agent token" : "CLI login");
     }
 
-    private static CliException Retryable(CliException error, string url, bool fromEnv) =>
-        error.As(error.Code, error.Detail, fromEnv
-            ? $"Nothing was revoked. Try again when {url} answers."
-            : $"Nothing was revoked or removed. Try again when {url} answers, or run orvano logout --local to remove the saved token only.", ExitCodes.Unavailable);
-
-    private static void Remove(CliContext context, CredentialsFile file, string url)
-    {
-        file.Instances.Remove(url);
-        if (file.DefaultUrl == url)
+    // Once the request was sent, its answer may be what got lost; asking again is safe either way.
+    private static CliException Retryable(CliException error, string url, bool fromEnv, bool sent) =>
+        error.As(error.Code, error.Detail, (sent, fromEnv) switch
         {
-            file.DefaultUrl = null;
-        }
+            (true, true) => $"The server may have revoked the token. Run orvano logout again when {url} answers.",
+            (true, false) => $"The server may have revoked the login; the saved token is still here. Run orvano logout again when {url} answers, or orvano logout --local to remove the saved token only.",
+            (false, true) => $"Nothing was revoked. Try again when {url} answers.",
+            (false, false) => $"Nothing was revoked or removed. Try again when {url} answers, or run orvano logout --local to remove the saved token only.",
+        }, ExitCodes.Unavailable);
 
-        context.Config.Save(file);
-    }
+    // With a token, only that login goes: one saved for the same URL meanwhile stays.
+    private static void Remove(CliContext context, string url, string? token) =>
+        context.Config.Update(file =>
+        {
+            if (!file.Instances.TryGetValue(url, out var now) || (token is not null && now.Token != token))
+            {
+                return;
+            }
+
+            file.Instances.Remove(url);
+            if (file.DefaultUrl == url)
+            {
+                file.DefaultUrl = null;
+            }
+        });
 
     private static void Print(CliContext context, LogoutResult result, bool local = false, string kind = "CLI login") =>
         context.Output.Result(result, CliJsonContext.Default.LogoutResult, text =>
