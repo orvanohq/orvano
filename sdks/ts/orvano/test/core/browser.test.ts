@@ -106,6 +106,32 @@ test("with no storage option a browser page uses localStorage", async () => {
   client.dispose();
 });
 
+test("a browser that blocks site data gets a client that keeps its session in memory", async () => {
+  // Such a browser throws when a page only reads `localStorage`.
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    get() {
+      throw new DOMException("Access is denied.", "SecurityError");
+    },
+  });
+  try {
+    const fake = new FakeFetch(json(200, tokens()));
+    const client = createClient({ url, project, fetch: fake.fetch });
+    await client.auth.signInWithPassword({
+      email: "a@example.com",
+      password: "correct horse battery",
+    });
+    assert.equal((await client.session.get())?.user.id, "usr_1");
+    client.dispose();
+  } finally {
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      writable: true,
+      value: local,
+    });
+  }
+});
+
 test("storage events from other tabs update the session and emit", async () => {
   local.items.clear();
   const client = createClient({ url, project, fetch: new FakeFetch().fetch });
@@ -235,6 +261,36 @@ test("a verification link on the page is cleaned first, posted once, and a secon
   ]);
   assert.equal(fake.only.url, `${url}/v1/auth/email/verify`);
   assert.deepEqual(fake.only.body, { token: "tok_1" });
+});
+
+test("a second call with no address shares the answer, until the first one is done", async () => {
+  const link = "https://app.test/in?orvano_token=t5&orvano_action=magic_link";
+  const fake = new FakeFetch(
+    json(201, tokens({ user: "usr_first" })),
+    json(201, tokens({ user: "usr_second" })),
+  );
+  const client = createClient({
+    url,
+    project,
+    fetch: fake.fetch,
+    storage: null,
+  });
+
+  // React runs an effect twice in development; the first call already cleaned the address.
+  setPage(link);
+  const first = client.handleEmailLink();
+  assert.equal(client.handleEmailLink(), first);
+  assert.equal((await first)?.action, "magic_link");
+  assert.equal(fake.requests.length, 1);
+
+  // A later visit to the same page holds no link, and a new link is a new answer.
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(await client.handleEmailLink(), null);
+  setPage(link.replace("t5", "t6"));
+  const second = client.handleEmailLink();
+  assert.equal(client.handleEmailLink(), second);
+  await second;
+  assert.deepEqual(fake.requests[1]!.body, { token: "t6" });
 });
 
 test("a reset link answers its token; an unknown action or none answers the token, with no action as null", async () => {

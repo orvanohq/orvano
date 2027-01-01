@@ -43,6 +43,11 @@ export function emailLinkHandler(
 ): (url?: string | URL) => Promise<EmailLinkResult | null> {
   // One answer per page address, so React's double effects get the same promise rather than a cleaned URL's null.
   const handled = new Map<string, Promise<EmailLinkResult | null>>();
+  // The page's link at work, by the cleaned address the page shows meanwhile. It goes once the link is done, so a
+  // later visit to the page finds no link there.
+  let running:
+    | { readonly href: string; readonly answer: Promise<EmailLinkResult> }
+    | undefined;
 
   return (url?: string | URL) => {
     const g = browserGlobals();
@@ -65,7 +70,9 @@ export function emailLinkHandler(
     const ownPage =
       fromPage ||
       (pageHref !== undefined && parsed.href === new URL(pageHref).href);
-    const earlier = handled.get(parsed.href);
+    const earlier =
+      handled.get(parsed.href) ??
+      (fromPage && running?.href === parsed.href ? running.answer : undefined);
     if (earlier !== undefined) {
       return earlier;
     }
@@ -78,8 +85,8 @@ export function emailLinkHandler(
       return Promise.resolve(null);
     }
 
+    const clean = new URL(parsed.href);
     if (ownPage) {
-      const clean = new URL(parsed.href);
       clean.searchParams.delete(tokenParam);
       clean.searchParams.delete(actionParam);
       clean.searchParams.delete(errorParam);
@@ -102,6 +109,16 @@ export function emailLinkHandler(
         : handle(auth, action, token ?? "");
     if (ownPage) {
       handled.set(parsed.href, answer);
+      const mine = { href: clean.href, answer };
+      running = mine;
+      const done = () => {
+        setTimeout(() => {
+          if (running === mine) {
+            running = undefined;
+          }
+        }, 0);
+      };
+      answer.then(done, done);
     }
 
     return answer;
