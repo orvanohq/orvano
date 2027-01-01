@@ -13,7 +13,7 @@ Open **Instance settings** in the console (admins only) and find **GitHub**:
 
 1. Choose who owns the App: your personal GitHub account or an organization (type its login). Give it a name if you like; GitHub needs a name no other App uses, and the default is `Orvano` and your server's host.
 2. Select **Create GitHub App**. Your browser posts the App's manifest to GitHub, where you confirm it.
-3. GitHub sends you back to the console with the App made. Orvano stores its private key, webhook secret and client secret sealed with your instance's master key; none of them is ever shown, logged or sent anywhere but GitHub.
+3. GitHub sends you back to the console with the App made. If Orvano answers with an error instead, start again in the console, and delete the unused App on GitHub if it was made. Orvano stores its private key, webhook secret and client secret sealed with your instance's master key; none of them is ever shown, logged or sent anywhere but GitHub.
 
 The App asks for the least it needs: **Contents: read** and **Metadata: read**, **Pull requests: read and write** (only to keep one preview comment on a pull request, for [sites](/docs/sites/github-deploys/#pull-requests)), and the **push** and **pull request** events. It is private to its owner. An App made before this release lacks the pull requests permission; function deploys work without it, and [Update an App made before this release](#update-an-app-made-before-this-release) shows how to add it.
 

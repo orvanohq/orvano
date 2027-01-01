@@ -83,8 +83,9 @@ internal static partial class CallbackEndpoint
         }
         catch (Exception exception) when (exception is NpgsqlException or TimeoutException || exception.InnerException is NpgsqlException or TimeoutException)
         {
-            await ProblemWriter.For(context).WriteAsync(context, PlatformErrors.ServiceUnavailable, "The server cannot finish the GitHub App right now. Try again shortly.")
-                .ConfigureAwait(false);
+            // The cookie is cleared and the state most likely taken, so opening this address again cannot finish it.
+            await ProblemWriter.For(context).WriteAsync(context, PlatformErrors.ServiceUnavailable, "The server could not finish setting up the GitHub App.",
+                "Start again in the console, under Instance settings. If GitHub made the App already, delete that unused one on GitHub.").ConfigureAwait(false);
             return;
         }
 
