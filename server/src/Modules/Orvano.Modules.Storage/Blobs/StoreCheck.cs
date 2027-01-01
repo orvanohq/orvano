@@ -65,23 +65,30 @@ internal sealed partial class StoreCheck(
         }
     }
 
-    // Spec 0047, AC-3: write, read back and delete a probe object, retrying for up to a minute.
+    // Spec 0047, AC-3: write, read back and delete a probe object, retrying for up to a minute. A store that takes a request
+    // and never answers it ends with the same minute, long before the S3 client gives the request up.
     private async Task ProbeAsync(CancellationToken cancellationToken)
     {
         var started = time.GetTimestamp();
+        using var window = new CancellationTokenSource(ProbeWindow, time);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, window.Token);
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                await blobs.ProbeAsync(cancellationToken).ConfigureAwait(false);
+                await blobs.ProbeAsync(either.Token).ConfigureAwait(false);
                 return;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw StopProbe($"it did not answer within {ProbeWindow.TotalSeconds:0} seconds (Timeout).");
             }
             catch (BlobStoreUnavailableException exception)
             {
                 var reason = Reason(exception);
                 if (time.GetElapsedTime(started) + ProbeDelay >= ProbeWindow)
                 {
-                    throw Stop($"Orvano cannot use {blobs.Location}: {reason} Check Storage:S3:ServiceUrl, Storage:S3:Region, Storage:S3:Bucket and the access key's rights (read, write, delete and list on that bucket).");
+                    throw StopProbe(reason);
                 }
 
                 LogProbeRetry(logger, attempt, reason);
@@ -90,6 +97,9 @@ internal sealed partial class StoreCheck(
             await Task.Delay(ProbeDelay, time, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    private InvalidOperationException StopProbe(string reason) =>
+        Stop($"Orvano cannot use {blobs.Location}: {reason} Check Storage:S3:ServiceUrl, Storage:S3:Region, Storage:S3:Bucket and the access key's rights (read, write, delete and list on that bucket).");
 
     // The instance's identity: inserted once (ON CONFLICT DO NOTHING under the bootstrap's lock), then read back.
     private async Task<StoreIdentity> EnsureIdentityAsync(CancellationToken cancellationToken)

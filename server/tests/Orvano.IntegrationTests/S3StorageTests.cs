@@ -1,7 +1,11 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
 using Amazon.S3.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -314,6 +318,26 @@ public sealed class S3StorageTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.DoesNotContain("Postgres is not reachable", logs, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_store_that_stops_answering_ends_the_probe_when_its_minute_is_over(bool takesThePut)
+    {
+        await using var store = new SilentStore(takesThePut);
+        var settings = await S3TestServer.SettingsAsync("orvano-silent");
+        settings["Storage:S3:ServiceUrl"] = store.Url;
+        await using var factory = new OrvanoAppFactory(await postgres.CreateDatabaseAsync(), settings: settings,
+            configureServices: services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(new ShortMinute())));
+        AuditCoverage.Skip(factory, "the host never becomes ready");
+
+        await factory.WaitForStopAsync(Cancel);
+
+        Assert.False(factory.Readiness.IsReady);
+        Assert.Equal(takesThePut ? ["PUT", "GET", "DELETE"] : ["PUT"], store.Methods);
+        Assert.Contains("Orvano cannot use the S3 bucket orvano-silent", factory.Logs.AllText, StringComparison.Ordinal);
+        Assert.Contains("(Timeout)", factory.Logs.AllText, StringComparison.Ordinal);
+    }
+
     private async Task<(OrvanoAppFactory Host, string Bucket, TestSession Admin)> StartOnS3Async(IReadOnlyDictionary<string, string>? more = null)
     {
         var bucket = "orvano-t-" + Guid.NewGuid().ToString("N")[..20];
@@ -355,5 +379,97 @@ public sealed class S3StorageTests(PostgresFixture postgres) : IClassFixture<Pos
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
         public override long GetTimestamp() => Interlocked.Add(ref _ticks, TimeSpan.FromSeconds(61).Ticks);
+    }
+
+    /// <summary>A clock whose timers of a minute end after a second.</summary>
+    private sealed class ShortMinute : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state, dueTime == StoreCheck.ProbeWindow ? TimeSpan.FromSeconds(1) : dueTime, period);
+    }
+
+    /// <summary>A store that takes every request and answers none, or only the <c>PUT</c>.</summary>
+    private sealed class SilentStore : IAsyncDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource _stop = new();
+        private readonly ConcurrentQueue<string> _methods = new();
+        private readonly bool _takesThePut;
+        private readonly Task _accepting;
+
+        public SilentStore(bool takesThePut)
+        {
+            _takesThePut = takesThePut;
+            _listener.Start();
+            Url = $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}";
+            _accepting = AcceptAsync();
+        }
+
+        public string Url { get; }
+
+        /// <summary>The method of every request that arrived, in order.</summary>
+        public string[] Methods => [.. _methods];
+
+        public async ValueTask DisposeAsync()
+        {
+            await _stop.CancelAsync();
+            await _accepting;
+            _listener.Dispose();
+            _stop.Dispose();
+        }
+
+        private async Task AcceptAsync()
+        {
+            var connections = new List<Task>();
+            try
+            {
+                while (true)
+                {
+                    connections.Add(AnswerAsync(await _listener.AcceptTcpClientAsync(_stop.Token)));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                await Task.WhenAll(connections);
+            }
+        }
+
+        private async Task AnswerAsync(TcpClient client)
+        {
+            using var _ = client;
+            try
+            {
+                await using var stream = client.GetStream();
+                using var reader = new StreamReader(stream, Encoding.Latin1);
+                while (await reader.ReadLineAsync(_stop.Token) is { Length: > 0 } request)
+                {
+                    var method = request.Split(' ')[0];
+                    _methods.Enqueue(method);
+                    var (length, waits) = (0, false);
+                    while (await reader.ReadLineAsync(_stop.Token) is { Length: > 0 } header)
+                    {
+                        length = header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase) ? int.Parse(header[15..], CultureInfo.InvariantCulture) : length;
+                        waits |= header.StartsWith("Expect:", StringComparison.OrdinalIgnoreCase);
+                    }
+
+                    if (!_takesThePut || method != "PUT")
+                    {
+                        await Task.Delay(Timeout.Infinite, _stop.Token);
+                    }
+
+                    if (waits)
+                    {
+                        await stream.WriteAsync("HTTP/1.1 100 Continue\r\n\r\n"u8.ToArray(), _stop.Token);
+                    }
+
+                    await reader.ReadBlockAsync(new char[length], _stop.Token);
+                    await stream.WriteAsync("HTTP/1.1 200 OK\r\nETag: \"x\"\r\nContent-Length: 0\r\n\r\n"u8.ToArray(), _stop.Token);
+                }
+            }
+            catch (Exception exception) when (exception is OperationCanceledException or IOException)
+            {
+                // The test ended, or the client hung up.
+            }
+        }
     }
 }
