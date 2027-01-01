@@ -86,6 +86,29 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
         Assert.Contains(Kept, await read.Content.ReadAsStringAsync(Cancel), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("backup", "create")]
+    [InlineData("instance", "migrate", "--from", "0.1.0", "--backup")]
+    public async Task A_command_that_cannot_reach_the_database_answers_an_error_line(params string[] args)
+    {
+        var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        var name = new Npgsql.NpgsqlConnectionStringBuilder(owner).Database;
+        await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER DATABASE \"{name}\" WITH ALLOW_CONNECTIONS false", Cancel);
+        await ExecuteAsync(postgres.SuperuserConnectionString, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1", Cancel, name!);
+        try
+        {
+            var (exit, lines) = await RunAsync(host, args[0] == "instance" ? [.. args, BackupId.New().ToString()] : args);
+
+            Assert.Equal(1, exit);
+            Assert.Equal("database_unreachable", Error(lines).GetProperty("reason").GetString());
+        }
+        finally
+        {
+            await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER DATABASE \"{name}\" WITH ALLOW_CONNECTIONS true", Cancel);
+        }
+    }
+
     [Fact]
     public async Task A_changed_file_fails_the_verify_and_the_restore_changes_nothing()
     {
