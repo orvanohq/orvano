@@ -75,16 +75,7 @@ builder.Services.AddHttpClient<DockerClient>((services, http) =>
         ConnectTimeout = TimeSpan.FromSeconds(5),
     });
 builder.Services.AddHttpClient(RunInvoker.ClientName, http => http.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-    {
-        UseProxy = false,
-        AllowAutoRedirect = false,
-        UseCookies = false,
-        ConnectTimeout = TimeSpan.FromSeconds(2),
-        MaxResponseHeadersLength = 64,
-        AutomaticDecompression = System.Net.DecompressionMethods.None,
-        PooledConnectionLifetime = TimeSpan.Zero,
-    });
+    .ConfigurePrimaryHttpMessageHandler(RunInvoker.Handler);
 
 builder.Services.AddHttpClient(SiteInvoker.ClientName, http => http.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(services => new SocketsHttpHandler

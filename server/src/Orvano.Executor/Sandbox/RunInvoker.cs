@@ -38,6 +38,22 @@ internal sealed class RunInvoker(
 
     private SandboxSettings Settings => options.Value.Sandbox;
 
+    /// <summary>
+    /// The primary handler of <see cref="ClientName"/>: one request per connection, at most 64 KiB of answer headers, and
+    /// what a caller leaves unread of an answer is never read: its connection ends instead.
+    /// </summary>
+    public static SocketsHttpHandler Handler() => new()
+    {
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        ConnectTimeout = TimeSpan.FromSeconds(2),
+        MaxResponseHeadersLength = 64,
+        MaxResponseDrainSize = 0,
+        AutomaticDecompression = DecompressionMethods.None,
+        PooledConnectionLifetime = TimeSpan.Zero,
+    };
+
     public async Task<SandboxInvocationResult> InvokeAsync(SandboxInvocationRequest request, CancellationToken aborted)
     {
         var watch = Stopwatch.StartNew();
@@ -192,13 +208,23 @@ internal sealed class RunInvoker(
         return false;
     }
 
+    /// <summary>
+    /// Asks a container's <c>/_orvano/ready</c> once: whether it answers <c>200</c>. Only the answer's status and headers
+    /// are read, never its body, whose bytes are tenant code's to choose.
+    /// </summary>
+    public async Task<bool> IsReadyAsync(IPAddress address, CancellationToken ct)
+    {
+        using var ask = new HttpRequestMessage(HttpMethod.Get, new Uri($"http://{address}:{SandboxPolicy.AppPort}/_orvano/ready"));
+        ask.Headers.ConnectionClose = true;
+        using var answer = await httpClients.CreateClient(ClientName).SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, ct);
+        return answer.StatusCode == HttpStatusCode.OK;
+    }
+
     /// <summary>Polls the container's <c>/_orvano/ready</c> until it answers <c>200</c>, it stops, or <c>Sandbox:StartTimeout</c> passes.</summary>
     public async Task<bool> WaitReadyAsync(RunContainer container, IPAddress address, CancellationToken aborted)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(aborted);
         deadline.CancelAfter(Settings.StartTimeout);
-        var client = httpClients.CreateClient(ClientName);
-        var url = new Uri($"http://{address}:{SandboxPolicy.AppPort}/_orvano/ready");
         var polls = 0;
         try
         {
@@ -206,12 +232,9 @@ internal sealed class RunInvoker(
             {
                 try
                 {
-                    using var probe = new HttpRequestMessage(HttpMethod.Get, url);
-                    probe.Headers.ConnectionClose = true;
                     using var attempt = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
                     attempt.CancelAfter(TimeSpan.FromSeconds(1));
-                    using var response = await client.SendAsync(probe, attempt.Token);
-                    if (response.StatusCode == HttpStatusCode.OK)
+                    if (await IsReadyAsync(address, attempt.Token))
                     {
                         return true;
                     }

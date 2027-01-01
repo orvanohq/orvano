@@ -355,10 +355,7 @@ internal sealed class SiteInvoker(
         using var probe = new CancellationTokenSource(Settings.SiteProbeTimeout);
         try
         {
-            using var ask = new HttpRequestMessage(HttpMethod.Get, $"http://{container.Lease!.Address}:{SandboxPolicy.AppPort}/_orvano/ready");
-            ask.Headers.ConnectionClose = true;
-            using var answer = await httpClients.CreateClient(RunInvoker.ClientName).SendAsync(ask, probe.Token);
-            if (answer.StatusCode == HttpStatusCode.OK)
+            if (await runs.IsReadyAsync(container.Lease!.Address, probe.Token))
             {
                 return;
             }
