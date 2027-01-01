@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Options;
-using Orvano.Executor.Docker;
 
 namespace Orvano.Executor.Sandbox;
 
@@ -29,7 +28,7 @@ internal sealed class SandboxReaper(
             {
                 await ReapOnceAsync(stoppingToken);
             }
-            catch (Exception e) when (e is DockerException or DockerUnavailableException)
+            catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 logger.ReaperFailed(e.Message);
             }

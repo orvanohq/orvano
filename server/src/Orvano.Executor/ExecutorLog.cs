@@ -7,6 +7,9 @@ internal static partial class ExecutorLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Egress proxy listening on port {Port}")]
     public static partial void EgressListening(this ILogger logger, int port);
 
+    [LoggerMessage(Level = LogLevel.Error, Message = "Egress could not accept a connection ({Error}); it tries again in {Milliseconds} ms")]
+    public static partial void EgressAcceptFailed(this ILogger logger, string error, double milliseconds);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Egress refused a connection from {Remote} on {Local}: not a registered sandbox container")]
     public static partial void EgressUnregistered(this ILogger logger, string remote, string local);
 
@@ -61,7 +64,7 @@ internal static partial class ExecutorLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Startup cleanup removed {Count} sandbox containers and networks of instance {Instance}")]
     public static partial void CleanupDone(this ILogger logger, int count, string instance);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Startup cleanup could not reach Docker, trying again: {Reason}")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Startup cleanup failed, trying again: {Reason}")]
     public static partial void CleanupRetry(this ILogger logger, string reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Invocation of project {ProjectId} cancelled by the caller; removed {Container}")]
@@ -73,7 +76,7 @@ internal static partial class ExecutorLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Invocation of project {ProjectId} in {Container}: {Outcome} in {DurationMs} ms, cold start {ColdStart}")]
     public static partial void InvocationFinished(this ILogger logger, string projectId, string container, string outcome, long durationMs, bool coldStart);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The sandbox reaper could not reach Docker: {Reason}")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The sandbox reaper failed and runs again at the next interval: {Reason}")]
     public static partial void ReaperFailed(this ILogger logger, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Docker's storage driver cannot hold a build to its disk cap: Builds:DiskQuota auto runs builds with the watch and the file size limit alone, required refuses them")]
