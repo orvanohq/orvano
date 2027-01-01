@@ -167,7 +167,7 @@ internal static class AuthErrors
         OAuthDocs);
 
     public static readonly ErrorDefinition OAuthProviderUnavailable = new("auth.oauth_provider_unavailable", 503, "Provider not reachable",
-        "Orvano could not read the provider's discovery document or keys, or its token endpoint did not answer in time. Retry after `Retry-After` seconds.",
+        "Orvano could not read the provider's discovery document or keys, or its token endpoint did not answer in time or answered `429` or `5xx`. Retry after `Retry-After` seconds.",
         "Google or Apple could not be reached; try again shortly.",
         OAuthDocs);
 

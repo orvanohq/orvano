@@ -45,6 +45,15 @@ public enum StubFault
     /// <summary>The token endpoint never answers.</summary>
     Hang,
 
+    /// <summary>The token endpoint sends its status and headers, then never the body.</summary>
+    StalledBody,
+
+    /// <summary>The token endpoint answers <c>429</c>.</summary>
+    TokenEndpointLimited,
+
+    /// <summary>The token endpoint answers <c>503</c>.</summary>
+    TokenEndpointDown,
+
     /// <summary>The ID token is signed by a key the JWKS does not hold, under the published key ID.</summary>
     WrongSignature,
 
@@ -84,15 +93,13 @@ public sealed class OidcStub : IAsyncDisposable
     /// <summary>The Apple path segment.</summary>
     public const string Apple = "apple";
 
-    private const string KeyId = "stub-rsa-1";
-
     private static readonly string[] ResponseTypes = ["code"];
     private static readonly string[] SubjectTypes = ["public", "pairwise"];
     private static readonly string[] SigningAlgorithms = ["RS256"];
     private static readonly string[] ChallengeMethods = ["S256"];
 
     private readonly WebApplication _app;
-    private readonly RsaSecurityKey _signingKey;
+    private volatile RsaSecurityKey _signingKey;
     private readonly RsaSecurityKey _otherKey;
     private readonly ECDsa _appleKey;
     private readonly ConcurrentDictionary<string, IssuedCode> _codes = new(StringComparer.Ordinal);
@@ -101,8 +108,8 @@ public sealed class OidcStub : IAsyncDisposable
     private OidcStub(WebApplication app)
     {
         _app = app;
-        _signingKey = new RsaSecurityKey(RSA.Create(2048)) { KeyId = KeyId };
-        _otherKey = new RsaSecurityKey(RSA.Create(2048)) { KeyId = KeyId };
+        _signingKey = NewSigningKey();
+        _otherKey = new RsaSecurityKey(RSA.Create(2048));
         _appleKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         ApplePrivateKeyPem = _appleKey.ExportPkcs8PrivateKeyPem();
     }
@@ -133,6 +140,9 @@ public sealed class OidcStub : IAsyncDisposable
 
     /// <summary>How the stub misbehaves; <see cref="StubFault.None"/> by default.</summary>
     public StubFault Fault { get; set; }
+
+    /// <summary>When set, a token request waits for it after its code is used up and before its answer is sent.</summary>
+    public Task? TokenHold { get; set; }
 
     /// <summary>The clock the ID token times come from; set it to the host's clock when a test moves time.</summary>
     public TimeProvider Clock { get; set; } = TimeProvider.System;
@@ -176,6 +186,9 @@ public sealed class OidcStub : IAsyncDisposable
         var query = QueryHelpers.ParseQuery(uri.Query).ToDictionary(p => p.Key, p => p.Value.ToString(), StringComparer.Ordinal);
         return Authorize(provider, query, cancel);
     }
+
+    /// <summary>Replaces the signing key, as a provider's key rotation does: the JWKS holds only the new key, under a new ID.</summary>
+    public void RotateSigningKey() => _signingKey = NewSigningKey();
 
     /// <inheritdoc />
     /// <summary>
@@ -237,10 +250,11 @@ public sealed class OidcStub : IAsyncDisposable
                 return Results.NotFound();
             }
 
-            var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(_signingKey.Rsa.ExportParameters(false)) { KeyId = KeyId });
+            var key = _signingKey;
+            var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(key.Rsa.ExportParameters(false)) { KeyId = key.KeyId });
             return Json(new Dictionary<string, object>
             {
-                ["keys"] = new[] { new Dictionary<string, object> { ["kty"] = "RSA", ["use"] = "sig", ["alg"] = "RS256", ["kid"] = KeyId, ["n"] = jwk.N, ["e"] = jwk.E } },
+                ["keys"] = new[] { new Dictionary<string, object> { ["kty"] = "RSA", ["use"] = "sig", ["alg"] = "RS256", ["kid"] = key.KeyId, ["n"] = jwk.N, ["e"] = jwk.E } },
             });
         });
 
@@ -355,6 +369,18 @@ public sealed class OidcStub : IAsyncDisposable
             await Task.Delay(Timeout.Infinite, context.RequestAborted).ConfigureAwait(false);
         }
 
+        if (Fault == StubFault.StalledBody)
+        {
+            context.Response.ContentType = "application/json";
+            await context.Response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+            await Task.Delay(Timeout.Infinite, context.RequestAborted).ConfigureAwait(false);
+        }
+
+        if (Fault is StubFault.TokenEndpointLimited or StubFault.TokenEndpointDown)
+        {
+            return Results.StatusCode(Fault == StubFault.TokenEndpointLimited ? StatusCodes.Status429TooManyRequests : StatusCodes.Status503ServiceUnavailable);
+        }
+
         if (Fault == StubFault.TokenEndpointError)
         {
             return Error("invalid_grant");
@@ -379,6 +405,11 @@ public sealed class OidcStub : IAsyncDisposable
         if (!await ClientAuthenticatesAsync(provider, form.GetValueOrDefault("client_secret")).ConfigureAwait(false))
         {
             return Error("invalid_client");
+        }
+
+        if (TokenHold is { } hold)
+        {
+            await hold.WaitAsync(context.RequestAborted).ConfigureAwait(false);
         }
 
         return Json(new Dictionary<string, object>
@@ -460,11 +491,12 @@ public sealed class OidcStub : IAsyncDisposable
             return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(JsonSerializer.Serialize(claims));
         }
 
+        var key = _signingKey;
         SigningCredentials credentials = Fault switch
         {
-            StubFault.WrongSignature => new SigningCredentials(_otherKey, SecurityAlgorithms.RsaSha256),
-            StubFault.Hs256 => new SigningCredentials(new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32)) { KeyId = KeyId }, SecurityAlgorithms.HmacSha256),
-            _ => new SigningCredentials(_signingKey, SecurityAlgorithms.RsaSha256),
+            StubFault.WrongSignature => new SigningCredentials(new RsaSecurityKey(_otherKey.Rsa) { KeyId = key.KeyId }, SecurityAlgorithms.RsaSha256),
+            StubFault.Hs256 => new SigningCredentials(new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32)) { KeyId = key.KeyId }, SecurityAlgorithms.HmacSha256),
+            _ => new SigningCredentials(key, SecurityAlgorithms.RsaSha256),
         };
         return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
         {
@@ -472,6 +504,8 @@ public sealed class OidcStub : IAsyncDisposable
             SigningCredentials = credentials,
         });
     }
+
+    private static RsaSecurityKey NewSigningKey() => new(RSA.Create(2048)) { KeyId = "stub-rsa-" + Guid.NewGuid().ToString("N")[..8] };
 
     private string ClientIdOf(string provider) => provider == Google ? GoogleClientId : AppleClientId;
 

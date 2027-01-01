@@ -164,6 +164,9 @@ public sealed class OAuthCallbackTests(PostgresFixture postgres, OidcStubFixture
     [InlineData(StubFault.Hs256, "auth.oauth_failed")]
     [InlineData(StubFault.AlgNone, "auth.oauth_failed")]
     [InlineData(StubFault.Hang, "auth.oauth_provider_unavailable")]
+    [InlineData(StubFault.StalledBody, "auth.oauth_provider_unavailable")]
+    [InlineData(StubFault.TokenEndpointLimited, "auth.oauth_provider_unavailable")]
+    [InlineData(StubFault.TokenEndpointDown, "auth.oauth_provider_unavailable")]
     public async Task A_provider_answer_that_cannot_be_used_sends_the_browser_back_with_the_error(StubFault fault, string error)
     {
         var stub = oidc.Reset();
@@ -175,10 +178,28 @@ public sealed class OAuthCallbackTests(PostgresFixture postgres, OidcStubFixture
         var callback = stub.Approve(await client.StartOAuthAsync(project, "google", Pkce.New(), Cancel));
         stub.Fault = fault;
 
-        using var response = await client.CallbackAsync(callback, Cancel);
+        // Auth:OAuth:Timeout is 2 seconds here; the wait only bounds a callback that never ends.
+        using var response = await client.CallbackAsync(callback, Cancel).WaitAsync(TimeSpan.FromSeconds(20), Cancel);
 
         Assert.Equal(error, RedirectQuery(response)["orvano_error"]);
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_flows", Cancel));
+    }
+
+    [Fact]
+    public async Task The_first_sign_in_after_the_provider_rotated_its_key_works()
+    {
+        var stub = oidc.Reset();
+        var (host, _, admin) = await StartWithOAuthAsync(postgres, stub, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.OAuthProjectAsync(admin, Cancel);
+        await client.SaveProvidersAsync(stub, admin, project, Cancel);
+        await client.AuthorizeAsync(stub, project, "google", Pkce.New(), Cancel);
+
+        stub.RotateSigningKey();
+
+        // AuthorizeAsync checks that the browser comes back with a one time code.
+        await client.AuthorizeAsync(stub, project, "google", Pkce.New(), Cancel);
     }
 
     [Fact]

@@ -117,8 +117,7 @@ internal sealed partial class ProviderClient
         if (!result.IsValid && result.Exception is SecurityTokenSignatureKeyNotFoundException)
         {
             // A key the cached set does not have: the provider may have rotated, so read the keys again once.
-            _managers[options.Value.OAuth.For(provider.Provider).DiscoveryUrl].RequestRefresh();
-            var refreshed = await DiscoverAsync(provider.Provider, cancellationToken).ConfigureAwait(false);
+            var refreshed = await DiscoverAgainAsync(provider.Provider, cancellationToken).ConfigureAwait(false);
             if (refreshed.Document is null)
             {
                 return new NativeTokenCheck(null, default, null, refreshed.Failure);
