@@ -71,7 +71,7 @@ internal static class Cli
         var parse = Build(host).Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null });
         if (parse.Errors.Count > 0)
         {
-            new Output(host, args.Contains("--json")).Error(CliErrors.Usage(string.Join(" ", parse.Errors.Select(e => e.Message))));
+            new Output(host, WantsJson(args)).Error(CliErrors.Usage(string.Join(" ", parse.Errors.Select(e => e.Message))));
             return ExitCodes.Usage;
         }
 
@@ -88,6 +88,10 @@ internal static class Cli
 
         return await parse.InvokeAsync(configuration, cancellationToken).ConfigureAwait(false);
     }
+
+    // Read by hand, since the line did not parse: --json, or --json=true and --json:true as a parsed line takes them too.
+    private static bool WantsJson(string[] args) => args.TakeWhile(a => a != "--").Any(a => a == "--json"
+        || ((a.StartsWith("--json=", StringComparison.Ordinal) || a.StartsWith("--json:", StringComparison.Ordinal)) && bool.TryParse(a.AsSpan(7), out var value) && value));
 
     /// <summary>A command's action: builds the run's context, runs <paramref name="body"/>, and maps what it throws.</summary>
     public static Func<ParseResult, CancellationToken, Task<int>> Action(CliHost host, Func<CliContext, ParseResult, CancellationToken, Task> body) =>
@@ -113,6 +117,19 @@ internal static class Cli
             {
                 context.Output.Error(CliErrors.Interrupted());
                 return ExitCodes.Interrupted;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                var error = CliErrors.FileUnreadable(e.Message);
+                context.Output.Error(error);
+                return error.ExitCode;
+            }
+            catch (Exception e)
+            {
+                // The last stop (AC-8): one error object, never a stack trace.
+                var error = CliErrors.Internal(e);
+                context.Output.Error(error);
+                return error.ExitCode;
             }
         };
 }

@@ -318,6 +318,29 @@ public sealed class FunctionTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_source_file_nobody_may_read_ends_in_one_error_that_names_it()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes only.");
+        Assert.SkipWhen(Environment.UserName == "root", "root reads every file.");
+        _cli.SignIn();
+        _cli.Link();
+        Directory.CreateDirectory(Path.Combine(_cli.Work, "src"));
+        var secret = Path.Combine(_cli.Work, "src", "secret.js");
+        File.WriteAllText(secret, "x");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(secret, UnixFileMode.None);
+        }
+
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello", 200, Hello);
+
+        Assert.Equal(1, await _cli.RunAsync("functions", "build", "hello", "--dir", "src", "--json"));
+
+        Assert.Equal("cli.file_unreadable", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Contains("secret.js", _cli.ErrorJson["error"]!["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     // ---- builds -------------------------------------------------------------------------------------------------
 
     [Theory]

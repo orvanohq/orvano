@@ -27,6 +27,9 @@ internal sealed class FakeApi : HttpMessageHandler
 
     public List<Sent> Requests { get; } = [];
 
+    /// <summary>The first thing wrong with the script: a request it has no answer for. <see cref="TestCli.RunAsync"/> fails on it.</summary>
+    public string? Unscripted { get; private set; }
+
     /// <summary>Requests to this method and path (query included).</summary>
     public IReadOnlyList<Sent> To(HttpMethod method, string path)
     {
@@ -74,7 +77,8 @@ internal sealed class FakeApi : HttpMessageHandler
             }
             else if (!_last.TryGetValue(key, out answer))
             {
-                throw new InvalidOperationException($"The fake API has no answer for {request.Method} {sent.Path}.");
+                Unscripted = $"The fake API has no answer for {request.Method} {sent.Path}.";
+                throw new InvalidOperationException(Unscripted);
             }
         }
 

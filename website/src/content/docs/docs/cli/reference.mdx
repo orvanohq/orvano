@@ -271,7 +271,7 @@ A `cli.confirmation_required` error from `db migrate up` or `apply` that stopped
 | `cli.drift_detected`             | 7    | Run `orvano apply`, or change your files to match the project                                                                                     |
 | `cli.plan_stale`                 | 7    | Run `orvano plan` again and review it                                                                                                             |
 | `cli.migrations_not_in_files`    | 7    | Run `orvano db pull` to add them to your files, then plan again                                                                                   |
-| `cli.file_exists`                | 7    | Pass `--force` to replace `orvano.json`, or the files `orvano init` lists                                                                         |
+| `cli.file_exists`                | 7    | Pass `--force` to replace `orvano.json`, or the files `orvano init` lists; move a file the message names away                                     |
 | `cli.unsafe_path`                | 6    | Remove the link the message names, or pick another folder: `orvano init` never writes through a link                                              |
 | `cli.write_failed`               | 1    | Check that you can write the path the message names, then run the same command again                                                              |
 | `cli.config_ambiguous`           | 7    | Remove one of the two project entries the file cannot tell apart                                                                                  |
@@ -284,6 +284,8 @@ A `cli.confirmation_required` error from `db migrate up` or `apply` that stopped
 | `cli.instance_unclaimed`         | 2    | Open `<url>/console/setup/` to set the server up first                                                                                            |
 | `cli.interrupted`                | 130  | None                                                                                                                                              |
 | `cli.unexpected`                 | 1    | Check the address is an Orvano server and that the CLI and server versions match                                                                  |
+| `cli.file_unreadable`            | 1    | Check that the path the message names is there and that you may read and write it                                                                 |
+| `cli.internal`                   | 1    | A bug in the CLI: report it with the command you ran                                                                                              |
 | `cli.docker_unavailable`         | 9    | Install Docker, start it (with Linux containers), and run the command again                                                                       |
 | `cli.docker_compose_too_old`     | 9    | Update Docker Desktop or the Compose plugin to 2.24.4 or newer                                                                                    |
 | `cli.dev_port_in_use`            | 7    | Stop what listens on the port, or pass `--port`                                                                                                   |

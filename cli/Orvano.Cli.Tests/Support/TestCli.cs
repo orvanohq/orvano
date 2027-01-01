@@ -203,7 +203,7 @@ internal sealed class TestCli : IDisposable
         var code = await Cli.RunAsync(args, host, stop.Token, handleCtrlC: false);
         Out = output.ToString();
         Error = error.ToString();
-        return code;
+        return Api.Unscripted is { } missing ? throw new InvalidOperationException(missing) : code;
     }
 
     /// <summary>Saves a credential for <see cref="Url"/> (and makes it the default), as a login would.</summary>
