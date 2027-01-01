@@ -35,9 +35,9 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogge
 
 /// <summary>
 /// <c>webhooks.messages.trim</c> (spec 0057, AC-21; spec 0058, AC-5, AC-8): hourly, for each project under its wall,
-/// ends an open message whose next try is overdue by an hour <c>failed</c> with <c>internal</c>, then deletes final
-/// messages that ended longer ago than <c>Webhooks:Messages:Retention</c>, with their attempts, in batches. An open
-/// message is never deleted. No event, no audit row (AC-22).
+/// ends an open message whose next try is overdue by an hour and not in flight <c>failed</c> with <c>internal</c>, then
+/// deletes final messages that ended longer ago than <c>Webhooks:Messages:Retention</c>, with their attempts, in
+/// batches. An open message is never deleted. No event, no audit row (AC-22).
 /// </summary>
 internal sealed partial class TrimMessagesJob(
     NpgsqlDataSource database,

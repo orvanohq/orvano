@@ -131,7 +131,7 @@ When a try fails because your server could not be reached, the name did not reso
 | 6         | 6 hours    |
 | 7         | 15 hours   |
 
-Each wait varies by up to 10% either way, so many failed messages do not all come back at the same second, and no try happens more than 24 hours after the event. If try 8 fails too, the message ends `failed`. A redirect, an address Orvano will not call, and a secret it cannot read end the message `failed` at once, with no retry.
+Each wait varies by up to 10% either way, so many failed messages do not all come back at the same second, and no try is planned for more than 24 hours after the event. If try 8 fails too, the message ends `failed`, and so does one whose late try, held up while the server was down, fails after those 24 hours. A redirect, an address Orvano will not call, and a secret it cannot read end the message `failed` at once, with no retry.
 
 Each endpoint gets one try at a time, oldest message first, so a slow endpoint never holds up another one and your server never sees two requests from one endpoint at once. Every try, the first, a retry, a replay or a test, looks the name up again and checks the address again before it connects.
 
