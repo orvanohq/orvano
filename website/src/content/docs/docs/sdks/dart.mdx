@@ -77,6 +77,8 @@ Every failure is a subclass of the sealed `OrvanoException`, so a `switch` can c
 
 A call is retried, up to `maxAttempts` attempts in all (3 by default), only when sending it twice cannot do harm: a `GET`, a dry run, or a call with an [idempotency key](/docs/api/idempotency/). Every change the SDK sends gets its own key unless you pass `idempotencyKey`, so a lost answer is safe to retry. It retries a network failure, a timeout, a `503`, a `502` or `504` from a proxy, a `429` `rate_limit.exceeded` and a `409` `idempotency.in_progress`. It waits a little longer each time, or as long as the server's `Retry-After` asks when that is 10 seconds or less; a longer `Retry-After` is not retried, so your code decides. Each attempt may take `timeout` (30 seconds by default).
 
+A call stays with the user who started it. When someone else signs in, or the user signs out, while it waits to be sent again, it throws the failure it already had instead.
+
 ## Cancel a call
 
 Every method takes an `abortTrigger`, a `Future<void>`. When it completes, the call stops at once with `OrvanoAbortedException`, whether it is sending, waiting to retry or walking pages. In Flutter, pass the future of a `Completer<void>` the screen owns, and complete it in `dispose()`, so a screen that goes away stops its calls.

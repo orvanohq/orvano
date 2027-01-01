@@ -90,12 +90,13 @@ final class HttpTransport implements Transport {
     // A trigger that completed before the call fires the signal one microtask later: let it, then send nothing.
     await Future<void>.value();
     signal.check();
-    await signal.race(_credentials.prepare(call, signal));
+    final owner = CallOwner();
+    await signal.race(_credentials.prepare(call, signal, owner));
     final intercepted = _credentials.intercept(call, signal);
     if (intercepted != null) {
       return signal.race(intercepted);
     }
-    return _run(call, signal, hooks: true, attemptTimeout: _timeout);
+    return _run(call, signal, owner: owner, attemptTimeout: _timeout);
   }
 
   /// Aborts every call in flight with [OrvanoAbortedException], waits for the credentials' pending work, and closes
@@ -121,23 +122,18 @@ final class HttpTransport implements Transport {
       throw StateError('This Orvano client is closed.');
     }
     final timeout = attemptTimeout < _timeout ? attemptTimeout : _timeout;
-    return _run(
-      call,
-      signal,
-      hooks: false,
-      attemptTimeout: timeout,
-      window: window,
-    );
+    return _run(call, signal, attemptTimeout: timeout, window: window);
   }
 
-  /// Every attempt of one call (spec 0020, AC-4, AC-6, AC-12).
+  /// Every attempt of one call (spec 0020, AC-4, AC-6, AC-12). Without an [owner] the credentials take no part.
   Future<Object?> _run(
     ApiCall call,
     CallSignal signal, {
-    required bool hooks,
+    CallOwner? owner,
     required Duration attemptTimeout,
     Duration? window,
   }) async {
+    final hooks = owner != null;
     final key = call.idempotent && !call.dryRun
         ? call.idempotencyKey ?? _makeKey()
         : null;
@@ -149,9 +145,13 @@ final class HttpTransport implements Transport {
     final firstAt = _seams.now();
     var attempts = 0;
     var repeated = false;
+    OrvanoException? failure;
     while (true) {
       signal.check();
       final attempt = hooks ? _credentials.begin(call) : Attempt(null, null);
+      if (call.authenticated) {
+        owner?.check(attempt.user, failure);
+      }
       attempt.sentAt = _seams.now();
       attempts++;
       try {
@@ -169,6 +169,7 @@ final class HttpTransport implements Transport {
       } on OrvanoAbortedException {
         rethrow;
       } on OrvanoException catch (error) {
+        failure ??= error;
         if (hooks &&
             !repeated &&
             !once &&
@@ -498,7 +499,8 @@ final class TusAnswer {
 /// Sends one tus 1.0.0 request of a resumable upload (spec 0045, AC-21) with [transport]'s endpoint, project,
 /// credentials and `401` recovery, but no retries (the upload decides what to send again) and [timeout] for the
 /// attempt. A refusal throws like any call; a HEAD's refusal has no body, so it throws [OrvanoResponseException]
-/// with its status. Not exported: it stays outside the `Transport` seam.
+/// with its status. Every request of one upload shares its [owner], so none is sent as another user. Not exported: it
+/// stays outside the `Transport` seam.
 Future<TusAnswer> sendTus(
   HttpTransport transport, {
   required String operation,
@@ -507,6 +509,7 @@ Future<TusAnswer> sendTus(
   required Map<String, String> headers,
   Uint8List? body,
   required Duration timeout,
+  required CallOwner owner,
   Future<void>? abortTrigger,
 }) async {
   if (transport.isClosed) {
@@ -523,11 +526,13 @@ Future<TusAnswer> sendTus(
     path: path,
     projectScope: ProjectScope.required,
   );
-  await signal.race(transport._credentials.prepare(call, signal));
+  await signal.race(transport._credentials.prepare(call, signal, owner));
   var repeated = false;
+  OrvanoException? failure;
   while (true) {
     signal.check();
     final attempt = transport._credentials.begin(call);
+    owner.check(attempt.user, failure);
     attempt.sentAt = transport._seams.now();
     try {
       final answer = await transport._attemptTus(
@@ -543,6 +548,7 @@ Future<TusAnswer> sendTus(
     } on OrvanoAbortedException {
       rethrow;
     } on OrvanoException catch (error) {
+      failure = error;
       final unauthorized =
           (error is OrvanoApiException && error.status == 401) ||
           (error is OrvanoResponseException && error.status == 401);
