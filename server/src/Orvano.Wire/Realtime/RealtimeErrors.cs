@@ -116,7 +116,7 @@ public static class RealtimeErrors
     /// <summary>The connection's send queue filled up.</summary>
     public static readonly ErrorDefinition TooSlow = new("realtime.too_slow", 429, "Client too slow",
         "The client did not read events as fast as they came, so its send queue filled and the server closed the connection.",
-        "Reconnect, then fetch again what is on screen; events sent while you were away are not replayed.",
+        "Reconnect, then resume with your last cursor; fetch again what is on screen only when the resume is refused.",
         Docs);
 
     /// <summary>The client sent more messages than the window allows.</summary>
@@ -128,7 +128,7 @@ public static class RealtimeErrors
     /// <summary>The server restarted its event stream.</summary>
     public static readonly ErrorDefinition Restarting = new("realtime.restarting", 503, "Stream restarted",
         "The server restarted its event stream (the event log moved on without it, or could not be read for a while), so it closed this connection.",
-        "Reconnect, then fetch again what is on screen.",
+        "Reconnect, then resume with your last cursor; fetch again what is on screen only when the resume is refused.",
         Docs);
 
     /// <summary>A subscribed table or bucket went away, or became closed to the caller; sent as an <c>unsubscribed</c> reason.</summary>

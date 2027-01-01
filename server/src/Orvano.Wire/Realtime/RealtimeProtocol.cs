@@ -89,8 +89,8 @@ public static class RealtimeProtocol
         new(RealtimeCloseCodes.Credential, "The credential was refused, expired or revoked, or its session ended.", "Sign in or refresh, then reconnect."),
         new(RealtimeCloseCodes.IdentityChanged, "A renew named another caller.", "Reconnect with the new credential."),
         new(RealtimeCloseCodes.ProjectGone, "The project was deleted.", "Stop."),
-        new(RealtimeCloseCodes.TooSlow, "The client read too slowly.", "Reconnect, then fetch again what is on screen."),
-        new(RealtimeCloseCodes.Restarting, "The server restarted its event stream.", "Reconnect, then fetch again what is on screen."),
+        new(RealtimeCloseCodes.TooSlow, "The client read too slowly.", "Reconnect, then resume with your last cursor; fetch again what is on screen only when the resume is refused."),
+        new(RealtimeCloseCodes.Restarting, "The server restarted its event stream.", "Reconnect, then resume with your last cursor; fetch again what is on screen only when the resume is refused."),
         new(RealtimeCloseCodes.Limited, "A rate or connection limit.", "Reconnect after a backoff."),
     ];
 }

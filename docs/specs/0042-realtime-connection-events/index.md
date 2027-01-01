@@ -200,8 +200,8 @@ A refused `auth` sends the owning module's code (`auth.token_invalid`, `auth.tok
 | `4001` | Credential refused, expired, revoked or session ended | sign in or refresh, then reconnect |
 | `4003` | Identity changed on renew | reconnect with the new credential |
 | `4004` | Project gone | stop |
-| `4008` | Too slow | reconnect, then fetch again what is on screen |
-| `4011` | Server restarted its stream | reconnect, then fetch again |
+| `4008` | Too slow | reconnect, then resume with the last cursor (spec 0046); fetch again only when the resume is refused |
+| `4011` | Server restarted its stream | as `4008` |
 | `4029` | Rate or connection limit | reconnect after a backoff |
 
 ### Connection lifecycle

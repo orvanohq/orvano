@@ -15,6 +15,17 @@ namespace Orvano.UnitTests;
 /// <summary>Spec 0042: channel names, filters, message reading and the control events, without a socket.</summary>
 public sealed class RealtimeUnitTests
 {
+    [Fact]
+    public void A_drop_the_client_may_resume_after_says_so() // spec 0046
+    {
+        foreach (var code in new[] { RealtimeCloseCodes.TooSlow, RealtimeCloseCodes.Restarting })
+        {
+            Assert.Contains("resume", RealtimeProtocol.CloseCodes.Single(c => c.Code == code).ClientShould, StringComparison.Ordinal);
+        }
+
+        Assert.All([RealtimeErrors.TooSlow, RealtimeErrors.Restarting], e => Assert.Contains("resume", e.DefaultHint, StringComparison.Ordinal));
+    }
+
     private static readonly Dictionary<string, ColumnSummary> Fields = new(StringComparer.Ordinal)
     {
         ["id"] = new("id", "id", true, []),
