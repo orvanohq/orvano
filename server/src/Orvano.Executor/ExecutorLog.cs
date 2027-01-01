@@ -37,6 +37,9 @@ internal static partial class ExecutorLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Build {Container} of project {ProjectId} cancelled by the caller")]
     public static partial void BuildCancelled(this ILogger logger, string container, string projectId);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Build {Container} could not be killed, trying again: {Reason}")]
+    public static partial void BuildKillFailed(this ILogger logger, string container, string reason);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Build {BuildId} of project {ProjectId}: {Result} in {DurationMs} ms")]
     public static partial void BuildFinished(this ILogger logger, string buildId, string projectId, string result, long durationMs);
 
