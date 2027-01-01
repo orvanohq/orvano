@@ -13,7 +13,7 @@ internal static class CallAnswers
     private static readonly HashSet<string> Allowed = new(StringComparer.OrdinalIgnoreCase)
     {
         "Content-Type", "Content-Language", "Content-Disposition", "Content-Encoding", "Cache-Control", "Expires", "ETag", "Last-Modified", "Location",
-        "Vary", "Retry-After", "WWW-Authenticate", "Link", "Allow",
+        "Vary", "Retry-After", "WWW-Authenticate", "Link", "Allow", "Content-Range", "Accept-Ranges",
     };
 
     /// <summary>What a function's answer on its custom domain may also carry (spec 0083, AC-10): its cookies, security headers and CORS.</summary>
@@ -49,7 +49,7 @@ internal static class CallAnswers
 
     /// <summary>Whether a status carries no body.</summary>
     public static bool HasNoBody(int status, string method) =>
-        status is 204 or 304 || string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase);
+        status is 204 or 205 or 304 || string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether an answer header passes; <paramref name="onDomain"/> for a call on the function's custom domain.</summary>
     public static bool IsAllowed(string name, bool onDomain = false)

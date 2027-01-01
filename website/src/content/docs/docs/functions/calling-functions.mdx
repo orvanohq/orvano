@@ -66,7 +66,7 @@ A call made with a function key is one level deeper than the call that holds the
 
 ## Answers, caps and CORS
 
-On `/fn` your function's status and body come back as they are. Of its headers only `Content-Type`, `Content-Language`, `Content-Disposition`, `Content-Encoding`, `Cache-Control`, `Expires`, `ETag`, `Last-Modified`, `Location`, `Vary`, `Retry-After`, `WWW-Authenticate`, `Link`, `Allow` and your own `X-…` headers pass; `Set-Cookie`, `Content-Security-Policy`, `Access-Control-*` and the rest are dropped. Orvano adds `Content-Security-Policy: sandbox`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, so an answer served from your Orvano host can never run a script or set a cookie there. A function's key and the caller's user token are replaced with `[redacted]` in the headers and body it returns, except inside a compressed body, which Orvano does not read.
+On `/fn` your function's status and body come back as they are. Of its headers only `Content-Type`, `Content-Language`, `Content-Disposition`, `Content-Encoding`, `Cache-Control`, `Expires`, `ETag`, `Last-Modified`, `Location`, `Vary`, `Retry-After`, `WWW-Authenticate`, `Link`, `Allow`, `Content-Range`, `Accept-Ranges` and your own `X-…` headers pass; `Set-Cookie`, `Content-Security-Policy`, `Access-Control-*` and the rest are dropped. Orvano adds `Content-Security-Policy: sandbox`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, so an answer served from your Orvano host can never run a script or set a cookie there. A function's key and the caller's user token are replaced with `[redacted]` in the headers and body it returns, except inside a compressed body, which Orvano does not read.
 
 | Cap                              | Default                 | Past it                                  |
 | -------------------------------- | ----------------------- | ---------------------------------------- |
@@ -77,7 +77,7 @@ On `/fn` your function's status and body come back as they are. Of its headers o
 | Answer                           | 6 MiB body, 100 headers | `502` `function_call.response_too_large` |
 | Guest calls on `/fn` per address | 600 a minute            | `429` `rate_limit.exceeded`              |
 
-The time, memory and concurrency of each run are the function's [run limits](/docs/functions/deployments-and-secrets/#run-limits). Browsers can call `/fn` from the origins of the project's `web` [platforms](/docs/start/projects-and-platforms/): Orvano answers their preflight itself and adds `Access-Control-Allow-Origin` to the answer. It never allows credentials, so send a user's token in `Authorization`, not a cookie.
+The time, memory and concurrency of each run are the function's [run limits](/docs/functions/deployments-and-secrets/#run-limits). Browsers can call `/fn` from the origins of the project's `web` [platforms](/docs/start/projects-and-platforms/): Orvano answers their preflight itself and adds `Access-Control-Allow-Origin` to every answer, an error of its own included. It never allows credentials, so send a user's token in `Authorization`, not a cookie.
 
 ## Errors
 

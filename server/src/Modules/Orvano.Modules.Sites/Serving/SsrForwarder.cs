@@ -293,7 +293,8 @@ internal sealed partial class SsrForwarder(
 
     private static async Task CopyBodyAsync(HttpContext context, ExecutorSiteAnswer answer, int status, CancellationToken cancellationToken)
     {
-        var noBody = HttpMethods.IsHead(context.Request.Method) || status is StatusCodes.Status204NoContent or StatusCodes.Status304NotModified;
+        var noBody = HttpMethods.IsHead(context.Request.Method) || status is StatusCodes.Status204NoContent
+            or StatusCodes.Status205ResetContent or StatusCodes.Status304NotModified;
         if (noBody)
         {
             await context.Response.StartAsync(cancellationToken).ConfigureAwait(false);

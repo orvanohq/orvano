@@ -191,6 +191,19 @@ public sealed class SiteSsrServingTests(PostgresFixture postgres) : IClassFixtur
     }
 
     [Fact]
+    public async Task A_205_from_a_site_loses_its_body()
+    {
+        var (host, _, _, client, _, _) = await ReadyAsync(new FakeExecutor { SiteBehavior = (_, _) => Task.FromResult(Answer(205)) });
+        await using var _h = host;
+        using var _c = client;
+
+        using var response = await client.SendAsync(OnSite(HttpMethod.Get, "shop", "/reset"), Cancel);
+
+        Assert.Equal(HttpStatusCode.ResetContent, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsByteArrayAsync(Cancel));
+    }
+
+    [Fact]
     public async Task The_env_holds_the_address_map_then_the_secrets_then_orvano_names_and_leaves_reserved_names_out_with_one_notice()
     {
         var executor = new FakeExecutor();
