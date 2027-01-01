@@ -56,6 +56,37 @@ public sealed class MigrateTests : IDisposable
         Assert.False(Directory.Exists(_cli.MigrationsFolder));
     }
 
+    // A full disk: the write fails after the file exists. Nothing half written stays to stop a later migrate up.
+    [Fact]
+    public void A_write_that_fails_is_write_failed_and_leaves_no_file()
+    {
+        Directory.CreateDirectory(_cli.MigrationsFolder);
+        var path = Path.Combine(_cli.MigrationsFolder, "20261208120000_add_posts.json");
+
+        var error = Assert.Throws<Core.CliException>(() => Commands.Db.MigrateNewCommand.Write(path, stream =>
+        {
+            stream.WriteByte((byte)'{');
+            stream.Flush();
+            throw new IOException("No space left on device");
+        }));
+
+        Assert.Equal("cli.write_failed", error.Code);
+        Assert.Contains("No space left", error.Detail, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_cli.MigrationsFolder));
+    }
+
+    [Fact]
+    public void A_write_never_replaces_a_file_that_appeared_meanwhile()
+    {
+        var path = _cli.WriteMigration("20261208120000_add_posts.json", "mine");
+
+        var error = Assert.Throws<Core.CliException>(() => Commands.Db.MigrateNewCommand.Write(path, stream => stream.WriteByte((byte)'{')));
+
+        Assert.Equal("cli.migration_exists", error.Code);
+        Assert.Equal("mine", File.ReadAllText(path));
+        Assert.Single(Directory.EnumerateFileSystemEntries(_cli.MigrationsFolder));
+    }
+
     // ---- status ----
 
     [Fact]

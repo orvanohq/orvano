@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 using Orvano.Cli.Core;
 
@@ -138,7 +139,7 @@ internal static class SourceZip
                 continue;
             }
 
-            if ((entry.Attributes & (FileAttributes.Device | FileAttributes.ReparsePoint)) == 0)
+            if ((entry.Attributes & (FileAttributes.Device | FileAttributes.ReparsePoint)) == 0 && IsRegular((FileInfo)entry))
             {
                 files.Add((relative, entry.FullName));
             }
@@ -146,6 +147,39 @@ internal static class SourceZip
             {
                 skipped.Add(relative);
             }
+        }
+    }
+
+    // .NET says a named pipe and a socket are normal files, and opening a pipe waits for a writer. Both are empty, and the
+    // tar writer reads an entry's real type without opening it.
+    private static bool IsRegular(FileInfo file)
+    {
+        if (OperatingSystem.IsWindows() || file.Length > 0)
+        {
+            return true;
+        }
+
+        try
+        {
+            using var header = new MemoryStream();
+            using (var writer = new TarWriter(header, TarEntryFormat.Pax, leaveOpen: true))
+            {
+                writer.WriteEntry(file.FullName, "entry");
+            }
+
+            header.Position = 0;
+            using var reader = new TarReader(header);
+            return reader.GetNextEntry()?.EntryType is TarEntryType.RegularFile;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // An empty file the user may not read: packing it says so.
+            return true;
+        }
+        catch (IOException)
+        {
+            // A socket has no place in a tar.
+            return false;
         }
     }
 
