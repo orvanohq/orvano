@@ -30,7 +30,12 @@ public static class CredentialPatterns
 
     // The names whose value is hidden, as the end of a longer name too (DB_PASSWORD, x-api-key, next_page_token), up to the = or :.
     private const string PairNames = @"password|passwd|pwd|passphrase|secret|token|api[_\-]?key|private[_\-]?key|secret[_\-]?(access[_\-]?)?key";
-    private const string PairLead = @"(\b[A-Za-z0-9_\-]*(" + PairNames + @")[""']?\s*[=:]\s*)";
+    private const string PairLead = @"(\b[A-Za-z0-9_\-]*(" + PairNames + @")(\\*[""'])?\s*[=:]\s*)";
+
+    // The same value inside a JSON string, its quotes (Q) escaped once: an inner quote then has 3, 7, 11... backslashes. Deeper
+    // (JSON in JSON in a JSON string) an inner quote has 4 or more; a value that ends with a backslash may hide what follows it too.
+    private const string EscapedOnce = @"\\Q([^Q\\]|\\+[^Q\\]|(\\{4})*\\{3}Q)+((\\{4})*\\Q)?";
+    private const string EscapedMore = @"(?<open>\\{2,}Q)([^Q\\]|\\+[^Q\\]|\\{4,}Q)+(\\+Q)?";
 
     // Whole token replacements, then value replacements that keep their lead in group 1.
     private static readonly (Regex Pattern, string Replacement)[] Rules =
@@ -57,8 +62,14 @@ public static class CredentialPatterns
         (new Regex(PairLead + @"""([^""\\]|\\[\s\S])+""?", Folded), "$1\"" + Redacted + "\""),
         (new Regex(PairLead + @"'([^'\\]|\\[\s\S])+'?", Folded), "$1'" + Redacted + "'"),
 
-        // password=..., api_key: ... with no quotes.
-        (new Regex(PairLead + @"[^\s""',;&#]+", Folded), "$1" + Redacted),
+        // \"secret\": \"...\": the same pairs inside a JSON string.
+        (Escaped(EscapedOnce, '"'), "$1\\\"" + Redacted + "\\\""),
+        (Escaped(EscapedOnce, '\''), "$1\\'" + Redacted + "\\'"),
+        (Escaped(EscapedMore, '"'), "$1${open}" + Redacted + "${open}"),
+        (Escaped(EscapedMore, '\''), "$1${open}" + Redacted + "${open}"),
+
+        // password=..., api_key: ... with no quotes, escaped ones included.
+        (new Regex(PairLead + @"\\*[^\s""',;&#\\][^\s""',;&#]*", Folded), "$1" + Redacted),
 
         // The password in a URL's user info: the user may be empty, and the last @ before the path ends it.
         (new Regex(@"(://[^/?#\s:@]*:)[^/?#\s]+@", Options), "$1" + Redacted + "@"),
@@ -72,6 +83,8 @@ public static class CredentialPatterns
     [
         "password", "passwd", "pwd", "passphrase", "secret", "token", "authorization", "cookie", "apikey", "privatekey", "secretkey", "secretaccesskey", "signature",
     ];
+
+    private static Regex Escaped(string value, char quote) => new(PairLead + value.Replace('Q', quote), Folded);
 
     /// <summary>The text with every credential pattern blanked.</summary>
     public static string Redact(string text)

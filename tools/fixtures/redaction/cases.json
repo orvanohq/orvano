@@ -164,6 +164,30 @@
     {
       "input": "2026-12-31T10:20:30Z connected to http://cache:6379/0 and mailed bob@example.com",
       "expected": "2026-12-31T10:20:30Z connected to http://cache:6379/0 and mailed bob@example.com"
+    },
+    {
+      "input": "sent {\"body\":\"{\\\"password\\\":\\\"made \\\\\\\"up\\\\\\\" c:\\\\\\\\x, words\\\",\\\"n\\\":1,\\\"db_token\\\":\\\"two\\\\nlines\\\",\\\"secret\\\":\\\"\\\",\\\"keep\\\":\\\"it's \\\\\\\"here\\\\\\\"\\\"}\"} ok",
+      "expected": "sent {\"body\":\"{\\\"password\\\":\\\"[redacted]\\\",\\\"n\\\":1,\\\"db_token\\\":\\\"[redacted]\\\",\\\"secret\\\":\\\"\\\",\\\"keep\\\":\\\"it's \\\\\\\"here\\\\\\\"\\\"}\"} ok"
+    },
+    {
+      "input": "{\"body\":\"{\\\"body\\\":\\\"{\\\\\\\"password\\\\\\\":\\\\\\\"made \\\\\\\\\\\\\\\"up\\\\\\\\\\\\\\\" c:\\\\\\\\\\\\\\\\x, words\\\\\\\",\\\\\\\"n\\\\\\\":1,\\\\\\\"db_token\\\\\\\":\\\\\\\"two\\\\\\\\nlines\\\\\\\",\\\\\\\"secret\\\\\\\":\\\\\\\"\\\\\\\",\\\\\\\"keep\\\\\\\":\\\\\\\"it's \\\\\\\\\\\\\\\"here\\\\\\\\\\\\\\\"\\\\\\\"}\\\"}\"}",
+      "expected": "{\"body\":\"{\\\"body\\\":\\\"{\\\\\\\"password\\\\\\\":\\\\\\\"[redacted]\\\\\\\",\\\\\\\"n\\\\\\\":1,\\\\\\\"db_token\\\\\\\":\\\\\\\"[redacted]\\\\\\\",\\\\\\\"secret\\\\\\\":\\\\\\\"\\\\\\\",\\\\\\\"keep\\\\\\\":\\\\\\\"it's \\\\\\\\\\\\\\\"here\\\\\\\\\\\\\\\"\\\\\\\"}\\\"}\"}"
+    },
+    {
+      "input": "{\\\"api_key\\\": \\\"cut before its closing quote",
+      "expected": "{\\\"api_key\\\": \\\"[redacted]\\\""
+    },
+    {
+      "input": "echo {\\'token\\': \\'made up\\', \\'n\\': 1}",
+      "expected": "echo {\\'token\\': \\'[redacted]\\', \\'n\\': 1}"
+    },
+    {
+      "input": "{\\\"token\\\":12345,\\\"n\\\":1}",
+      "expected": "{\\\"token\\\":[redacted],\\\"n\\\":1}"
+    },
+    {
+      "input": "password=\\\\made-up\\share next",
+      "expected": "password=[redacted] next"
     }
   ]
 }
