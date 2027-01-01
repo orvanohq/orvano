@@ -82,7 +82,7 @@ Takes [`cursor` and `limit`](/docs/api/pagination/).
 | --- | --- | --- | --- |
 | `project_id` | query | ID (`prj_…`) | Only events of this project (prj\_...), deleted or not. |
 | `actor_type` | query | `system`, `account`, `user`, `api_key`, `agent`, `anonymous` or `function` | Only events made by this kind of caller. |
-| `actor_id` | query | string | Only events made by this caller: an account, user, API key or agent ID. |
+| `actor_id` | query | string | Only events made by this caller: an account, user, API key, agent or function ID. |
 | `action` | query | string | One action, such as api\_key.created, or a family ending in .\*, such as api\_key.\*. |
 | `target_type` | query | string | Only events about this kind of thing, such as project or api\_key. |
 | `target_id` | query | string | Only events about this thing, by its ID or name. Needs target\_type. At most 255 characters. |
