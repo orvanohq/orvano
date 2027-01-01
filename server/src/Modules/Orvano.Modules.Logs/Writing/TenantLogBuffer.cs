@@ -74,7 +74,7 @@ internal sealed class TenantLogBuffer : ITenantLog
         {
             if (!_channel.Writer.TryWrite(notice))
             {
-                _limits.Restore(notice.ProjectId, drops);
+                _limits.Restore(notice.ProjectId, drops, notice.At);
             }
         }
     }
