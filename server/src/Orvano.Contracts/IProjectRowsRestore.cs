@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Contracts;
@@ -22,15 +23,20 @@ public interface IProjectRowsRestore
     /// Replaces the rows of every table of the project with the rows in the dump. <paramref name="writeDump"/> writes the
     /// plain <c>pg_dump</c> custom format dump to <c>pg_restore</c>'s standard input. Throws
     /// <see cref="ProjectRowsRestoreException"/> with reason <c>schema_changed</c>, <c>privileges</c> or <c>load_failed</c>;
-    /// on any failure nothing changed.
+    /// on any failure nothing changed, except a commit that got no answer: what <paramref name="commit"/> wrote says whether
+    /// it went through.
     /// </summary>
     /// <param name="projectId">The project.</param>
     /// <param name="fingerprint">The fingerprint the backup recorded for the project; the tables must still match it.</param>
     /// <param name="toolsPath">The folder holding <c>bin/pg_restore</c>.</param>
     /// <param name="writeDump">Writes the decrypted dump.</param>
+    /// <param name="commit">
+    /// Called once every row is loaded, on the load's own transaction: writes the caller's record of the restore and commits.
+    /// An exception rolls the rows back.
+    /// </param>
     /// <param name="cancellationToken">Cancels the restore (the transaction rolls back).</param>
     Task<ProjectRowsRestored> RestoreAsync(ProjectId projectId, string fingerprint, string toolsPath, Func<Stream, CancellationToken, Task> writeDump,
-        CancellationToken cancellationToken);
+        Func<DbConnection, DbTransaction, ProjectRowsRestored, Task> commit, CancellationToken cancellationToken);
 }
 
 /// <summary>What a project rows restore loaded.</summary>

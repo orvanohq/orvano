@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -21,6 +22,7 @@ namespace Orvano.Modules.Database.Backups;
 /// line as they stream: each <c>COPY ... FROM stdin</c> block through Npgsql's text <c>COPY</c> (only into a database's
 /// schema and one of its document's tables) and each <c>setval</c> of a sequence in one of those schemas; its <c>SET</c> lines, its
 /// <c>set_config</c> line, its <c>\restrict</c> lines and comments are skipped and any other statement refuses the load.
+/// At the end the caller writes its record of the restore as the login itself and commits, so the rows and the record agree.
 /// No row value, path or tool output reaches an exception message.
 /// </summary>
 internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, OwnerDataSource owner, IProjectDirectory projects, PgTools tools, TimeProvider time)
@@ -43,11 +45,12 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
     }
 
     public async Task<ProjectRowsRestored> RestoreAsync(ProjectId projectId, string fingerprint, string toolsPath,
-        Func<Stream, CancellationToken, Task> writeDump, CancellationToken cancellationToken)
+        Func<Stream, CancellationToken, Task> writeDump, Func<DbConnection, DbTransaction, ProjectRowsRestored, Task> commit, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(fingerprint);
         ArgumentException.ThrowIfNullOrEmpty(toolsPath);
         ArgumentNullException.ThrowIfNull(writeDump);
+        ArgumentNullException.ThrowIfNull(commit);
         try
         {
             await using var connection = await owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -121,8 +124,10 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
                     string.Create(CultureInfo.InvariantCulture, $"pg_restore could not read the backup's dump (exit code {exit}), so the rows were not restored."));
             }
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return new ProjectRowsRestored(targets.Count, loader.Rows);
+            await ExecuteAsync(connection, transaction, "SET LOCAL ROLE NONE; SET LOCAL session_replication_role = origin", cancellationToken).ConfigureAwait(false);
+            var restored = new ProjectRowsRestored(targets.Count, loader.Rows);
+            await commit(connection, transaction, restored).ConfigureAwait(false);
+            return restored;
         }
         catch (PostgresException exception)
         {
@@ -132,7 +137,7 @@ internal sealed partial class ProjectRowsRestore(NpgsqlDataSource database, Owne
         catch (NpgsqlException exception) when (!cancellationToken.IsCancellationRequested)
         {
             throw new ProjectRowsRestoreException(LoadFailed,
-                $"Loading the rows failed ({exception.GetType().Name}), so everything rolled back and nothing changed.");
+                $"Loading the rows failed: the database connection broke ({exception.GetType().Name}).");
         }
         catch (IOException)
         {

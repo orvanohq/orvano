@@ -57,7 +57,7 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
         var events = await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events", Cancel);
         await GrantReplicationRoleAsync(owner);
 
-        var restored = await restore.RestoreAsync(id, fingerprint, OrvanoAppFactory.TestPgToolsPath, Writer(dump), Cancel);
+        var restored = await restore.RestoreAsync(id, fingerprint, OrvanoAppFactory.TestPgToolsPath, Writer(dump), CommitAsync, Cancel);
 
         Assert.Equal(new ProjectRowsRestored(1, 3), restored);
         Assert.Equal(dumped, await RowsAsync(owner, schema));
@@ -88,14 +88,14 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
 
         // A wrong fingerprint.
         var refused = await Assert.ThrowsAsync<ProjectRowsRestoreException>(() =>
-            restore.RestoreAsync(id, new string('0', 64), OrvanoAppFactory.TestPgToolsPath, Writer(dump), Cancel));
+            restore.RestoreAsync(id, new string('0', 64), OrvanoAppFactory.TestPgToolsPath, Writer(dump), CommitAsync, Cancel));
         Assert.Equal("schema_changed", refused.Reason);
         Assert.Equal(before, await RowsAsync(owner, schema));
 
         // A table added since the dump.
         await client.MigrateAsync(admin, project, CreateTable("later"));
         refused = await Assert.ThrowsAsync<ProjectRowsRestoreException>(() =>
-            restore.RestoreAsync(id, fingerprint, OrvanoAppFactory.TestPgToolsPath, Writer(dump), Cancel));
+            restore.RestoreAsync(id, fingerprint, OrvanoAppFactory.TestPgToolsPath, Writer(dump), CommitAsync, Cancel));
         Assert.Equal("schema_changed", refused.Reason);
         Assert.Equal(before, await RowsAsync(owner, schema));
         Assert.Equal(["default.later", "default.notes"], await restore.TableNamesAsync(id, Cancel));
@@ -154,14 +154,14 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
 
         // A login that may not set session_replication_role fails before any change, naming the grant.
         var refused = await Assert.ThrowsAsync<ProjectRowsRestoreException>(() =>
-            restore.RestoreAsync(id, fingerprint, OrvanoAppFactory.TestPgToolsPath, Writer(dump), Cancel));
+            restore.RestoreAsync(id, fingerprint, OrvanoAppFactory.TestPgToolsPath, Writer(dump), CommitAsync, Cancel));
         Assert.Equal("privileges", refused.Reason);
         Assert.Contains("GRANT SET ON PARAMETER session_replication_role", refused.Message, StringComparison.Ordinal);
         Assert.Equal(before, await RowsAsync(owner, schema));
 
         await GrantReplicationRoleAsync(owner);
         refused = await Assert.ThrowsAsync<ProjectRowsRestoreException>(() =>
-            restore.RestoreAsync(id, fingerprint, OrvanoAppFactory.TestPgToolsPath, Writer(dump), Cancel));
+            restore.RestoreAsync(id, fingerprint, OrvanoAppFactory.TestPgToolsPath, Writer(dump), CommitAsync, Cancel));
         Assert.Equal("load_failed", refused.Reason);
         Assert.Contains("23505", refused.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(Duplicate, refused.Message, StringComparison.Ordinal);
@@ -170,7 +170,7 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
 
         // A dump that is not pg_dump's format: pg_restore refuses it and nothing changes.
         refused = await Assert.ThrowsAsync<ProjectRowsRestoreException>(() =>
-            restore.RestoreAsync(id, fingerprint, OrvanoAppFactory.TestPgToolsPath, Writer("not a dump"u8.ToArray()), Cancel));
+            restore.RestoreAsync(id, fingerprint, OrvanoAppFactory.TestPgToolsPath, Writer("not a dump"u8.ToArray()), CommitAsync, Cancel));
         Assert.Equal("load_failed", refused.Reason);
         Assert.Equal(before, await RowsAsync(owner, schema));
     }
@@ -179,6 +179,8 @@ public sealed class ProjectRowsRestoreTests(PostgresFixture postgres) : IClassFi
     private Task GrantReplicationRoleAsync(string owner) =>
         ExecuteAsync(postgres.SuperuserConnectionString,
             $"GRANT SET ON PARAMETER session_replication_role TO \"{new NpgsqlConnectionStringBuilder(owner).Username}\"", Cancel);
+
+    private static Task CommitAsync(System.Data.Common.DbConnection connection, System.Data.Common.DbTransaction transaction, ProjectRowsRestored restored) => transaction.CommitAsync(Cancel);
 
     private static Func<Stream, CancellationToken, Task> Writer(byte[] dump) => async (stream, token) =>
     {

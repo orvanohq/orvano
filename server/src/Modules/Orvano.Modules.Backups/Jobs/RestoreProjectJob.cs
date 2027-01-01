@@ -20,7 +20,7 @@ namespace Orvano.Modules.Backups.Jobs;
 /// <c>backups.restore_project</c> (spec 0092, AC-13): under the run lock, moves the restore to <c>running</c>, takes a
 /// <c>pre_restore</c> backup of the project's current rows, verifies the chosen backup and streams its decrypted dump
 /// into the Database module's <see cref="IProjectRowsRestore"/>, which replaces every table's rows in one transaction
-/// or changes nothing. The plaintext dump never touches the disk.
+/// or changes nothing. The restore's success, its event and its audit row commit in that same transaction. The plaintext dump never touches the disk.
 /// </summary>
 internal sealed partial class RestoreProjectJob(
     NpgsqlDataSource database,
@@ -83,27 +83,24 @@ internal sealed partial class RestoreProjectJob(
         timeout.CancelAfter(options.Value.Timeout);
         try
         {
-            var (tables, count, safety) = await RestoreAsync(restore, timeout.Token).ConfigureAwait(false);
-            await SucceedAsync(restore, safety, tables, count, cancellationToken).ConfigureAwait(false);
+            var loaded = await RestoreAsync(restore, timeout.Token).ConfigureAwait(false);
+            LogRestored(logger, restore.Id, loaded.Tables, loaded.Rows);
         }
         catch (RestoreFailure failure)
         {
-            LogFailed(logger, restore.Id, failure.Reason);
             await FailAsync(restore, failure.Reason, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            LogFailed(logger, restore.Id, "timeout");
             await FailAsync(restore, "timeout", cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            LogFailed(logger, restore.Id, exception.GetType().Name);
-            await FailAsync(restore, "internal", cancellationToken).ConfigureAwait(false);
+            await FailAsync(restore, "internal", cancellationToken, exception.GetType().Name).ConfigureAwait(false);
         }
     }
 
-    private async Task<(int Tables, long Rows, BackupId Safety)> RestoreAsync(ProjectRestore restore, CancellationToken cancellationToken)
+    private async Task<ProjectRowsRestored> RestoreAsync(ProjectRestore restore, CancellationToken cancellationToken)
     {
         if (restore.BackupId is not { } backupId)
         {
@@ -150,7 +147,7 @@ internal sealed partial class RestoreProjectJob(
             var file = verified.Manifest.Database ?? throw new RestoreFailure("download_failed");
             try
             {
-                var loaded = await rows.RestoreAsync(restore.ProjectId, fingerprint, options.Value.PgToolsPath, async (input, token) =>
+                return await rows.RestoreAsync(restore.ProjectId, fingerprint, options.Value.PgToolsPath, async (input, token) =>
                 {
                     var encrypted = await target.OpenReadAsync(backupId, file.Name, token).ConfigureAwait(false);
                     await using (encrypted.ConfigureAwait(false))
@@ -161,8 +158,7 @@ internal sealed partial class RestoreProjectJob(
                             await plain.CopyToAsync(input, 1024 * 1024, token).ConfigureAwait(false);
                         }
                     }
-                }, cancellationToken).ConfigureAwait(false);
-                return (loaded.Tables, loaded.Rows, safety);
+                }, (connection, transaction, loaded) => SucceedAsync((NpgsqlConnection)connection, (NpgsqlTransaction)transaction, restore, safety, loaded, cancellationToken), cancellationToken).ConfigureAwait(false);
             }
             catch (ProjectRowsRestoreException exception)
             {
@@ -201,15 +197,16 @@ internal sealed partial class RestoreProjectJob(
         return true;
     }
 
-    // The changed rows write no row events: they ride on db_restore.succeeded (a named exception of spec 0092).
-    private async Task SucceedAsync(ProjectRestore restore, BackupId safety, int tables, long count, CancellationToken cancellationToken)
+    // On the load's own transaction. The changed rows write no row events: they ride on db_restore.succeeded (a named
+    // exception of spec 0092).
+    private async Task SucceedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectRestore restore, BackupId safety, ProjectRowsRestored loaded,
+        CancellationToken cancellationToken)
     {
+        var (tables, count) = loaded;
         var now = clock.GetUtcNow();
-        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         if (!await RestoreStore.SucceedAsync(connection, transaction, restore.Id, now, tables, count, cancellationToken).ConfigureAwait(false))
         {
-            return;
+            throw new InvalidOperationException($"The restore {restore.Id} is no longer running, so its rows roll back.");
         }
 
         var payload = new DbRestoreSucceeded(restore.Id, restore.BackupId!.Value, safety, tables, count);
@@ -218,21 +215,24 @@ internal sealed partial class RestoreProjectJob(
             AuditDiff.Of([("status", RunStatuses.Running)], [("status", RunStatuses.Succeeded), ("tables", tables), ("rows", count), ("safety_backup_id", safety.ToString())]),
             null, restore.ProjectId, now), cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
-        LogRestored(logger, restore.Id, tables, count);
     }
 
-    private async Task FailAsync(ProjectRestore restore, string reason, CancellationToken cancellationToken)
+    // A success whose commit got no answer may have gone through. Its row decides: this changes an open restore only, and
+    // waits for an open commit.
+    private async Task FailAsync(ProjectRestore restore, string reason, CancellationToken cancellationToken, string? error = null)
     {
         var now = clock.GetUtcNow();
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         if (!await RestoreStore.FailAsync(connection, transaction, restore.Id, now, reason, cancellationToken).ConfigureAwait(false))
         {
+            LogCommittedUnseen(logger, restore.Id);
             return;
         }
 
         await WriteFailedAsync(connection, transaction, restore, reason, now, cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
+        LogFailed(logger, restore.Id, error ?? reason);
     }
 
     private async Task WriteFailedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectRestore restore, string reason, DateTimeOffset now,
@@ -246,6 +246,9 @@ internal sealed partial class RestoreProjectJob(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Restore {RestoreId} failed with {Reason}")]
     private static partial void LogFailed(ILogger logger, RestoreId restoreId, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Restore {RestoreId} had already ended: the database did not answer its last commit, but the row says it went through")]
+    private static partial void LogCommittedUnseen(ILogger logger, RestoreId restoreId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Restore {RestoreId} loaded {Tables} tables and {Rows} rows")]
     private static partial void LogRestored(ILogger logger, RestoreId restoreId, int tables, long rows);
