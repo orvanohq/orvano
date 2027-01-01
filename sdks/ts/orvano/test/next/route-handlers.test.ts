@@ -217,7 +217,10 @@ test("sign-out everywhere answers 503 when Orvano did not confirm, still deletin
   );
 
   assert.equal(response.status, 503);
-  assert.equal((await body(response)).code, "sdk.session_unavailable");
+  const answer = await body(response);
+  assert.equal(answer.code, "sdk.session_unavailable");
+  // The cookies are gone, so asking again would end nothing.
+  assert.match(String(answer.hint), /^Sign in again/);
   assert.equal(fake.requests[0]!.url, `${url}/v1/auth/sessions`);
   assert.equal(response.headers.getSetCookie().length, 2);
 });

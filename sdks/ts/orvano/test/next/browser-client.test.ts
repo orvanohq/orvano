@@ -402,3 +402,65 @@ test("a call is not sent again as another user (AC-13)", async () => {
     assert.equal(client.session.get()?.user.id, "usr_other");
   }
 });
+
+test("a token answer that comes during or after a sign out changes nothing (AC-15)", async () => {
+  const late: ((answer: Response) => void)[] = [];
+  const waits = () => new Promise<Response>((resolve) => late.push(resolve));
+  const { fake, client, handle, events } = setup(
+    json(200, tokenAnswer()),
+    waits, // the sign out
+    waits, // a token request while it runs
+    waits, // one after it
+  );
+  await client.session.refresh();
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 2));
+
+  const ending = client.session.signOut();
+  handle.revalidate();
+  late[0]!(new Response(null, { status: 204 }));
+  await ending;
+  assert.equal(handle.getSnapshot().status, "signed_out");
+
+  // A new request starts at once, and the dropped one's end does not take its place away.
+  handle.revalidate();
+  assert.equal(fake.requests.length, 4);
+  late[1]!(json(200, tokenAnswer()));
+  await tick();
+  assert.equal(handle.getSnapshot().status, "signed_out");
+  handle.revalidate();
+  await tick();
+  assert.equal(fake.requests.length, 4);
+
+  late[2]!(json(200, tokenAnswer(900, "uss_2")));
+  await tick();
+  assert.equal(handle.getSnapshot().status, "signed_in");
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ["signed_in", "signed_out", "signed_in"],
+  );
+});
+
+test("an onChange listener that throws stops neither the others nor the call (AC-15)", async () => {
+  const { client } = setup(json(200, tokenAnswer()));
+  const thrown: unknown[] = [];
+  const outer = process.listeners("uncaughtException");
+  process.removeAllListeners("uncaughtException");
+  process.on("uncaughtException", (error) => thrown.push(error));
+  try {
+    const bad = new Error("listener");
+    const heard: string[] = [];
+    client.session.onChange(() => {
+      throw bad;
+    });
+    client.session.onChange((event) => heard.push(event.type));
+    assert.equal((await client.session.refresh()).status, "signed_in");
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    assert.deepEqual(heard, ["signed_in"]);
+    assert.deepEqual(thrown, [bad]);
+  } finally {
+    process.removeAllListeners("uncaughtException");
+    for (const listener of outer) {
+      process.on("uncaughtException", listener);
+    }
+  }
+});

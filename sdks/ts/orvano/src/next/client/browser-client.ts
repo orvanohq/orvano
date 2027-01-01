@@ -171,7 +171,14 @@ export function createBrowserClient(
     }
     if (event !== null) {
       for (const listener of [...listeners]) {
-        listener(event);
+        try {
+          listener(event);
+        } catch (error) {
+          // The app's error still surfaces, but never stops the other listeners or the call that caused the event.
+          queueMicrotask(() => {
+            throw error;
+          });
+        }
       }
     }
   };
@@ -227,7 +234,7 @@ export function createBrowserClient(
       return inFlight;
     }
     const started = generation;
-    const call = (async () => {
+    const call: Promise<void> = (async () => {
       const response = await route("token", undefined);
       let answer: TokenAnswer;
       try {
@@ -259,7 +266,10 @@ export function createBrowserClient(
         },
       );
     })().finally(() => {
-      inFlight = null;
+      // A sign out drops a request, and another one may have taken its place.
+      if (inFlight === call) {
+        inFlight = null;
+      }
     });
     inFlight = call;
     return call;
@@ -389,6 +399,9 @@ export function createBrowserClient(
       } catch (error) {
         failure = { error };
       }
+      // A token request that started meanwhile may have left before the cookies were gone.
+      generation++;
+      inFlight = null;
       answeredAt = Date.now();
       signOutLocally();
       if (failure !== undefined) {
