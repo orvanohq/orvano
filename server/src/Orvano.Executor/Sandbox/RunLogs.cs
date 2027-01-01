@@ -353,6 +353,7 @@ internal sealed class RunLogFollower(
     DockerClient docker, string container, int maxLineBytes, ILogger logger, Action<RunLogLine>? always = null, Action? ended = null) : IDisposable
 {
     private static readonly TimeSpan RestartPause = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan MaxInspectPause = TimeSpan.FromSeconds(5);
 
     private readonly Lock _lock = new();
     private readonly CancellationTokenSource _stop = new();
@@ -452,17 +453,7 @@ internal sealed class RunLogFollower(
                     return;
                 }
 
-                ContainerInspect? inspect;
-                try
-                {
-                    inspect = await docker.InspectContainerAsync(container, size: false, stop);
-                }
-                catch (Exception e) when (e is DockerException or DockerUnavailableException)
-                {
-                    inspect = null;
-                }
-
-                if (inspect?.State is not { Running: true })
+                if (!await IsRunningAsync(stop))
                 {
                     parser.Flush(Deliver);
                     return;
@@ -501,6 +492,24 @@ internal sealed class RunLogFollower(
             if (!stopped)
             {
                 ended?.Invoke();
+            }
+        }
+    }
+
+    /// <summary>Whether the container still runs, asked until Docker answers: no answer never means it ended.</summary>
+    private async Task<bool> IsRunningAsync(CancellationToken stop)
+    {
+        var pause = RestartPause;
+        while (true)
+        {
+            try
+            {
+                return (await docker.InspectContainerAsync(container, size: false, stop))?.State is { Running: true };
+            }
+            catch (Exception e) when (e is DockerException or DockerUnavailableException)
+            {
+                await Task.Delay(pause, stop);
+                pause = pause * 2 < MaxInspectPause ? pause * 2 : MaxInspectPause;
             }
         }
     }
