@@ -550,10 +550,10 @@ close_codes:
     client_should: "Stop."
   "4008":
     meaning: "The client read too slowly."
-    client_should: "Reconnect, then fetch again what is on screen."
+    client_should: "Reconnect, then resume with your last cursor; fetch again what is on screen only when the resume is refused."
   "4011":
     meaning: "The server restarted its event stream."
-    client_should: "Reconnect, then fetch again what is on screen."
+    client_should: "Reconnect, then resume with your last cursor; fetch again what is on screen only when the resume is refused."
   "4029":
     meaning: "A rate or connection limit."
     client_should: "Reconnect after a backoff."
