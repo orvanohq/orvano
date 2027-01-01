@@ -87,7 +87,7 @@ internal static class SourceArchive
         {
             throw new SourceInvalidException(e.Message);
         }
-        catch (Exception e) when (e is InvalidDataException or FormatException or ArgumentException or EndOfStreamException)
+        catch (Exception e) when (e is InvalidDataException or FormatException or ArgumentException or EndOfStreamException or NotSupportedException)
         {
             if (counted.Exceeded)
             {
