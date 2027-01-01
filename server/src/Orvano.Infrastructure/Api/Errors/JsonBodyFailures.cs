@@ -2,11 +2,12 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Json;
 
 namespace Orvano.Infrastructure.Api.Errors;
 
 /// <summary>
-/// Explains why a JSON body failed to bind (spec 0006, "JSON body failures"): broken JSON, unknown fields, missing
+/// Explains why a JSON body failed to bind (spec 0006, "JSON body failures"): broken JSON or text, unknown fields, missing
 /// required fields, or a field of the wrong type. Works on the body stage 9 buffered, against the body type's
 /// <see cref="JsonTypeInfo"/>. Never repeats a sent value.
 /// </summary>
@@ -35,6 +36,13 @@ internal static class JsonBodyFailures
 
         using (document)
         {
+            // A name that cannot be read has no path to report, so neither has a value.
+            if (!JsonText.IsWhole(document.RootElement))
+            {
+                return new ApiException(PlatformErrors.RequestInvalid,
+                    "The body is not valid JSON: a string or a name holds half a surrogate pair or bytes that are not UTF-8.");
+            }
+
             if (bodyType is not null)
             {
                 var root = options.GetTypeInfo(bodyType);

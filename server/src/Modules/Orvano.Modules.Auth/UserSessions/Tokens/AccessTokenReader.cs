@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Orvano.Wire.Ids;
+using Orvano.Wire.Json;
 
 namespace Orvano.Modules.Auth.UserSessions.Tokens;
 
@@ -56,8 +57,8 @@ internal static class AccessTokenReader
 
         try
         {
-            using var header = JsonDocument.Parse(Base64Url.DecodeFromChars(parts[0]));
-            using var payload = JsonDocument.Parse(Base64Url.DecodeFromChars(parts[1]));
+            using var header = JsonText.Parse(Base64Url.DecodeFromChars(parts[0]));
+            using var payload = JsonText.Parse(Base64Url.DecodeFromChars(parts[1]));
             var h = header.RootElement;
             var p = payload.RootElement;
             if (h.ValueKind != JsonValueKind.Object || p.ValueKind != JsonValueKind.Object

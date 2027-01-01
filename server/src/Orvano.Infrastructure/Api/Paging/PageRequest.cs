@@ -200,7 +200,7 @@ internal static class Cursor
 
         try
         {
-            using var document = JsonDocument.Parse(Base64Url.DecodeFromChars(text));
+            using var document = JsonText.Parse(Base64Url.DecodeFromChars(text));
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object
                 || !root.TryGetProperty("v", out var version) || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var v) || v != 1

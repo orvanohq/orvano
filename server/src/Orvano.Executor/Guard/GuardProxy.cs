@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.Features;
+using Orvano.Wire.Json;
 
 namespace Orvano.Executor.Guard;
 
@@ -98,7 +99,7 @@ internal sealed class GuardProxy(HttpClient http, ExecutorCaller executor, Guard
     {
         try
         {
-            return JsonDocument.Parse(bytes, Strict);
+            return JsonText.Parse(bytes, Strict);
         }
         catch (JsonException)
         {

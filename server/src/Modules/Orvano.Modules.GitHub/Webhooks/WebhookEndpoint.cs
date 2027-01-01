@@ -16,6 +16,7 @@ using Orvano.Modules.GitHub.App;
 using Orvano.Modules.GitHub.Persistence;
 using Orvano.Wire;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Json;
 
 namespace Orvano.Modules.GitHub.Webhooks;
 
@@ -137,7 +138,7 @@ internal static partial class WebhookEndpoint
         JsonElement payload;
         try
         {
-            using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 64 });
+            using var document = JsonText.Parse(body, new JsonDocumentOptions { MaxDepth = 64 });
             payload = document.RootElement.Clone();
         }
         catch (JsonException)

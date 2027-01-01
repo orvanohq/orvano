@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Orvano.Wire.Json;
 
 namespace Orvano.Modules.Realtime.Protocol;
 
@@ -28,7 +29,7 @@ internal sealed partial class ClientMessage : IDisposable
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(frame, new JsonDocumentOptions { MaxDepth = 16 });
+            document = JsonText.Parse(frame, new JsonDocumentOptions { MaxDepth = 16 });
         }
         catch (JsonException)
         {

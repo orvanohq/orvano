@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Orvano.Wire.Json;
 
 namespace Orvano.Executor.Guard;
 
@@ -222,7 +223,7 @@ internal static partial class GuardRoutes
     {
         try
         {
-            using var document = JsonDocument.Parse(value);
+            using var document = JsonText.Parse(value);
             return document.RootElement is { ValueKind: JsonValueKind.Object } root && root.GetPropertyCount() == 1
                 && root.TryGetProperty("label", out var labels) && labels.ValueKind == JsonValueKind.Array
                 && labels.EnumerateArray().All(l => l.ValueKind == JsonValueKind.String);

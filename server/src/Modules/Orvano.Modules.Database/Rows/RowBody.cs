@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Unicode;
 using Orvano.Infrastructure.Api.Errors;
-using Orvano.Modules.Database.Schema;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Json;
 
 namespace Orvano.Modules.Database.Rows;
 

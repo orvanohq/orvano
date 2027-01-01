@@ -10,6 +10,7 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Orvano.Infrastructure.Secrets;
+using Orvano.Wire.Json;
 
 namespace Orvano.Modules.Auth.OAuth;
 
@@ -311,7 +312,7 @@ internal sealed partial class ProviderClient(IHttpClientFactory httpClients, IOp
 
         try
         {
-            using var json = JsonDocument.Parse(user);
+            using var json = JsonText.Parse(user);
             if (json.RootElement.ValueKind != JsonValueKind.Object || !json.RootElement.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.Object)
             {
                 return null;
@@ -424,11 +425,11 @@ internal sealed partial class ProviderClient(IHttpClientFactory httpClients, IOp
         return System.Text.Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
-    private static string? ReadIdToken(string body)
+    internal static string? ReadIdToken(string body)
     {
         try
         {
-            using var json = JsonDocument.Parse(body);
+            using var json = JsonText.Parse(body);
             return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("id_token", out var token) && token.ValueKind == JsonValueKind.String
                 ? token.GetString()
                 : null;
@@ -440,11 +441,11 @@ internal sealed partial class ProviderClient(IHttpClientFactory httpClients, IOp
     }
 
     // The token endpoint's own error value (such as invalid_grant), safe to log: a short word, never a token.
-    private static string ErrorValue(string body)
+    internal static string ErrorValue(string body)
     {
         try
         {
-            using var json = JsonDocument.Parse(body);
+            using var json = JsonText.Parse(body);
             if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String
                 && error.GetString() is { Length: > 0 and <= 64 } value && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
             {

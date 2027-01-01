@@ -12,13 +12,14 @@ using Orvano.Infrastructure.Api.InProcess;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Json;
 using Orvano.Wire.Mcp;
 
 namespace Orvano.Modules.Ai.Mcp;
 
 /// <summary>
 /// The <c>/mcp</c> gate (spec 0035, "MCP surface"), a stage in <c>Identify</c> at order 10 that acts only on a request
-/// routed to <c>/mcp</c>. In order: enabled, method, origin, size, token form, token check. A request it lets through
+/// routed to <c>/mcp</c>. In order: enabled, method, origin, size, token form, token check, readable text. A request it lets through
 /// carries a checked agent token in <see cref="McpCallerState"/>.
 /// </summary>
 internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> options, PublicUrl publicUrl, InProcessApi api)
@@ -82,7 +83,7 @@ internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> o
             return;
         }
 
-        if (!await BufferAsync(context, settings.MaxRequestBytes).ConfigureAwait(false))
+        if (await BufferAsync(context, settings.MaxRequestBytes).ConfigureAwait(false) is not { } message)
         {
             await writer.WriteAsync(context, PlatformErrors.RequestTooLarge, $"The body is over the limit of {settings.MaxRequestBytes} bytes.").ConfigureAwait(false);
             return;
@@ -104,8 +105,35 @@ internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> o
             return;
         }
 
+        // The SDK reads the params only inside a handler, where text nobody can read would come out as our own error.
+        if (HoldsUnreadableText(message))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            context.Response.ContentType = "application/json";
+            await context.Response.Body.WriteAsync(UnreadableText, context.RequestAborted).ConfigureAwait(false);
+            return;
+        }
+
         context.RequestServices.GetRequiredService<McpCallerState>().Set(token);
         await next(context).ConfigureAwait(false);
+    }
+
+    // The answer the SDK gives a body that is not JSON.
+    private static readonly byte[] UnreadableText =
+        """{"error":{"code":-32600,"message":"Bad Request: The POST body did not contain a valid JSON-RPC message: a string or a name holds half a surrogate pair or bytes that are not UTF-8."},"id":null,"jsonrpc":"2.0"}"""u8.ToArray();
+
+    // False for a body that is not JSON at all, which the SDK refuses itself.
+    private static bool HoldsUnreadableText(byte[] message)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(message);
+            return !JsonText.IsWhole(document.RootElement);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static bool IsMcpEndpoint(HttpContext context) =>
@@ -125,13 +153,13 @@ internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> o
     }
 
     // Reads the whole body into memory before the SDK parses it, so a body over the cap is refused whether or not it
-    // sent Content-Length. False when it is over.
-    private static async Task<bool> BufferAsync(HttpContext context, int limit)
+    // sent Content-Length. Null when it is over.
+    private static async Task<byte[]?> BufferAsync(HttpContext context, int limit)
     {
         var request = context.Request;
         if (request.ContentLength > limit)
         {
-            return false;
+            return null;
         }
 
         using var buffer = new MemoryStream();
@@ -143,7 +171,7 @@ internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> o
             {
                 if (buffer.Length + read > limit)
                 {
-                    return false;
+                    return null;
                 }
 
                 buffer.Write(chunk, 0, read);
@@ -154,8 +182,9 @@ internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> o
             ArrayPool<byte>.Shared.Return(chunk);
         }
 
-        request.Body = new MemoryStream(buffer.ToArray(), writable: false);
-        return true;
+        var body = buffer.ToArray();
+        request.Body = new MemoryStream(body, writable: false);
+        return body;
     }
 
     // The token check's refusal goes back as the /mcp answer: its status, problem body and the headers a client acts on.
