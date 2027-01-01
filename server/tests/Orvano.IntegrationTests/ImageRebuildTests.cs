@@ -260,6 +260,127 @@ public sealed class ImageRebuildTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
+    public async Task A_function_rebuild_waits_while_an_earlier_try_s_build_still_runs_then_takes_its_image()
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Twice", Cancel);
+        await client.DeployedAsync(host, admin, project, ["any"]);
+        var build = await BuildIdAsync(client, admin, project);
+        await StartConsumersAsync(host);
+        executor.MissingImages[build] = true;
+        await RestoredAsync(host);
+
+        // The executor still runs the build an earlier try started, so it has no image to take yet.
+        executor.Behavior = FakeExecutor.Refuses(SandboxErrors.BuildExists);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Empty(await PayloadsAsync(superuser, FunctionBuildRebuilt.Type));
+        Assert.Equal(["functions.rebuild_image"], await QueuedKindsAsync(superuser, "functions.rebuild_image"));
+        Assert.True((await ActiveBuildAsync(superuser)).Queued);
+
+        executor.MissingImages.Clear();
+        await ExecuteAsync(superuser, "UPDATE core.jobs SET run_at = now() - interval '1 second' WHERE kind = 'functions.rebuild_image'", Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.True(Assert.Single(await PayloadsAsync(superuser, FunctionBuildRebuilt.Type)).GetProperty("rebuilt").GetBoolean());
+        Assert.False((await ActiveBuildAsync(superuser)).Queued);
+    }
+
+    [Fact]
+    public async Task A_site_rebuild_waits_while_an_earlier_try_s_build_still_runs_then_takes_its_image()
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Twice", Cancel);
+        await client.CreateNextSiteAsync(admin, project);
+        var deployment = (await client.DeployAsync(admin, project, NextSource(), "shop", "?promote=true")).GetProperty("id").GetString()!;
+        await host.RunBuildsAsync();
+        await StartConsumersAsync(host);
+        executor.MissingImages[deployment] = true;
+        await RestoredAsync(host);
+
+        executor.Behavior = FakeExecutor.Refuses(SandboxErrors.BuildExists);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Empty(await PayloadsAsync(superuser, SiteDeploymentRebuilt.Type));
+        Assert.Equal(["sites.rebuild_image"], await QueuedKindsAsync(superuser, "sites.rebuild_image"));
+
+        executor.MissingImages.Clear();
+        await ExecuteAsync(superuser, "UPDATE core.jobs SET run_at = now() - interval '1 second' WHERE kind = 'sites.rebuild_image'", Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.True(Assert.Single(await PayloadsAsync(superuser, SiteDeploymentRebuilt.Type)).GetProperty("rebuilt").GetBoolean());
+        Assert.False(await ScalarAsync<bool>(superuser, "SELECT rebuild_queued_at IS NOT NULL FROM sites.deployments", Cancel));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_function_rebuild_whose_job_is_gone_is_queued_again_after_a_day(bool byRestore)
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Stuck", Cancel);
+        await client.DeployedAsync(host, admin, project, ["any"]);
+        await StartConsumersAsync(host);
+        Task HealAsync() => byRestore ? RestoredAsync(host) : host.EnqueueJobAsync(Orvano.Modules.Functions.FunctionsJobs.Trim, Orvano.Infrastructure.Pipeline.NoPayload.Value, Cancel);
+
+        // The mark of a rebuild that could not record its end: its job is gone.
+        await ExecuteAsync(superuser, "UPDATE functions.builds SET rebuild_queued_at = now() - interval '23 hours'", Cancel);
+        await HealAsync();
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Empty(await PayloadsAsync(superuser, FunctionBuildRebuilt.Type));
+        using (var waiting = await client.SendAsync(Call(HttpMethod.Get, project, "hello"), Cancel))
+        {
+            await ProblemAsync(waiting, HttpStatusCode.ServiceUnavailable, "function.rebuilding");
+        }
+
+        await ExecuteAsync(superuser, "UPDATE functions.builds SET rebuild_queued_at = now() - interval '25 hours'", Cancel);
+        await HealAsync();
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.True(Assert.Single(await PayloadsAsync(superuser, FunctionBuildRebuilt.Type)).GetProperty("rebuilt").GetBoolean());
+        Assert.False((await ActiveBuildAsync(superuser)).Queued);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Call(HttpMethod.Get, project, "hello"), Cancel)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_site_rebuild_whose_job_is_gone_is_queued_again_after_a_day(bool byRestore)
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor);
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Stuck", Cancel);
+        await client.CreateNextSiteAsync(admin, project);
+        await client.DeployAsync(admin, project, NextSource(), "shop", "?promote=true");
+        await host.RunBuildsAsync();
+        await StartConsumersAsync(host);
+        Task HealAsync() => byRestore ? RestoredAsync(host) : host.EnqueueJobAsync(Orvano.Modules.Sites.SitesJobs.Sweep, Orvano.Infrastructure.Pipeline.NoPayload.Value, Cancel);
+
+        await ExecuteAsync(superuser, "UPDATE sites.deployments SET rebuild_queued_at = now() - interval '23 hours'", Cancel);
+        await HealAsync();
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Empty(await PayloadsAsync(superuser, SiteDeploymentRebuilt.Type));
+
+        await ExecuteAsync(superuser, "UPDATE sites.deployments SET rebuild_queued_at = now() - interval '25 hours'", Cancel);
+        await HealAsync();
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.True(Assert.Single(await PayloadsAsync(superuser, SiteDeploymentRebuilt.Type)).GetProperty("rebuilt").GetBoolean());
+        Assert.False(await ScalarAsync<bool>(superuser, "SELECT rebuild_queued_at IS NOT NULL FROM sites.deployments", Cancel));
+    }
+
+    [Fact]
     public async Task Functions_forget_project_waits_for_a_backup_then_deletes()
     {
         var executor = new FakeExecutor();

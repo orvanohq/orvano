@@ -62,11 +62,41 @@ internal sealed partial class RestoreSiteImagesJob(
 {
     public static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
 
+    /// <summary>A rebuild still marked after this long is queued again, by this walk and by the daily cleanup.</summary>
+    public static readonly TimeSpan StaleMark = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// Queues again each rebuild marked over <see cref="StaleMark"/> ago whose job is gone: a mark left behind would answer
+    /// <c>503</c> as long as it stands. One whose job still waits keeps it (the same dedupe key). The caller holds the project
+    /// and set its wall.
+    /// </summary>
+    public static async Task QueueStaleAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IJobQueue queue, ProjectSummary project,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var stale = new List<SiteDeploymentId>();
+        await using (var command = SitesSql.Command("SELECT id FROM sites.deployments WHERE project_id = $1 AND status = 'ready' AND rebuild_queued_at < $2 ORDER BY id",
+            connection, transaction, SitesSql.Uuid(project.Id.Value), SitesSql.Time(now - StaleMark)))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                stale.Add(SiteDeploymentId.From(reader.GetGuid(0)));
+            }
+        }
+
+        foreach (var deployment in stale)
+        {
+            await queue.EnqueueAsync(connection, transaction, SitesJobs.RebuildImage, new RebuildSiteImage(project.Id, deployment),
+                new EnqueueOptions { DedupeKey = $"sites.rebuild_image:{deployment}", OrganizationId = project.OrganizationId, ProjectId = project.Id },
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
     {
         foreach (var project in await projects.ListAsync(cancellationToken).ConfigureAwait(false))
         {
-            var deployments = await ServedAsync(project.Id, cancellationToken).ConfigureAwait(false);
+            var deployments = await ServedAsync(project, cancellationToken).ConfigureAwait(false);
             var queued = 0;
             foreach (var deployment in deployments)
             {
@@ -99,9 +129,11 @@ internal sealed partial class RestoreSiteImagesJob(
         }
     }
 
-    // The ready Next.js deployments a production pointer or an open alias names, with no rebuild queued, read while the project is held.
-    private async Task<List<SiteDeploymentId>> ServedAsync(ProjectId projectId, CancellationToken cancellationToken)
+    // The ready Next.js deployments a production pointer or an open alias names, with no rebuild queued, read while the project is held;
+    // a rebuild marked long ago is queued again first.
+    private async Task<List<SiteDeploymentId>> ServedAsync(ProjectSummary project, CancellationToken cancellationToken)
     {
+        var projectId = project.Id;
         var deployments = new List<SiteDeploymentId>();
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -111,6 +143,7 @@ internal sealed partial class RestoreSiteImagesJob(
         }
 
         await SitesSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        await QueueStaleAsync(connection, transaction, queue, project, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         await using (var command = SitesSql.Command("""
             SELECT d.id FROM sites.deployments d
              WHERE d.project_id = $1 AND d.kind = 'nextjs' AND d.status = 'ready' AND d.rebuild_queued_at IS NULL
@@ -270,7 +303,14 @@ internal sealed partial class RebuildSiteImageJob(
         {
             // An earlier try committed the image under this deployment's name: take it.
             var existing = await FindAsync(deployment, lastTry, cancellationToken).ConfigureAwait(false);
-            return existing is null ? (null, null, FunctionBuildFailures.Internal) : (existing, null, null);
+            if (existing is not null)
+            {
+                return (existing, null, null);
+            }
+
+            // That try's build still runs, so there is no image yet.
+            Wait(projectId, deployment.Id, lastTry, problem.Problem.Code);
+            return (null, null, FunctionBuildFailures.Internal);
         }
         catch (ExecutorProblemException problem) when (SiteBuildJob.IsRetryCode(problem.Problem.Code))
         {
