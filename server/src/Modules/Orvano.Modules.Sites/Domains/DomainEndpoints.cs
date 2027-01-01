@@ -506,7 +506,14 @@ internal sealed class VerifyRate
         var minute = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero);
         if (_windows.Count > MaxTracked)
         {
-            _windows.Clear();
+            // Counts of this minute stay, so the map can pass the cap: only by projects that hold a domain and checked it this minute.
+            foreach (var entry in _windows)
+            {
+                if (entry.Value.Start < minute)
+                {
+                    _windows.TryRemove(entry);
+                }
+            }
         }
 
         // A call that read the clock before the minute turned counts in the current window and never brings the old one back.
@@ -514,6 +521,9 @@ internal sealed class VerifyRate
         wait = window.Start.AddMinutes(1) - now;
         return window.Count <= max;
     }
+
+    /// <summary>How many projects are counted now (tests).</summary>
+    internal int Tracked => _windows.Count;
 
     /// <summary>Forgets every window (tests).</summary>
     public void Clear() => _windows.Clear();
