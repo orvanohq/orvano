@@ -9,6 +9,8 @@
 
 > Amended 2026-12-10 by [spec 0048](../0048-realtime-sdks/index.md): handed row 52 is done. Both SDKs follow `contract/realtime.yaml` (each checks its lists against it in a drift test), renew `auth` 90 seconds before `expires_at`, reconnect with backoff on `1001`, `1006`, `4008`, `4011` and `4029`, refresh then reconnect on `4001`, and stop on `4004`. "No SDK helper until 52" on the docs page is replaced by links to the two SDK pages.
 
+> Amended 2026-12-31: an event the dispatcher cannot handle (an error while it is read, checked or applied) is logged at `Error` with its type and position, closes its own project's connections with `4011` `realtime.restarting` (fail closed, like a failed rules load), and the dispatcher goes on with the next event; it never ends the dispatcher (**AC-17**).
+
 ## Summary
 
 This spec adds realtime: a client opens one WebSocket at `/v1/realtime`, signs in on it with a message, and subscribes to `db.{table}`, `db.{table}.{rowId}`, `storage.{bucket}` and `account`. Each Orvano process follows the ordered event log (spec 0008) with one dispatcher, and checks every event for every subscriber with the same rule evaluator the REST API is proven equal to (spec 0030), in memory, before it sends anything. The same log also tells the dispatcher when a session ends, a key is revoked, a label changes or a table's rules change, so those take effect at the right place in the stream, not at the next reconnect. For building, this means a new `Orvano.Modules.Realtime` module, one anonymous `GET /v1/realtime` route, a small JSON protocol described in a new generated file `contract/realtime.yaml`, one credential check per module that the identify stages and the socket share, and no new table.

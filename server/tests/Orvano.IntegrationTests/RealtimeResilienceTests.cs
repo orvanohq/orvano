@@ -103,6 +103,38 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(cursors, await ScalarAsync<long>(postgres.SuperuserFor(owner), "SELECT count(*) FROM core.event_cursors", Cancel));
     }
 
+    // covers: AC-17
+    [Fact]
+    public async Task An_event_that_cannot_be_dispatched_closes_its_own_project_with_4011_and_the_stream_goes_on()
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (broken, brokenKey) = await client.NotesProjectAsync(admin, AnyNotes);
+        var (healthy, healthyKey) = await client.NotesProjectAsync(admin, AnyNotes, "Healthy");
+        await host.StartRealtimeAsync();
+
+        var (first, _) = await host.SignedInAsync(broken, null);
+        var (second, _) = await host.SignedInAsync(healthy, null);
+        await using (first)
+        await using (second)
+        {
+            await first.SubscribeAsync("notes", "db.default.notes");
+            await second.SubscribeAsync("notes", "db.default.notes");
+            await client.InsertAsync(brokenKey, broken, "notes", new { title = "unreadable" });
+            await client.InsertAsync(healthyKey, healthy, "notes", new { title = "fine" });
+            await host.Services.GetRequiredService<Orvano.Infrastructure.Events.OutboxRelayService>().RelayOnceAsync(Cancel);
+            await ExecuteAsync(postgres.SuperuserFor(owner), "UPDATE core.events SET payload = '{\"table\": 5}' WHERE payload->'row'->>'title' = 'unreadable'", Cancel);
+
+            await host.DeliverAsync();
+
+            await first.ExpectErrorAsync("realtime.restarting");
+            Assert.Equal(4011, await first.ExpectCloseAsync());
+            var (_, row) = await second.ExpectEventAsync();
+            Assert.Equal("fine", row.GetProperty("data").GetProperty("row").GetProperty("title").GetString());
+        }
+    }
+
     // covers: AC-18
     [Fact]
     public async Task A_clean_stop_closes_with_1001_and_no_log_line_holds_a_token_filter_or_row()
