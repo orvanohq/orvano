@@ -10,6 +10,7 @@ import { createClient } from "../../src/index.ts";
 import {
   isResumable,
   resumableThreshold,
+  resumableUpload,
   uploadMetadata,
 } from "../../src/core/resumable.ts";
 import {
@@ -506,4 +507,47 @@ test("an upload stays with the user who started it", async () => {
       ["POST", "POST", "PATCH", "POST"],
     );
   }
+});
+
+test("the waits start over when HEAD shows more bytes arrived", async () => {
+  // Every connection drops after 32 KiB, so no PATCH is ever answered.
+  const size = chunkSize;
+  const step = 32 * kib;
+  const waited: number[] = [];
+  let stored = 0;
+  const file = await resumableUpload(
+    {
+      send: (request) => {
+        const answer = (headers: Record<string, string>) =>
+          Promise.resolve({
+            status: 204,
+            headers: new Headers(headers),
+            body: undefined,
+          });
+        if (request.method === "POST") {
+          return answer({ Location: location });
+        }
+        if (request.method === "HEAD") {
+          return answer({ "Upload-Offset": String(stored) });
+        }
+        assert.equal(request.headers["Upload-Offset"], String(stored));
+        stored += step;
+        return Promise.reject(
+          new OrvanoNetworkError("upload.append", false, null),
+        );
+      },
+      get: () => Promise.resolve({ file: { size } }),
+      timeout: 0,
+      uploadsPath: "/v1/storage/photos/uploads",
+      prefix: "upload",
+      wait: (ms) => {
+        waited.push(ms);
+        return Promise.resolve();
+      },
+    },
+    { file: blob(size) },
+    { chunkSize },
+  );
+  assert.equal(file.size, size);
+  assert.deepEqual(waited, [0, 0, 0, 0, 0, 0, 0, 0]);
 });
