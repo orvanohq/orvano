@@ -180,6 +180,11 @@ internal static class StorageCommands
             throw CliErrors.Usage("--metadata must be a JSON object, such as {\"alt\": \"A red bike\"}.");
         }
 
+        if (to is { IsFileId: true } && metadata is not null)
+        {
+            throw CliErrors.Usage($"--metadata is for a new file, and {to} replaces the content of one that is there.", "Leave out --metadata: a replace keeps the metadata the file has.");
+        }
+
         if (to is not null)
         {
             await UploadAsync(context, source, to, recursive, metadata, cancellationToken).ConfigureAwait(false);
@@ -388,9 +393,17 @@ internal static class StorageCommands
         var path = $"/v1/storage/buckets/{Uri.EscapeDataString(from.Bucket)}/files/{Uri.EscapeDataString(id)}/content";
         if (toStdout)
         {
-            await using var stdout = context.Host.OpenStandardOutput();
-            await api.DownloadAsync(path, DbCommands.InProject(project), DownloadIdle, (body, token) => body.CopyToAsync(stdout, token), cancellationToken).ConfigureAwait(false);
-            await stdout.FlushAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await using var stdout = context.Host.OpenStandardOutput();
+                await api.DownloadAsync(path, DbCommands.InProject(project), DownloadIdle, (body, token) => body.CopyToAsync(stdout, token), cancellationToken).ConfigureAwait(false);
+                await stdout.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException e)
+            {
+                throw NotWritten("standard output", e);
+            }
+
             return;
         }
 
@@ -411,6 +424,10 @@ internal static class StorageCommands
 
             File.Move(temporary, destination!, overwrite: true);
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw NotWritten(destination!, e);
+        }
         finally
         {
             if (File.Exists(temporary))
@@ -422,6 +439,9 @@ internal static class StorageCommands
         context.Output.Result(new JsonObject { ["project"] = Project(project), ["bucket"] = from.Bucket, ["file"] = file, ["path"] = destination },
             output => output.WriteLine($"Downloaded {name} ({Size(size)}) to {destination}."));
     }
+
+    private static CliException NotWritten(string where, Exception e) =>
+        new("cli.write_failed", $"Could not write {where}: {e.Message}", "Check that there is room and that you can write there, then run the command again.", ExitCodes.Failed);
 
     /// <summary>
     /// The local file name of a download: the stored name's last segment, refused when it could reach outside the

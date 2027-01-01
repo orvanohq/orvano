@@ -69,8 +69,13 @@ internal sealed class TusUpload(CliContext context, ApiClient api, ProjectRef pr
             while (!finished)
             {
                 source.Position = offset;
-                var count = await source.ReadAtLeastAsync(buffer.AsMemory(0, (int)Math.Min(ChunkSize, length - offset)), (int)Math.Min(ChunkSize, length - offset),
-                    throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
+                var wanted = (int)Math.Min(ChunkSize, length - offset);
+                var count = await source.ReadAtLeastAsync(buffer.AsMemory(0, wanted), wanted, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
+                if (count < wanted)
+                {
+                    throw CliErrors.InputInvalid($"{file} changed during the upload: it is shorter now. Nothing was stored.", "Upload it again once nothing writes to it.");
+                }
+
                 var sent = offset;
                 RawAnswer? answer = null;
                 CliException? failure = null;
@@ -133,6 +138,7 @@ internal sealed class TusUpload(CliContext context, ApiClient api, ProjectRef pr
                     Retry = true,
                 }, cancellationToken).ConfigureAwait(false);
                 offset = Offset(head, length);
+                attempt = offset > sent ? 0 : attempt;
                 finished = head.Header("Orvano-File-Id") is not null || offset == length;
             }
         }

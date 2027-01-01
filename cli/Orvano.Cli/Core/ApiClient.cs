@@ -25,6 +25,9 @@ internal sealed record CallOptions
     /// <summary>How long the call may take (30 seconds; an apply 660).</summary>
     public TimeSpan Timeout { get; init; } = ApiClient.DefaultTimeout;
 
+    /// <summary>What to do when the call was sent and no answer came; null for the usual hint. The login says to sign in again, since the token may exist.</summary>
+    public string? LostHint { get; init; }
+
     /// <summary>Whether to send the token. Off for the anonymous setup read, start and exchange.</summary>
     public bool Authenticated { get; init; } = true;
 
@@ -192,11 +195,7 @@ internal sealed class ApiClient : IDisposable
             {
                 throw CliErrors.Timeout(BaseUrl, "The download stopped sending bytes. Try again.");
             }
-            catch (HttpRequestException)
-            {
-                throw CliErrors.Network(BaseUrl, "The download broke off. Try again.");
-            }
-            catch (IOException e) when (e.InnerException is HttpRequestException)
+            catch (DownloadBrokeOffException)
             {
                 throw CliErrors.Network(BaseUrl, "The download broke off. Try again.");
             }
@@ -311,7 +310,7 @@ internal sealed class ApiClient : IDisposable
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                throw CliErrors.Timeout(BaseUrl, options.Retry ? null : "Run orvano login again: the sign in may have finished on the server.");
+                throw CliErrors.Timeout(BaseUrl, options.LostHint);
             }
             catch (HttpRequestException e)
             {
@@ -322,7 +321,7 @@ internal sealed class ApiClient : IDisposable
                     continue;
                 }
 
-                var error = CliErrors.Network(BaseUrl, options.Retry || refused ? null : "Run orvano login again: the sign in may have finished on the server.");
+                var error = CliErrors.Network(BaseUrl, refused ? null : options.LostHint);
                 throw refused ? new NotSentException(error) : error;
             }
 

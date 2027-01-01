@@ -31,13 +31,15 @@ orvano storage cp ./site avatars:www/ --recursive
 
 The target's path names the file; a target that ends in `/` (or is the bucket alone) keeps the local file name. The content type comes from the file's extension. `--recursive` uploads every file under a folder, up to 1,000, in name order, and skips symbolic links with a warning. If one fails, the CLI stops and lists the files it already uploaded.
 
-A file over 10 MiB goes as a [resumable upload](/docs/storage/resumable-uploads/) in 8 MiB chunks. When the connection breaks, the CLI waits, asks the server how far it got and carries on from there, up to five tries.
+A file over 10 MiB goes as a [resumable upload](/docs/storage/resumable-uploads/) in 8 MiB chunks. When the connection breaks, the CLI waits, asks the server how far it got and carries on from there, up to five tries for each chunk.
 
 To replace a file's bytes and keep its ID and links, name the file by its ID:
 
 ```bash
 orvano storage cp me.png avatars:fil_01jf0000000000000000000000
 ```
+
+The file keeps its metadata too, so a replace takes no `--metadata`.
 
 ## Download
 
