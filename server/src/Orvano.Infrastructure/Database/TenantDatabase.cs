@@ -77,7 +77,7 @@ internal sealed class TenantDatabase(NpgsqlDataSource appLogin, DatabaseReadines
 
         var limits = options.Value.Tenant;
         var role = access == TenantAccess.Bypass ? ProjectSchema.OwnerRole(project) : ProjectSchema.ApiRole(project);
-        var timeout = access == TenantAccess.Bypass ? limits.BypassStatementTimeout : limits.RulesStatementTimeout;
+        var limit = new StatementLimit(access == TenantAccess.Bypass ? limits.BypassStatementTimeout : limits.RulesStatementTimeout);
         var searchPath = ProjectSchema.Quote(ProjectSchema.SchemaName(project, database));
 
         var connection = await appLogin.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -90,12 +90,12 @@ internal sealed class TenantDatabase(NpgsqlDataSource appLogin, DatabaseReadines
             command.Parameters.Add(Text(project.Value.ToString()));
             command.Parameters.Add(Text(claimsJson ?? "{}"));
             command.Parameters.Add(Text(searchPath));
-            command.Parameters.Add(Text(Milliseconds(timeout)));
+            command.Parameters.Add(Text(limit.Setting));
             command.Parameters.Add(Text(Milliseconds(limits.LockTimeout)));
             command.Parameters.Add(Text(role));
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
-            return new TenantTransaction(connection, transaction, role, searchPath, dryRun, signals);
+            return new TenantTransaction(connection, transaction, role, searchPath, limit, dryRun, signals);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.InvalidParameterValue)
         {
