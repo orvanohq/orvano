@@ -34,18 +34,18 @@ internal static class RetrySchedule
 
     /// <summary>
     /// When the next automatic try is due after automatic try <paramref name="number"/> failed at <paramref name="now"/>,
-    /// or null when that was the last.
+    /// or null when that was the last: by its number, or because the message's <see cref="Window"/> is over.
     /// </summary>
     public static DateTimeOffset? NextAttempt(int number, DateTimeOffset createdAt, DateTimeOffset now, double jitter)
     {
-        if (number < 1 || number >= AutomaticTries)
+        var last = createdAt + Window;
+        if (number < 1 || number >= AutomaticTries || now >= last)
         {
             return null;
         }
 
         var factor = Math.Clamp(jitter, MinJitter, MaxJitter);
         var next = now + TimeSpan.FromTicks((long)(Waits[number - 1].Ticks * factor));
-        var last = createdAt + Window;
         return next < last ? next : last;
     }
 }

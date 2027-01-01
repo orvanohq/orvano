@@ -141,7 +141,7 @@ internal sealed partial class DeliverJob(
                 await WebhooksSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
                 stillHeld = await LaneStore.LockAsync(connection, transaction, projectId, webhookId, token, cancellationToken).ConfigureAwait(false);
                 var current = await WebhookStore.FindAsync(connection, transaction, projectId, webhookId, forUpdate: false, cancellationToken).ConfigureAwait(false);
-                await RecordAsync(connection, transaction, current?.Webhook ?? webhook, current is not null, message, result, startedAt, organizationId, cancellationToken).ConfigureAwait(false);
+                await RecordAsync(connection, transaction, current?.Webhook ?? webhook, webhook.Url, current is not null, message, result, startedAt, organizationId, cancellationToken).ConfigureAwait(false);
                 await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
             }
 
@@ -200,8 +200,9 @@ internal sealed partial class DeliverJob(
     }
 
     // Spec 0058, "Record": the try is written only against the attempt count the pick read, so a try sent twice is recorded once.
+    // sentTo is the URL the request went to: webhook is read again after it, and a member may have changed its url.
     private async Task RecordAsync(
-        NpgsqlConnection connection, NpgsqlTransaction transaction, StoredWebhook webhook, bool endpointExists, OpenMessage message, SendResult result,
+        NpgsqlConnection connection, NpgsqlTransaction transaction, StoredWebhook webhook, string sentTo, bool endpointExists, OpenMessage message, SendResult result,
         DateTimeOffset startedAt, OrganizationId? organizationId, CancellationToken cancellationToken)
     {
         var projectId = webhook.ProjectId;
@@ -233,10 +234,10 @@ internal sealed partial class DeliverJob(
         var log = result.Log;
         await AttemptStore.InsertAsync(connection, transaction, projectId, message.Id, new AttemptRecord(
             number, message.NextTrigger, startedAt, durationMs, outcome.Status == DeliveryOutcome.Succeeded ? DeliveryOutcome.Succeeded : DeliveryOutcome.Failed,
-            outcome.ResponseStatus, outcome.Error, WebhookUrl.Redacted(webhook.Url), log.RequestHeaders, log.ResponseHeaders, log.ResponseBody,
+            outcome.ResponseStatus, outcome.Error, WebhookUrl.Redacted(sentTo), log.RequestHeaders, log.ResponseHeaders, log.ResponseBody,
             log.ResponseTruncated, log.ResponseWithheld), cancellationToken).ConfigureAwait(false);
         metrics.Attempted(message.NextTrigger, outcome.Label);
-        Done(webhook, message.Id, number, state, outcome);
+        Done(webhook.Id, sentTo, message.Id, number, state, outcome);
 
         if (state.Status == MessageStates.Retrying)
         {
@@ -317,25 +318,25 @@ internal sealed partial class DeliverJob(
         }
     }
 
-    private void Done(StoredWebhook webhook, WebhookMessageId messageId, int number, MessageState state, DeliveryOutcome outcome)
+    private void Done(WebhookId webhookId, string sentTo, WebhookMessageId messageId, int number, MessageState state, DeliveryOutcome outcome)
     {
         if (state.Status != MessageStates.Retrying)
         {
             metrics.Finished(outcome.Label);
         }
 
-        var host = Uri.TryCreate(webhook.Url, UriKind.Absolute, out var url) ? OutboundUrl.HostOf(url) : "";
+        var host = Uri.TryCreate(sentTo, UriKind.Absolute, out var url) ? OutboundUrl.HostOf(url) : "";
         if (outcome.Status == DeliveryOutcome.Succeeded)
         {
-            LogSucceeded(logger, webhook.Id, messageId, number, host, outcome.ResponseStatus);
+            LogSucceeded(logger, webhookId, messageId, number, host, outcome.ResponseStatus);
         }
         else if (outcome.ResponseStatus is { } status)
         {
-            LogFailed(logger, webhook.Id, messageId, number, host, outcome.Label, status, state.Status);
+            LogFailed(logger, webhookId, messageId, number, host, outcome.Label, status, state.Status);
         }
         else
         {
-            LogFailedNoAnswer(logger, webhook.Id, messageId, number, host, outcome.Label, state.Status);
+            LogFailedNoAnswer(logger, webhookId, messageId, number, host, outcome.Label, state.Status);
         }
     }
 

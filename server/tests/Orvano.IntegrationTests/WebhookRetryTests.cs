@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Orvano.Infrastructure.Outbound;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Webhooks.Cleanup;
 using Orvano.Modules.Webhooks.Delivery;
 using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.AuthTestSupport;
@@ -377,6 +378,109 @@ public sealed class WebhookRetryTests(PostgresFixture postgres) : IClassFixture<
 
         Assert.Equal(["pending"], await ColumnAsync(owner, "SELECT status FROM webhooks.messages", Cancel));
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.attempts", Cancel));
+    }
+
+    [Fact]
+    public async Task A_retry_that_fails_after_the_24_hours_is_the_last_one()
+    {
+        // Covers AC-1: the server was down while the first retry came due, and back before the trim ran.
+        var clock = new ManualClock();
+        var (host, owner, admin) = await StartAsync(clock);
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts);
+        for (var i = 0; i < 8; i++)
+        {
+            receiver.Next(500);
+        }
+
+        await client.InsertAsync(key, project, "posts", new { title = "late" });
+        await host.DeliverWebhooksAsync(owner, clock);
+        clock.Advance(TimeSpan.FromHours(25));
+        await host.DeliverWebhooksAsync(owner, clock);
+
+        Assert.Equal(["1 first failed http_status 500", "2 retry failed http_status 500"], await AttemptsAsync(owner, project));
+        Assert.Equal(["failed http_status 500"], await MessagesAsync(owner, project));
+        Assert.Equal(2, receiver.Requests.Count);
+    }
+
+    [Fact]
+    public async Task The_trim_leaves_an_overdue_message_whose_try_is_in_flight_to_that_try()
+    {
+        // Covers AC-5: only an overdue message nothing is sending ends internal.
+        var (host, owner, admin) = await StartAsync(null);
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts);
+        receiver.Next(500);
+        receiver.Next(200, delay: TimeSpan.FromSeconds(4));
+        await client.InsertAsync(key, project, "posts", new { title = "overdue" });
+        await host.DeliverWebhooksAsync(owner);
+        await ExecuteAsync(owner, "UPDATE webhooks.messages SET next_attempt_at = now() - interval '2 hours'", Cancel);
+        await ExecuteAsync(owner, "UPDATE core.jobs SET run_at = now() WHERE kind = 'webhooks.deliver' AND state = 'queued'", Cancel);
+
+        var sending = host.DeliverWebhooksAsync(owner);
+        await ReceivedAsync(receiver, 2, sending);
+        await TrimAsync(host);
+        Assert.Equal(["retrying http_status 500"], await MessagesAsync(owner, project));
+        await sending;
+
+        Assert.Equal(["succeeded - 200"], await MessagesAsync(owner, project));
+        Assert.Equal(["1 first failed http_status 500", "2 retry succeeded - 200"], await AttemptsAsync(owner, project));
+
+        // A lane that died mid send: its mark has run out, so the message ends.
+        await ExecuteAsync(owner, """
+            UPDATE webhooks.messages SET status = 'retrying', next_trigger = 'retry', completed_at = NULL,
+                next_attempt_at = now() - interval '2 hours', sending_until = now() - interval '1 second'
+            """, Cancel);
+        await TrimAsync(host);
+        Assert.Equal("failed internal", await ScalarAsync<string>(owner, "SELECT status || ' ' || error FROM webhooks.messages", Cancel));
+    }
+
+    [Fact]
+    public async Task A_try_is_logged_with_the_url_it_was_sent_to_when_the_url_changes_meanwhile()
+    {
+        // Covers AC-6: request_url is the endpoint's URL at send.
+        var (host, owner, admin) = await StartAsync(null);
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        var webhook = (await client.CreateWebhookAsync(admin, project, receiver.Url("/old"), Posts)).GetProperty("id").GetString()!;
+        receiver.Next(200, delay: TimeSpan.FromSeconds(3));
+        await client.InsertAsync(key, project, "posts", new { title = "moved" });
+
+        var sending = host.DeliverWebhooksAsync(owner);
+        await ReceivedAsync(receiver, 1, sending);
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, $"/v1/webhooks/{webhook}", admin, project, new { url = receiver.Url("/new") }), Cancel),
+            HttpStatusCode.OK, Cancel);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.attempts", Cancel));
+        await sending;
+
+        Assert.StartsWith("POST /old ", Assert.Single(receiver.Requests).RequestLine, StringComparison.Ordinal);
+        Assert.Equal([receiver.Url("/old")], await ColumnAsync(owner, "SELECT request_url FROM webhooks.attempts", Cancel));
+    }
+
+    private static async Task ReceivedAsync(WebhookReceiver receiver, int count, Task sending)
+    {
+        for (var i = 0; receiver.Requests.Count < count; i++)
+        {
+            Assert.True(i < 400 && !sending.IsCompleted, $"The receiver never got request {count}.");
+            await Task.Delay(25, Cancel);
+        }
+    }
+
+    private static async Task TrimAsync(OrvanoAppFactory host)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        await ActivatorUtilities.CreateInstance<TrimMessagesJob>(scope.ServiceProvider).HandleAsync(null!, Cancel);
     }
 
     private static async Task<string> MessageIdAsync(HttpClient client, TestSession admin, string project, string webhookId, Func<JsonElement, bool> pick)

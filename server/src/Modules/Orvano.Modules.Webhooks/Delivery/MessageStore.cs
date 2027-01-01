@@ -316,13 +316,16 @@ internal static class MessageStore
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Ends every open message due before <paramref name="overdueBefore"/> <c>failed</c> with <c>internal</c> (AC-5).</summary>
+    /// <summary>
+    /// Ends every open message due before <paramref name="overdueBefore"/> <c>failed</c> with <c>internal</c> (AC-5), but
+    /// not one with a try in flight, whose record step ends it.
+    /// </summary>
     public static async Task<int> SweepOverdueAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, DateTimeOffset overdueBefore, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand($"""
             UPDATE webhooks.messages
             SET status = 'failed', error = 'internal', completed_at = $3, next_attempt_at = NULL, next_trigger = NULL, sending_until = NULL
-            WHERE project_id = $1 AND {Open} AND next_attempt_at < $2
+            WHERE project_id = $1 AND {Open} AND next_attempt_at < $2 AND (sending_until IS NULL OR sending_until <= $3)
             """, connection, transaction);
         command.Parameters.Add(WebhooksSql.Uuid(projectId.Value));
         command.Parameters.Add(WebhooksSql.Time(overdueBefore));
