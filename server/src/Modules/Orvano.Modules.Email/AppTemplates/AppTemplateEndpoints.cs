@@ -444,7 +444,8 @@ internal static partial class AppTemplateEndpoints
 
         var projectId = TopicEndpoints.ProjectOf(tenant);
         // AC-4: only to the caller's own account email, as auth_template.test (spec 0017, AC-10). Spec 0067, AC-7: an
-        // agent's goes to its issuer's, which it never learns, at most Email:Templates:AgentTestsPerHour an hour.
+        // agent's goes to its issuer's, which it never learns, at most Email:Templates:AgentTestsPerHour an hour;
+        // a dry run sends nothing and does not count, a failed send does.
         var agent = tenant.Actor.Type == ActorType.Agent ? http.AgentCallerOf() : null;
         var recipient = tenant.Actor switch
         {
@@ -460,7 +461,7 @@ internal static partial class AppTemplateEndpoints
                 : "A template test goes to the email of the person who issued this agent token, and their console account is gone.");
         }
 
-        if (agent is not null && agentTests.Count(agent.Id, time.GetUtcNow()) is { } wait)
+        if (agent is not null && !dryRun.Active && agentTests.Count(agent.Id, time.GetUtcNow()) is { } wait)
         {
             http.Response.Headers.RetryAfter = wait.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return PlatformErrors.RateLimitExceeded.Problem(
