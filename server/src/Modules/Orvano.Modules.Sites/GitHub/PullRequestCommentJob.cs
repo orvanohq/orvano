@@ -217,8 +217,9 @@ internal sealed partial class PullRequestCommentJob(
         }
 
         var newest = await DeploymentStore.FindFirstAsync(connection, raw,
-            "WHERE d.site_id = $1 AND d.git_branch = $2 AND d.git_target = 'preview' ORDER BY d.git_pushed_at DESC, d.created_at DESC, d.id DESC LIMIT 1",
-            cancellationToken, SitesSql.Uuid(site.Id.Value), SitesSql.Text(alias.Branch)).ConfigureAwait(false);
+            "WHERE d.site_id = $1 AND d.git_branch = $2 AND d.git_repository_id = $3 AND d.git_target = 'preview' "
+            + "ORDER BY d.git_pushed_at DESC, d.created_at DESC, d.id DESC LIMIT 1",
+            cancellationToken, SitesSql.Uuid(site.Id.Value), SitesSql.Text(alias.Branch), SitesSql.Long(link.RepositoryId)).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         var aliasUrl = alias.DeploymentId is null ? null : sites.AliasUrl(site.Name, alias.Label);
         var state = !alias.IsOpen ? CommentState.Closed

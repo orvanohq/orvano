@@ -140,12 +140,16 @@ public sealed class GitHubStub : IAsyncDisposable
 
     private long _nextComment = 1000;
 
+    /// <summary>Runs while an archive is being downloaded, before its bytes are sent.</summary>
+    public Func<Task>? OnArchive { get; set; }
+
     /// <summary>Back to a stub with no App, repository, call or fault, for the next test of a class.</summary>
     public void Reset()
     {
         Code = null;
         PullRequestPermission = true;
         Fault = GitHubStubFault.None;
+        OnArchive = null;
         OwnerLogin = "octo";
         OwnerType = "User";
         KeyBits = 2048;
@@ -200,7 +204,7 @@ public sealed class GitHubStub : IAsyncDisposable
         app.MapGet("/repos/{owner}/{name}/tarball/{commit}", (HttpContext c, string owner, string name, string commit) => stub!.Tarball(c, owner, name, commit));
         app.MapPost("/repos/{owner}/{name}/issues/{number:int}/comments", (HttpContext c, string owner, string name, int number) => stub!.CreateCommentAsync(c, owner, name, number));
         app.MapMethods("/repos/{owner}/{name}/issues/comments/{id:long}", ["PATCH"], (HttpContext c, string owner, string name, long id) => stub!.EditCommentAsync(c, owner, name, id));
-        app.MapGet("/codeload/{owner}/{name}/legacy.tar.gz/{commit}", (HttpContext c, string owner, string name, string commit) => stub!.Codeload(c, owner, name, commit));
+        app.MapGet("/codeload/{owner}/{name}/legacy.tar.gz/{commit}", (HttpContext c, string owner, string name, string commit) => stub!.CodeloadAsync(c, owner, name, commit));
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
         stub = new GitHubStub(app, address.Replace("[::]", "127.0.0.1", StringComparison.Ordinal).TrimEnd('/'));
@@ -513,8 +517,13 @@ public sealed class GitHubStub : IAsyncDisposable
         return Results.Redirect($"{host}/codeload/{owner}/{name}/legacy.tar.gz/{commit}?token=codeload_{Guid.NewGuid():N}");
     }
 
-    private IResult Codeload(HttpContext context, string owner, string name, string commit)
+    private async Task<IResult> CodeloadAsync(HttpContext context, string owner, string name, string commit)
     {
+        if (OnArchive is { } change)
+        {
+            await change();
+        }
+
         Calls.Enqueue($"GET codeload/{owner}/{name}/{commit} " + (context.Request.Headers.Authorization.Count > 0 ? "auth" : "none"));
         return Find(owner, name) is { } repository && repository.Archives.TryGetValue(commit, out var archive)
             ? Results.Bytes(archive, "application/x-gzip")

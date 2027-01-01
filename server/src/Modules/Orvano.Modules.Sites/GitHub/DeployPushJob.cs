@@ -114,6 +114,8 @@ internal sealed partial class DeployPushJob(
 
         private string _site = "";
 
+        private string _folder = "";
+
         public async Task ExecuteAsync(CancellationToken cancellationToken)
         {
             var (site, link, early) = await PrecheckAsync(cancellationToken).ConfigureAwait(false);
@@ -123,6 +125,7 @@ internal sealed partial class DeployPushJob(
                 return;
             }
 
+            _folder = link.Folder;
             var repository = new GitHubRepositoryRef(push.InstallationId, push.RepositoryId, push.Repository);
             try
             {
@@ -264,10 +267,13 @@ internal sealed partial class DeployPushJob(
                 }
             }
 
+            // The same commit made from another repository, for another target or before the link last changed (its folder may
+            // have) is not this deployment.
             var newest = await DeploymentStore.FindFirstAsync(connection, raw,
-                "WHERE d.site_id = $1 AND d.git_branch = $2 ORDER BY d.git_pushed_at DESC, d.created_at DESC, d.id DESC LIMIT 1", cancellationToken,
-                SitesSql.Uuid(site.Id.Value), SitesSql.Text(push.Branch)).ConfigureAwait(false);
-            return newest is { Git: { } git } && git.Commit == push.Commit && newest.Status != SiteDeploymentStates.Failed
+                "WHERE d.site_id = $1 AND d.git_branch = $2 AND d.git_repository_id = $3 ORDER BY d.git_pushed_at DESC, d.created_at DESC, d.id DESC LIMIT 1",
+                cancellationToken, SitesSql.Uuid(site.Id.Value), SitesSql.Text(push.Branch), SitesSql.Long(push.RepositoryId)).ConfigureAwait(false);
+            return newest is { Git: { } git } && git.Commit == push.Commit && git.Target == push.Target && newest.CreatedAt >= link.UpdatedAt
+                && newest.Status != SiteDeploymentStates.Failed
                 ? (link, SitePushOutcomes.DuplicateCommit)
                 : (link, null);
         }
@@ -451,7 +457,7 @@ internal sealed partial class DeployPushJob(
                     return false;
                 }
 
-                var (_, outcome) = await CheckAsync(connection, raw, locked, cancellationToken).ConfigureAwait(false);
+                var (link, outcome) = await CheckAsync(connection, raw, locked, cancellationToken).ConfigureAwait(false);
                 if (outcome is not null)
                 {
                     owner.End(push, _site, outcome, null);
@@ -460,7 +466,13 @@ internal sealed partial class DeployPushJob(
 
                 await SitesSql.LockQuotaAsync(connection, raw, push.ProjectId, cancellationToken).ConfigureAwait(false);
                 var count = await DeploymentStore.CountAsync(connection, raw, site.Id, cancellationToken).ConfigureAwait(false);
-                if (count >= Cap())
+                if (link!.Folder != _folder)
+                {
+                    step = lastTry
+                        ? Refused(FunctionBuildFailures.QueueTimeout, "deployment not made: the linked folder changed during the last try")
+                        : new Step(null, "folder_changed", false);
+                }
+                else if (count >= Cap())
                 {
                     step = Refused(SiteDeploymentSources.LimitReached, string.Create(CultureInfo.InvariantCulture,
                         $"deployment not made: the site holds {count} deployments; {(push.Target == SiteDeploymentSources.Preview ? "previews may use 90 % of " : "")}Sites:Deployments:MaxPerSite ({Settings.Deployments.MaxPerSite})"));
@@ -541,11 +553,17 @@ internal sealed partial class DeployPushJob(
             }
 
             // The same link and order checks as a success: a push superseded or relinked meanwhile records no failure.
-            var (_, outcome) = await CheckAsync(connection, raw, site, cancellationToken).ConfigureAwait(false);
+            var (link, outcome) = await CheckAsync(connection, raw, site, cancellationToken).ConfigureAwait(false);
             if (outcome is not null)
             {
                 owner.End(push, _site, outcome, null);
                 return;
+            }
+
+            if (link!.Folder != _folder && !lastTry)
+            {
+                // What failed was the folder the link no longer names.
+                Retry("folder_changed", null);
             }
 
             await SitesSql.LockQuotaAsync(connection, raw, push.ProjectId, cancellationToken).ConfigureAwait(false);
