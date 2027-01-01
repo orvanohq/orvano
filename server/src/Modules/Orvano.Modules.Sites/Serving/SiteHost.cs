@@ -31,6 +31,7 @@ internal sealed class SitesBase
     /// <summary>
     /// Parses <paramref name="value"/>: an origin, <c>https</c>, or <c>http</c> only for <c>localhost</c>, a host under
     /// <c>.localhost</c> or a loopback address; no path, query, fragment or user info; a host name of at least two labels.
+    /// The scheme's default port and the host's trailing dot are accepted and dropped.
     /// </summary>
     public static bool TryParse(string? value, [NotNullWhen(true)] out SitesBase? sites, [NotNullWhen(false)] out string? reason)
     {
@@ -41,14 +42,23 @@ internal sealed class SitesBase
             return false;
         }
 
+        // The URI drops a port that is its scheme's own (:443 on https), so it is taken off the text too before the two are compared.
+        var typed = value!.TrimEnd('/');
+        var port = uri.IsDefaultPort ? $":{uri.Port}" : "";
+        if (port.Length > 0 && typed.EndsWith(port, StringComparison.Ordinal))
+        {
+            typed = typed[..^port.Length];
+        }
+
         if (uri.AbsolutePath is not ("/" or "") || uri.Query.Length > 0 || uri.Fragment.Length > 0 || uri.UserInfo.Length > 0
-            || value!.TrimEnd('/').Length != uri.GetLeftPart(UriPartial.Authority).Length)
+            || typed.Length != uri.GetLeftPart(UriPartial.Authority).Length)
         {
             reason = "must be an origin with no path, query, fragment or user info, such as https://sites.example.com.";
             return false;
         }
 
-        var host = uri.IdnHost.ToLowerInvariant();
+        // A request's host is matched without its trailing dot, so the sites host is kept without one.
+        var host = uri.IdnHost.ToLowerInvariant().TrimEnd('.');
         if (uri.HostNameType != UriHostNameType.Dns || !host.Contains('.', StringComparison.Ordinal))
         {
             reason = "must name a host of at least two labels, such as sites.example.com (a wildcard DNS record *.sites.example.com points at Orvano).";
