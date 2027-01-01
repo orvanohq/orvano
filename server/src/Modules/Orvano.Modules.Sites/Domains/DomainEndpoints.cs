@@ -112,6 +112,13 @@ internal static class DomainEndpoints
             return SitesErrors.DomainInvalid.Problem(reason);
         }
 
+        // A name an older version took may be longer: only adding one checks this, so it can still be read and deleted.
+        if (name.Length > DomainNames.MaxAddedLength)
+        {
+            return SitesErrors.DomainInvalid.Problem(
+                $"domain must be at most {DomainNames.MaxAddedLength} characters in its ASCII form, so the name of its TXT record fits DNS.");
+        }
+
         if (DomainNames.IsReserved(name, routing.Hosts))
         {
             return SitesErrors.DomainReserved.Problem($"The name '{name}' is one this instance answers on itself.");
@@ -250,13 +257,15 @@ internal static class DomainEndpoints
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = SitesSql.Raw(db, transaction);
+
+        // The site's row before the domain's, the order a site delete takes them in.
+        var target = await ResolveTargetAsync(connection, raw, functions, projectId, request.Target.Value, cancellationToken).ConfigureAwait(false);
         var row = await DomainStore.FindAsync(connection, raw, projectId, name, cancellationToken, "FOR UPDATE").ConfigureAwait(false);
         if (row is null)
         {
             return NotFound(domain);
         }
 
-        var target = await ResolveTargetAsync(connection, raw, functions, projectId, request.Target.Value, cancellationToken).ConfigureAwait(false);
         if (target.Problem is { } targetProblem)
         {
             return targetProblem;
@@ -377,6 +386,14 @@ internal static class DomainEndpoints
             if (locked is null || locked.Token != row.Token)
             {
                 return NotFound(domain);
+            }
+
+            if (locked.CheckedAt != row.CheckedAt)
+            {
+                // Another check ended while this lookup ran: its answer is the newer one, and the domain is answered as it is.
+                await idempotency.MarkCommittedAsync(connection, raw, cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return TypedResults.Ok(await AnswerAsync(locked, functions, routing, cancellationToken).ConfigureAwait(false));
             }
 
             step = await checks.ApplyAsync(connection, raw, locked, answer, tenant.OrganizationId, DomainChecks.ByVerify, now, cancellationToken).ConfigureAwait(false);

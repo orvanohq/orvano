@@ -10,7 +10,11 @@ namespace Orvano.Modules.Sites.Domains;
 /// </summary>
 internal static class DomainNames
 {
+    /// <summary>The longest name DNS carries.</summary>
     public const int MaxLength = 253;
+
+    /// <summary>The longest name a project may add: its TXT record's name, <c>_orvano-challenge.</c> in front of it, must fit DNS too.</summary>
+    public static readonly int MaxAddedLength = MaxLength - DomainTokens.RecordPrefix.Length;
 
     // The special use last labels a public name never ends in (RFC 6761, 6762, 7686, 8375, 9476 and friends). Only the
     // last label is checked: example.com is a valid name, shop.example is not; home.arpa is covered by arpa.

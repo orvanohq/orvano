@@ -23,6 +23,7 @@ internal sealed class FakeDomainDns : IDomainDns
     private readonly ConcurrentDictionary<string, bool> _failing = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Name, bool Ipv6), AddressAnswer> _addresses = new();
     private readonly ConcurrentDictionary<string, string> _wildcards = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, DnsHold> _holds = new(StringComparer.Ordinal);
     private int _lookups;
 
     public int Lookups => _lookups;
@@ -43,6 +44,9 @@ internal sealed class FakeDomainDns : IDomainDns
             _failing.TryRemove(domain, out _);
         }
     }
+
+    /// <summary>Makes the next TXT lookup of <paramref name="domain"/> slow: its answer is settled at once and arrives after <see cref="DnsHold.Release"/>.</summary>
+    public DnsHold HoldNext(string domain) => _holds[domain] = new DnsHold();
 
     /// <summary>Answers <paramref name="addresses"/> for the A (IPv4) and AAAA (IPv6) questions of <paramref name="name"/>.</summary>
     public void PublishAddresses(string name, params string[] addresses)
@@ -70,15 +74,36 @@ internal sealed class FakeDomainDns : IDomainDns
         return Task.FromResult(_addresses.GetValueOrDefault((name, ipv6)) ?? AddressAnswer.Missing);
     }
 
-    public Task<DnsAnswer> CheckAsync(string domain, string token, CancellationToken cancellationToken)
+    public async Task<DnsAnswer> CheckAsync(string domain, string token, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _lookups);
-        if (_failing.ContainsKey(domain))
+        var answer = _failing.ContainsKey(domain) ? DnsAnswer.Error
+            : _records.TryGetValue(domain, out var value) && value == DomainTokens.RecordValue(token) ? DnsAnswer.Present
+            : DnsAnswer.Missing;
+        if (_holds.TryRemove(domain, out var hold))
         {
-            return Task.FromResult(DnsAnswer.Error);
+            await hold.WaitAsync(cancellationToken);
         }
 
-        return Task.FromResult(_records.TryGetValue(domain, out var value) && value == DomainTokens.RecordValue(token) ? DnsAnswer.Present : DnsAnswer.Missing);
+        return answer;
+    }
+}
+
+/// <summary>One slow TXT lookup of <see cref="FakeDomainDns"/>.</summary>
+internal sealed class DnsHold
+{
+    private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Ends once the lookup was asked and its answer is settled.</summary>
+    public Task Reached => _reached.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+    public void Release() => _released.TrySetResult();
+
+    public Task WaitAsync(CancellationToken cancellationToken)
+    {
+        _reached.TrySetResult();
+        return _released.Task.WaitAsync(cancellationToken);
     }
 }
 

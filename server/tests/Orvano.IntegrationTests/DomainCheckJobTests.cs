@@ -101,6 +101,33 @@ public sealed class DomainCheckJobTests(PostgresFixture postgres) : IClassFixtur
             "SELECT payload::text FROM core.outbox_events WHERE type = 'domain.unverified'", Cancel), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_job_drops_a_slow_lookup_when_the_domain_was_checked_again_meanwhile()
+    {
+        var dns = new FakeDomainDns();
+        var (host, owner, admin) = await StartWithDomainsAsync(postgres, dns);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Slow", Cancel);
+        var added = await client.AddDomainAsync(admin, project, "shop.example.test");
+
+        var hold = dns.HoldNext("shop.example.test");
+        var run = host.RunDomainChecksAsync();
+        await hold.Reached;
+        dns.PublishFor(added);
+        Assert.Equal("verified", (await client.VerifyDomainAsync(admin, project, "shop.example.test")).GetProperty("status").GetString());
+
+        // Due again already, as a release makes a claimant.
+        await SetDomainAsync(owner, project, "shop.example.test", "next_check_at = now() - interval '1 second'");
+        hold.Release();
+        await run;
+
+        var after = await Get(client, admin, project);
+        Assert.Equal("verified", after.GetProperty("status").GetString());
+        Assert.Equal("verified", after.GetProperty("verification").GetProperty("result").GetString());
+        Assert.Equal(JsonValueKind.Null, after.GetProperty("verification").GetProperty("failing_since").ValueKind);
+    }
+
     private static async Task<JsonElement> Get(HttpClient client, TestSession admin, string project, string domain = "shop.example.test") =>
         await JsonAsync(await client.SendAsync(Domains(HttpMethod.Get, "/" + domain, admin, project), Cancel), HttpStatusCode.OK, Cancel);
 }
