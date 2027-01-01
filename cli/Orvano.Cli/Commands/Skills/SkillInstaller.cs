@@ -323,7 +323,7 @@ internal static class SkillInstaller
 
     /// <summary>
     /// Writes <paramref name="text"/> to <paramref name="path"/>'s final target (a symlinked file is written through):
-    /// a temporary file beside the target, then a rename over it. Nothing happens in a dry run.
+    /// a new temporary file beside the target, then a rename over it. Nothing happens in a dry run.
     /// </summary>
     private static SkillFileResult Write(string path, string text, SkillFileResult result, bool dryRun)
     {
@@ -339,10 +339,15 @@ internal static class SkillInstaller
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        var temporary = Path.Combine(Path.GetDirectoryName(target)!, "." + Path.GetFileName(target) + ".orvano-tmp");
+        var temporary = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.tmp");
         try
         {
-            File.WriteAllText(temporary, text, Utf8);
+            // A name of its own that must not exist yet, so the write never lands in a file or link that is already there.
+            using (var writer = new StreamWriter(new FileStream(temporary, FileMode.CreateNew, FileAccess.Write), Utf8))
+            {
+                writer.Write(text);
+            }
+
             File.Move(temporary, target, overwrite: true);
         }
         catch
