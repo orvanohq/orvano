@@ -214,7 +214,7 @@ internal static class SiteCommands
             {
                 if (!context.Output.Json)
                 {
-                    context.Output.Notice(line.Stream == "system" ? $"orvano: {line.Text}" : line.Text);
+                    context.Output.Notice(FunctionCommands.Show(line));
                 }
             }
 

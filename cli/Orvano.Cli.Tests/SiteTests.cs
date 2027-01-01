@@ -162,6 +162,24 @@ public sealed class SiteTests : IDisposable
         Assert.Contains("Production: https://shop.sites.example.com", _cli.Out, StringComparison.Ordinal);
     }
 
+    // Spec 0031, AC-7: a dependency's build output may hold anything.
+    [Fact]
+    public async Task A_site_build_line_reaches_the_terminal_with_no_control_character()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        NextFolder();
+        _cli.Api.On(HttpMethod.Post, ShopPath, 201, NextDeployment("queued"));
+        _cli.Api.On(HttpMethod.Get, $"{ShopPath}/{DeploymentId}/logs?after=0&limit=1000&wait=20", 200,
+            LogPage.Replace("Creating an", "Creating\\t\\u001b[2Jan", StringComparison.Ordinal));
+        _cli.Api.On(HttpMethod.Get, $"{ShopPath}/{DeploymentId}", 200, NextDeployment("ready"));
+
+        Assert.Equal(0, await _cli.RunAsync("sites", "deploy", "shop", "--site", "shop"));
+
+        Assert.Contains("Creating\t\\u001B[2Jan optimized production build", _cli.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain('\u001b', _cli.Error);
+    }
+
     [Fact]
     public async Task Deploy_of_a_next_site_leaves_out_build_output_dependencies_and_local_env_files()
     {

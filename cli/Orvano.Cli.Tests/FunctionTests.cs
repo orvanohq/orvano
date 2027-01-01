@@ -320,6 +320,22 @@ public sealed class FunctionTests : IDisposable
 
     // ---- builds -------------------------------------------------------------------------------------------------
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_build_line_reaches_the_terminal_with_no_control_character(bool follow)
+    {
+        _cli.SignIn();
+        _cli.Link();
+        _cli.Api.On(HttpMethod.Get, $"{LogsPath}?after=0&limit=1000&wait={(follow ? 25 : 0)}", 200, Logs(1, done: true, "a\\tb \\u001b[2Jc\\rd"));
+
+        Assert.Equal(0, await _cli.RunAsync(["functions", "builds", "logs", "hello", BuildId, .. follow ? (string[])["--follow"] : []]));
+        Assert.Equal("a\tb \\u001B[2Jc\\u000Dd", _cli.Out.TrimEnd());
+
+        Assert.Equal(0, await _cli.RunAsync(["functions", "builds", "logs", "hello", BuildId, "--json", .. follow ? (string[])["--follow"] : []]));
+        Assert.Equal("a\tb \u001b[2Jc\rd", _cli.OutJson["lines"]![0]!["text"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task Builds_list_logs_and_cancel()
     {
