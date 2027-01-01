@@ -744,6 +744,64 @@ public sealed class McpCommandTests : IDisposable
         Assert.Empty(Lines);
     }
 
+    // AC-10: a token the server makes while the command stops is revoked like any other.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stop_while_the_token_is_being_issued_still_revokes_it(bool interrupted)
+    {
+        Serve();
+        var input = new ScriptedInput();
+        _cli.Stdin = input;
+        _cli.Api.Before = async (sent, cancellationToken) =>
+        {
+            if (sent.Path == "/v1/agent_tokens")
+            {
+                // The stop comes first; the server's answer is on its way already.
+                if (interrupted)
+                {
+                    _cli.Interrupt();
+                }
+                else
+                {
+                    input.Send("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}""");
+                    input.End();
+                }
+
+                await Task.Delay(300, cancellationToken);
+            }
+        };
+        input.Send("""{"jsonrpc":"2.0","id":1,"method":"ping"}""");
+
+        Assert.Equal(interrupted ? 130 : 0, await _cli.RunAsync("mcp"));
+
+        Assert.Equal($"Bearer {Session}", Assert.Single(_cli.Api.To(HttpMethod.Delete, "/v1/agent_token")).Header("Authorization"));
+        AssertNoSecrets();
+    }
+
+    // AC-10: an issue that is not answered in time says so, since nothing can revoke what it may have made.
+    [Fact]
+    public async Task A_stop_gives_up_on_an_unanswered_issue_and_says_so()
+    {
+        Serve();
+        _cli.Api.Before = async (sent, cancellationToken) =>
+        {
+            if (sent.Path == "/v1/agent_tokens")
+            {
+                _cli.Interrupt();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+        };
+        var input = new ScriptedInput();
+        _cli.Stdin = input;
+        input.Send("""{"jsonrpc":"2.0","id":1,"method":"ping"}""");
+
+        Assert.Equal(130, await _cli.RunAsync("mcp"));
+
+        Assert.Empty(_cli.Api.To(HttpMethod.Delete, "/v1/agent_token"));
+        Assert.Contains("orvano agent-tokens list", _cli.Error, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(null, "orvano mcp")]
     [InlineData("Claude Code", "Claude Code (orvano mcp)")]
