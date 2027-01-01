@@ -570,9 +570,10 @@ public sealed class TenantLogEntry
 
     private static string? CleanFields(string json)
     {
-        // A JSON escaped U+0000 is refused by jsonb, as is an escaped lone surrogate; drop both escapes.
-        var text = json.Replace("\\u0000", "", StringComparison.OrdinalIgnoreCase);
-        if (text.Contains("\\ud8", StringComparison.OrdinalIgnoreCase) || text.Contains("\\ud9", StringComparison.OrdinalIgnoreCase)
+        // A JSON escaped U+0000 is refused by jsonb, as is an escaped lone surrogate; write the decoded object again without them.
+        // Never cut the escape out of the JSON text: in "\\u0000" its backslash belongs to the one before it.
+        var text = json;
+        if (text.Contains("\\u0000", StringComparison.Ordinal) || text.Contains("\\ud8", StringComparison.OrdinalIgnoreCase) || text.Contains("\\ud9", StringComparison.OrdinalIgnoreCase)
             || text.Contains("\\uda", StringComparison.OrdinalIgnoreCase) || text.Contains("\\udb", StringComparison.OrdinalIgnoreCase)
             || text.Contains("\\udc", StringComparison.OrdinalIgnoreCase) || text.Contains("\\udd", StringComparison.OrdinalIgnoreCase)
             || text.Contains("\\ude", StringComparison.OrdinalIgnoreCase) || text.Contains("\\udf", StringComparison.OrdinalIgnoreCase))
