@@ -111,9 +111,17 @@ internal static partial class UpgradeFiles
     }
 
     /// <summary>Records the version and the hashes of <c>compose.yaml</c> and <c>Caddyfile</c> as they are now.</summary>
-    public static void WriteRelease(ServerFolder folder, string version)
+    /// <param name="folder">The server folder.</param>
+    /// <param name="version">The version the files are from.</param>
+    /// <param name="written">
+    /// The files just written, or null for both. Another file keeps the hash on record, so a change of the owner's stays one.
+    /// </param>
+    public static void WriteRelease(ServerFolder folder, string version, IReadOnlyCollection<string>? written = null)
     {
-        var release = new ServerRelease(version, Sha256(File.ReadAllBytes(folder.ComposePath)), Sha256(File.ReadAllBytes(folder.CaddyPath)));
+        var known = written is null ? null : ReadRelease(folder);
+        string Hash(string name, string? recorded) =>
+            recorded is null || written!.Contains(name) ? Sha256(File.ReadAllBytes(Path.Combine(folder.Dir, name))) : recorded;
+        var release = new ServerRelease(version, Hash(ServerFolder.ComposeFile, known?.ComposeSha256), Hash(ServerFolder.CaddyFile, known?.CaddyfileSha256));
         folder.Write(ReleaseFile, JsonSerializer.SerializeToUtf8Bytes(release, ServerJsonContext.Default.ServerRelease), ServerFolder.SharedMode);
     }
 
@@ -244,7 +252,8 @@ internal static partial class UpgradeFiles
         var set = false;
         foreach (var line in Lines(env))
         {
-            if (line.StartsWith($"{ServerEnv.Version}=", StringComparison.Ordinal))
+            // However the line is written: Compose takes the last one, so one left alone would win over the new pin.
+            if (ServerEnv.Setting(line) is { Name: ServerEnv.Version })
             {
                 text.Append(ServerEnv.Version).Append('=').Append(version).Append('\n');
                 set = true;

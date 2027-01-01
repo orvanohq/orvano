@@ -109,46 +109,82 @@ internal static partial class ServerEnv
         return text.ToString().TrimEnd('\n') + "\n";
     }
 
+    /// <summary>
+    /// <paramref name="value"/> as <c>.env</c> must hold it: in single quotes when Compose would read it otherwise (it expands
+    /// a <c>$</c> and cuts at <c> #</c> in a value with no quotes).
+    /// </summary>
+    public static string Quote(string value) =>
+        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '/' or '_' or '-' or '.' or ':' or '@' or '%' or '+' or ',' or '=')
+            ? value
+            : $"'{value.Replace("'", "\\'", StringComparison.Ordinal)}'";
+
     /// <summary>How many <c># NAME=</c> lines the template holds for <paramref name="name"/> (for the asset tests).</summary>
     public static int CommentedLines(string template, string name) =>
         template.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
             .Count(line => CommentedSetting().Match(line) is { Success: true } match && match.Groups["name"].Value == name);
 
     /// <summary>
-    /// The settings of a <c>.env</c> (AC-16): <c>KEY=value</c> lines, comments and blank lines skipped, one pair of
-    /// surrounding quotes and a trailing <c>\r</c> removed. The last line for a name wins, as in Compose.
+    /// The settings of a <c>.env</c> (AC-16), each line read by <see cref="Setting"/>. The last line for a name wins, as in
+    /// Compose.
     /// </summary>
     public static Dictionary<string, string> Read(string text)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var raw in text.Split('\n'))
         {
-            var line = raw.TrimEnd('\r').Trim();
-            if (line.Length == 0 || line.StartsWith('#'))
+            if (Setting(raw) is { } setting)
             {
-                continue;
+                values[setting.Name] = setting.Value;
             }
-
-            if (line.StartsWith("export ", StringComparison.Ordinal))
-            {
-                line = line["export ".Length..].TrimStart();
-            }
-
-            var equals = line.IndexOf('=', StringComparison.Ordinal);
-            if (equals <= 0)
-            {
-                continue;
-            }
-
-            var value = line[(equals + 1)..].Trim();
-            if (value.Length >= 2 && (value[0] == '"' || value[0] == '\'') && value[^1] == value[0])
-            {
-                value = value[1..^1];
-            }
-
-            values[line[..equals].Trim()] = value;
         }
 
         return values;
+    }
+
+    [GeneratedRegex(@"^\s*(?:export\s+)?(?<name>[A-Za-z_][A-Za-z0-9_.-]*)\s*[=:](?<value>.*)\z", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+    private static partial Regex SettingLine();
+
+    /// <summary>
+    /// One line of a <c>.env</c> as Compose reads it, or <see langword="null"/> for a blank line or a comment: <c>export</c>
+    /// and spaces around the name do not count, a quoted value ends at its closing quote, and one with no quotes ends before
+    /// a space and <c>#</c>. Variables in a value are not expanded.
+    /// </summary>
+    public static (string Name, string Value)? Setting(string line)
+    {
+        if (SettingLine().Match(line.TrimEnd('\r')) is not { Success: true } match)
+        {
+            return null;
+        }
+
+        var value = match.Groups["value"].Value.Trim();
+        if (value.Length > 1 && value[0] is '"' or '\'')
+        {
+            return (match.Groups["name"].Value, Quoted(value));
+        }
+
+        var comment = value.IndexOf(" #", StringComparison.Ordinal);
+        return (match.Groups["name"].Value, comment < 0 ? value : value[..comment].TrimEnd());
+    }
+
+    /// <summary>The text up to the closing quote, a quote after a backslash kept; the value as it is when nothing closes it.</summary>
+    private static string Quoted(string value)
+    {
+        var text = new StringBuilder();
+        for (var i = 1; i < value.Length; i++)
+        {
+            if (value[i] == value[0])
+            {
+                return text.ToString();
+            }
+
+            if (value[i] == '\\' && i + 1 < value.Length && (value[i + 1] == value[0] || (value[0] == '"' && value[i + 1] == '\\')))
+            {
+                i++;
+            }
+
+            text.Append(value[i]);
+        }
+
+        return value;
     }
 }

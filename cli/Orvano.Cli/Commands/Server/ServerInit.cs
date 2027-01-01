@@ -254,7 +254,7 @@ internal static class ServerInit
             if (File.Exists(path) && !File.ReadAllText(path).Contains(ServerEnv.ConsoleDomain, StringComparison.Ordinal))
             {
                 throw CliErrors.ServerConsoleDomain($"{path} does not know {ServerEnv.ConsoleDomain}, so the console would not answer on {console}.",
-                    "Upgrade first with sudo orvano server upgrade, then run orvano server init again. If you changed the file yourself, add the setting to it as the new version does.");
+                    $"Upgrade first with {folder.Command("upgrade")}, then run {folder.Command("init")} again. If you changed the file yourself, add the setting to it as the new version does.");
             }
         }
 
@@ -309,7 +309,7 @@ internal static class ServerInit
                     values[ServerEnv.ConsoleDomain] = consoleDomain;
                 }
 
-                values[ServerEnv.BackupPath] = Path.Combine(folder.Dir, ServerFolder.BackupsFolder);
+                values[ServerEnv.BackupPath] = ServerEnv.Quote(Path.Combine(folder.Dir, ServerFolder.BackupsFolder));
                 if (!ipv6)
                 {
                     values[ServerEnv.Ipv6] = "false";
@@ -325,14 +325,14 @@ internal static class ServerInit
                 folder.RemoveOwnTemps();
             }
 
-            var wrote = false;
+            var wrote = new List<string>();
             foreach (var (name, bytes) in new[] { (ServerFolder.ComposeFile, ServerAssets.Compose), (ServerFolder.CaddyFile, ServerAssets.Caddyfile) })
             {
                 var path = Path.Combine(folder.Dir, name);
                 if (fresh || !File.Exists(path))
                 {
                     folder.Write(name, bytes, ServerFolder.SharedMode);
-                    wrote = true;
+                    wrote.Add(name);
                 }
                 else if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))
                 {
@@ -341,9 +341,9 @@ internal static class ServerInit
             }
 
             // The release record (spec 0095, AC-15), so a later upgrade can tell a local change.
-            if (wrote || UpgradeFiles.ReadRelease(folder) is null)
+            if (wrote.Count > 0 || UpgradeFiles.ReadRelease(folder) is null)
             {
-                UpgradeFiles.WriteRelease(folder, version);
+                UpgradeFiles.WriteRelease(folder, version, wrote);
             }
         }
         catch

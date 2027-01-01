@@ -91,6 +91,53 @@ public sealed class ServerAssetTests
         Assert.Equal(2, read.Count);
     }
 
+    /// <summary>Each value as Docker Compose 2.35 reads the same line (<c>docker compose config</c>).</summary>
+    [Theory]
+    [InlineData("NAME=/mnt/b # disk", "/mnt/b")]
+    [InlineData("NAME=/mnt/b#disk", "/mnt/b#disk")]
+    [InlineData("NAME=s3 # offsite # twice", "s3")]
+    [InlineData("NAME=\"/mnt/b c\" # disk", "/mnt/b c")]
+    [InlineData("NAME='/mnt/a$b' # disk", "/mnt/a$b")]
+    [InlineData("NAME='/srv/o #x'", "/srv/o #x")]
+    [InlineData("NAME=\"a#b\"", "a#b")]
+    [InlineData("NAME='it\\'s'", "it's")]
+    [InlineData("NAME=\"a\\\"b\"", "a\"b")]
+    [InlineData("NAME=it's", "it's")]
+    [InlineData("NAME=# only comment", "# only comment")]
+    [InlineData("NAME=\ttab\t# c", "tab\t# c")]
+    [InlineData("NAME = x", "x")]
+    [InlineData("  export NAME = x", "x")]
+    [InlineData("NAME: x", "x")]
+    [InlineData("NAME=first\nNAME = second", "second")]
+    public void The_reader_reads_a_line_as_compose_does(string text, string expected) =>
+        Assert.Equal(expected, ServerEnv.Read(text + "\n").GetValueOrDefault("NAME"));
+
+    [Theory]
+    [InlineData("/opt/orvano/backups", "/opt/orvano/backups")]
+    [InlineData("/srv/a$b/backups", "'/srv/a$b/backups'")]
+    [InlineData("/srv/o #1/backups", "'/srv/o #1/backups'")]
+    [InlineData("/srv/it's/backups", "'/srv/it\\'s/backups'")]
+    public void A_value_compose_would_misread_is_quoted(string value, string written)
+    {
+        Assert.Equal(written, ServerEnv.Quote(value));
+        Assert.Equal(value, ServerEnv.Read($"NAME={ServerEnv.Quote(value)}\n")["NAME"]);
+    }
+
+    /// <summary>Compose takes the last line that sets a name, however it is written, so a new pin goes on every one.</summary>
+    [Theory]
+    [InlineData("ORVANO_VERSION=0.3.0\nORVANO_VERSION = 0.3.0\n")]
+    [InlineData("ORVANO_VERSION=0.3.0\nexport ORVANO_VERSION=0.3.0\n")]
+    [InlineData("  ORVANO_VERSION=0.3.0 # the pin\n")]
+    [InlineData("ORVANO_VERSION: 0.3.0\n")]
+    public void A_new_version_goes_on_every_line_that_sets_it(string env)
+    {
+        var rewritten = UpgradeFiles.Rewrite(env + "# ORVANO_VERSION=0.1.0\nORVANO_VERSION_NOTE=0.3.0\n", "0.4.0", [], null);
+
+        Assert.Equal("0.4.0", ServerEnv.Read(rewritten)["ORVANO_VERSION"]);
+        Assert.Equal(env.Count(c => c == '\n'), rewritten.Split('\n').Count(line => line == "ORVANO_VERSION=0.4.0"));
+        Assert.Contains("# ORVANO_VERSION=0.1.0\nORVANO_VERSION_NOTE=0.3.0\n", rewritten, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("localhost", "localhost")]
     [InlineData(" Orvano.Example.COM ", "orvano.example.com")]
