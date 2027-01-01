@@ -85,8 +85,8 @@ internal sealed class GuardProxy(HttpClient http, ExecutorCaller executor, Guard
             GuardBodyKind.CreateContainer => GuardBodies.Container(document, route.Name!, settings.Runtime),
             GuardBodyKind.CreateNetwork => GuardBodies.Network(document),
             GuardBodyKind.Commit => GuardBodies.Commit(document, route.Name!),
-            GuardBodyKind.Connect => await CheckedAsync(GuardBodies.Connect(document), context),
-            GuardBodyKind.Disconnect => await CheckedAsync(GuardBodies.Disconnect(document), context),
+            GuardBodyKind.Connect => await CheckedAsync(GuardBodies.Connect(document), context, sandboxToo: false),
+            GuardBodyKind.Disconnect => await CheckedAsync(GuardBodies.Disconnect(document), context, sandboxToo: true),
             _ => throw new GuardRefusal("the body"),
         };
         var content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(body, GuardJson.Default.JsonObject));
@@ -124,10 +124,13 @@ internal sealed class GuardProxy(HttpClient http, ExecutorCaller executor, Guard
         return buffer.ToArray();
     }
 
-    /// <summary>A network may take a sandbox container or the executor itself, which is the container that holds the caller's address.</summary>
-    private async Task<JsonObject> CheckedAsync((JsonObject Body, string Container) sent, HttpContext context)
+    /// <summary>
+    /// Only the executor itself, which is the container that holds the caller's address, may join a network: a sandbox
+    /// container gets its one network when it is made. With <paramref name="sandboxToo"/> a sandbox container counts too.
+    /// </summary>
+    private async Task<JsonObject> CheckedAsync((JsonObject Body, string Container) sent, HttpContext context, bool sandboxToo)
     {
-        if (GuardName.Container(sent.Container) is null
+        if (!(sandboxToo && GuardName.Container(sent.Container) is not null)
             && !await IsCallerAsync(sent.Container, context.Connection.RemoteIpAddress!, context.RequestAborted))
         {
             throw new GuardRefusal("Container");

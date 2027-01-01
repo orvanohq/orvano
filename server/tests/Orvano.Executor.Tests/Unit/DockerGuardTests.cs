@@ -72,7 +72,7 @@ public sealed class DockerGuardTests
         await client.ListContainersAsync("orvano.instance=unit", ct);
         await client.ListNetworksAsync(ct);
         await client.InspectNetworkAsync(Network, ct);
-        await client.ConnectAsync(Network, Run, "10.213.4.3", ct);
+        await client.ConnectAsync(Network, "orvano-executor-1", "10.213.4.2", ct);
         await client.DisconnectAsync(Network, Run, ct);
         await client.RemoveNetworkAsync(Network, ct);
         await client.InspectImageAsync("ghcr.io/orvanohq/orvano-runtime-node22:0.3.0-dev", ct);
@@ -85,7 +85,9 @@ public sealed class DockerGuardTests
         await client.RemoveImageAsync($"{Repo}:bld_1", ct);
         await client.RemoveContainerAsync(Run, ct);
 
-        Assert.Equal(25, upstream.Requests.Count);
+        // The unfiltered list is the guard's own question, whether the executor that joins is the caller.
+        Assert.Single(upstream.Requests, r => r.Target == $"{Api}/containers/json");
+        Assert.Equal(25, upstream.Requests.Count(r => r.Target != $"{Api}/containers/json"));
     }
 
     public static TheoryData<string, string> RefusedRequests => new()
@@ -323,19 +325,40 @@ public sealed class DockerGuardTests
     [InlineData("fedcba987654", false)]
     [InlineData("orvano-postgres-1", false)]
     [InlineData("nobody", false)]
-    public async Task A_project_network_takes_only_sandbox_containers_and_the_executor_itself(string container, bool allowed)
+    [InlineData(Run, false)]
+    [InlineData(Build, false)]
+    public async Task A_project_network_takes_only_the_executor_itself(string container, bool allowed)
     {
-        var connect = await AskAsync("POST", $"{Api}/networks/{Network}/connect", $$"""{"Container":"{{container}}"}""");
-        var disconnect = await AskAsync("POST", $"{Api}/networks/{Network}/disconnect", $$"""{"Container":"{{container}}","Force":true}""");
+        var connect = await AskAsync("POST", $"{Api}/networks/{Network}/connect",
+            $$$$"""{"Container":"{{{{container}}}}","EndpointConfig":{"IPAMConfig":{"IPv4Address":"10.213.4.2"}}}""");
 
         Assert.Equal(allowed ? 200 : 403, connect.Status);
+    }
+
+    [Theory]
+    [InlineData("0123456789ab", true)]
+    [InlineData("orvano-executor-1", true)]
+    [InlineData(Run, true)]
+    [InlineData("0123456789a", false)]
+    [InlineData("fedcba987654", false)]
+    [InlineData("orvano-postgres-1", false)]
+    [InlineData("nobody", false)]
+    public async Task Only_a_sandbox_container_and_the_executor_itself_leave_a_project_network(string container, bool allowed)
+    {
+        var disconnect = await AskAsync("POST", $"{Api}/networks/{Network}/disconnect", $$"""{"Container":"{{container}}","Force":true}""");
+
         Assert.Equal(allowed ? 200 : 403, disconnect.Status);
     }
 
     [Theory]
-    [InlineData("""{"Container":"orvano-sb-unit-r-0123456789ab","EndpointConfig":{"Aliases":["postgres"]}}""")]
-    [InlineData("""{"Container":"orvano-sb-unit-r-0123456789ab","EndpointConfig":{"IPAMConfig":{"IPv6Address":"::1"}}}""")]
-    [InlineData("""{"container":"orvano-sb-unit-r-0123456789ab"}""")]
+    [InlineData("""{"Container":"orvano-executor-1"}""")]
+    [InlineData("""{"Container":"orvano-executor-1","EndpointConfig":{}}""")]
+    [InlineData("""{"Container":"orvano-executor-1","EndpointConfig":{"IPAMConfig":{}}}""")]
+    [InlineData("""{"Container":"orvano-executor-1","EndpointConfig":{"IPAMConfig":{"IPv4Address":"10.213.4.3"}}}""")]
+    [InlineData("""{"Container":"orvano-executor-1","EndpointConfig":{"IPAMConfig":{"IPv4Address":"8.8.8.2"}}}""")]
+    [InlineData("""{"Container":"orvano-executor-1","EndpointConfig":{"IPAMConfig":{"IPv4Address":"10.213.4.2"},"Aliases":["postgres"]}}""")]
+    [InlineData("""{"Container":"orvano-executor-1","EndpointConfig":{"IPAMConfig":{"IPv4Address":"10.213.4.2","IPv6Address":"::1"}}}""")]
+    [InlineData("""{"container":"orvano-executor-1","EndpointConfig":{"IPAMConfig":{"IPv4Address":"10.213.4.2"}}}""")]
     [InlineData("[]")]
     [InlineData("")]
     public async Task A_connect_body_that_strays_is_refused(string body) =>
@@ -373,8 +396,8 @@ public sealed class DockerGuardTests
     [Fact]
     public async Task A_refusal_names_the_field_and_never_its_value()
     {
-        var (_, _, answer) = await AnswerAsync("POST", $"{Api}/networks/{Network}/connect", """{"Container":"orvano-sb-unit-r-0123456789ab","Secret":"hunter2"}""");
-        var (_, _, odd) = await AnswerAsync("POST", $"{Api}/networks/{Network}/connect", """{"Container":"orvano-sb-unit-r-0123456789ab","\nforged line":1}""");
+        var (_, _, answer) = await AnswerAsync("POST", $"{Api}/networks/{Network}/connect", """{"Container":"orvano-executor-1","EndpointConfig":{"IPAMConfig":{"IPv4Address":"10.213.4.2"}},"Secret":"hunter2"}""");
+        var (_, _, odd) = await AnswerAsync("POST", $"{Api}/networks/{Network}/connect", """{"Container":"orvano-executor-1","EndpointConfig":{"IPAMConfig":{"IPv4Address":"10.213.4.2"}},"\nforged line":1}""");
 
         Assert.Equal("""{"message":"docker-guard refused the request: Secret"}""", answer);
         Assert.DoesNotContain("forged", odd, StringComparison.Ordinal);

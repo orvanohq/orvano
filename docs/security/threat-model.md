@@ -219,6 +219,7 @@ What crosses: `orvano` asks `orvano-executor` to build and run tenant code; that
 | D | Tenant code's answers use up the executor, which every project shares | a readiness check reads an answer's status and headers only; every other answer is read up to a cap or passed on as a stream, its headers capped (SR-27, fixed) | `ReadyCheckTests`, `RunTests` |
 | S | Something other than `orvano` drives the executor | the executor's API is on the internal network only, authenticated by its shared token | `ApiRouteTests` |
 | E | A container create body differs from the policy | `SandboxPolicy` checks every body (spec 0053), then `docker-guard`, a process of its own, checks every Docker request by its own code (spec 0101) and lets the executor pull only the images this server is set to build with (spec 0102) (SR-20, fixed) | `SandboxPolicyTests`, `DockerGuardTests`, `SocketProxyTests` |
+| E | A container joins a network other than its own project's | a container's one network is in its create body, which both checks hold to its project; `docker-guard` lets only the executor itself join a network afterwards (spec 0101) (SR-29, fixed) | `DockerGuardTests`, `IsolationTests` |
 
 ### B12. Builds and source archives
 
