@@ -65,6 +65,7 @@ Map<String, Object?> userJson({
   String id = 'usr_1',
   String? email = 'a@example.com',
   bool verified = false,
+  String updatedAt = '2026-12-06T12:00:00Z',
 }) => {
   'id': id,
   'project_id': project,
@@ -74,7 +75,7 @@ Map<String, Object?> userJson({
   'has_password': true,
   'labels': <String>[],
   'created_at': '2026-12-06T12:00:00Z',
-  'updated_at': '2026-12-06T12:00:00Z',
+  'updated_at': updatedAt,
   'identities': <Object?>[],
   'blocked': false,
   'blocked_at': null,
@@ -102,12 +103,13 @@ Map<String, Object?> tokens(
   int n, {
   int expiresIn = 900,
   Map<String, Object?>? user,
+  Map<String, Object?>? session,
 }) => {
   'access_token': 'access_$n',
   'token_type': 'Bearer',
   'expires_in': expiresIn,
   'access_token_expires_at': '2026-12-06T12:15:00Z',
   'refresh_token': 'orr_refresh_$n',
-  'session': sessionJson(),
+  'session': session ?? sessionJson(),
   'user': user ?? userJson(),
 };

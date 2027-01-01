@@ -732,7 +732,382 @@ void main() {
     });
   });
 
+  group('a call stays with the user who started it', () {
+    Map<String, Object?> second(int n) => tokens(
+      n,
+      user: userJson(id: 'usr_2', email: 'b@example.com'),
+      session: sessionJson(id: 'ses_2', userId: 'usr_2'),
+    );
+
+    Future<void> signInSecond(Orvano orvano) =>
+        orvano.auth.signInWithPassword(email: 'b@example.com', password: 'pw');
+
+    test(
+      'a change is not sent again once another user signed in meanwhile',
+      () async {
+        final refusals = <String, (Reply, Matcher)>{
+          'a 503': (
+            raw(503),
+            isA<OrvanoResponseException>().having(
+              (e) => e.status,
+              'status',
+              503,
+            ),
+          ),
+          'no answer': (fails(), isA<OrvanoNetworkException>()),
+          'an expired token': (
+            problem(401, 'auth.token_expired'),
+            isA<OrvanoApiException>().having(
+              (e) => e.code,
+              'code',
+              'auth.token_expired',
+            ),
+          ),
+        };
+        for (final MapEntry(key: name, value: (refusal, error))
+            in refusals.entries) {
+          final gate = Completer<void>();
+          final http = FakeHttp([
+            (request) async {
+              await gate.future;
+              return refusal(request);
+            },
+            json(second(2)),
+            json({'id': 'row_1'}, status: 201),
+          ]);
+          final orvano = client(
+            http,
+            world: world,
+            storage: TestStorage(
+              stored(1, world.now.add(const Duration(minutes: 10))),
+            ),
+          );
+          final insert = expectLater(
+            orvano.db.from('posts').insert({'title': 'mine'}),
+            throwsA(error),
+            reason: name,
+          );
+          await Future<void>.delayed(Duration.zero);
+          await signInSecond(orvano);
+          gate.complete();
+          await insert;
+          expect(
+            http.sent.where((s) => s.url.path.startsWith('/v1/db/')),
+            hasLength(1),
+            reason: name,
+          );
+        }
+      },
+    );
+
+    test('a change is not sent again as a guest after a sign out', () async {
+      world.holdWaits = Completer<void>();
+      final http = FakeHttp([
+        raw(503),
+        raw(204),
+        json({'id': 'row_1'}),
+      ]);
+      final orvano = client(
+        http,
+        world: world,
+        storage: TestStorage(
+          stored(1, world.now.add(const Duration(minutes: 10))),
+        ),
+      );
+      final insert = expectLater(
+        orvano.db.from('posts').insert({'title': 'mine'}),
+        throwsA(isA<OrvanoResponseException>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await orvano.session.signOut();
+      world.holdWaits!.complete();
+      await insert;
+      expect(http.sent, hasLength(2));
+    });
+
+    test(
+      'a call that waited for a refresh is not sent as the user who signed in meanwhile',
+      () async {
+        final gate = Completer<void>();
+        final http = FakeHttp([
+          (request) async {
+            await gate.future;
+            return json(tokens(2))(request);
+          },
+          json(second(3)),
+          json({'id': 'row_1'}, status: 201),
+        ]);
+        final orvano = client(
+          http,
+          world: world,
+          storage: TestStorage(
+            stored(1, world.now.subtract(const Duration(seconds: 1))),
+          ),
+        );
+        final insert = expectLater(
+          orvano.db.from('posts').insert({'title': 'mine'}),
+          throwsA(
+            isA<OrvanoApiException>().having(
+              (e) => e.code,
+              'code',
+              'auth.session_ended',
+            ),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        await signInSecond(orvano);
+        gate.complete();
+        await insert;
+        expect(http.sent.map((s) => s.url.path), [
+          '/v1/auth/sessions/refresh',
+          '/v1/auth/password/sign_in',
+        ]);
+        expect(orvano.session.user!.id, 'usr_2');
+      },
+    );
+
+    test('a sign out never ends the session of the next user', () async {
+      world.holdWaits = Completer<void>();
+      final http = FakeHttp([raw(503), json(second(2)), raw(204)]);
+      final orvano = client(
+        http,
+        world: world,
+        storage: TestStorage(
+          stored(1, world.now.add(const Duration(minutes: 10))),
+        ),
+      );
+      final signOut = expectLater(
+        orvano.session.signOut(),
+        throwsA(isA<OrvanoResponseException>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await signInSecond(orvano);
+      world.holdWaits!.complete();
+      await signOut;
+      expect(http.sent, hasLength(2));
+      expect(orvano.session.user!.id, 'usr_2');
+    });
+  });
+
+  group('overlapping changes', () {
+    test(
+      'a refresh that ends after a user update keeps its tokens and the newer user',
+      () async {
+        final storage = TestStorage(
+          stored(1, world.now.add(const Duration(minutes: 10))),
+        );
+        final gate = Completer<void>();
+        final http = FakeHttp([
+          (request) async {
+            await gate.future;
+            return json(tokens(2))(request);
+          },
+          json(userJson(verified: true, updatedAt: '2026-12-06T12:05:00Z')),
+        ]);
+        final orvano = client(http, world: world, storage: storage);
+        final refresh = orvano.auth.refreshSession();
+        await Future<void>.delayed(Duration.zero);
+        await orvano.auth.verifyEmail(token: 't');
+        expect(orvano.session.user!.emailVerified, isTrue);
+        gate.complete();
+        await refresh;
+        expect(orvano.session.current!.refreshToken, 'orr_refresh_2');
+        expect(orvano.session.user!.emailVerified, isTrue);
+        expect(storage.json['refresh_token'], 'orr_refresh_2');
+        expect(
+          (storage.json['user']! as Map<String, Object?>)['email_verified'],
+          isTrue,
+        );
+      },
+    );
+
+    test('a user update that ends after a refresh is stored', () async {
+      final storage = TestStorage(
+        stored(1, world.now.add(const Duration(minutes: 10))),
+      );
+      final gate = Completer<void>();
+      final http = FakeHttp([
+        (request) async {
+          await gate.future;
+          return json(
+            userJson(verified: true, updatedAt: '2026-12-06T12:05:00Z'),
+          )(request);
+        },
+        json(tokens(2)),
+      ]);
+      final orvano = client(http, world: world, storage: storage);
+      final states = await listen(orvano);
+      final verify = orvano.auth.verifyEmail(token: 't');
+      await Future<void>.delayed(Duration.zero);
+      await orvano.auth.refreshSession();
+      gate.complete();
+      await verify;
+      expect(orvano.session.user!.emailVerified, isTrue);
+      expect(orvano.session.current!.accessToken, 'access_2');
+      expect(storage.json['refresh_token'], 'orr_refresh_2');
+      await Future<void>.delayed(Duration.zero);
+      expect(states.last.event, AuthEvent.userUpdated);
+    });
+
+    test('an older answer never takes a newer user or session back', () async {
+      final gate = Completer<void>();
+      final newer = {
+        ...sessionJson(),
+        'last_refreshed_at': '2026-12-06T12:10:00Z',
+      };
+      final http = FakeHttp([
+        (request) async {
+          await gate.future;
+          return json({'session': sessionJson(), 'user': userJson()})(request);
+        },
+        json(
+          tokens(
+            2,
+            user: userJson(verified: true, updatedAt: '2026-12-06T12:05:00Z'),
+            session: newer,
+          ),
+        ),
+      ]);
+      final orvano = client(
+        http,
+        world: world,
+        storage: TestStorage(
+          stored(1, world.now.add(const Duration(minutes: 10))),
+        ),
+      );
+      final read = orvano.auth.getSession();
+      await Future<void>.delayed(Duration.zero);
+      await orvano.auth.refreshSession();
+      gate.complete();
+      await read;
+      expect(orvano.session.user!.emailVerified, isTrue);
+      expect(orvano.session.current!.session, UserSession.fromJson(newer));
+    });
+
+    test(
+      'a refresh that finds the session ended signs out after a user update too',
+      () async {
+        final gate = Completer<void>();
+        final http = FakeHttp([
+          (request) async {
+            await gate.future;
+            return problem(401, 'auth.session_ended')(request);
+          },
+          json(userJson(verified: true, updatedAt: '2026-12-06T12:05:00Z')),
+        ]);
+        final orvano = client(
+          http,
+          world: world,
+          storage: TestStorage(
+            stored(1, world.now.add(const Duration(minutes: 10))),
+          ),
+        );
+        final refresh = expectLater(
+          orvano.auth.refreshSession(),
+          throwsA(isA<OrvanoApiException>()),
+        );
+        await Future<void>.delayed(Duration.zero);
+        await orvano.auth.verifyEmail(token: 't');
+        gate.complete();
+        await refresh;
+        expect(orvano.session.current, isNull);
+      },
+    );
+  });
+
   group('signOut and setSession', () {
+    test(
+      'signOut that refreshed first signs out locally, whatever the answer',
+      () async {
+        final refusals = <String, List<Reply>>{
+          'no answer': [fails(), fails(), fails()],
+          'a 503': [raw(503), raw(503), raw(503)],
+          'a 500': [raw(500)],
+        };
+        for (final MapEntry(key: name, value: replies) in refusals.entries) {
+          final storage = TestStorage(
+            stored(1, world.now.subtract(const Duration(seconds: 1))),
+          );
+          final orvano = client(
+            FakeHttp([json(tokens(2)), ...replies]),
+            world: world,
+            storage: storage,
+          );
+          final states = await listen(orvano);
+          await expectLater(
+            orvano.session.signOut(),
+            throwsA(isA<OrvanoException>()),
+            reason: name,
+          );
+          expect(orvano.session.current, isNull, reason: name);
+          expect(storage.value, isNull, reason: name);
+          await Future<void>.delayed(Duration.zero);
+          expect(states.last.event, AuthEvent.signedOut, reason: name);
+          expect(states.last.reason, 'signed_out', reason: name);
+        }
+      },
+    );
+
+    test('a refresh that ends during signOut does not undo it', () async {
+      final storage = TestStorage(
+        stored(1, world.now.add(const Duration(minutes: 10))),
+      );
+      final refreshed = Completer<void>();
+      final ended = Completer<void>();
+      final http = FakeHttp([
+        (request) async {
+          await refreshed.future;
+          return json(tokens(2))(request);
+        },
+        (request) async {
+          await ended.future;
+          return raw(204)(request);
+        },
+      ]);
+      final orvano = client(http, world: world, storage: storage);
+      final refresh = orvano.auth.refreshSession();
+      await Future<void>.delayed(Duration.zero);
+      final signOut = orvano.session.signOut();
+      await Future<void>.delayed(Duration.zero);
+      refreshed.complete();
+      await refresh;
+      ended.complete();
+      await signOut;
+      expect(orvano.session.current, isNull);
+      expect(storage.value, isNull);
+    });
+
+    test('a direct endSession during a refresh clears the session', () async {
+      final refreshed = Completer<void>();
+      final ended = Completer<void>();
+      final http = FakeHttp([
+        (request) async {
+          await refreshed.future;
+          return json(tokens(2))(request);
+        },
+        (request) async {
+          await ended.future;
+          return raw(204)(request);
+        },
+      ]);
+      final orvano = client(
+        http,
+        world: world,
+        storage: TestStorage(
+          stored(1, world.now.add(const Duration(minutes: 10))),
+        ),
+      );
+      final refresh = orvano.auth.refreshSession();
+      await Future<void>.delayed(Duration.zero);
+      final end = orvano.auth.endSession();
+      await Future<void>.delayed(Duration.zero);
+      refreshed.complete();
+      await refresh;
+      ended.complete();
+      await end;
+      expect(orvano.session.current, isNull);
+    });
+
     test('signOut ends the session online and clears it', () async {
       final storage = TestStorage(
         stored(1, world.now.add(const Duration(minutes: 10))),

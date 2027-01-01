@@ -4,6 +4,7 @@ import '../core/core.dart';
 import '../generated/client/models.dart';
 import '../generated/client/services/file.dart';
 import '../generated/client/services/upload.dart';
+import 'credentials.dart';
 import 'errors.dart';
 import 'http_transport.dart';
 import 'seams.dart';
@@ -169,6 +170,7 @@ final class ResumableSender {
     String? uploadUrl,
   }) async {
     final total = file.length;
+    final owner = CallOwner();
 
     Future<TusAnswer> request(
       String name,
@@ -185,6 +187,7 @@ final class ResumableSender {
       headers: headers,
       body: body,
       timeout: within ?? timeout,
+      owner: owner,
       abortTrigger: abortTrigger,
     );
 
@@ -329,6 +332,9 @@ final class ResumableSender {
       } on OrvanoAbortedException {
         rethrow;
       } on OrvanoException catch (error) {
+        if (owner.changed) {
+          throw failure;
+        }
         if (isGone(error) && !restarted) {
           // Gone (expired, or its bytes were lost): start again from the first byte, once.
           restarted = true;

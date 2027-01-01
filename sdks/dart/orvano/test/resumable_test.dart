@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -394,6 +395,43 @@ void main() {
       chunkSize: chunk,
     );
     expect(methods(fake), ['POST', 'PATCH', 'PATCH', 'HEAD', 'PATCH', 'GET']);
+  });
+
+  test('an upload stays with the user who started it', () async {
+    final world = TestWorld()..holdWaits = Completer<void>();
+    final fake = FakeHttp([
+      json(tokens(1)),
+      created(),
+      raw(503),
+      json(
+        tokens(
+          2,
+          user: userJson(id: 'usr_2'),
+          session: sessionJson(id: 'ses_2', userId: 'usr_2'),
+        ),
+      ),
+      raw(404),
+      created(),
+    ]);
+    final orvano = client(fake, world: world);
+    await orvano.auth.signInWithPassword(email: 'a@example.com', password: 'p');
+    final sending = expectLater(
+      orvano.file.upload(
+        'photos',
+        file: upload(chunk),
+        resumable: OrvanoResumable.always,
+        chunkSize: chunk,
+      ),
+      throwsA(
+        isA<OrvanoResponseException>().having((e) => e.status, 'status', 503),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(methods(fake), ['POST', 'POST', 'PATCH']);
+    await orvano.auth.signInWithPassword(email: 'b@example.com', password: 'p');
+    world.holdWaits!.complete();
+    await sending;
+    expect(methods(fake), ['POST', 'POST', 'PATCH', 'POST']);
   });
 
   test('a user client with no session uploads in one request', () async {

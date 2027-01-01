@@ -167,6 +167,14 @@ final class _Held {
   final Map<String, Object?> rawSession;
   final Map<String, Object?> rawUser;
 
+  /// Whether [other] is the same session on the server: a refresh and a newer user keep it, a sign in does not.
+  bool isSameLogin(_Held? other) =>
+      other?.session.session.id == session.session.id;
+
+  /// Whether [other] holds the same tokens, whatever its user.
+  bool hasSameTokens(_Held? other) =>
+      other?.session.refreshToken == session.refreshToken;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'version': 1,
     'access_token': session.accessToken,
@@ -403,7 +411,15 @@ final class SessionManager implements Credentials {
     bool throwing = false,
   }) async {
     final rawSession = json['session']! as Map<String, Object?>;
-    final rawUser = json['user']! as Map<String, Object?>;
+    var rawUser = json['user']! as Map<String, Object?>;
+    var user = User.fromJson(rawUser);
+    final before = _held;
+    if (event == AuthEvent.tokenRefreshed &&
+        before != null &&
+        _isOlder(user, before.session.user)) {
+      user = before.session.user;
+      rawUser = before.rawUser;
+    }
     _held = _Held(
       AuthSession(
         accessToken: json['access_token']! as String,
@@ -412,7 +428,7 @@ final class SessionManager implements Credentials {
         ),
         refreshToken: json['refresh_token']! as String,
         session: UserSession.fromJson(rawSession),
-        user: User.fromJson(rawUser),
+        user: user,
       ),
       rawSession,
       rawUser,
@@ -421,28 +437,36 @@ final class SessionManager implements Credentials {
     await _persist(throwing: throwing);
   }
 
-  Future<void> _clear(
-    _Held ended,
-    String reason, {
-    bool throwing = false,
-  }) async {
-    if (!identical(_held, ended)) {
-      return;
-    }
+  /// Whether [user] was read before [other], the same user: answers of calls that overlap may come in any order.
+  static bool _isOlder(User user, User other) =>
+      user.id == other.id && user.updatedAt.isBefore(other.updatedAt);
+
+  Future<void> _clear(String reason, {bool throwing = false}) async {
     _held = null;
     _emit(AuthState(AuthEvent.signedOut, null, reason: reason));
     await _persist(throwing: throwing);
   }
 
-  Future<void> _replace(
-    _Held held,
+  /// Puts a newer session or user from an answer beside the tokens held now (spec 0020, AC-9).
+  Future<void> _update(
+    _Held held, {
     Map<String, Object?>? rawSession,
-    Map<String, Object?> rawUser,
-  ) async {
-    final user = User.fromJson(rawUser);
-    final session = rawSession == null
-        ? held.session.session
-        : UserSession.fromJson(rawSession);
+    required Map<String, Object?> rawUser,
+  }) async {
+    var user = User.fromJson(rawUser);
+    if (_isOlder(user, held.session.user)) {
+      user = held.session.user;
+      rawUser = held.rawUser;
+    }
+    var session = held.session.session;
+    if (rawSession != null) {
+      final read = UserSession.fromJson(rawSession);
+      if (read.lastRefreshedAt.isBefore(session.lastRefreshedAt)) {
+        rawSession = null;
+      } else {
+        session = read;
+      }
+    }
     final changedUser = user != held.session.user;
     if (!changedUser && session == held.session.session) {
       return;
@@ -514,14 +538,15 @@ final class SessionManager implements Credentials {
         throw const OrvanoResponseException(status: 200);
       }
       final tokens = json! as Map<String, Object?>;
-      // A sign in or sign out that finished meanwhile wins over this answer.
-      if (identical(_held, held)) {
+      // A sign in or sign out that finished meanwhile wins over this answer; a newer user does not.
+      if (held.hasSameTokens(_held)) {
         await _adopt(tokens, sentAt, AuthEvent.tokenRefreshed);
       }
       return tokens;
     } on OrvanoApiException catch (error) {
-      if (_endingRefreshCodes.contains(error.code)) {
-        await _clear(held, error.code);
+      if (_endingRefreshCodes.contains(error.code) &&
+          held.hasSameTokens(_held)) {
+        await _clear(error.code);
       }
       rethrow;
     }
@@ -551,7 +576,7 @@ final class SessionManager implements Credentials {
       final stillValid = _seams.now().isBefore(
         held.session.accessTokenExpiresAt,
       );
-      if (identical(_held, held) && stillValid && isPassingFailure(error)) {
+      if (held.hasSameTokens(_held) && stillValid && isPassingFailure(error)) {
         return held.session.accessToken;
       }
       rethrow;
@@ -608,9 +633,10 @@ final class SessionManager implements Credentials {
   // ---- credentials ----
 
   @override
-  Future<void> prepare(ApiCall call, CallSignal signal) async {
+  Future<void> prepare(ApiCall call, CallSignal signal, CallOwner owner) async {
     await _ensureRestored();
     final held = _held;
+    owner.start(held?.session.user.id);
     if (!call.authenticated || held == null) {
       return;
     }
@@ -626,7 +652,7 @@ final class SessionManager implements Credentials {
       final stillValid = _seams.now().isBefore(
         held.session.accessTokenExpiresAt,
       );
-      if (identical(_held, held) && stillValid && isPassingFailure(error)) {
+      if (held.hasSameTokens(_held) && stillValid && isPassingFailure(error)) {
         return;
       }
       rethrow;
@@ -646,8 +672,11 @@ final class SessionManager implements Credentials {
   }
 
   @override
-  Attempt begin(ApiCall call) =>
-      Attempt(call.authenticated ? _held?.session.accessToken : null, _held);
+  Attempt begin(ApiCall call) => Attempt(
+    call.authenticated ? _held?.session.accessToken : null,
+    _held,
+    user: _held?.session.user.id,
+  );
 
   @override
   Future<bool> unauthorized(
@@ -669,7 +698,7 @@ final class SessionManager implements Credentials {
         return _held != null;
       case 'auth.session_ended':
         if (attempt.bearer == held.session.accessToken) {
-          await _clear(held, error.code);
+          await _clear(error.code);
         }
         return false;
       default:
@@ -684,7 +713,8 @@ final class SessionManager implements Credentials {
     }
     final sent = attempt.marker as _Held?;
     if (_isTokens(json)) {
-      if (call.operation == 'auth.refresh_session' && !identical(_held, sent)) {
+      if (call.operation == 'auth.refresh_session' &&
+          _held?.session.refreshToken != sent?.session.refreshToken) {
         return;
       }
       await _adopt(
@@ -697,28 +727,26 @@ final class SessionManager implements Credentials {
       return;
     }
     final held = _held;
-    if (held == null || !identical(held, sent)) {
+    if (held == null) {
       return;
     }
+    // The tokens may have been refreshed since this call was sent, so what counts is the session and the user.
     switch (call.operation) {
       case 'auth.get_session':
-        if (json is Map<String, Object?> &&
-            json['session'] is Map<String, Object?> &&
-            json['user'] is Map<String, Object?>) {
-          await _replace(
-            held,
-            json['session']! as Map<String, Object?>,
-            json['user']! as Map<String, Object?>,
-          );
+        if (json case {
+          'session': final Map<String, Object?> rawSession,
+          'user': final Map<String, Object?> rawUser,
+        } when rawSession['id'] == held.session.session.id) {
+          await _update(held, rawSession: rawSession, rawUser: rawUser);
         }
       case 'auth.verify_email':
         if (json is Map<String, Object?> &&
             json['id'] == held.session.user.id) {
-          await _replace(held, null, json);
+          await _update(held, rawUser: json);
         }
       case 'auth.end_session' || 'auth.end_sessions':
-        if (!identical(_signingOut, held)) {
-          await _clear(held, 'signed_out');
+        if (held.isSameLogin(sent) && !held.isSameLogin(_signingOut)) {
+          await _clear('signed_out');
         }
     }
   }
@@ -786,8 +814,11 @@ final class SessionManager implements Credentials {
     } finally {
       _signingOut = null;
     }
-    // A 401 session_ended already signed out with its own reason; anything else ends here.
-    await _clear(held, 'signed_out', throwing: true);
+    // A 401 session_ended already signed out with its own reason; anything else ends here, also when the tokens were
+    // refreshed meanwhile. A session someone signed in to meanwhile stays.
+    if (held.isSameLogin(_held)) {
+      await _clear('signed_out', throwing: true);
+    }
     if (failure != null) {
       throw failure;
     }
