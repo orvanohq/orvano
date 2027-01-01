@@ -146,9 +146,13 @@ internal sealed class OAuthSignIn(
                 catch (ApiException exception) when (SessionStarter.IsBlocked(exception))
                 {
                     // Spec 0027 AC-7: a blocked user gets nothing from this flow; the link and proof roll back, the
-                    // code is spent in its own statement so it cannot be replayed.
+                    // code is spent in its own statement so it cannot be replayed. A dry run keeps it.
                     await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                    await DeleteFlowAsync(project.ProjectId, code.Hash, cancellationToken).ConfigureAwait(false);
+                    if (!dryRun.Active)
+                    {
+                        await DeleteFlowAsync(project.ProjectId, code.Hash, cancellationToken).ConfigureAwait(false);
+                    }
+
                     throw;
                 }
             default:
