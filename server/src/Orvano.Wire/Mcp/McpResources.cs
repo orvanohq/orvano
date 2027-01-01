@@ -263,6 +263,9 @@ public static partial class McpResources
     /// <summary>The message of a URI no resource has (AC-7).</summary>
     public const string UnknownMessage = "Unknown resource. Call resources/list for the resources this server offers.";
 
+    /// <summary>The message of a list of databases too large for one read (AC-3).</summary>
+    public const string DatabasesTooLargeMessage = "The list of databases is too large for one resource read. Call list_databases to read it in pages.";
+
     /// <summary>The message of a schema too large for one read (AC-3).</summary>
     public const string SchemaTooLargeMessage = "The schema is too large for one resource read. Its migration files hold the same tables: run orvano db pull to write them.";
 

@@ -142,6 +142,11 @@ internal sealed partial class McpResourceReader(
         var answer = await GetAsync(outer, "project_database.list", "/v1/db/databases", "?limit=100", "resource:databases", cancellationToken).ConfigureAwait(false);
         Track(ids, answer);
         McpRefusals.ThrowUnlessOk(answer);
+        if (answer.Truncated)
+        {
+            throw new McpProtocolException(McpResources.DatabasesTooLargeMessage, McpErrorCode.InvalidRequest);
+        }
+
         var body = JsonNode.Parse(answer.Body);
         McpRedaction.Scrub(body);
         return (McpResources.DatabasesUri, McpResources.Json, Json(body));
