@@ -242,7 +242,7 @@ internal sealed partial class BackupRunner(
                 arguments.Add("--exclude-schema=pg_catalog");
             }
 
-            files.Add(await WriteFileAsync(writer, key, BackupManifest.DatabaseFile, "database", async (output, token) =>
+            files.Add(await WriteFileAsync(writer, key, BackupManifest.DatabaseFile, "database", await DatabaseSizeAsync(cancellationToken).ConfigureAwait(false), async (output, token) =>
             {
                 var exit = await tools.RunAsync(settings.PgToolsPath, "pg_dump", arguments, null,
                     (stdout, t) => stdout.CopyToAsync(output, 1024 * 1024, t), token).ConfigureAwait(false);
@@ -257,12 +257,12 @@ internal sealed partial class BackupRunner(
             {
                 foreach (var root in roots.OrderBy(r => Array.IndexOf(RoleOrder, r.Role)))
                 {
-                    if (!FolderArchive.HasContent(root))
+                    if (FolderArchive.Measure(root, cancellationToken) is not { } expected)
                     {
                         continue;
                     }
 
-                    files.Add(await WriteFileAsync(writer, key, BackupManifest.ArchiveFile(root.Role), root.Role, async (output, token) =>
+                    files.Add(await WriteFileAsync(writer, key, BackupManifest.ArchiveFile(root.Role), root.Role, expected, async (output, token) =>
                         skipped += await FolderArchive.WriteAsync(root, output, token).ConfigureAwait(false), cancellationToken).ConfigureAwait(false));
                 }
             }
@@ -302,6 +302,12 @@ internal sealed partial class BackupRunner(
         }
     }
 
+    // About how large a dump may get: it is compressed and holds no index, so the whole database's size is more than enough.
+    private async Task<long> DatabaseSizeAsync(CancellationToken cancellationToken)
+    {
+        await using var command = database.CreateCommand("SELECT pg_database_size(current_database())");
+        return (long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+    }
 
     // A project's tenant schemas, prj_<s> and every prj_<s>_<d>, from the catalog lookup a project delete uses (spec 0094, AC-21).
     private async Task<IReadOnlyList<string>> TenantSchemasAsync(ProjectId projectId, CancellationToken cancellationToken)
@@ -342,10 +348,10 @@ internal sealed partial class BackupRunner(
             $"The project {id}'s databases kept changing while the backup read them, so it was not backed up. Try again when no database is being created or deleted.");
     }
 
-    private static async Task<ManifestFile> WriteFileAsync(IBackupWriter writer, BackupKey key, string name, string role,
+    private static async Task<ManifestFile> WriteFileAsync(IBackupWriter writer, BackupKey key, string name, string role, long expected,
         Func<Stream, CancellationToken, Task> produce, CancellationToken cancellationToken)
     {
-        var file = await writer.CreateFileAsync(name, cancellationToken).ConfigureAwait(false);
+        var file = await writer.CreateFileAsync(name, expected, cancellationToken).ConfigureAwait(false);
         await using (file.ConfigureAwait(false))
         {
             using var hashing = new HashingStream(file.Stream);

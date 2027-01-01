@@ -35,8 +35,11 @@ internal interface IBackupTarget
 /// <summary>Writes one backup's files, then its manifest; or aborts and removes everything it wrote.</summary>
 internal interface IBackupWriter : IAsyncDisposable
 {
-    /// <summary>Starts one file. Write into its stream, then complete it before the next file starts.</summary>
-    Task<ITargetFile> CreateFileAsync(string fileName, CancellationToken cancellationToken);
+    /// <summary>
+    /// Starts one file of about <paramref name="expected"/> bytes (an estimate; the file may end up smaller or larger).
+    /// Write into its stream, then complete it before the next file starts.
+    /// </summary>
+    Task<ITargetFile> CreateFileAsync(string fileName, long expected, CancellationToken cancellationToken);
 
     /// <summary>Writes the manifest, the last object of a backup.</summary>
     Task WriteManifestAsync(byte[] manifest, CancellationToken cancellationToken);
