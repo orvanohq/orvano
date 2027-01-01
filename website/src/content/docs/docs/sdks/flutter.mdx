@@ -27,7 +27,7 @@ dependencies:
 
 `OrvanoFlutter.initialize` takes the same `endpoint`, `project`, `timeout`, `maxAttempts` and `allowInsecureHttp` as the Dart client, and:
 
-- keeps the session in `SecureSessionStorage` unless you pass your own `sessionStorage`. On iOS the item is readable after the first unlock (so a refresh in the background works), stays on this device and never syncs to iCloud. On Android it lives in a namespace of its own. A keychain that is still locked when the app starts is not an error: the app starts signed out and the next call reads again,
+- keeps the session in `SecureSessionStorage` unless you pass your own `sessionStorage`. On iOS the item is readable after the first unlock (so a refresh in the background works), stays on this device and never syncs to iCloud. On Android it lives in a namespace of its own, and a read that fails is tried once more before the person counts as signed out. A keychain that is still locked when the app starts is not an error: the app starts signed out and the next call reads again,
 - refuses a second `initialize` for the same endpoint and project until you call `dispose()`,
 - checks that `appScheme` is a lowercase URI scheme, such as your bundle ID.
 

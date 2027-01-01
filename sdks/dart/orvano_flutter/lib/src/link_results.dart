@@ -28,10 +28,11 @@ final class LinkResults {
   void addError(Object error, StackTrace stackTrace) =>
       _put(() => _controller.addError(error, stackTrace));
 
-  /// Closes the stream; buffered results are dropped.
-  Future<void> close() {
+  /// Closes the stream; buffered results are dropped. It does not wait for the
+  /// listeners: a loop over the results may be the one that closes them.
+  Future<void> close() async {
     _waiting.clear();
-    return _controller.close();
+    unawaited(_controller.close());
   }
 
   void _put(void Function() deliver) {

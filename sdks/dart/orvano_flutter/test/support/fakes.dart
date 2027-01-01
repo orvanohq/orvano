@@ -157,6 +157,9 @@ final class FakeSecureStorage extends FlutterSecureStoragePlatform {
   final Map<String, String> data = <String, String>{};
   final List<(String, String, Map<String, String>)> calls = [];
   PlatformException? failReads;
+
+  /// How many reads fail with [failReads]; null for all of them.
+  int? failedReads;
   PlatformException? failDeletes;
 
   @override
@@ -166,7 +169,9 @@ final class FakeSecureStorage extends FlutterSecureStoragePlatform {
   }) async {
     calls.add(('read', key, options));
     final fail = failReads;
-    if (fail != null) {
+    final left = failedReads;
+    if (fail != null && left != 0) {
+      failedReads = left == null ? null : left - 1;
       throw fail;
     }
     return data[key];
