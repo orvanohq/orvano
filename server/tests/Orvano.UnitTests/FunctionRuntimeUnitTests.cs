@@ -99,11 +99,13 @@ public sealed partial class FunctionRuntimeUnitTests
         bad.Builds.Timeout = TimeSpan.FromHours(1);
         bad.Runtimes.Registry = "Bad Registry";
         bad.SourcePath = "relative/path";
+        bad.Calls.BodyTimeout = TimeSpan.FromSeconds(4);
         var errors = FunctionsOptionsValidator.Check(bad);
         Assert.Contains(errors, e => e.Contains("Functions:Builds:MemoryMb", StringComparison.Ordinal));
         Assert.Contains(errors, e => e.Contains("Functions:Builds:Timeout", StringComparison.Ordinal));
         Assert.Contains(errors, e => e.Contains("Functions:Runtimes:Registry", StringComparison.Ordinal));
         Assert.Contains(errors, e => e.Contains("Functions:SourcePath", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("Functions:Calls:BodyTimeout", StringComparison.Ordinal));
     }
 
     [GeneratedRegex(@"^(?<image>[a-z0-9./-]+):(?<tag>[A-Za-z0-9._-]+)@sha256:[a-f0-9]{64}$")]

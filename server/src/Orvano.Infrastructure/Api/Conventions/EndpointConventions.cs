@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Orvano.Infrastructure.Api.Requests;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 
@@ -215,6 +216,18 @@ public static class EndpointConventions
         ArgumentNullException.ThrowIfNull(tooLarge);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBytes);
         return builder.WithMetadata(new JsonBodyLimitMetadata(maxBytes, tooLarge));
+    }
+
+    /// <summary>
+    /// Asks <paramref name="admit"/> before stage 9 reads the endpoint's JSON body (spec 0062, AC-9): it refuses the request,
+    /// or names the budget the body is taken from and the time it may take.
+    /// </summary>
+    public static TBuilder AdmitsBody<TBuilder>(this TBuilder builder, Func<HttpContext, Task<BodyAdmission>> admit)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(admit);
+        return builder.WithMetadata(new BodyAdmissionMetadata(admit));
     }
 
     /// <summary>The endpoint's <c>201</c> sends no <c>Location</c>, since it creates many resources (spec 0032).</summary>

@@ -5,11 +5,13 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Permissions;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Functions.CallKeys;
@@ -55,12 +57,13 @@ internal static class InvokeEndpoint
     /// Maps <c>function.test_invoke</c>, the <c>management</c> twin of <c>function.invoke</c> on the same handler (spec 0062,
     /// build note): a CLI login and the console reach only <c>management</c>, and a member who may deploy code may run it.
     /// </summary>
-    public static void MapTwin(RouteGroupBuilder functions, int maxJsonBody)
+    public static void MapTwin(RouteGroupBuilder functions, long maxJsonBody)
     {
         functions.MapPost("/{function}/test_invoke", InvokeAsync)
             .RequiresRole(ApiRole.Developer)
             .IgnoresIdempotencyKey()
             .WithJsonBodyLimit(maxJsonBody, FunctionsErrors.BodyTooLarge)
+            .AdmitsBody(AdmitAsync)
             .WithName("function.test_invoke")
             .WithSummary(TestSummary)
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, FunctionsErrors.CallInvalid,
@@ -70,13 +73,14 @@ internal static class InvokeEndpoint
                 AccessErrors.CsrfFailed);
     }
 
-    public static void Map(RouteGroupBuilder functions, int maxJsonBody)
+    public static void Map(RouteGroupBuilder functions, long maxJsonBody)
     {
         functions.MapPost("/{function}/invoke", InvokeAsync)
             .AllowsGuests()
             .RequiresScope(ApiScopes.FunctionsWrite)
             .IgnoresIdempotencyKey()
             .WithJsonBodyLimit(maxJsonBody, FunctionsErrors.BodyTooLarge)
+            .AdmitsBody(AdmitAsync)
             .WithName("function.invoke")
             .WithSummary("Call a function and answer what it answered: its status, headers and body, with the run ID. The function's invoke rule decides who may call it; server keys with functions.write always may.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, FunctionsErrors.CallInvalid,
@@ -96,7 +100,6 @@ internal static class InvokeEndpoint
         IProjectDirectory directory,
         IDryRunContext dryRun,
         FunctionCalls calls,
-        CallBudget budget,
         IOptions<FunctionsOptions> options,
         CancellationToken cancellationToken)
     {
@@ -148,24 +151,13 @@ internal static class InvokeEndpoint
             return headerProblem;
         }
 
-        var caller = CallerOf(holder, callerDatabase.Caller, http);
         var projectId = callerDatabase.Project;
-        var (call, problem) = await calls.PrepareAsync(projectId, name, caller, CallTrigger.Call, cancellationToken).ConfigureAwait(false);
-        if (problem is not null)
-        {
-            return ToProblem(problem);
-        }
-
+        var call = http.Features.Get<PreparedCall>()
+            ?? throw new InvalidOperationException("A direct call reached its endpoint without AdmitAsync.");
         if (dryRun.Active)
         {
             // Checked the caller, the rule, the deployment, the caps and the depth; called nothing (AC-9).
             return TypedResults.Ok(new FunctionCallResult(null, null, null, null, FunctionBodyEncoding.Utf8, 0, false));
-        }
-
-        using var reservation = budget.TryReserve(body.Length);
-        if (reservation is null)
-        {
-            return ToProblem(new CallProblem(FunctionsErrors.CallBusy, "This server holds as many call bodies as it may.", null, 1));
         }
 
         var organization = tenant.OrganizationId ?? (await directory.FindAsync(projectId, cancellationToken).ConfigureAwait(false))?.OrganizationId;
@@ -174,7 +166,7 @@ internal static class InvokeEndpoint
             return ToProblem(FunctionCalls.NotFound(name));
         }
 
-        var outcome = await calls.RunAsync(call!, organization.Value, new CallInput(method, path, request.Query, headers!, body), holder.RequestId!.Value,
+        var outcome = await calls.RunAsync(call, organization.Value, new CallInput(method, path, request.Query, headers!, body), holder.RequestId!.Value,
             holder.ClientIp, cancellationToken).ConfigureAwait(false);
         switch (outcome)
         {
@@ -188,6 +180,29 @@ internal static class InvokeEndpoint
             default:
                 throw new OperationCanceledException(cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Runs before stage 9 reads the body (AC-9), as <c>/fn</c> does: the function, its rule, its deployment and the depth first,
+    /// so a caller who may not call leaves no body here, then the body from the in flight budget within its time. The budget
+    /// counts the JSON as sent, which is never smaller than the body inside it.
+    /// </summary>
+    private static async Task<BodyAdmission> AdmitAsync(HttpContext http)
+    {
+        var services = http.RequestServices;
+        var callerDatabase = services.GetRequiredService<ICallerDatabase>();
+        var projectId = callerDatabase.Project;
+        var caller = CallerOf(services.GetRequiredService<TenantContextHolder>(), callerDatabase.Caller, http);
+        var (call, problem) = await services.GetRequiredService<FunctionCalls>()
+            .PrepareAsync(projectId, http.Request.RouteValues["function"] as string ?? "", caller, CallTrigger.Call, http.RequestAborted).ConfigureAwait(false);
+        if (problem is not null)
+        {
+            return BodyAdmission.Refuse(ToProblem(problem));
+        }
+
+        http.Features.Set(call);
+        return BodyAdmission.Admit(services.GetRequiredService<CallBudget>().Open(projectId),
+            services.GetRequiredService<IOptions<FunctionsOptions>>().Value.Calls.BodyTimeout, ToProblem(CallBudget.Busy));
     }
 
     /// <summary>

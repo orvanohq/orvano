@@ -139,9 +139,8 @@ public static class FunctionsModule
         RunEndpoints.Map(functions);
         TriggerEndpoints.Map(functions);
         GitHubLinkEndpoints.Map(functions);
-        InvokeEndpoint.MapTwin(functions, (settings.Calls.MaxBodyBytes * 4 / 3) + (64 * 1024));
-        InvokeEndpoint.Map(v1.MapGroup("/functions").WithSurface(ApiSurface.Client).RequiresProject(),
-            (settings.Calls.MaxBodyBytes * 4 / 3) + (64 * 1024));
+        InvokeEndpoint.MapTwin(functions, settings.Calls.MaxJsonBodyBytes);
+        InvokeEndpoint.Map(v1.MapGroup("/functions").WithSurface(ApiSurface.Client).RequiresProject(), settings.Calls.MaxJsonBodyBytes);
         FnEndpoint.Map(root);
         return v1;
     }

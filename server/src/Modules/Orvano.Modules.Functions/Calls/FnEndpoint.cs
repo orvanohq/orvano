@@ -24,7 +24,7 @@ namespace Orvano.Modules.Functions.Calls;
 /// The HTTP trigger (spec 0062, AC-2): any method on <c>/fn/{project}/{function}[/{**path}]</c>, the third route outside
 /// <c>/v1</c>. No <c>/v1</c> stage acts on it; it runs its own steps in this order: the URI, header and <c>Content-Length</c>
 /// caps, the credential (AC-3), the rate limit (AC-4), a CORS preflight (AC-21), the project, function, rule and target, the
-/// depth, the in flight reservation, the body, the call.
+/// depth, the body (from the in flight budget as it arrives, within its time), the call.
 /// </summary>
 internal static class FnEndpoint
 {
@@ -127,18 +127,18 @@ internal static class FnEndpoint
             return;
         }
 
-        using var reservation = services.GetRequiredService<CallBudget>().TryReserve(request.ContentLength ?? settings.MaxBodyBytes);
-        if (reservation is null)
-        {
-            await WriteProblemAsync(context, writer, new CallProblem(FunctionsErrors.CallBusy, "This server holds as many call bodies as it may.", null, 1))
-                .ConfigureAwait(false);
-            return;
-        }
-
-        var body = await ReadBodyAsync(request, settings.MaxBodyBytes, context.RequestAborted).ConfigureAwait(false);
+        // Held until the call ends (AC-2).
+        using var reservation = services.GetRequiredService<CallBudget>().Open(projectId);
+        var (body, end) = await BodyReader.ReadAsync(request.Body, settings.MaxBodyBytes, reservation, settings.BodyTimeout,
+            services.GetRequiredService<TimeProvider>(), context.RequestAborted).ConfigureAwait(false);
         if (body is null)
         {
-            await writer.WriteAsync(context, FunctionsErrors.BodyTooLarge, $"A call's body may hold {settings.MaxBodyBytes} bytes.").ConfigureAwait(false);
+            await (end switch
+            {
+                BodyReadEnd.NoRoom => WriteProblemAsync(context, writer, CallBudget.Busy),
+                BodyReadEnd.TooSlow => BodyReader.TooSlowAsync(context, settings.BodyTimeout),
+                _ => writer.WriteAsync(context, FunctionsErrors.BodyTooLarge, $"A call's body may hold {settings.MaxBodyBytes} bytes."),
+            }).ConfigureAwait(false);
             return;
         }
 
@@ -316,25 +316,6 @@ internal static class FnEndpoint
         }
 
         return true;
-    }
-
-    /// <summary>The body, at most <paramref name="max"/> bytes, or null when it holds more.</summary>
-    private static async Task<byte[]?> ReadBodyAsync(HttpRequest request, int max, CancellationToken cancellationToken)
-    {
-        using var buffer = new MemoryStream(request.ContentLength is { } length ? (int)length : 0);
-        var chunk = new byte[16 * 1024];
-        int read;
-        while ((read = await request.Body.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
-        {
-            if (buffer.Length + read > max)
-            {
-                return null;
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        return buffer.ToArray();
     }
 
     private static async Task WriteAnswerAsync(HttpContext context, IProjectDirectory directory, ProjectId projectId, CallAnswer answer, bool onDomain)

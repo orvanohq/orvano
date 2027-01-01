@@ -226,13 +226,44 @@ public sealed class FunctionCallUnitTests
         {
             Calls = new Orvano.Modules.Functions.CallOptions { MaxInFlightBytes = 100 },
         }));
-        var first = budget.TryReserve(60);
-        Assert.NotNull(first);
-        Assert.Null(budget.TryReserve(50));
-        first!.Dispose();
+        var project = ProjectId.New();
+        var first = budget.Open(project);
+        var other = budget.Open(ProjectId.New());
         Assert.Equal(0, budget.Held);
-        using var second = budget.TryReserve(100);
-        Assert.NotNull(second);
+        Assert.True(first.TryGrow(40));
+        Assert.True(first.TryGrow(20));
+        Assert.False(other.TryGrow(50));
+        Assert.Equal(60, budget.Held);
+        first.Dispose();
+        first.Dispose();
+        Assert.Equal(0, budget.Held);
+        Assert.False(first.TryGrow(1));
+        Assert.True(other.TryGrow(100));
+        other.Dispose();
+        Assert.Equal(0, budget.Held);
+    }
+
+    [Fact]
+    public void One_project_holds_at_most_its_share_of_the_budget() // covers: AC-2
+    {
+        const int MiB = 1024 * 1024;
+        var calls = new Orvano.Modules.Functions.CallOptions { MaxInFlightBytes = 64 * MiB };
+        Assert.Equal(16 * MiB, calls.MaxProjectInFlightBytes);
+
+        // Never less than one largest body, as a direct call sends it.
+        Assert.Equal((8 * MiB) + (64 * 1024), new Orvano.Modules.Functions.CallOptions { MaxInFlightBytes = 16 * MiB }.MaxProjectInFlightBytes);
+
+        var budget = new CallBudget(Microsoft.Extensions.Options.Options.Create(new Orvano.Modules.Functions.FunctionsOptions { Calls = calls }));
+        var project = ProjectId.New();
+        using var first = budget.Open(project);
+        using var second = budget.Open(project);
+        using var other = budget.Open(ProjectId.New());
+        Assert.True(first.TryGrow(10 * MiB));
+        Assert.True(second.TryGrow(6 * MiB));
+        Assert.False(second.TryGrow(1));
+        Assert.True(other.TryGrow(16 * MiB));
+        first.Dispose();
+        Assert.True(second.TryGrow(10 * MiB));
     }
 
     [Fact]

@@ -1,4 +1,3 @@
-using System.Buffers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -16,9 +15,10 @@ public sealed record BufferedBodyFeature(ReadOnlyMemory<byte> Body);
 /// Stage 9: under <c>/v1</c>, for a request with a body and an endpoint with no size limit of its own, refuses a body
 /// over <c>Api:MaxJsonBodyBytes</c> (or the endpoint's <see cref="JsonBodyLimitMetadata"/>) with <c>request.too_large</c>
 /// (or the endpoint's own error), else reads the whole body into memory and puts
-/// that copy in <c>Request.Body</c>.
+/// that copy in <c>Request.Body</c>. An endpoint with a <see cref="BodyAdmissionMetadata"/> decides first whether the body is
+/// read at all, from which budget and for how long; what the body took from it is given back when the request ends.
 /// </summary>
-internal sealed class JsonBodyMiddleware(RequestDelegate next, IOptions<ApiOptions> options)
+internal sealed class JsonBodyMiddleware(RequestDelegate next, IOptions<ApiOptions> options, TimeProvider time)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -45,42 +45,31 @@ internal sealed class JsonBodyMiddleware(RequestDelegate next, IOptions<ApiOptio
             server.MaxRequestBodySize = limit;
         }
 
-        var body = await ReadAsync(request.Body, limit, context.RequestAborted).ConfigureAwait(false);
+        var admission = context.GetEndpoint()?.Metadata.GetMetadata<BodyAdmissionMetadata>() is { } asks
+            ? await asks.Admit(context).ConfigureAwait(false)
+            : null;
+        if (admission?.Refusal is { } refusal)
+        {
+            await refusal.ExecuteAsync(context).ConfigureAwait(false);
+            return;
+        }
+
+        using var reservation = admission?.Reservation;
+        var (body, end) = await BodyReader.ReadAsync(request.Body, limit, reservation, admission?.Timeout, time, context.RequestAborted).ConfigureAwait(false);
         if (body is null)
         {
-            await TooLargeAsync(context, tooLarge, limit).ConfigureAwait(false);
+            await (end switch
+            {
+                BodyReadEnd.NoRoom => admission!.NoRoom!.ExecuteAsync(context),
+                BodyReadEnd.TooSlow => BodyReader.TooSlowAsync(context, admission!.Timeout!.Value),
+                _ => TooLargeAsync(context, tooLarge, limit),
+            }).ConfigureAwait(false);
             return;
         }
 
         context.Features.Set(new BufferedBodyFeature(body));
         request.Body = new MemoryStream(body, writable: false);
         await next(context).ConfigureAwait(false);
-    }
-
-    // Null when the body passes the limit.
-    private static async Task<byte[]?> ReadAsync(Stream source, long limit, CancellationToken cancellationToken)
-    {
-        using var buffer = new MemoryStream();
-        var chunk = ArrayPool<byte>.Shared.Rent(16 * 1024);
-        try
-        {
-            int read;
-            while ((read = await source.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                if (buffer.Length + read > limit)
-                {
-                    return null;
-                }
-
-                buffer.Write(chunk, 0, read);
-            }
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(chunk);
-        }
-
-        return buffer.ToArray();
     }
 
     private static Task TooLargeAsync(HttpContext context, ErrorDefinition error, long limit) =>
