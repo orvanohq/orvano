@@ -323,6 +323,27 @@ public sealed class SkillInstallTests : IDisposable
         Assert.StartsWith("No Orvano skills are installed", Text, StringComparison.Ordinal);
     }
 
+    // covers: AC-12
+    [Fact]
+    public async Task A_write_touches_no_file_beside_the_one_it_writes()
+    {
+        var outside = Path.Combine(_cli.Home, "notes.txt");
+        File.WriteAllText(outside, "mine\n");
+        Directory.CreateDirectory(In(".agents/skills/orvano-realtime"));
+        File.CreateSymbolicLink(In(".AGENTS.md.orvano-tmp"), outside);
+        File.CreateSymbolicLink(In(".agents/skills/orvano-realtime/.SKILL.md.orvano-tmp"), outside);
+
+        Assert.Equal(0, await _cli.RunAsync("skills", "install"));
+
+        Assert.Equal("mine\n", File.ReadAllText(outside));
+        Assert.Null(new FileInfo(In("AGENTS.md")).LinkTarget);
+        Assert.Null(new FileInfo(In(".agents/skills/orvano-realtime/SKILL.md")).LinkTarget);
+        Assert.Equal(outside, new FileInfo(In(".AGENTS.md.orvano-tmp")).LinkTarget);
+
+        // Nothing of its own stays behind.
+        Assert.Equal([In(".AGENTS.md.orvano-tmp"), In(".agents"), In("AGENTS.md")], Directory.GetFileSystemEntries(_cli.Work).Order(StringComparer.Ordinal));
+    }
+
     // covers: AC-13, AC-16
     [Fact]
     public async Task A_folder_in_place_of_a_file_fails_after_the_rest_is_written()
