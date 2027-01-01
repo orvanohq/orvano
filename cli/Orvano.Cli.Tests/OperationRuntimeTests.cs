@@ -96,6 +96,35 @@ public sealed class OperationRuntimeTests : IDisposable
         Assert.DoesNotContain(_cli.Api.Requests, r => r.Path.StartsWith("/v1/auth/", StringComparison.Ordinal) || r.Path.StartsWith("/v1/storage/", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("--project")]
+    [InlineData("ORVANO_PROJECT")]
+    [InlineData("link.json")]
+    public async Task A_project_that_is_not_printable_ascii_is_refused_and_sends_nothing(string source)
+    {
+        const string Value = TestCli.ProjectId + "\r\nX-Other: 1";
+        _cli.SignIn();
+        _cli.Api.On(HttpMethod.Get, "/v1/storage/buckets/avatars", 200, "{}");
+        string[] args = ["storage", "buckets", "get", "avatars", "--json"];
+        switch (source)
+        {
+            case "--project":
+                args = [.. args, "--project", Value];
+                break;
+            case "ORVANO_PROJECT":
+                _cli.Env["ORVANO_PROJECT"] = Value;
+                break;
+            default:
+                _cli.Link(projectId: Value);
+                break;
+        }
+
+        Assert.Equal(2, await _cli.RunAsync(args));
+        Assert.Equal("cli.usage", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Contains("Orvano-Project", _cli.ErrorJson["error"]!["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(_cli.Api.Requests);
+    }
+
     [Fact]
     public async Task An_integer_argument_must_be_a_whole_number()
     {

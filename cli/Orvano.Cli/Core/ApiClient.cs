@@ -233,6 +233,20 @@ internal sealed class ApiClient : IDisposable
         }
     }
 
+    /// <summary>
+    /// Adds a header, and refuses a value that holds anything but printable ASCII, so a value is exactly one header. A
+    /// project may come from a flag, a variable or the link file, and a header from an earlier answer.
+    /// </summary>
+    private static void AddHeader(HttpRequestMessage message, string name, string value)
+    {
+        if (value.Any(c => c is < ' ' or > '~'))
+        {
+            throw CliErrors.Usage($"The value for the {name} header can hold only printable ASCII characters.");
+        }
+
+        message.Headers.TryAddWithoutValidation(name, value);
+    }
+
     private HttpRequestMessage Message(HttpMethod method, string path, CallOptions options, string? key)
     {
         CheckPath(path);
@@ -246,7 +260,7 @@ internal sealed class ApiClient : IDisposable
 
         if (options.Project is not null)
         {
-            message.Headers.TryAddWithoutValidation("Orvano-Project", options.Project);
+            AddHeader(message, "Orvano-Project", options.Project);
         }
 
         if (key is not null)
@@ -261,7 +275,7 @@ internal sealed class ApiClient : IDisposable
 
         foreach (var (name, value) in options.Headers)
         {
-            message.Headers.TryAddWithoutValidation(name, value);
+            AddHeader(message, name, value);
         }
 
         return message;

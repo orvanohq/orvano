@@ -5,7 +5,7 @@
 
 > Amended 2026-12-14 by [spec 0075](../0075-config-as-code/index.md): the follow-up on feature 66 is done another way: `orvano plan` and `apply` send typed bodies through `ApiClient`, and the generated runtime stays per command. Their command paths have no operation, so `ConfigCommandTests` pins them instead of `commands.yaml`.
 >
-> Amended 2027-01-01: `ApiClient` refuses an empty, `.` or `..` part of a call's path before sending (`cli.usage`, exit 2), since a URL drops such a part.
+> Amended 2027-01-01: `ApiClient` refuses an empty, `.` or `..` part of a call's path before sending (`cli.usage`, exit 2), since a URL drops such a part. It also refuses a project or another header value with anything but printable ASCII, the same way.
 
 ## Summary
 
