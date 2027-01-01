@@ -198,6 +198,13 @@ public sealed class AgentFilesTests : IDisposable
     [Theory]
     [InlineData("[mcp_servers.orvano]\ncommand = \"/opt/orvano\"\n", "exists")]
     [InlineData("[mcp_servers.\"orvano\"]\nurl = \"x\"\n", "exists")]
+    [InlineData("[ mcp_servers.orvano ]\ncommand = \"x\"\n", "exists")]
+    [InlineData("[\"mcp_servers\".orvano]\ncommand = \"x\"\n", "exists")]
+    [InlineData("[mcp_servers . 'orvano'] # mine\ncommand = \"x\"\n", "exists")]
+    [InlineData("[mcp_servers.orvano.env]\nA = \"x\"\n", "exists")]
+    [InlineData("[ mcp_servers ]\norvano = { command = \"x\" }\n", "exists")]
+    [InlineData("\"mcp_servers\" . orvano . command = \"x\"\n", "exists")]
+    [InlineData("[\"mcp\\u005Fservers\".orvano]\ncommand = \"x\"\n", "not_plain_toml")]
     [InlineData("mcp_servers.orvano.command = \"x\"\n", "exists")]
     [InlineData("mcp_servers = { github = { command = \"gh\" } }\n", "exists")]
     [InlineData("[mcp_servers]\norvano = { command = \"x\" }\n", "exists")]
@@ -213,10 +220,13 @@ public sealed class AgentFilesTests : IDisposable
         Assert.Equal(AgentEditor.CodexTable(null), file.Manual);
     }
 
-    [Fact]
-    public void A_commented_out_table_does_not_count()
+    [Theory]
+    [InlineData("# [mcp_servers.orvano]\n")]
+    [InlineData("[mcp_servers.orvano-old]\ncommand = \"x\"\n")]
+    [InlineData("[profiles.\"a.b\"] # [x]\nmodel = \"o4\"\n")]
+    public void A_table_of_another_name_does_not_count(string text)
     {
-        Put(".codex/config.toml", "# [mcp_servers.orvano]\n");
+        Put(".codex/config.toml", text);
 
         Assert.Equal(FileAction.Update, Toml().Action);
     }

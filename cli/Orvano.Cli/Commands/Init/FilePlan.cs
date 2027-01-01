@@ -78,8 +78,8 @@ internal static class FilePlan
     }
 
     /// <summary>
-    /// Refuses a path whose folders between the root and the file hold a link (on Windows, any reparse point), before
-    /// anything is written. The root itself may be a link (<c>/tmp</c> on macOS is one).
+    /// Refuses a path whose folders between the root and the file hold a link (on Windows, any reparse point) or a plain
+    /// file, before anything is written. The root itself may be a link (<c>/tmp</c> on macOS is one).
     /// </summary>
     public static void CheckFolders(string root, string relative)
     {
@@ -91,6 +91,11 @@ internal static class FilePlan
             if (IsLink(current))
             {
                 throw CliErrors.UnsafePath(string.Join('/', segments.Take(i + 1)));
+            }
+
+            if (File.Exists(current))
+            {
+                throw CliErrors.FolderIsFile(string.Join('/', segments.Take(i + 1)));
             }
 
             if (!Directory.Exists(current))

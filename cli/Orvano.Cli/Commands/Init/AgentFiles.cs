@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Orvano.Cli.Commands.Init;
 
@@ -41,7 +42,7 @@ internal sealed record AgentEditor(string Name, string SettingsPath, string? Jso
 /// the <c>AGENTS.md</c> block, <c>CLAUDE.md</c> and Gemini CLI's context file names. Each planner only reads; it answers the
 /// <see cref="PlannedFile"/> and never rewrites a file it cannot fully understand.
 /// </summary>
-internal static class AgentFiles
+internal static partial class AgentFiles
 {
     public const string StartMarker = "<!-- orvano:start -->";
     public const string EndMarker = "<!-- orvano:end -->";
@@ -218,9 +219,13 @@ internal static class AgentFiles
 
             if (line.StartsWith('['))
             {
-                inServers = line.StartsWith("[mcp_servers]", StringComparison.Ordinal);
-                if (line.StartsWith("[mcp_servers.orvano", StringComparison.Ordinal) || line.StartsWith("[mcp_servers.\"orvano\"", StringComparison.Ordinal)
-                    || line.StartsWith("[mcp_servers.'orvano'", StringComparison.Ordinal))
+                if (TomlHeader(line) is not { } names)
+                {
+                    return Skipped(path, "not_plain_toml", table, bytes);
+                }
+
+                inServers = names is ["mcp_servers"];
+                if (names is ["mcp_servers", "orvano", ..])
                 {
                     return Skipped(path, "exists", table, bytes);
                 }
@@ -228,9 +233,9 @@ internal static class AgentFiles
                 continue;
             }
 
-            if (line.Contains("mcp_servers.orvano", StringComparison.Ordinal) || line.StartsWith("mcp_servers", StringComparison.Ordinal) && line.Contains('=', StringComparison.Ordinal)
+            if (TomlKey(line, '=') is ["mcp_servers", "orvano", ..] || line.Contains("mcp_servers.orvano", StringComparison.Ordinal) || line.StartsWith("mcp_servers", StringComparison.Ordinal) && line.Contains('=', StringComparison.Ordinal)
                 && line[..line.IndexOf('=', StringComparison.Ordinal)].Trim() == "mcp_servers"
-                || inServers && (line.StartsWith("orvano", StringComparison.Ordinal) || line.StartsWith("\"orvano\"", StringComparison.Ordinal)))
+                || inServers && (TomlKey(line, '=') is ["orvano", ..] || line.StartsWith("orvano", StringComparison.Ordinal) || line.StartsWith("\"orvano\"", StringComparison.Ordinal)))
             {
                 return Skipped(path, "exists", table, bytes);
             }
@@ -251,6 +256,41 @@ internal static class AgentFiles
         builder.Append(table.Replace("\n", newline, StringComparison.Ordinal));
         return new PlannedFile(path, FileAction.Update, FilePlan.Utf8(builder.ToString())) { Before = bytes };
     }
+
+    /// <summary>The names in a table header such as <c>[ a . "b" ]</c> or <c>[[a]]</c>; <see langword="null"/> when it cannot be read.</summary>
+    private static List<string>? TomlHeader(string line)
+    {
+        var brackets = line.StartsWith("[[", StringComparison.Ordinal) ? 2 : 1;
+        return TomlKey(line[brackets..], ']');
+    }
+
+    /// <summary>The names of a dotted key up to <paramref name="end"/>, spaces and quotes taken off; <see langword="null"/> when it is no plain key.</summary>
+    private static List<string>? TomlKey(string text, char end)
+    {
+        var names = new List<string>();
+        while (TomlName().Match(text) is { Success: true } name)
+        {
+            names.Add(name.Groups[1].Success ? name.Groups[1].Value : name.Groups[2].Success ? name.Groups[2].Value : name.Groups[3].Value);
+            text = text[name.Length..];
+            if (text.StartsWith(end))
+            {
+                return names;
+            }
+
+            if (!text.StartsWith('.'))
+            {
+                return null;
+            }
+
+            text = text[1..];
+        }
+
+        return null;
+    }
+
+    // A bare, a literal or a basic name; one with an escape is not read.
+    [GeneratedRegex("""^[ \t]*(?:([A-Za-z0-9_-]+)|'([^']*)'|"([^"\\]*)")[ \t]*""", RegexOptions.CultureInvariant)]
+    private static partial Regex TomlName();
 
     /// <summary>The <c>AGENTS.md</c> block between the markers (AC-16).</summary>
     public static PlannedFile PlanAgentsMd(string root, string block, bool force)

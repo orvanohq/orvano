@@ -61,6 +61,22 @@ public sealed class InitCommandTests : IDisposable
         Assert.Contains("--agent", _cli.Out, StringComparison.Ordinal);
     }
 
+    // Spec 0079, AC-9: a conflict is found before the project is made.
+    [Fact]
+    public async Task A_file_where_a_folder_is_needed_stops_before_the_project_is_made()
+    {
+        Person();
+        Directory.CreateDirectory(Path.Combine(_cli.Work, "app"));
+        File.WriteAllText(Path.Combine(_cli.Work, "app", ".cursor"), "mine");
+
+        Assert.Equal(7, await _cli.RunAsync("init", "app", "--new-project", "blog", "--agent", "--editor", "cursor", "--no-input", "--json"));
+
+        Assert.Equal("cli.file_exists", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Contains(".cursor", _cli.ErrorJson["error"]!["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(Creates);
+        Assert.Equal([".cursor"], Directory.EnumerateFileSystemEntries(Path.Combine(_cli.Work, "app")).Select(Path.GetFileName));
+    }
+
     [Fact]
     public async Task A_new_project_with_a_template_and_an_agent_gets_every_file()
     {
