@@ -103,10 +103,10 @@ internal sealed partial class S3Options
     public bool HasKeys => !string.IsNullOrEmpty(AccessKeyId);
 
     // S3 bucket naming rules: 3 to 63 characters, lowercase letters, digits, dots and hyphens, starting and ending with a letter or digit.
-    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     public static partial System.Text.RegularExpressions.Regex BucketGrammar();
 
-    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9-]{1,40}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9-]{1,40}\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     public static partial System.Text.RegularExpressions.Regex RegionGrammar();
 
     /// <summary>The settings' problems, naming each setting and never a key or secret.</summary>

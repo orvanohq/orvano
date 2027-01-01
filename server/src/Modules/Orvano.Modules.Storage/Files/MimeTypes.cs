@@ -7,10 +7,10 @@ internal static partial class MimeTypes
 {
     public const string OctetStream = "application/octet-stream";
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex TypePattern();
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/\\*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/\\*\\z", RegexOptions.CultureInvariant)]
     private static partial Regex WildcardPattern();
 
     /// <summary>Whether <paramref name="type"/> is a well formed lowercase <c>type/subtype</c>.</summary>

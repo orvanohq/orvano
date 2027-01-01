@@ -39,10 +39,10 @@ internal sealed partial record RemotePath(string Bucket, string Path)
             : null;
     }
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,62}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,62}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex BucketPattern();
 
-    [GeneratedRegex("^fil_[0-9a-hjkmnp-tv-z]{26}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^fil_[0-9a-hjkmnp-tv-z]{26}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex FileIdPattern();
 
     [GeneratedRegex(@"^[A-Za-z]:[\\/]", RegexOptions.CultureInvariant)]

@@ -1559,6 +1559,6 @@ internal sealed partial class ContractReader
     [GeneratedRegex(@"\{([^{}]+)\}")]
     private static partial Regex PathPart();
 
-    [GeneratedRegex("^[a-z][a-z0-9]*(_[a-z0-9]+)*$")]
+    [GeneratedRegex("^[a-z][a-z0-9]*(_[a-z0-9]+)*\\z")]
     private static partial Regex SnakeName();
 }

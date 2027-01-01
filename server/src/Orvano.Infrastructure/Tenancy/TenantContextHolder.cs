@@ -174,6 +174,6 @@ public sealed partial class TenantContextHolder : ITenantContext
         McpTool = tool;
     }
 
-    [GeneratedRegex("^[a-z][a-z0-9_:.-]{0,99}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z][a-z0-9_:.-]{0,99}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex McpToolPattern();
 }

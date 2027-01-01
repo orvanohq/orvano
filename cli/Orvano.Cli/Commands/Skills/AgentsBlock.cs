@@ -103,6 +103,6 @@ internal static partial class AgentsBlock
         return new BlockPlace(BlockShape.Present, first.Offset, ends[0].After, first.Line + "\n" + inner, edited);
     }
 
-    [GeneratedRegex("^<!-- orvano-skills:start version=\"[^\"]*\" digest=\"sha256:([0-9a-f]{64})\" -->$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^<!-- orvano-skills:start version=\"[^\"]*\" digest=\"sha256:([0-9a-f]{64})\" -->\\z", RegexOptions.CultureInvariant)]
     private static partial Regex StartLine();
 }

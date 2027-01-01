@@ -30,6 +30,6 @@ internal sealed partial class KeyedHash(MasterKeyring ring) : IKeyedHash
         return HMACSHA256.HashData(ring.KeyedHashKey(purpose), data);
     }
 
-    [GeneratedRegex("^[a-z][a-z0-9_.]{0,62}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z][a-z0-9_.]{0,62}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex PurposePattern();
 }

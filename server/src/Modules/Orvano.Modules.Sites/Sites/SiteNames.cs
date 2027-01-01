@@ -8,7 +8,10 @@ namespace Orvano.Modules.Sites.Sites;
 /// </summary>
 internal static partial class SiteNames
 {
-    public const string Pattern = "^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$";
+    // The exported text ends in $, the check in \z: in .NET $ also matches before a last line feed.
+    private const string Text = "^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?";
+
+    public const string Pattern = Text + "$";
 
     /// <summary>Names a site may never take: they read as the instance's own services.</summary>
     public static readonly IReadOnlySet<string> Reserved = new HashSet<string>(StringComparer.Ordinal)
@@ -22,6 +25,6 @@ internal static partial class SiteNames
 
     public static bool IsReserved(string name) => Reserved.Contains(name);
 
-    [GeneratedRegex(Pattern, RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(Text + "\\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Rule();
 }

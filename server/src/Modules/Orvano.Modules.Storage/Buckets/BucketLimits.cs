@@ -13,7 +13,7 @@ internal static partial class BucketLimits
     /// <summary>The name <c>/storage/buckets/...</c> claims, so no bucket may take it.</summary>
     public const string ReservedName = "buckets";
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,62}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,62}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex NamePattern();
 
     /// <summary>Whether <paramref name="name"/> could name a bucket (the reserved name included, so a lookup simply misses).</summary>

@@ -12,7 +12,10 @@ namespace Orvano.Modules.Functions.Secrets;
 /// <summary>The secret name and value rules (spec 0060, AC-7).</summary>
 internal static partial class SecretName
 {
-    public const string Pattern = "^[A-Za-z_][A-Za-z0-9_]{0,127}$";
+    // The exported text ends in $, the check in \z: in .NET $ also matches before a last line feed.
+    private const string Text = "^[A-Za-z_][A-Za-z0-9_]{0,127}";
+
+    public const string Pattern = Text + "$";
 
     /// <summary>Whether the name has the shape of an environment variable name.</summary>
     public static bool IsValid(string? name) => name is not null && Rule().IsMatch(name);
@@ -45,7 +48,7 @@ internal static partial class SecretName
 
     private static readonly UTF8Encoding Strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    [GeneratedRegex(Pattern, RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(Text + "\\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Rule();
 }
 

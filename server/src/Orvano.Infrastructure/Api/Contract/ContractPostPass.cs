@@ -912,6 +912,6 @@ internal static partial class ContractPostPass
         ["application/problem+json"] = new JsonObject { ["schema"] = Reference("Problem") },
     };
 
-    [GeneratedRegex("^\\^([a-z]{3})_\\[0-9a-hjkmnp-tv-z\\]\\{26\\}\\$$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^\\^([a-z]{3})_\\[0-9a-hjkmnp-tv-z\\]\\{26\\}\\$\\z", RegexOptions.CultureInvariant)]
     private static partial Regex IdPattern();
 }

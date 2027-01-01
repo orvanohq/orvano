@@ -327,7 +327,7 @@ internal static partial class WebhookEndpoint
         await context.Response.WriteAsync(json, context.RequestAborted).ConfigureAwait(false);
     }
 
-    [GeneratedRegex("^[a-z_]{1,64}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z_]{1,64}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex EventPattern();
 
     private static partial class Log

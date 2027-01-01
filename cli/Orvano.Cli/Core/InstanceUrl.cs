@@ -78,6 +78,6 @@ internal static partial class InstanceUrl
     /// <summary>An agent token as issued: <c>ora_</c> and 48 lowercase Crockford base32 characters (spec 0033).</summary>
     public static bool IsAgentToken(string token) => IsCliToken(token) && token.StartsWith("ora_", StringComparison.Ordinal);
 
-    [GeneratedRegex("^(orl|ora)_[0-9a-hjkmnp-tv-z]{48}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^(orl|ora)_[0-9a-hjkmnp-tv-z]{48}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex CliTokenShape();
 }

@@ -55,9 +55,9 @@ internal static partial class SkillStamp
     /// <summary>Lowercase hex SHA-256 of the UTF-8 bytes of <paramref name="text"/>.</summary>
     public static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    [GeneratedRegex("^  orvano-version: \"[^\"]*\"$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^  orvano-version: \"[^\"]*\"\\z", RegexOptions.CultureInvariant)]
     private static partial Regex VersionLine();
 
-    [GeneratedRegex("^  orvano-digest: \"sha256:([0-9a-f]{64})\"$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^  orvano-digest: \"sha256:([0-9a-f]{64})\"\\z", RegexOptions.CultureInvariant)]
     private static partial Regex DigestLine();
 }

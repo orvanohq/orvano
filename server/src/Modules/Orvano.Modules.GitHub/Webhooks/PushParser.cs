@@ -32,7 +32,7 @@ internal static partial class WebhookSignature
     public static string Sign(ReadOnlySpan<byte> body, string secret) =>
         "sha256=" + Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), body));
 
-    [GeneratedRegex("^sha256=[0-9a-fA-F]{64}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^sha256=[0-9a-fA-F]{64}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex HeaderPattern();
 }
 
@@ -202,6 +202,6 @@ internal static partial class PushParser
     private static string? String(JsonElement body, string property) =>
         body.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    [GeneratedRegex("^[0-9a-f]{40}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[0-9a-f]{40}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex CommitPattern();
 }

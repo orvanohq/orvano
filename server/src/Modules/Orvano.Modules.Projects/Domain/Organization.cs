@@ -47,6 +47,6 @@ internal sealed partial class Organization
         return true;
     }
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]\\z", RegexOptions.CultureInvariant)]
     private static partial Regex SlugPattern();
 }

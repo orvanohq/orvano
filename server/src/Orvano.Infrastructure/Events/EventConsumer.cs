@@ -122,6 +122,6 @@ internal sealed partial class ConsumerRegistry
 
     public static bool IsValidName(string? name) => name is not null && NameGrammar().IsMatch(name);
 
-    [GeneratedRegex("^[a-z][a-z0-9_]{0,62}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z][a-z0-9_]{0,62}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex NameGrammar();
 }

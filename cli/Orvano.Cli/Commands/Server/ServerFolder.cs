@@ -24,7 +24,7 @@ internal sealed partial class ServerFolder(CliHost host, string dir)
     public const UnixFileMode SecretMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     public const UnixFileMode SharedMode = SecretMode | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
 
-    [GeneratedRegex(@"^(\.env|compose\.yaml|Caddyfile|upgrade\.json|\.orvano-release\.json|upgrade\.env)\.[0-9a-f]{32}\.tmp$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(\.env|compose\.yaml|Caddyfile|upgrade\.json|\.orvano-release\.json|upgrade\.env)\.[0-9a-f]{32}\.tmp\z", RegexOptions.CultureInvariant)]
     private static partial Regex OwnTemp();
 
     public string Dir { get; } = dir;

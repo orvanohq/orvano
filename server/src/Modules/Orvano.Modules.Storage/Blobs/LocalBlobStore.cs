@@ -22,7 +22,7 @@ internal sealed partial class LocalBlobStore(IOptions<StorageOptions> options) :
 
     public static readonly UnixFileMode FileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
-    [GeneratedRegex("^[0-9a-f]{32}\\.part$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[0-9a-f]{32}\\.part\\z", RegexOptions.CultureInvariant)]
     private static partial Regex HandleGrammar();
 
     private string Root { get; } = Path.GetFullPath(options.Value.RootPath);

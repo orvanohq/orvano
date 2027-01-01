@@ -72,10 +72,10 @@ internal sealed partial class DevStack
 
     public static string UrlFor(int port) => $"http://localhost:{port.ToString(CultureInfo.InvariantCulture)}";
 
-    [GeneratedRegex("^[a-z][a-z0-9]{0,12}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z][a-z0-9]{0,12}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex NameRule();
 
-    [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex TagRule();
 
     public static bool IsName(string name) => NameRule().IsMatch(name);

@@ -644,7 +644,7 @@ internal static partial class OperationIds
         return (id[..dot], id[(dot + 1)..]);
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex("^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex Grammar();
 }
 

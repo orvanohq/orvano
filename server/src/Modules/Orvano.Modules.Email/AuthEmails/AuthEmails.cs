@@ -21,7 +21,7 @@ internal sealed partial class AuthEmails(IJobQueue queue, ISecretProtector secre
 
     public static readonly TimeSpan MaxLifetime = TimeSpan.FromDays(7);
 
-    [GeneratedRegex("^[A-Z0-9]{4,12}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("^[A-Z0-9]{4,12}\\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex CodePattern();
 
     public async Task<EmailId> QueueAsync(DbConnection connection, DbTransaction transaction, AuthEmailRequest request, CancellationToken cancellationToken)

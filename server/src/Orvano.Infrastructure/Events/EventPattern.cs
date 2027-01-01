@@ -102,7 +102,7 @@ public sealed partial class EventPattern
 
     private static bool PartMatches(string pattern, string part) => pattern == "*" || string.Equals(pattern, part, StringComparison.Ordinal);
 
-    [GeneratedRegex("^[a-z0-9_-]{1,63}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9_-]{1,63}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex Part();
 }
 

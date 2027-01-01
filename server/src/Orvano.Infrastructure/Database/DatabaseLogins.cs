@@ -139,6 +139,6 @@ public sealed partial class DatabaseLogins
         return written.ContainsKey("No Reset On Close") || written.ContainsKey("NoResetOnClose");
     }
 
-    [GeneratedRegex("^[a-z_][a-z0-9_]{0,62}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z_][a-z0-9_]{0,62}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex LoginName();
 }

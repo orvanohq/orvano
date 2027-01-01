@@ -353,10 +353,10 @@ internal sealed partial class ExecutorSettingsValidator : IValidateOptions<Execu
         return errors;
     }
 
-    [GeneratedRegex("^[a-z0-9]{1,16}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9]{1,16}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex InstanceText();
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9_.-]{0,63}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z0-9][a-z0-9_.-]{0,63}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex RuntimeText();
 }
 
@@ -366,7 +366,7 @@ internal static partial class ImageReference
     public static bool IsValid(string? reference) => reference is { Length: <= 512 } && Grammar().IsMatch(reference);
 
     [GeneratedRegex(
-        "^[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?$",
+        "^[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?\\z",
         RegexOptions.CultureInvariant)]
     private static partial Regex Grammar();
 }

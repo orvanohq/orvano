@@ -102,7 +102,7 @@ internal sealed partial class GitHubSource(GitHubApp app) : IGitHubSource
         json is { ValueKind: JsonValueKind.Object } body && body.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Number
             && value.TryGetInt64(out var number) && number > 0 ? number : null;
 
-    [GeneratedRegex("^[0-9a-f]{40}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[0-9a-f]{40}\\z", RegexOptions.CultureInvariant)]
     public static partial Regex CommitPattern();
 }
 
@@ -139,10 +139,10 @@ internal static partial class RepositoryName
     /// <summary>A GitHub login: letters, digits and single hyphens, 1 to 39 characters, not starting or ending with a hyphen.</summary>
     public static bool IsLogin(string? text) => text is not null && OwnerPattern().IsMatch(text);
 
-    [GeneratedRegex("^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex OwnerPattern();
 
-    [GeneratedRegex("^[A-Za-z0-9._-]{1,100}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[A-Za-z0-9._-]{1,100}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex NamePattern();
 
     /// <summary>Formats a number for a path.</summary>

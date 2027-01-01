@@ -29,10 +29,10 @@ internal static partial class MigrationFiles
     /// <summary>A description is 1 to 200 characters, as the server keeps it (spec 0028).</summary>
     public const int MaxDescriptionLength = 200;
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9_]{0,62}$")]
+    [GeneratedRegex("^[a-z0-9][a-z0-9_]{0,62}\\z")]
     public static partial Regex NameShape();
 
-    [GeneratedRegex(@"^[0-9]{14}_[a-z0-9][a-z0-9_]{0,62}\.json$")]
+    [GeneratedRegex(@"^[0-9]{14}_[a-z0-9][a-z0-9_]{0,62}\.json\z")]
     private static partial Regex FileShape();
 
     /// <summary>Every <c>.json</c> file in the folder, checked, sorted by name. Other files are ignored.</summary>

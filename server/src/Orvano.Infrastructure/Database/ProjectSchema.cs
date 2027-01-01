@@ -55,6 +55,6 @@ public static partial class ProjectSchema
         name.Length >= 57 && string.CompareOrdinal(name, 4, name, 31, 26) == 0;
 
     // The six shapes: prj_<s>, prj_<s>_<d>, prj_<s>_sql, prj_<s>_<d>_sql, prj_<s>_owner and prj_<s>_api.
-    [GeneratedRegex("^prj_[0-9a-hjkmnp-tv-z]{26}(_[0-9a-hjkmnp-tv-z]{26}(_sql)?|_owner|_api|_sql)?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^prj_[0-9a-hjkmnp-tv-z]{26}(_[0-9a-hjkmnp-tv-z]{26}(_sql)?|_owner|_api|_sql)?\\z", RegexOptions.CultureInvariant)]
     private static partial Regex ValidName();
 }
