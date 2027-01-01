@@ -87,6 +87,28 @@ public sealed class OwnAddressesTests
         Assert.DoesNotContain(_dns.Asked, name => name.EndsWith("localhost", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_failed_read_of_the_interfaces_keeps_the_last_list_and_before_the_first_one_nothing_connects()
+    {
+        IReadOnlyList<IPAddress>? interfaces = null;
+        var guard = Guard(_ => { }, () => interfaces);
+        Assert.Equal(OutboundRefusal.DnsFailed, await RefusalAsync(guard, "elsewhere.example.com"));
+
+        interfaces = [Public];
+        _time.Now += TimeSpan.FromSeconds(1);
+        Assert.Equal(OutboundRefusal.AddressNotAllowed, await RefusalAsync(guard, "hooks.example.com"));
+        Assert.Null(await RefusalAsync(guard, "elsewhere.example.com"));
+
+        interfaces = null;
+        _time.Now += TimeSpan.FromMinutes(5);
+        Assert.Equal(OutboundRefusal.AddressNotAllowed, await RefusalAsync(guard, "hooks.example.com"));
+        Assert.Null(await RefusalAsync(guard, "elsewhere.example.com"));
+
+        interfaces = [];
+        _time.Now += TimeSpan.FromMinutes(1);
+        Assert.Null(await RefusalAsync(guard, "hooks.example.com"));
+    }
+
     [Theory]
     [InlineData("", true)]
     [InlineData("192.0.2.1, 2001:db8::1", true)]
@@ -94,11 +116,14 @@ public sealed class OwnAddressesTests
     public void The_setting_takes_addresses_only(string value, bool valid) =>
         Assert.Equal(valid, new OutboundOptionsValidator().Validate(null, new OutboundOptions { OwnAddresses = value }).Succeeded);
 
-    private GuardedConnector Guard(Action<OutboundOptions> configure)
+    private GuardedConnector Guard(Action<OutboundOptions> configure, Func<IReadOnlyList<IPAddress>?>? interfaces = null)
     {
         var options = new OutboundOptions();
         configure(options);
-        return new GuardedConnector(OutboundAddressRule.Strict, _dns, new OwnAddresses(Options.Create(options), _dns, _time, NullLogger<OwnAddresses>.Instance));
+        return new GuardedConnector(OutboundAddressRule.Strict, _dns, new OwnAddresses(Options.Create(options), _dns, _time, NullLogger<OwnAddresses>.Instance)
+        {
+            ReadInterfaces = interfaces ?? OutboundAddressRule.LocalAddresses,
+        });
     }
 
     private static async Task<OutboundRefusal?> RefusalAsync(GuardedConnector guard, string host)

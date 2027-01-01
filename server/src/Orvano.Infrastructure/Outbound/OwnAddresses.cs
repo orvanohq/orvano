@@ -81,8 +81,9 @@ internal sealed class OutboundOptionsValidator : IValidateOptions<OutboundOption
 /// This server's own addresses (spec 0101, AC-3): those of the machine's interfaces, and those its public names resolve to,
 /// which a container cannot see on any interface. <see cref="GuardedConnector"/> refuses them, so no request to a URL a
 /// tenant chose comes back in through the front door. The names are looked up again before a guarded connect once the last
-/// answers are a minute old, and a failed lookup keeps its name's last answer. Until every name had one answer since the
-/// start, nothing is known and guarded connects are refused as a failed lookup.
+/// answers are a minute old, and a failed lookup keeps its name's last answer, as a failed read of
+/// the interfaces keeps the last list. Until every name and the interfaces had one answer since the start, nothing is known
+/// and guarded connects are refused as a failed lookup.
 /// </summary>
 public sealed partial class OwnAddresses(IOptions<OutboundOptions> options, IOutboundDns dns, TimeProvider time, ILogger<OwnAddresses> logger)
 {
@@ -94,9 +95,13 @@ public sealed partial class OwnAddresses(IOptions<OutboundOptions> options, IOut
     private readonly Dictionary<string, IPAddress[]> _byHost = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset _startedAt = DateTimeOffset.MinValue;
     private Task _refresh = Task.CompletedTask;
+    private IReadOnlyList<IPAddress>? _interfaces;
     private volatile IReadOnlySet<IPAddress>? _known;
 
-    /// <summary>The addresses as last read, or <see langword="null"/> while a name still waits for its first answer.</summary>
+    /// <summary>Reads the interfaces' addresses, null when that fails. Tests replace it.</summary>
+    internal Func<IReadOnlyList<IPAddress>?> ReadInterfaces { get; init; } = OutboundAddressRule.LocalAddresses;
+
+    /// <summary>The addresses as last read, or <see langword="null"/> while a name or the interfaces still wait for a first answer.</summary>
     public IReadOnlySet<IPAddress>? Known => _known;
 
     /// <summary>The addresses, looked up again first when they are older than a minute.</summary>
@@ -141,7 +146,14 @@ public sealed partial class OwnAddresses(IOptions<OutboundOptions> options, IOut
             return;
         }
 
-        _known = OutboundAddressRule.LocalAddresses()
+        _interfaces = ReadInterfaces() ?? _interfaces;
+        if (_interfaces is null)
+        {
+            LogInterfacesUnknown(logger);
+            return;
+        }
+
+        _known = _interfaces
             .Concat(settings.Addresses).Concat(configured).Concat(hosts.SelectMany(host => _byHost[host]))
             .Select(OutboundAddressRule.Embedded).ToHashSet();
     }
@@ -166,4 +178,7 @@ public sealed partial class OwnAddresses(IOptions<OutboundOptions> options, IOut
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The server's own name {Host} could not be looked up yet, so requests to addresses tenants chose (webhooks, SMTP servers) wait. If this server has no working DNS, set Outbound:OwnAddresses (ORVANO_OWN_ADDRESSES) to its public addresses")]
     private static partial void LogUnknown(ILogger logger, string host);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The server's own network interfaces could not be read yet, so requests to addresses tenants chose (webhooks, SMTP servers) wait")]
+    private static partial void LogInterfacesUnknown(ILogger logger);
 }

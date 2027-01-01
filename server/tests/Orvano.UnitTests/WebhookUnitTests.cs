@@ -46,6 +46,9 @@ public sealed class WebhookUnitTests
     [InlineData("64:ff9b:1::1")]
     [InlineData("100::1")]
     [InlineData("2001::1")]
+    [InlineData("2001:2::1")]
+    [InlineData("2001:10::1")]
+    [InlineData("2001:1f:ffff::1")]
     [InlineData("2001:db8::1")]
     [InlineData("2002:7f00:1::")]
     [InlineData("fc00::1")]
@@ -66,6 +69,8 @@ public sealed class WebhookUnitTests
     [InlineData("64:ff9b::808:808")]
     [InlineData("2606:4700:4700::1111")]
     [InlineData("2001:4860:4860::8888")]
+    [InlineData("2001:2:1::1")]
+    [InlineData("2001:20::1")]
     public void A_public_address_is_allowed(string address) =>
         Assert.True(Strict.IsAllowed(IPAddress.Parse(address)));
 
@@ -83,6 +88,11 @@ public sealed class WebhookUnitTests
         Assert.False(rule.IsAllowed(IPAddress.Parse("64:ff9b::a9fe:a9fe")));
         Assert.False(rule.IsAllowed(IPAddress.Parse("fd00:ec2::254")));
         Assert.False(rule.IsAllowed(IPAddress.Parse("100.100.100.200")));
+        foreach (var other in new[] { "169.254.170.2", "169.254.170.23", "::ffff:169.254.170.2", "fd00:ec2::23", "fd20:ce::254" })
+        {
+            Assert.False(rule.IsAllowed(IPAddress.Parse(other)), other);
+        }
+
         Assert.False(rule.IsAllowed(IPAddress.Parse("8.8.4.4")), "An own public address stays refused.");
         Assert.Equal(["169.254.0.0/16", "fd00::/8"], rule.SensitiveAllowances().Select(n => n.ToString()));
     }
