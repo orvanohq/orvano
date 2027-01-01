@@ -90,7 +90,7 @@ internal static class SchemaEndpoints
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, target, cancellationToken).ConfigureAwait(false);
         var stats = await SchemaStatsReader.ReadAsync(connection, transaction, target, schema.Document, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         http.Response.Headers.CacheControl = "no-store";
@@ -124,7 +124,7 @@ internal static class SchemaEndpoints
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, target.Id, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, target, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return schema;
     }

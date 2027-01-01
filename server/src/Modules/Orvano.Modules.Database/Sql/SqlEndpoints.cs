@@ -69,6 +69,12 @@ internal static class SqlEndpoints
             throw new OperationCanceledException(aborted);
         }
 
+        // A database deleted under the query takes its tables and its login along, so the refusal is not the query's.
+        if (run.Outcome is SqlOutcome.Failed or SqlOutcome.Unavailable && await databases.IsGoneAsync(target, aborted).ConfigureAwait(false))
+        {
+            throw DatabaseDirectory.NotFound(target.Name);
+        }
+
         context.Response.Headers.CacheControl = "no-store";
         return run.Result is { } result ? TypedResults.Ok(result) : run.Problem!;
     }

@@ -70,6 +70,12 @@ internal static class TypeEndpoints
         var projectId = tenant.ProjectId ?? throw new InvalidOperationException("RequiresProject sets the project before the handler runs.");
         var target = await databases.ResolveAsync(projectId, databaseName, cancellationToken).ConfigureAwait(false);
         var generated = await types.GenerateAsync(projectId, target.Id, chosen, cancellationToken).ConfigureAwait(false);
+        // A database with no schema document reads as version 0: a new one, or one deleted after its name was resolved.
+        if (generated.SchemaVersion == 0 && await databases.IsGoneAsync(target, cancellationToken).ConfigureAwait(false))
+        {
+            throw DatabaseDirectory.NotFound(target.Name);
+        }
+
         context.Response.Headers.CacheControl = "no-store";
         return TypedResults.Ok(new DbTypes(sent[0]!, generated.SchemaVersion, generated.FileName, generated.Content));
     }

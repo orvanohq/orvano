@@ -154,7 +154,7 @@ internal sealed partial class RowRequests(
         ArgumentNullException.ThrowIfNull(exception);
         var mapped = RowErrors.Map(exception, schema, table, delete, log);
         return exception.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName
-            && (await databases.FindAsync(target.Project, target.Name, cancellationToken).ConfigureAwait(false))?.Id != target.Id
+            && await databases.IsGoneAsync(target, cancellationToken).ConfigureAwait(false)
                 ? DatabaseDirectory.NotFound(target.Name)
                 : mapped;
     }

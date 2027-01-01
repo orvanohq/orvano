@@ -42,6 +42,16 @@ internal sealed class DatabaseDirectory(NpgsqlDataSource database)
         return found is Guid id ? new TargetDatabase(project, DatabaseId.From(id), name) : null;
     }
 
+    /// <summary>
+    /// Whether <paramref name="target"/> was deleted since its name was resolved, for a request whose own work failed or
+    /// came back empty: <c>default</c> never is, another database takes one more read.
+    /// </summary>
+    public async Task<bool> IsGoneAsync(TargetDatabase target, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return (await FindAsync(target.Project, target.Name, cancellationToken).ConfigureAwait(false))?.Id != target.Id;
+    }
+
     /// <summary>The name of a stored database by ID, inside the caller's transaction (the wall already set), or null when gone.</summary>
     public static async Task<string?> NameOfAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, DatabaseId id, CancellationToken cancellationToken)
     {
