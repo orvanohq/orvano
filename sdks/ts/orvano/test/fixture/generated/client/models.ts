@@ -66,6 +66,8 @@ export type Part = {
   id: string;
   widget_id: WidgetId;
   count: number;
+  /** Named like the parameter of an equality check. */
+  other?: string;
 };
 
 /** A free form reading: any JSON object, read as a map. */

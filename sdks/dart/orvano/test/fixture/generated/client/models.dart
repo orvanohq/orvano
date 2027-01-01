@@ -246,6 +246,7 @@ final class Part {
     required this.id,
     required this.widgetId,
     required this.count,
+    this.other,
   });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
@@ -253,6 +254,7 @@ final class Part {
         id: json['id'] as String,
         widgetId: json['widget_id'] as String,
         count: json['count'] as int,
+        other: json['other'] as String?,
       );
 
   final String id;
@@ -261,18 +263,23 @@ final class Part {
 
   final int count;
 
+  /// Named like the parameter of an equality check.
+  final String? other;
+
   @override
   bool operator ==(Object other) =>
       other is Part &&
       id == other.id &&
       widgetId == other.widgetId &&
-      count == other.count;
+      count == other.count &&
+      this.other == other.other;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
         id,
         widgetId,
         count,
+        other,
       ]);
 }
 

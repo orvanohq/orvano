@@ -241,11 +241,12 @@ A size in a unit.
 
 ### Part type
 
-| Field | Type |
-| --- | --- |
-| `id` | string |
-| `widget_id` | ID (`wdg_…`) |
-| `count` | integer |
+| Field | Type | What |
+| --- | --- | --- |
+| `id` | string | - |
+| `widget_id` | ID (`wdg_…`) | - |
+| `count` | integer | - |
+| `other` | string | May be left out. Named like the parameter of an equality check. |
 
 ### Reading type
 

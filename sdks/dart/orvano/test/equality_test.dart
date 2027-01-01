@@ -49,6 +49,19 @@ void main() {
     }
   });
 
+  test('a field named other compares its own value', () {
+    Part part(String? other) => Part.fromJson({
+      'id': 'prt_1',
+      'widget_id': 'wdg_1',
+      'count': 1,
+      'other': ?other,
+    });
+    equalPair(part('a'), part('a'));
+    equalPair(part(null), part(null));
+    expect(part('a'), isNot(equals(part('b'))));
+    expect(part('a'), isNot(equals(part(null))));
+  });
+
   test('a date compares the instant, so UTC and local are equal', () {
     final utc = DateTime.utc(2026, 1, 2, 3, 4, 5);
     final a = Sprocket(teeth: 1, madeAt: utc);

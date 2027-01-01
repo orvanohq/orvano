@@ -170,6 +170,10 @@ public sealed record Part
     /// <summary>The <c>count</c> field.</summary>
     [JsonPropertyName("count")]
     public required long Count { get; init; }
+
+    /// <summary>Named like the parameter of an equality check.</summary>
+    [JsonPropertyName("other")]
+    public string? Other { get; init; }
 }
 
 /// <summary>A sprocket, which a gadget and a gizmo both have.</summary>
