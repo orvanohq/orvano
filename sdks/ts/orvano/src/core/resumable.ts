@@ -6,6 +6,7 @@ import {
   maxRetryAfterSeconds,
   sleep,
   type TusAnswer,
+  type TusRequest,
   type TusSender,
 } from "./create-transport.ts";
 import { OrvanoApiError, OrvanoError, OrvanoNetworkError } from "./errors.ts";
@@ -189,12 +190,46 @@ export async function resumableUpload<F>(
     return offset;
   };
 
+  // Waits before the next try after `error`, the `attempt`th in a row (from 0), or throws it when it is not worth one.
+  const pause = async (error: unknown, attempt: number): Promise<void> => {
+    if (!isResumable(error) || attempt >= resumeWaits.length) {
+      throw error;
+    }
+    const retryAfter =
+      error instanceof OrvanoApiError ? error.retryAfter : null;
+    if (retryAfter !== null && retryAfter > maxRetryAfterSeconds) {
+      throw error;
+    }
+    await wait(
+      Math.max(resumeWaits[attempt] ?? 20, retryAfter ?? 0) * 1000,
+      signal,
+    );
+  };
+
+  // The first request of an upload has no offset to ask for, so it is simply sent again after the same waits. A
+  // create that was stored but not answered leaves an upload that expires unused (AC-16).
+  const first = async (send: () => Promise<TusAnswer>): Promise<TusAnswer> => {
+    let failed: unknown;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await send();
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (isUserChanged(error)) {
+          throw failed ?? error;
+        }
+        failed = error;
+        await pause(error, attempt);
+      }
+    }
+  };
+
   const create = async (): Promise<string> => {
     // A browser File keeps its name, as in the one request upload; a bare Blob is "blob", as FormData names it.
     const fileName: unknown = (file as { name?: unknown }).name;
     const name =
       form.name ?? (typeof fileName === "string" ? fileName : "blob");
-    const answer = await deps.send({
+    const request: TusRequest = {
       operation: operation("create"),
       method: "POST",
       path: deps.uploadsPath,
@@ -214,7 +249,8 @@ export async function resumableUpload<F>(
       },
       timeout: deps.timeout,
       signal,
-    });
+    };
+    const answer = await first(() => deps.send(request));
     const location = answer.headers.get("Location");
     if (location === null || !location.startsWith(`${deps.uploadsPath}/`)) {
       throw new OrvanoError(
@@ -248,7 +284,7 @@ export async function resumableUpload<F>(
     earlier.startsWith(`${deps.uploadsPath}/`)
   ) {
     try {
-      const found = await head(earlier);
+      const found = await first(() => head(earlier));
       if (found.headers.get("Upload-Length") === String(total)) {
         location = earlier;
         offset = offsetOf(found);
@@ -300,19 +336,8 @@ export async function resumableUpload<F>(
       ) {
         break;
       }
-      if (!isResumable(error) || attempt >= resumeWaits.length) {
-        throw error;
-      }
-      const retryAfter =
-        error instanceof OrvanoApiError ? error.retryAfter : null;
-      if (retryAfter !== null && retryAfter > maxRetryAfterSeconds) {
-        throw error;
-      }
       failed = error;
-      await wait(
-        Math.max(resumeWaits[attempt] ?? 20, retryAfter ?? 0) * 1000,
-        signal,
-      );
+      await pause(error, attempt);
       attempt++;
     }
 
