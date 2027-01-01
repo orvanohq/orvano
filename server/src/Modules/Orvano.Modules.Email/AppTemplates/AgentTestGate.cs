@@ -12,7 +12,7 @@ internal sealed class AgentTestGate(IOptions<EmailOptions> options)
 {
     private readonly ConcurrentDictionary<AgentTokenId, Window> _tokens = new();
 
-    /// <summary>Counts one test send; null when it fits, else the seconds until the token's hour ends.</summary>
+    /// <summary>Counts one real test send, never a dry run; null when it fits, else the seconds until the token's hour ends.</summary>
     public int? Count(AgentTokenId token, DateTimeOffset now)
     {
         var hour = now.ToUnixTimeSeconds() / 3600;

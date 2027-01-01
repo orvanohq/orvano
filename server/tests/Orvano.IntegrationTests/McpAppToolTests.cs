@@ -107,9 +107,13 @@ public sealed class McpAppToolTests(PostgresFixture postgres, MailpitFixture mai
         Assert.DoesNotContain(local, failed.Structured().GetRawText(), StringComparison.OrdinalIgnoreCase);
 
         await client.SaveSmtpAsync(admin, PlainSettings(mailpit.Mailpit), Cancel);
-        var dry = await mcp.CallToolAsync("send_test_email", Args(("key", "welcome"), ("dry_run", true)), cancellationToken: Cancel);
-        Assert.False(dry.IsError, dry.Text());
-        Assert.Equal(JsonValueKind.Null, dry.Structured().GetProperty("result").GetProperty("to").ValueKind);
+        for (var i = 0; i < 4; i++)
+        {
+            var dry = await mcp.CallToolAsync("send_test_email", Args(("key", "welcome"), ("dry_run", true)), cancellationToken: Cancel);
+            Assert.False(dry.IsError, dry.Text());
+            Assert.Equal(JsonValueKind.Null, dry.Structured().GetProperty("result").GetProperty("to").ValueKind);
+        }
+
         Assert.Equal(0, await mailpit.Mailpit.Client.CountToAsync(email, Cancel));
 
         var sent = await mcp.CallToolAsync("send_test_email", Args(("key", "welcome"), ("variables", new { code = "1234" })), cancellationToken: Cancel);
@@ -119,7 +123,8 @@ public sealed class McpAppToolTests(PostgresFixture postgres, MailpitFixture mai
         var message = await mailpit.Mailpit.Client.SingleToAsync(email, Cancel);
         Assert.Equal("Welcome to Bakery", message.GetProperty("Subject").GetString());
 
-        // The token's hourly cap of three counts every try, dry runs and failures too; the person's own test send has none.
+        // The token's hourly cap of three counts every real try, the failed one too, and no dry run; a person's own test has none.
+        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/email/templates/welcome/test", token, project.Id, new { }), Cancel), HttpStatusCode.OK, Cancel);
         var capped = await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/email/templates/welcome/test", token, project.Id, new { }), Cancel);
         await ProblemAsync(capped, HttpStatusCode.TooManyRequests, "rate_limit.exceeded");
         var mine = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/email/templates/welcome/test", developer, project.Id, new { }), Cancel),
