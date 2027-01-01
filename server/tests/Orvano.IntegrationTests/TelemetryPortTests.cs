@@ -120,6 +120,7 @@ public sealed partial class TelemetryPortTests(PostgresFixture postgres) : IClas
     [InlineData("Telemetry:Prometheus:Port", "80", "Telemetry:Prometheus:Port")]
     [InlineData("Telemetry:Prometheus:Port", "65536", "Telemetry:Prometheus:Port")]
     [InlineData("Telemetry:Prometheus:Port", "5099", "Telemetry:Prometheus:Port")] // the main port
+    [InlineData("Kestrel:Endpoints:Main:Url", "http://127.0.0.1:5098", "Kestrel:Endpoints")] // replaces every urls address
     [InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", "ftp://collector:4317", "OTEL_EXPORTER_OTLP_ENDPOINT")]
     [InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", "collector:4317", "OTEL_EXPORTER_OTLP_ENDPOINT")]
     [InlineData("OTEL_EXPORTER_OTLP_PROTOCOL", "udp", "OTEL_EXPORTER_OTLP_PROTOCOL")]

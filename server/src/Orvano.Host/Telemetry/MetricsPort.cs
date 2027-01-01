@@ -24,7 +24,8 @@ internal static class MetricsPort
         ArgumentNullException.ThrowIfNull(builder);
         var section = builder.Configuration.GetSection(PrometheusOptions.Section);
         var main = TelemetryPorts.MainAddresses(builder.Configuration);
-        builder.Services.AddSingleton<IValidateOptions<PrometheusOptions>>(new PrometheusOptionsValidator(TelemetryPorts.Ports(main)));
+        var kestrelEndpoints = builder.Configuration.GetSection("Kestrel:Endpoints").GetChildren().Any();
+        builder.Services.AddSingleton<IValidateOptions<PrometheusOptions>>(new PrometheusOptionsValidator(TelemetryPorts.Ports(main), kestrelEndpoints));
         builder.Services.AddOptions<PrometheusOptions>().Bind(section).ValidateOnStart();
 
         var options = section.Get<PrometheusOptions>() ?? new PrometheusOptions();
