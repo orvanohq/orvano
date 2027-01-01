@@ -51,10 +51,11 @@ internal sealed class BackupsOptions
     /// <summary>The work folder for downloads and restores: <c>&lt;LocalPath&gt;/tmp</c>.</summary>
     public string WorkPath => Path.Combine(LocalPath, "tmp");
 
+    /// <summary>The local folder as people see it: the host folder Compose mounts, else <see cref="LocalPath"/>.</summary>
+    public string Folder => string.IsNullOrWhiteSpace(Local.DisplayPath) ? LocalPath : Local.DisplayPath;
+
     /// <summary>Where backups are, as people see it: the host folder, or <c>s3://bucket/prefix</c>. Never a credential.</summary>
-    public string Location => UsesS3
-        ? $"s3://{S3.Bucket}/{S3.Prefix}"
-        : string.IsNullOrWhiteSpace(Local.DisplayPath) ? LocalPath : Local.DisplayPath;
+    public string Location => UsesS3 ? $"s3://{S3.Bucket}/{S3.Prefix}" : Folder;
 
     /// <summary>The parsed schedule (valid once the settings passed their check).</summary>
     public CronSchedule ParsedSchedule => CronSchedule.Parse(Schedule, TimeZone);

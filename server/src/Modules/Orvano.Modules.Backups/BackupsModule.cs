@@ -88,17 +88,20 @@ public static class BackupsModule
     }
 }
 
-/// <summary>The module's startup task (spec 0092, AC-4): makes the work folder and proves it can be written.</summary>
+/// <summary>The module's startup task (spec 0092, AC-4): makes the folders a backup writes in and proves they can be written.</summary>
 internal static class BackupsStartup
 {
     public static Task RunAsync(BackupsOptions options, CancellationToken cancellationToken)
     {
-        if (!LocalTarget.CanWrite(options.WorkPath))
+        if (!CanWrite(options))
         {
             throw new DatabaseStartupException(
-                $"Orvano cannot write its backup work folder {options.WorkPath}. Make {options.Location} writable by the orvano user (uid 1654): sudo chown 1654:1654 {options.Location}");
+                $"Orvano cannot write its backup folder {options.LocalPath}. Make {options.Folder} writable by the orvano user (uid 1654): sudo chown 1654:1654 {options.Folder}");
         }
 
         return Task.CompletedTask;
     }
+
+    /// <summary>Whether the work folder can be written and, for the local target, the folder each backup makes its own in.</summary>
+    public static bool CanWrite(BackupsOptions options) => LocalTarget.CanWrite(options.WorkPath) && (options.UsesS3 || LocalTarget.CanWrite(options.LocalPath));
 }

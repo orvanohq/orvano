@@ -15,6 +15,8 @@
 
 > Amended 2027-01-01 (AC-13): the restore's success (its row, `db_restore.succeeded` and the audit row) is written in the load's own transaction, back on the login itself with its triggers on, and that commit ends both. So `failed` always means the rows are as they were, and a commit that got no answer is judged by the row.
 
+> Amended 2027-01-01 (AC-4 and AC-19): on the local target the startup task and the setup check also prove that the backup folder itself can be written, not only its `tmp/`. The `chown` they name is always the local folder, on S3 too.
+
 ## Summary
 
 Every night Orvano backs itself up: one `pg_dump` of the whole database plus an archive of the three local file folders (uploads, function sources, site files), encrypted with a key that only this instance's master key can open, written to a folder on the server (`/opt/orvano/backups`) or to an S3 bucket of its own, and kept 7 days. You can also back up on demand from Instance settings, from the CLI (`orvano server backup`) or, for one project's database, from the Database page and `orvano db backup`. A project's rows can be restored online from the console by an admin, as long as its tables still have the same shape. A whole instance is restored only from the server with `orvano server restore`, which stops the API, replaces the database and the files, and starts again; it works on a fresh server too, given the old master key, and a CI job proves that on every change. Every restore first takes a backup of what it replaces.
