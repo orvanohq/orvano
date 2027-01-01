@@ -428,7 +428,7 @@ internal static class DeploymentEndpoints
             }
 
             var result = await CommitAsync(new Upload(s.Db, s.Tenant, s.Projects, s.Outbox, s.Audit, s.DryRun, s.Files, s.Addresses, s.Routes, settings, s.Time, context),
-                name, archive, read.Files!, fallback, promote, cancellationToken).ConfigureAwait(false);
+                site, archive, read.Files!, fallback, promote, cancellationToken).ConfigureAwait(false);
             committed = result.Result is Created<SiteDeployment> && !s.DryRun.Active;
             s.Metrics.Deployment(result.Result is Created<SiteDeployment> ? "created" : "refused");
             if (committed)
@@ -546,8 +546,11 @@ internal static class DeploymentEndpoints
     private sealed record Upload(SitesDbContext Db, ITenantContext Tenant, IProjectDirectory Projects, IOutboxWriter Outbox, IAuditWriter Audit,
         IDryRunContext DryRun, SiteFiles Files, SiteAddresses Addresses, RouteCache Routes, SitesOptions Settings, TimeProvider Time, HttpContext Http);
 
-    /// <summary>The upload's one transaction (AC-4), in the module's lock order after the file lock the caller holds.</summary>
-    private static async Task<Results<Created<SiteDeployment>, ProblemResult>> CommitAsync(Upload u, string name, SiteArchive archive,
+    /// <summary>
+    /// The upload's one transaction (AC-4), in the module's lock order after the file lock the caller holds. It finds
+    /// <paramref name="found"/>, the site whose lock and folder the upload used, by ID: a new site may have its name by now.
+    /// </summary>
+    private static async Task<Results<Created<SiteDeployment>, ProblemResult>> CommitAsync(Upload u, SiteRow found, SiteArchive archive,
         IReadOnlyList<ArchiveFile> archiveFiles, string? fallback, bool promote, CancellationToken cancellationToken)
     {
         var projectId = SitesSql.ProjectOf(u.Tenant);
@@ -559,10 +562,10 @@ internal static class DeploymentEndpoints
             return ProjectErrors.ProjectNotFound.Problem($"The project {projectId} no longer exists.");
         }
 
-        var site = await SiteStore.FindAsync(connection, raw, projectId, name, cancellationToken, "FOR UPDATE").ConfigureAwait(false);
+        var site = await SiteStore.FindByIdAsync(connection, raw, projectId, found.Id, cancellationToken, "FOR UPDATE").ConfigureAwait(false);
         if (site is null)
         {
-            return SiteEndpoints.NotFound(name);
+            return SiteEndpoints.NotFound(found.Name);
         }
 
         // Spec 0090, AC-15, again on the locked row: the framework may have changed while the archive was read.

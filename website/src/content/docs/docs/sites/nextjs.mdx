@@ -113,7 +113,7 @@ What an instance writes to its own disk lives in `/tmp` and goes away when it st
 | `Sites:Builds:MaxActivePerProject`  | 3           | Builds queued or running in a project.                       |
 | `Sites:Builds:MemoryMb` and `Cpus`  | 2,048 and 2 | A build's memory and CPUs.                                   |
 | `Sites:Builds:Timeout`              | 15 minutes  | One build.                                                   |
-| `Sites:Builds:MaxSourceMb`          | 256         | The source, unpacked.                                        |
+| `Sites:Builds:MaxSourceMb`          | 256         | The source, unpacked, with about 1 KiB more for each file.   |
 | `Sites:Builds:KeepImages`           | 10          | Built images kept per site, besides production and previous. |
 
 A request past the first byte timeout answers `504`. An instance that runs out of memory or crashes answers `502` for the requests it held, and the next request starts a fresh one. One build past `Sites:Builds:MaxActivePerProject` answers `409` `site_deployment.build_limit_reached`. Older deployments past `KeepImages` lose their image: their status turns `expired` and their preview addresses answer `410`; their build log stays.

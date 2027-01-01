@@ -156,6 +156,54 @@ public sealed class SiteLimitsTests(PostgresFixture postgres) : IClassFixture<Po
     }
 
     [Fact]
+    public async Task An_upload_in_flight_never_lands_on_a_new_site_of_the_same_name()
+    {
+        var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var superuser = postgres.SuperuserFor(owner);
+        var project = await client.CreateProjectIdAsync(admin, "Sites", Cancel);
+        var old = (await client.CreateSiteAsync(admin, project)).GetProperty("id").GetString()!;
+
+        using var content = new PausedContent(ArchiveForm(SpaArchive()));
+        var upload = client.SendAsync(Sites(HttpMethod.Post, "/blog/deployments?promote=true", admin, project, content: content), Cancel);
+
+        // Once the upload holds the old site's file lock it has found that site and waits for the rest of the body.
+        for (var i = 0; await ScalarAsync<long>(superuser, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted "
+            + "AND ((classid::bigint << 32) | objid::bigint) = hashtextextended($1, 0)", Cancel, "orvano.sites.files:" + old) == 0; i++)
+        {
+            Assert.True(i < 400, "The upload never took the site's file lock.");
+            await Task.Delay(25, Cancel);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Sites(HttpMethod.Delete, "/blog", admin, project), Cancel)).StatusCode);
+        await client.CreateSiteAsync(admin, project);
+        content.Resume();
+
+        await ProblemAsync(await upload, HttpStatusCode.NotFound, "site.not_found");
+        Assert.Equal(0L, await ScalarAsync<long>(superuser, "SELECT count(*) FROM sites.deployments", Cancel));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SiteTextAsync("blog")).Status);
+        Assert.Empty(host.SiteFilesOnDisk());
+    }
+
+    [Fact]
+    public async Task A_nextjs_source_counts_its_tar_against_the_source_cap()
+    {
+        var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel, new Dictionary<string, string> { ["Sites:Builds:MaxSourceMb"] = "1" });
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Sites", Cancel);
+        await client.CreateNextSiteAsync(admin, project);
+
+        // 1,100 files of one byte: about 1 KiB of files, and 1 KiB of tar for each.
+        var source = Zip([("package.json", "{}"), .. Enumerable.Range(0, 1100).Select(i => ($"app/f{i}.js", "1"))]);
+        var refused = await ProblemAsync(await client.UploadAsync(admin, project, source, "shop"), HttpStatusCode.RequestEntityTooLarge, "site_deployment.archive_too_large");
+        Assert.Contains("Sites:Builds:MaxSourceMb", refused.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(0L, await ScalarAsync<long>(postgres.SuperuserFor(owner), "SELECT count(*) FROM sites.deployments", Cancel));
+        Assert.Empty(Directory.GetFiles(Path.Combine(host.SitesRoot, "tmp")));
+    }
+
+    [Fact]
     public async Task Deleting_a_site_stops_its_routes_at_once_and_the_job_removes_its_folder()
     {
         var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel);
@@ -250,5 +298,41 @@ public sealed class SiteLimitsTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.False(File.Exists(oldTemp));
         Assert.True(File.Exists(freshTemp));
         Assert.Equal(HttpStatusCode.OK, (await client.SiteTextAsync("blog")).Status);
+    }
+
+    /// <summary>A body that sends its first 64 bytes, then waits for <see cref="Resume"/>.</summary>
+    private sealed class PausedContent : HttpContent
+    {
+        private readonly HttpContent _inner;
+        private readonly TaskCompletionSource _resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public PausedContent(HttpContent inner)
+        {
+            _inner = inner;
+            Headers.ContentType = inner.Headers.ContentType;
+        }
+
+        public void Resume() => _resume.TrySetResult();
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            var body = await _inner.ReadAsByteArrayAsync(Cancel);
+            await stream.WriteAsync(body.AsMemory(0, 64), Cancel);
+            await stream.FlushAsync(Cancel);
+            await _resume.Task.WaitAsync(TimeSpan.FromSeconds(60), Cancel);
+            await stream.WriteAsync(body.AsMemory(64), Cancel);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            _inner.Dispose();
+            base.Dispose(disposing);
+        }
     }
 }

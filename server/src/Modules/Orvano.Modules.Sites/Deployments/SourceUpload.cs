@@ -64,7 +64,16 @@ internal static class SourceUpload
             return refused;
         }
 
-        await tar.FinishAsync(archive.Strip, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await tar.FinishAsync(archive.Strip, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SiteArchiveTooLargeException tooLarge)
+        {
+            s.Metrics.Deployment("too_large");
+            return SitesErrors.ArchiveTooLarge.Problem(tooLarge.Message);
+        }
+
         var now = s.Time.GetUtcNow();
         await using var transaction = await s.Db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = SitesSql.Raw(s.Db, transaction);
