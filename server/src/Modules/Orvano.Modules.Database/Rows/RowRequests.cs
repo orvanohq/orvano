@@ -83,7 +83,7 @@ internal sealed partial class RowRequests(
                 }
                 catch (PostgresException exception)
                 {
-                    var mapped = RowErrors.MapIn(target, exception, schema, table, operation.Action == RowAction.Delete, logger);
+                    var mapped = await RefusalAsync(target, exception, schema, table, operation.Action == RowAction.Delete, logger, cancellationToken).ConfigureAwait(false);
                     if (mapped?.Definition == DatabaseErrors.QueryTimeout)
                     {
                         TimedOut(logger, target.Project.ToString(), table.Name, operation.Name);
@@ -141,6 +141,23 @@ internal sealed partial class RowRequests(
     /// </summary>
     public Task<TargetDatabase> ResolveAsync(string databaseName, CancellationToken cancellationToken) =>
         databases.ResolveAsync(Project, databaseName, cancellationToken);
+
+    /// <summary>
+    /// <see cref="RowErrors.Map"/> for a statement on <paramref name="target"/>. Postgres answers the same "no such table"
+    /// for a dropped table and for a schema dropped with its database, so that refusal looks the database up again: one
+    /// deleted under the request answers <c>404</c> <c>db.database_not_found</c> (spec 0094, AC-11).
+    /// </summary>
+    public async Task<ApiException?> RefusalAsync(TargetDatabase target, PostgresException exception, RowSchema schema, RowTable table, bool delete, ILogger log,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(exception);
+        var mapped = RowErrors.Map(exception, schema, table, delete, log);
+        return exception.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName
+            && (await databases.FindAsync(target.Project, target.Name, cancellationToken).ConfigureAwait(false))?.Id != target.Id
+                ? DatabaseDirectory.NotFound(target.Name)
+                : mapped;
+    }
 
     /// <summary>
     /// Opens the request's one tenant transaction for its caller (spec 0030) on <paramref name="target"/> and names its
