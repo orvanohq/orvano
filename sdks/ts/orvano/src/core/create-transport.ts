@@ -402,6 +402,8 @@ async function attemptOnce(
 ): Promise<Outcome> {
   // One controller for the caller's signal and the timeout, joined by hand: AbortSignal.any is missing on some
   // React Native engines.
+  // An abort before the listener is there would not be heard.
+  signal?.throwIfAborted();
   const controller = new AbortController();
   const onAbort = () => {
     controller.abort(signal?.reason);
@@ -650,6 +652,8 @@ export function createTusSender(options: TransportOptions): TusSender {
         }
       }
 
+      // An abort before the listener is there would not be heard.
+      signal?.throwIfAborted();
       const controller = new AbortController();
       const onAbort = () => {
         controller.abort(signal?.reason);

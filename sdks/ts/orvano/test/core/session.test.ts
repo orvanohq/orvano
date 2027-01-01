@@ -979,3 +979,24 @@ test("a user whose sign in could not be stored is not replaced by the stored one
     ["signed_in", "signed_in", "refreshed"],
   );
 });
+
+test("a URL object changed after createClient changes no address", async () => {
+  const fake = new FakeFetch(
+    json(200, tokens({ expiresIn: 30 })),
+    json(200, tokens()),
+  );
+  const address = new URL(url);
+  const client = createClient({
+    url: address,
+    project,
+    fetch: fake.fetch,
+    storage: null,
+  });
+  await client.auth.signInWithPassword({
+    email: "a@example.com",
+    password: "correct horse battery",
+  });
+  address.pathname = "/status";
+  await client.session.getAccessToken();
+  assert.equal(fake.requests[1]!.url, `${url}/v1/auth/sessions/refresh`);
+});

@@ -3,6 +3,7 @@
 
 import type { AuthService } from "../generated/client/services/auth.ts";
 import type { User, UserTokens } from "../generated/client/models.ts";
+import { OrvanoNetworkError } from "./errors.ts";
 import type { OAuthVerifiers } from "./oauth.ts";
 import { browserGlobals } from "./runtime.ts";
 
@@ -109,6 +110,12 @@ export function emailLinkHandler(
         : handle(auth, action, token ?? "");
     if (ownPage) {
       handled.set(parsed.href, answer);
+      // A link that failed may be tried again.
+      answer.catch(() => {
+        if (handled.get(parsed.href) === answer) {
+          handled.delete(parsed.href);
+        }
+      });
       const mine = { href: clean.href, answer };
       running = mine;
       const done = () => {
@@ -150,19 +157,32 @@ async function handleOAuth(
   token: string | null,
   error: string | null,
 ): Promise<EmailLinkResult> {
-  const kept = verifiers === undefined ? null : await verifiers.take();
-  if (token === null || token === "") {
-    return { action: "oauth", error: error ?? oauthVerifierMissing };
-  }
-
+  const kept = (await verifiers?.read()) ?? null;
   const signIn = (auth as unknown as LinkAuth).signInWithOauth;
-  if (kept === null || typeof signIn !== "function") {
-    return { action: "oauth", error: oauthVerifierMissing };
+  const ended = token === null || token === "";
+  if (ended || kept === null || typeof signIn !== "function") {
+    if (kept !== null) {
+      await verifiers?.forget(kept);
+    }
+    return {
+      action: "oauth",
+      error: (ended ? error : null) ?? oauthVerifierMissing,
+    };
   }
 
-  const tokens = await signIn.call(auth, {
-    code: token,
-    code_verifier: kept.verifier,
-  });
+  let tokens: UserTokens;
+  try {
+    tokens = await signIn.call(auth, {
+      code: token,
+      code_verifier: kept.verifier,
+    });
+  } catch (failure) {
+    // With no answer the same link can be tried again, so its verifier stays.
+    if (!(failure instanceof OrvanoNetworkError)) {
+      await verifiers?.forget(kept);
+    }
+    throw failure;
+  }
+  await verifiers?.forget(kept);
   return { action: "oauth", user: tokens.user };
 }

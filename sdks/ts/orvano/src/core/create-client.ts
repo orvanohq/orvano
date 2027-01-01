@@ -104,6 +104,8 @@ export function createClient<D extends GenericDatabase = AnyDatabase>(
   options: ClientOptions,
 ): OrvanoClient<D> {
   const base = checkUrl(options.url);
+  // Once, so a `URL` object the app changes later changes no address.
+  const url = String(options.url);
   const project = checkProject(options.project);
   const fetchFn = checkFetch(options.fetch);
   const retries = checkRetries(options.retries);
@@ -136,7 +138,7 @@ export function createClient<D extends GenericDatabase = AnyDatabase>(
     watchOtherTabs,
     refreshTransport: (attemptTimeout) =>
       createTransport({
-        url: options.url,
+        url,
         project,
         fetch: fetchFn,
         retries: 0,
@@ -146,7 +148,7 @@ export function createClient<D extends GenericDatabase = AnyDatabase>(
   });
 
   const transport = createTransport({
-    url: options.url,
+    url,
     project,
     fetch: fetchFn,
     retries,
@@ -157,7 +159,7 @@ export function createClient<D extends GenericDatabase = AnyDatabase>(
   // A user with no session uploads in one request: a resumable upload needs a caller it can be bound to.
   const file = withResumableUpload(services.file, {
     send: createTusSender({
-      url: options.url,
+      url,
       project,
       fetch: fetchFn,
       credential: session,

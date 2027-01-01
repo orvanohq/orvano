@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import {
   OrvanoError,
+  OrvanoNetworkError,
   createClient,
   type SessionEvent,
 } from "../../src/index.ts";
@@ -529,4 +530,62 @@ test("createAdminClient throws in a browser page, and the browser build of orvan
     import("../../src/server-browser.ts"),
     (e: unknown) => e instanceof OrvanoError,
   );
+});
+
+test("a sign in link that got no answer works again with the same address", async () => {
+  const offline = new TypeError("fetch failed");
+  const store = new TestStore();
+  const kept = `orvano.oauth.${project}`;
+  store.items.set(
+    kept,
+    JSON.stringify({ provider: "google", verifier: "v".repeat(43) }),
+  );
+  for (const action of ["magic_link", "oauth"]) {
+    const fake = new FakeFetch(offline, json(201, tokens()));
+    const client = createClient({
+      url,
+      project,
+      fetch: fake.fetch,
+      storage: store,
+      retries: 0,
+    });
+    const link = `https://app.test/in?orvano_token=again&orvano_action=${action}`;
+    setPage(link);
+    await assert.rejects(client.handleEmailLink(), OrvanoNetworkError);
+    assert.equal((await client.handleEmailLink(link))?.action, action);
+    assert.equal(fake.requests.length, 2);
+    assert.deepEqual(fake.requests[1]!.body, fake.requests[0]!.body);
+  }
+  assert.ok(!store.items.has(kept));
+});
+
+test("an oauth landing Orvano refused removes its verifier, and never a newer one", async () => {
+  const store = new TestStore();
+  const kept = `orvano.oauth.${project}`;
+  const keep = (letter: string) =>
+    store.items.set(
+      kept,
+      JSON.stringify({ provider: "google", verifier: letter.repeat(43) }),
+    );
+  const fake = new FakeFetch(problem(400, "auth.token_invalid"), () => {
+    keep("n");
+    return problem(400, "auth.token_invalid");
+  });
+  const client = createClient({
+    url,
+    project,
+    fetch: fake.fetch,
+    storage: store,
+  });
+  const landing = "https://app.test/in?orvano_action=oauth&orvano_token=";
+  keep("v");
+  await assert.rejects(client.handleEmailLink(`${landing}1`), {
+    code: "auth.token_invalid",
+  });
+  assert.ok(!store.items.has(kept));
+
+  // Another sign in started while this one was answered.
+  keep("v");
+  await assert.rejects(client.handleEmailLink(`${landing}2`));
+  assert.match(store.items.get(kept) ?? "", /nnnn/);
 });
