@@ -16,11 +16,12 @@ public sealed class TenantTransaction : IAsyncDisposable
 
     private readonly string _role;
     private readonly string _searchPath;
+    private readonly StatementLimit _limit;
     private readonly IDryRunContext? _dryRun;
     private readonly CommitSignals? _signals;
     private bool _broken;
 
-    internal TenantTransaction(NpgsqlConnection connection, NpgsqlTransaction transaction, string role, string searchPath, IDryRunContext? dryRun = null, CommitSignals? signals = null)
+    internal TenantTransaction(NpgsqlConnection connection, NpgsqlTransaction transaction, string role, string searchPath, StatementLimit limit, IDryRunContext? dryRun = null, CommitSignals? signals = null)
     {
         _dryRun = dryRun;
         _signals = signals;
@@ -28,6 +29,7 @@ public sealed class TenantTransaction : IAsyncDisposable
         Transaction = transaction;
         _role = role;
         _searchPath = searchPath;
+        _limit = limit;
     }
 
     /// <summary>The connection, logged in as the app login and switched to the project's role.</summary>
@@ -35,6 +37,12 @@ public sealed class TenantTransaction : IAsyncDisposable
 
     /// <summary>The open transaction. Pass it to every command.</summary>
     public NpgsqlTransaction Transaction { get; }
+
+    /// <summary>
+    /// A command in this transaction that may run to the transaction's own statement timeout. Tenant SQL is made here, never
+    /// with a plain command, which Npgsql would stop after 30 seconds (<see cref="StatementLimit"/>).
+    /// </summary>
+    public NpgsqlCommand Command(string sql) => _limit.Command(sql, Connection, Transaction);
 
     /// <summary>
     /// Commits, or rolls back with no error during a dry run (spec 0006). After a real commit it pulses the scope's

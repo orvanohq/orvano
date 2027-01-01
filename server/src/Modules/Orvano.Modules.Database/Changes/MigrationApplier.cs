@@ -188,7 +188,7 @@ internal sealed partial class MigrationApplier(
     private async Task RunAsync(TenantTransaction transaction, IReadOnlyList<string> statements, MigrationId migrationId, TargetDatabase database, long started, CancellationToken cancellationToken)
     {
         var projectId = database.Project;
-        await using (var strings = new NpgsqlCommand("SELECT set_config('standard_conforming_strings', 'on', true)", transaction.Connection, transaction.Transaction))
+        await using (var strings = transaction.Command("SELECT set_config('standard_conforming_strings', 'on', true)"))
         {
             await strings.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -204,7 +204,7 @@ internal sealed partial class MigrationApplier(
 
             try
             {
-                await using var command = new NpgsqlCommand(statements[i], transaction.Connection, transaction.Transaction);
+                await using var command = transaction.Command(statements[i]);
                 await command.ExecuteNonQueryAsync(bound.Token).ConfigureAwait(false);
             }
             catch (PostgresException exception)
@@ -215,6 +215,10 @@ internal sealed partial class MigrationApplier(
             {
                 throw await FailedAsync(transaction, i, statements.Count, PostgresErrorCodes.QueryCanceled,
                     $"The migration ran longer than {options.Value.Migrations.ApplyTimeout} and was stopped.", migrationId, projectId, started).ConfigureAwait(false);
+            }
+            catch (NpgsqlException exception) when (StatementLimit.IsUnanswered(exception))
+            {
+                throw await FailedAsync(transaction, i, statements.Count, PostgresErrorCodes.QueryCanceled, Unanswered, migrationId, projectId, started).ConfigureAwait(false);
             }
         }
 
@@ -234,11 +238,25 @@ internal sealed partial class MigrationApplier(
             throw await FailedAsync(transaction, statements.Count, statements.Count, PostgresErrorCodes.QueryCanceled,
                 $"The migration ran longer than {options.Value.Migrations.ApplyTimeout} and was stopped.", migrationId, projectId, started).ConfigureAwait(false);
         }
+        catch (NpgsqlException exception) when (StatementLimit.IsUnanswered(exception))
+        {
+            throw await FailedAsync(transaction, statements.Count, statements.Count, PostgresErrorCodes.QueryCanceled, Unanswered, migrationId, projectId, started).ConfigureAwait(false);
+        }
     }
+
+    private const string Unanswered = "The database did not answer within the statement's time limit, so it was stopped.";
 
     private async Task<ApiException> FailedAsync(TenantTransaction transaction, int statement, int count, string sqlState, string message, MigrationId migrationId, ProjectId projectId, long started)
     {
-        await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException)
+        {
+            // A stop the server did not answer broke the connection, and Postgres rolls back what it held.
+        }
+
         if (!dryRun.Active)
         {
             Count("failed");

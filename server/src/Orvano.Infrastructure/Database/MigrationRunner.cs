@@ -18,6 +18,10 @@ internal sealed partial class MigrationRunner(IServiceProvider services, Databas
         {
             await using var context = registration.CreateForMigration(services, ownerConnection);
 
+            // No client limit: a migration of a large table may run for as long as the start or the upgrade lets it (spec 0095,
+            // AC-13), where Npgsql would stop a statement after 30 seconds.
+            context.Database.SetCommandTimeout(0);
+
             // EF Core reads the history table before it makes it, which on an empty database is an Error line here and
             // an ERROR in Postgres for every schema (spec 0104, AC-10). So it is made first, by EF Core itself.
             if (!await MigrationPath.HasHistoryAsync(registration.Schema, ownerConnection, cancellationToken).ConfigureAwait(false))
