@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
 using Orvano.Infrastructure.Outbound;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Webhooks.Delivery;
@@ -341,6 +342,41 @@ public sealed class WebhookRetryTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(3L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.attempts", Cancel));
         Assert.Equal(0L, await ScalarAsync<long>(owner,
             "SELECT count(*) FROM webhooks.attempts a WHERE NOT EXISTS (SELECT 1 FROM webhooks.messages m WHERE m.id = a.message_id)", Cancel));
+    }
+
+    [Fact]
+    public async Task A_message_replayed_while_the_trim_waits_for_it_stays_with_its_tries()
+    {
+        // Covers AC-8 and AC-10: a replay opens the message again, and an open message is never trimmed.
+        var (host, owner, admin) = await StartAsync(null);
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts);
+        await client.InsertAsync(key, project, "posts", new { title = "a" });
+        await host.DeliverWebhooksAsync(owner);
+        await ExecuteAsync(owner, "UPDATE webhooks.messages SET created_at = now() - interval '8 days', completed_at = now() - interval '8 days'", Cancel);
+
+        // The replay's own update, held open until the trim waits for the row.
+        await using var replaying = new NpgsqlConnection(owner);
+        await replaying.OpenAsync(Cancel);
+        await using var transaction = await replaying.BeginTransactionAsync(Cancel);
+        await using (var replay = new NpgsqlCommand(
+            "UPDATE webhooks.messages SET status = 'pending', next_trigger = 'replay', next_attempt_at = now() + interval '1 hour', completed_at = NULL, sending_until = NULL", replaying, transaction))
+        {
+            Assert.Equal(1, await replay.ExecuteNonQueryAsync(Cancel));
+        }
+
+        await host.EnqueueJobAsync(WebhookJobs.TrimMessages, NoPayload.Value, Cancel);
+        var trim = Task.Run(() => host.Jobs().RunJobsOnceAsync(Cancel), Cancel);
+        await LockWaits.UntilBlockedAsync(postgres.SuperuserFor(owner), "DELETE FROM webhooks.messages", trim, Cancel);
+        await transaction.CommitAsync(Cancel);
+        await trim;
+
+        Assert.Equal(["pending"], await ColumnAsync(owner, "SELECT status FROM webhooks.messages", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.attempts", Cancel));
     }
 
     private static async Task<string> MessageIdAsync(HttpClient client, TestSession admin, string project, string webhookId, Func<JsonElement, bool> pick)

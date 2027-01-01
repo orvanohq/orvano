@@ -302,12 +302,13 @@ internal static class MessageStore
         return (reader.GetInt32(0), WebhooksSql.NullableTime(reader, 1));
     }
 
-    /// <summary>Deletes up to <see cref="TrimBatchSize"/> final messages that ended before <paramref name="cutOff"/>, with their attempts (AC-8).</summary>
+    /// <summary>Deletes up to <see cref="TrimBatchSize"/> final messages that ended before <paramref name="cutOff"/>, with their attempts (AC-8), never one replayed while the delete waited for it.</summary>
     public static async Task<int> TrimBatchAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, DateTimeOffset cutOff, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand($"""
             DELETE FROM webhooks.messages WHERE id IN (
                 SELECT id FROM webhooks.messages WHERE project_id = $1 AND {Final} AND completed_at < $2 LIMIT $3)
+              AND {Final} AND completed_at < $2
             """, connection, transaction);
         command.Parameters.Add(WebhooksSql.Uuid(projectId.Value));
         command.Parameters.Add(WebhooksSql.Time(cutOff));
