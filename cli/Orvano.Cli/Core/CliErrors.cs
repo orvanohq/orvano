@@ -294,8 +294,8 @@ internal static class CliErrors
     public static CliException ServerNeedsRoot(string dir) =>
         new("cli.server_needs_root", $"Setting up {dir} needs root.", "Run sudo orvano server init, or pick a folder you can write with --dir.", ExitCodes.Forbidden);
 
-    public static CliException ServerPortInUse(int port) =>
-        new("cli.server_port_in_use", $"Port {port} on this server is already in use, and Orvano's Caddy needs ports 80 and 443.",
+    public static CliException ServerPortInUse(int port, bool udp = false) =>
+        new("cli.server_port_in_use", $"{(udp ? "UDP port" : "Port")} {port} on this server is already in use, and Orvano's Caddy needs ports 80 and 443{(udp ? ", 443 on UDP too (HTTP/3)" : "")}.",
             "Stop what listens there (another web server or proxy). If a platform such as Coolify or Dokploy owns the ports, follow https://orvano.dev/docs/start/coolify-and-dokploy/ instead.",
             ExitCodes.Conflict);
 

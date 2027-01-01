@@ -113,7 +113,7 @@ When the summary says HTTPS is pending, DNS for your domain does not point at th
 
 Each stop names what went wrong and what to do; the [CLI reference](/docs/cli/reference/#cli-error-codes) lists every code. The common ones:
 
-- `cli.server_port_in_use`: another web server or proxy holds port 80 or 443. Stop it, or, when a platform such as Coolify or Dokploy owns the ports, follow [Coolify and Dokploy](/docs/start/coolify-and-dokploy/).
+- `cli.server_port_in_use`: another web server or proxy holds port 80 or 443 (443 on UDP too, for HTTP/3). Stop it, or, when a platform such as Coolify or Dokploy owns the ports, follow [Coolify and Dokploy](/docs/start/coolify-and-dokploy/).
 - `cli.server_state_exists`: the folder has no `.env`, but Docker still holds an earlier `orvano` stack. Put the old `.env` back, or remove the old stack and all of its data with `docker compose -p orvano down -v`.
 - `cli.server_unreachable`: the stack runs, but the CLI cannot reach it on Docker's network (Docker Desktop, a remote Docker host). Finish in your browser at `https://<your domain>/console/setup/` with the `ORVANO_SETUP_TOKEN` from `.env`.
 - `cli.server_start_failed`: a service did not become healthy within 10 minutes. Read its logs, then run the command again.

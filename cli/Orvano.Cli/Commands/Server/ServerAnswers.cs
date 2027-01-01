@@ -289,8 +289,8 @@ internal sealed class ServerAnswers(CliContext context, ServerFlags flags, Redac
             ? Email(fromFlag) ?? throw CliErrors.InputInvalid($"--smtp-from {fromFlag} is not an email address.", EmailHint)
             : Ask("The SMTP from address is missing.", "--smtp-from <address>", $"From address [{defaultFrom}]: ", defaultFrom, Email, EmailHint);
         var fromName = flags.SmtpFromName is { } fromNameFlag
-            ? FromName(fromNameFlag) ?? throw CliErrors.InputInvalid($"--smtp-from-name {fromNameFlag} is not a name.", "Use up to 100 characters with no control characters.")
-            : ask ? Optional(context.Ask("From name (optional): ")) : null;
+            ? FromName(fromNameFlag) ?? throw CliErrors.InputInvalid($"--smtp-from-name {fromNameFlag} is not a name.", FromNameHint)
+            : ask ? Optional(AskValid("From name (optional): ", "", FromName, FromNameHint)) : null;
         return new ServerSmtp(host, port, security, username, password, from, fromName);
     }
 
@@ -319,6 +319,7 @@ internal sealed class ServerAnswers(CliContext context, ServerFlags flags, Redac
 
     public const string EmailHint = "Use an address such as you@example.com.";
     public const string NameHint = "Use 1 to 100 characters with no control characters.";
+    public const string FromNameHint = "Use up to 100 characters with no control characters.";
     public const string OrganizationHint = "Use 1 to 63 characters with no control characters.";
     public const string SmtpHostHint = "Use the mail server's name, such as smtp.example.com, with no spaces.";
     public const string SecurityHint = "Use starttls, tls or none.";
