@@ -7,4 +7,4 @@ export 'dart:typed_data' show Uint8List;
 export 'equality.dart';
 export 'page.dart';
 export 'transport.dart';
-export 'upload.dart';
+export 'upload.dart' show OrvanoForm, OrvanoUpload;
