@@ -17,6 +17,8 @@
 
 > Amended 2027-01-01 (AC-4 and AC-19): on the local target the startup task and the setup check also prove that the backup folder itself can be written, not only its `tmp/`. The `chown` they name is always the local folder, on S3 too.
 
+> Amended 2027-01-01 (AC-15, step 8): the restored backup gets its `succeeded` row only when the configured target holds its manifest. After a restore from a `--source` folder it does not, so the row the dump caught running is deleted (riding on `instance.restored`).
+
 ## Summary
 
 Every night Orvano backs itself up: one `pg_dump` of the whole database plus an archive of the three local file folders (uploads, function sources, site files), encrypted with a key that only this instance's master key can open, written to a folder on the server (`/opt/orvano/backups`) or to an S3 bucket of its own, and kept 7 days. You can also back up on demand from Instance settings, from the CLI (`orvano server backup`) or, for one project's database, from the Database page and `orvano db backup`. A project's rows can be restored online from the console by an admin, as long as its tables still have the same shape. A whole instance is restored only from the server with `orvano server restore`, which stops the API, replaces the database and the files, and starts again; it works on a fresh server too, given the old master key, and a CI job proves that on every change. Every restore first takes a backup of what it replaces.

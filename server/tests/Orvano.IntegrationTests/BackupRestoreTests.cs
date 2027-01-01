@@ -110,6 +110,33 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
     }
 
     [Fact]
+    public async Task A_backup_restored_from_a_folder_this_servers_target_does_not_hold_is_not_listed()
+    {
+        var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);
+        await using var hostScope = host;
+        await MayRecreateDatabaseAsync(owner);
+        var (exit, lines) = await RunAsync(host, "backup", "create");
+        Assert.Equal(0, exit);
+        var backupId = Result(lines).GetProperty("backup_id").GetString()!;
+        var source = Directory.CreateTempSubdirectory("orvano-backup-source-").FullName;
+        try
+        {
+            Directory.Move(Path.Combine(host.BackupsRoot, backupId), Path.Combine(source, backupId));
+
+            (exit, lines) = await RunAsync(host, "backup", "restore", backupId, "--source", source);
+
+            Assert.True(exit == 0, string.Join('\n', lines));
+            var safetyId = BackupId.Parse(Result(lines).GetProperty("safety_backup_id").GetString()!, null);
+            Assert.Equal([$"{safetyId.Value} succeeded"], await ColumnAsync(owner, "SELECT id || ' ' || status FROM backups.runs", Cancel));
+            Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'instance.restored'", Cancel));
+        }
+        finally
+        {
+            Directory.Delete(source, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task A_changed_file_fails_the_verify_and_the_restore_changes_nothing()
     {
         var (host, owner, _) = await ProjectTestSupport.StartAsync(postgres, Cancel);

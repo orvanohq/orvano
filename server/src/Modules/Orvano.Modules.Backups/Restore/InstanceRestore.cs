@@ -280,17 +280,12 @@ internal sealed partial class InstanceRestore(
         }
     }
 
-    // Step 8: every complete backup on the configured target gets its succeeded row (the restored one included, which
-    // the dump caught running), then instance.restored with its audit row in the same transaction.
+    // Step 8: every complete backup on the configured target gets its succeeded row (the restored one too, which the dump
+    // caught running; its row goes when it came from a --source folder and the target does not hold it), then instance.restored with its audit row in the same transaction.
     private async Task ReconcileAsync(BackupManifest restored, BackupId? safety, CancellationToken cancellationToken)
     {
         var settings = options.Value;
         var manifests = await BackupTargetReads.ManifestsAsync(target, cancellationToken).ConfigureAwait(false);
-        if (manifests.All(m => m.Id != restored.Id))
-        {
-            manifests.Add(restored);
-        }
-
         await using var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
         var outbox = scope.ServiceProvider.GetRequiredService<IOutboxWriter>();
@@ -302,6 +297,11 @@ internal sealed partial class InstanceRestore(
         foreach (var manifest in manifests)
         {
             await RunStore.RecordCompleteAsync(connection, transaction, manifest, target.Name, settings.RetentionDays, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (manifests.All(m => m.Id != restored.Id))
+        {
+            await RunStore.DeleteAsync(connection, transaction, restored.Id, cancellationToken).ConfigureAwait(false);
         }
 
         var payload = new InstanceRestored(restored.Id, safety, restored.OrvanoVersion, OrvanoVersion.Current);
