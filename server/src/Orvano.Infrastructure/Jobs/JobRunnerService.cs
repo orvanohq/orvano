@@ -20,7 +20,7 @@ namespace Orvano.Infrastructure.Jobs;
 /// Runs jobs (spec 0008, "The job queue"). Each round reaps jobs whose lease ran out, then claims as many due jobs as
 /// there is room for and runs each in its own task and DI scope. A heartbeat renews the leases of this process's runs
 /// by <c>(id, lock_token)</c> and cancels a run whose token is no longer current. On a clean stop, running jobs get
-/// <c>Jobs:ShutdownGrace</c>; the rest are cancelled and go back to the queue without losing a try.
+/// <c>Jobs:ShutdownGrace</c>; the rest are cancelled, get <see cref="CancelGrace"/> to end, and go back to the queue without losing a try.
 /// </summary>
 internal sealed partial class JobRunnerService(
     NpgsqlDataSource database,
@@ -36,6 +36,12 @@ internal sealed partial class JobRunnerService(
 {
     internal const string WorkerStoppedError = "The worker stopped while this job was running.";
     internal static readonly TimeSpan IgnoredCancellationGrace = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// How long a clean stop waits for the runs it cancelled before it puts them back: longer than the 5 seconds a handler
+    /// may take to write what it already did, and inside the 10 seconds the host allows after the grace (Program.cs).
+    /// </summary>
+    internal static readonly TimeSpan CancelGrace = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan GaugeInterval = TimeSpan.FromSeconds(15);
 
     private const string ReapSelect = """
@@ -488,7 +494,8 @@ internal sealed partial class JobRunnerService(
         }
     }
 
-    // Clean stop: wait the grace for running jobs, then cancel the rest and put them back without losing a try.
+    // Clean stop: wait the grace for running jobs, cancel the rest, give those a moment to end, then put back without
+    // losing a try every one that did not end well. One that did has deleted its row, so the lock token matches nothing.
     private async Task StopRunsAsync()
     {
         var tasks = _running.Values.Select(r => r.Task).OfType<Task>().ToArray();
@@ -510,6 +517,7 @@ internal sealed partial class JobRunnerService(
             run.Cancel();
         }
 
+        await Task.WhenAny(Task.WhenAll(remaining.Select(r => r.Task).OfType<Task>()), Task.Delay(CancelGrace, CancellationToken.None)).ConfigureAwait(false);
         try
         {
             await using var connection = await database.OpenConnectionAsync(CancellationToken.None).ConfigureAwait(false);

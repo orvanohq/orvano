@@ -1,3 +1,5 @@
+using Orvano.Infrastructure.Jobs;
+using Orvano.Infrastructure.Pipeline;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
@@ -46,6 +48,75 @@ public sealed class PipelineRestartTests(PostgresFixture postgres) : IClassFixtu
 
         Assert.Empty(probe.Cancelled);
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs", Cancel));
+    }
+
+    private static readonly JobDefinition<ProbeJob> Late = new("probe.late", PipelineProbeJson.Default.ProbeJob);
+
+    private static readonly JobDefinition<ProbeJob> Deaf = new("probe.deaf", PipelineProbeJson.Default.ProbeJob);
+
+    [Fact]
+    public async Task A_job_that_ends_well_right_after_its_cancellation_is_done_and_not_put_back()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        var settings = new Dictionary<string, string> { ["Jobs:ShutdownGrace"] = "00:00:00" };
+        var factory = await PipelineTestHost.Create(owner, withPipeline: true, settings: settings,
+            configure: services => services.AddJob<ProbeJob, LateHandler>(Late)).StartAsync(Cancel);
+        var probe = factory.Probe();
+
+        await factory.EnqueueAsync(Late, "late", Cancel);
+        await PipelineTestHost.WaitUntilAsync(() => !probe.Runs.IsEmpty, TimeSpan.FromSeconds(10), "the job to start");
+        await factory.DisposeAsync();
+
+        Assert.Equal(["late"], probe.Cancelled);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs", Cancel));
+    }
+
+    [Fact]
+    public async Task A_job_that_ignores_its_cancellation_is_put_back_inside_the_hosts_shutdown_time()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        var settings = new Dictionary<string, string> { ["Jobs:ShutdownGrace"] = "00:00:00" };
+        var factory = await PipelineTestHost.Create(owner, withPipeline: true, settings: settings,
+            configure: services => services.AddJob<ProbeJob, DeafHandler>(Deaf)).StartAsync(Cancel);
+        var probe = factory.Probe();
+
+        await factory.EnqueueAsync(Deaf, "deaf", Cancel);
+        await PipelineTestHost.WaitUntilAsync(() => !probe.Runs.IsEmpty, TimeSpan.FromSeconds(10), "the job to start");
+        var started = TimeProvider.System.GetTimestamp();
+        await factory.DisposeAsync();
+
+        // The host allows the grace (none here) and 10 seconds more.
+        Assert.InRange(TimeProvider.System.GetElapsedTime(started), TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        Assert.Equal("queued|0|true", await ScalarAsync<string>(owner, "SELECT state || '|' || attempts || '|' || (lock_token IS NULL AND locked_by IS NULL AND locked_until IS NULL) FROM core.jobs", Cancel));
+        probe.Block.TrySetResult();
+    }
+
+    /// <summary>Waits for its cancellation, then still needs two seconds to finish its work, and ends well.</summary>
+    private sealed class LateHandler(PipelineProbe probe) : IJobHandler<ProbeJob>
+    {
+        public async Task HandleAsync(JobContext<ProbeJob> job, CancellationToken cancellationToken)
+        {
+            probe.Runs.Enqueue(job);
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                probe.Cancelled.Enqueue(job.Payload.Label);
+                await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+            }
+        }
+    }
+
+    /// <summary>Never looks at its cancellation.</summary>
+    private sealed class DeafHandler(PipelineProbe probe) : IJobHandler<ProbeJob>
+    {
+        public async Task HandleAsync(JobContext<ProbeJob> job, CancellationToken cancellationToken)
+        {
+            probe.Runs.Enqueue(job);
+            await probe.Block.Task;
+        }
     }
 
     [Fact]
