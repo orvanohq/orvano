@@ -187,6 +187,24 @@ public sealed class RunLogTests
         Assert.Empty(Capture().Result(startFailed: true).Lines);
     }
 
+    [Fact]
+    public void Startup_lines_that_did_not_fit_count_only_where_the_startup_lines_are_answered()
+    {
+        var good = new CallLogCapture(Nonce, maxBytes: 1024, maxLines: 2, keepStartup: true);
+        Feed(good, ("stdout", "one"), ("stdout", "two"), ("stdout", "three"),
+            ("stdout", SandboxCallMarkers.Start(Nonce)), ("stderr", SandboxCallMarkers.Start(Nonce)),
+            ("stdout", "handled"),
+            ("stdout", SandboxCallMarkers.End(Nonce)), ("stderr", SandboxCallMarkers.End(Nonce)));
+        var failed = new CallLogCapture(Nonce, maxBytes: 1024, maxLines: 2, keepStartup: true);
+        Feed(failed, ("stdout", "one"), ("stdout", "two"), ("stdout", "three"));
+        failed.StreamEnded();
+
+        var call = good.Result(startFailed: false);
+        Assert.Equal((0, true), (call.Dropped, call.Complete));
+        var start = failed.Result(startFailed: true);
+        Assert.Equal((1, false), (start.Dropped, start.Complete));
+    }
+
     private static CallLogCapture Capture() => new(Nonce, 64 * 1024, CallLogCapture.MaxLines, keepStartup: false);
 
     private static void Feed(CallLogCapture capture, params (string Stream, string Text)[] lines)

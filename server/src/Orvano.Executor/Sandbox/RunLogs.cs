@@ -205,6 +205,7 @@ internal sealed class CallLogCapture(string nonce, int maxBytes, int maxLines, b
     private int _bytes;
     private int _startupBytes;
     private int _dropped;
+    private int _startupDropped;
     private bool _restarted;
     private bool _streamEnded;
 
@@ -259,7 +260,7 @@ internal sealed class CallLogCapture(string nonce, int maxBytes, int maxLines, b
             {
                 if (keepStartup)
                 {
-                    Keep(_startup, line, ref _startupBytes);
+                    Keep(_startup, line, ref _startupBytes, ref _startupDropped);
                 }
 
                 return;
@@ -273,7 +274,7 @@ internal sealed class CallLogCapture(string nonce, int maxBytes, int maxLines, b
             if (_heldEmpty[line.Stream] is { } held)
             {
                 _heldEmpty[line.Stream] = null;
-                Keep(_lines, held, ref _bytes);
+                Keep(_lines, held, ref _bytes, ref _dropped);
             }
 
             if (line.Text.Length == 0)
@@ -282,7 +283,7 @@ internal sealed class CallLogCapture(string nonce, int maxBytes, int maxLines, b
                 return;
             }
 
-            Keep(_lines, line, ref _bytes);
+            Keep(_lines, line, ref _bytes, ref _dropped);
         }
     }
 
@@ -306,7 +307,7 @@ internal sealed class CallLogCapture(string nonce, int maxBytes, int maxLines, b
                 if (held is { } line)
                 {
                     _heldEmpty[stream] = null;
-                    Keep(_lines, line, ref _bytes);
+                    Keep(_lines, line, ref _bytes, ref _dropped);
                 }
             }
         }
@@ -323,18 +324,18 @@ internal sealed class CallLogCapture(string nonce, int maxBytes, int maxLines, b
         lock (_lock)
         {
             var opened = _phases.Values.Any(p => p != Phase.Waiting);
-            var lines = startFailed && !opened ? _startup : _lines;
+            var (lines, dropped) = startFailed && !opened ? (_startup, _startupDropped) : (_lines, _dropped);
             var finished = _phases.Values.All(p => p == Phase.Closed) || _streamEnded;
-            return new CallLogs([.. lines], _dropped, finished && !_restarted && _dropped == 0);
+            return new CallLogs([.. lines], dropped, finished && !_restarted && dropped == 0);
         }
     }
 
-    private void Keep(List<SandboxLogLine> list, RunLogLine line, ref int bytes)
+    private void Keep(List<SandboxLogLine> list, RunLogLine line, ref int bytes, ref int dropped)
     {
         var size = Encoding.UTF8.GetByteCount(line.Text);
         if (list.Count >= maxLines || bytes + size > maxBytes)
         {
-            _dropped++;
+            dropped++;
             return;
         }
 
