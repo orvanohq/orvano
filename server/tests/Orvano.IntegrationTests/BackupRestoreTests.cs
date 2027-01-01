@@ -245,6 +245,7 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
     [Theory]
     [InlineData("../outside", TarEntryType.RegularFile)]
     [InlineData("projects/link", TarEntryType.SymbolicLink)]
+    [InlineData("projects/sparse", TarEntryType.SparseFile)]
     [InlineData(null, TarEntryType.RegularFile)]
     public async Task A_backup_whose_content_cannot_be_put_back_is_refused_before_anything_changes(string? entry, TarEntryType type)
     {
@@ -305,8 +306,13 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
             using var output = new MemoryStream();
             await using (var encrypt = key.Encrypt(output, name))
             {
-                await using (var writer = new TarWriter(encrypt, TarEntryFormat.Pax, leaveOpen: true))
+                if (type == TarEntryType.SparseFile)
                 {
+                    await encrypt.WriteAsync(SparseHeader(entry), Cancel);
+                }
+                else
+                {
+                    await using var writer = new TarWriter(encrypt, TarEntryFormat.Pax, leaveOpen: true);
                     var added = new PaxTarEntry(type, entry);
                     if (type == TarEntryType.SymbolicLink)
                     {
@@ -324,6 +330,18 @@ public sealed class BackupRestoreTests(PostgresFixture postgres) : IClassFixture
         }
 
         await File.WriteAllBytesAsync(path, (manifest with { Files = files }).Sign(key), Cancel);
+    }
+
+    // The header of a GNU sparse file, which .NET neither writes nor reads.
+    private static byte[] SparseHeader(string name)
+    {
+        var header = new byte[512];
+        void Put(int at, string text) => System.Text.Encoding.ASCII.GetBytes(text).CopyTo(header, at);
+        Put(0, name);
+        Put(100, "0000644\0" + "0000000\0" + "0000000\0" + "00000000000\0" + "00000000000\0" + "        " + "S");
+        Put(257, "ustar  \0");
+        Put(148, Convert.ToString(header.Sum(b => b), 8).PadLeft(6, '0') + "\0 ");
+        return header;
     }
 
     private static async Task<(int Exit, List<string> Lines)> RunAsync(OrvanoAppFactory host, params string[] args)
