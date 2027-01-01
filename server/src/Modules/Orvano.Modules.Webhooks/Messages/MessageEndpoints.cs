@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -155,7 +156,8 @@ internal static class MessageEndpoints
 
         var projectId = ProjectOf(tenant);
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        // One snapshot, so a try that ends between the two reads shows in both the message and its tries or in neither.
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken).ConfigureAwait(false);
         await WebhooksSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         if (await WebhookStore.FindAsync(connection, transaction, projectId, webhookId, forUpdate: false, cancellationToken).ConfigureAwait(false) is null)
         {

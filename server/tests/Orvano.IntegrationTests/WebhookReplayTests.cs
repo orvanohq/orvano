@@ -1,7 +1,9 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
 using Orvano.Modules.Webhooks.Delivery;
 using Orvano.Wire.Api;
 using static Orvano.IntegrationTests.AgentTestSupport;
@@ -370,6 +372,88 @@ public sealed class WebhookReplayTests(PostgresFixture postgres) : IClassFixture
         await host.EnqueueJobAsync(WebhookJobs.NotifyDisabled, payload, Cancel);
         await host.DeliverWebhooksAsync(owner, clock);
         Assert.Null(await ScalarAsync<DateTime?>(owner, "SELECT disabled_notified_at FROM webhooks.endpoints", Cancel));
+    }
+
+    [Fact]
+    public async Task Turning_a_webhook_off_counts_its_canceled_messages_once_and_a_dry_run_counts_none()
+    {
+        // Covers AC-15 and AC-21: orvano.webhooks.messages counts only messages that ended.
+        var (host, owner, admin) = await StartAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        var id = (await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts)).GetProperty("id").GetString()!;
+        receiver.Next(500);
+        await client.InsertAsync(key, project, "posts", new { title = "open" });
+        await host.DeliverWebhooksAsync(owner);
+
+        var meters = host.Services.GetRequiredService<IMeterFactory>();
+        long canceled = 0;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name == "orvano.webhooks.messages" && ReferenceEquals(instrument.Meter.Scope, meters))
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, _, _) => Interlocked.Add(ref canceled, value));
+        listener.Start();
+
+        var dry = InProject(HttpMethod.Patch, $"/v1/webhooks/{id}", admin, project, new { enabled = false });
+        dry.Headers.Add("Orvano-Dry-Run", "true");
+        await JsonAsync(await client.SendAsync(dry, Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(["retrying http_status 500"], await MessagesAsync(owner, project));
+        Assert.Equal(0, Interlocked.Read(ref canceled));
+
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, $"/v1/webhooks/{id}", admin, project, new { enabled = false }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(["canceled endpoint_disabled 500"], await MessagesAsync(owner, project));
+        Assert.Equal(1, Interlocked.Read(ref canceled));
+    }
+
+    [Fact]
+    public async Task A_message_read_while_a_try_ends_shows_the_message_and_its_tries_of_one_moment()
+    {
+        // Covers AC-9.
+        var (host, owner, admin) = await StartAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        var id = (await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts)).GetProperty("id").GetString()!;
+        await client.InsertAsync(key, project, "posts", new { title = "one" });
+        await host.DeliverWebhooksAsync(owner);
+        var messageId = await OnlyMessageAsync(client, admin, project, id);
+
+        // The message as it was before its try, and that try's own writes held open until the read waits for the log.
+        await ExecuteAsync(owner, "CREATE TABLE webhooks.ended AS SELECT * FROM webhooks.attempts", Cancel);
+        await ExecuteAsync(owner, "DELETE FROM webhooks.attempts", Cancel);
+        await ExecuteAsync(owner,
+            "UPDATE webhooks.messages SET status = 'pending', attempt_count = 0, next_attempt_at = now(), next_trigger = 'first', completed_at = NULL, response_status = NULL, duration_ms = NULL", Cancel);
+        await using var ending = new NpgsqlConnection(owner);
+        await ending.OpenAsync(Cancel);
+        await using var transaction = await ending.BeginTransactionAsync(Cancel);
+        await using (var end = new NpgsqlCommand("""
+            LOCK TABLE webhooks.attempts IN ACCESS EXCLUSIVE MODE;
+            INSERT INTO webhooks.attempts SELECT * FROM webhooks.ended;
+            UPDATE webhooks.messages SET status = 'succeeded', attempt_count = 1, next_attempt_at = NULL, next_trigger = NULL, completed_at = now(), response_status = 200;
+            """, ending, transaction))
+        {
+            await end.ExecuteNonQueryAsync(Cancel);
+        }
+
+        var reading = client.SendAsync(InProject(HttpMethod.Get, $"/v1/webhooks/{id}/messages/{messageId}", admin, project), Cancel);
+        await LockWaits.UntilBlockedAsync(postgres.SuperuserFor(owner), "webhooks.attempts", reading, Cancel);
+        await transaction.CommitAsync(Cancel);
+        var read = await JsonAsync(await reading, HttpStatusCode.OK, Cancel);
+
+        Assert.Equal("pending", read.GetProperty("status").GetString());
+        Assert.Equal(0, read.GetProperty("attempt_count").GetInt32());
+        Assert.Empty(read.GetProperty("attempts").EnumerateArray());
+        await ExecuteAsync(owner, "DROP TABLE webhooks.ended", Cancel);
     }
 
     private static async Task<string> OnlyMessageAsync(HttpClient client, TestSession admin, string project, string webhookId)

@@ -231,6 +231,7 @@ internal static class WebhookEndpoints
         IdempotencyClaim idempotency,
         ChangeCommitter committer,
         WebhookGuard guard,
+        IDryRunContext dryRun,
         WebhooksMetrics metrics,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -357,14 +358,11 @@ internal static class WebhookEndpoints
         }
 
         await WebhookStore.UpdateAsync(connection, transaction, after, cancellationToken).ConfigureAwait(false);
+        var canceled = 0;
         if (before.Enabled && !after.Enabled)
         {
             // AC-15: turned off by a member, its open messages that are not tests and have no try in flight end canceled.
-            var canceled = await MessageStore.CancelOpenAsync(connection, transaction, projectId, webhookId, now, cancellationToken).ConfigureAwait(false);
-            for (var i = 0; i < canceled; i++)
-            {
-                metrics.Finished(DeliveryOutcome.Canceled);
-            }
+            canceled = await MessageStore.CancelOpenAsync(connection, transaction, projectId, webhookId, now, cancellationToken).ConfigureAwait(false);
         }
 
         var oldFields = before.AuditFields().Where(f => changed.Contains(f.Name)).ToList();
@@ -374,6 +372,11 @@ internal static class WebhookEndpoints
         await audit.WriteAsync(connection, transaction, new AuditEntry(WebhookUpdated.Type, "webhook", webhookId.ToString(),
             AuditDiff.Of(oldFields, newFields), tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
+        for (var i = 0; i < canceled && !dryRun.Active; i++)
+        {
+            metrics.Finished(DeliveryOutcome.Canceled);
+        }
+
         return TypedResults.Ok(WebhookBody.From(after, found.Last, now));
     }
 
