@@ -43,9 +43,12 @@ internal sealed partial class TrimUserSessionsJob(
 {
     public const int BatchSize = 10_000;
 
+    // Each statement repeats its condition outside the batch's SELECT: a row another transaction renewed while the delete
+    // waited for it is checked again on its new values, and stays.
     private const string Trim = """
         DELETE FROM auth.user_sessions WHERE id IN (
           SELECT id FROM auth.user_sessions WHERE project_id = $1 AND (expires_at <= $2 OR last_refreshed_at <= $2 - $3) LIMIT $4)
+          AND (expires_at <= $2 OR last_refreshed_at <= $2 - $3)
         """;
 
     // Spec 0018, AC-18: a failure count whose window ended more than a day ago and that holds no lock.
@@ -53,18 +56,21 @@ internal sealed partial class TrimUserSessionsJob(
         DELETE FROM auth.user_sign_in_failures WHERE (project_id, email_key) IN (
           SELECT project_id, email_key FROM auth.user_sign_in_failures
           WHERE project_id = $1 AND window_started_at <= $2 - $3 - interval '1 day' AND (locked_until IS NULL OR locked_until <= $2) LIMIT $4)
+          AND window_started_at <= $2 - $3 - interval '1 day' AND (locked_until IS NULL OR locked_until <= $2)
         """;
 
     // Spec 0021, AC-13: sign in tokens past their expiry ($3 is zero).
     private const string TrimSignInTokens = """
         DELETE FROM auth.sign_in_tokens WHERE (project_id, email_normalized, kind) IN (
           SELECT project_id, email_normalized, kind FROM auth.sign_in_tokens WHERE project_id = $1 AND expires_at <= $2 - $3 LIMIT $4)
+          AND expires_at <= $2 - $3
         """;
 
     // Spec 0022: OAuth flows past their expiry, started or authorized ($3 is zero).
     private const string TrimOAuthFlows = """
         DELETE FROM auth.oauth_flows WHERE state_hash IN (
           SELECT state_hash FROM auth.oauth_flows WHERE project_id = $1 AND expires_at <= $2 - $3 LIMIT $4)
+          AND expires_at <= $2 - $3
         """;
 
     // Spec 0025, AC-3: used ID tokens past their exp, kept one more minute ($3) so a token the clock skew still accepts
@@ -72,6 +78,7 @@ internal sealed partial class TrimUserSessionsJob(
     private const string TrimUsedIdTokens = """
         DELETE FROM auth.used_id_tokens WHERE (project_id, token_hash) IN (
           SELECT project_id, token_hash FROM auth.used_id_tokens WHERE project_id = $1 AND expires_at <= $2 - $3 LIMIT $4)
+          AND expires_at <= $2 - $3
         """;
 
     public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
