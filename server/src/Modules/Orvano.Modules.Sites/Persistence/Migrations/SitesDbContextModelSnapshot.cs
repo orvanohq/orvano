@@ -409,6 +409,9 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .HasDatabaseName("ix_deployments_site_id_git_branch")
                         .HasFilter("git_branch IS NOT NULL");
 
+                    b.HasIndex(new[] { "ProjectId" }, "ix_deployments_project_id")
+                        .HasDatabaseName("ix_deployments_project_id");
+
                     b.ToTable("deployments", "sites", t =>
                         {
                             t.HasCheckConstraint("ck_deployments_archive_format", "archive_format IN ('zip', 'tar_gz')");
