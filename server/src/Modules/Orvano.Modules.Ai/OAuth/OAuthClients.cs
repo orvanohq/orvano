@@ -202,16 +202,43 @@ internal static class OAuthClients
             return false;
         }
 
+        while (true)
+        {
+            await using var oldest = new NpgsqlCommand($"""
+                SELECT c.id FROM ai.oauth_clients c
+                WHERE c.kind = '{OAuthClientKinds.Registered}' AND c.last_used_at IS NULL AND c.created_at < $1
+                  AND {NoLiveSignIn.Replace("$busy_since", "$2", StringComparison.Ordinal)}
+                ORDER BY c.created_at, c.id LIMIT 1 FOR UPDATE SKIP LOCKED
+                """, connection, transaction);
+            oldest.Parameters.Add(new NpgsqlParameter { Value = now.AddHours(-1), NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            oldest.Parameters.Add(new NpgsqlParameter { Value = now - busyWindow, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            if (await oldest.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not Guid id)
+            {
+                return false;
+            }
+
+            // None deleted: a sign in with this client began just before it was locked, so the next oldest goes.
+            if (await DeleteLockedAsync(connection, transaction, [id], now - busyWindow, cancellationToken).ConfigureAwait(false) == 1)
+            {
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Deletes the clients the caller holds locked <c>FOR UPDATE</c>, except one a sign in began with after the statement
+    /// that locked it took its view of the requests. Under the lock no further request can name the client, so this
+    /// second look is final.
+    /// </summary>
+    public static async Task<int> DeleteLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid[] ids, DateTimeOffset busySince,
+        CancellationToken cancellationToken)
+    {
         await using var delete = new NpgsqlCommand($"""
-            DELETE FROM ai.oauth_clients WHERE id = (
-              SELECT c.id FROM ai.oauth_clients c
-              WHERE c.kind = '{OAuthClientKinds.Registered}' AND c.last_used_at IS NULL AND c.created_at < $1
-                AND {NoLiveSignIn.Replace("$busy_since", "$2", StringComparison.Ordinal)}
-              ORDER BY c.created_at, c.id LIMIT 1 FOR UPDATE SKIP LOCKED)
+            DELETE FROM ai.oauth_clients c WHERE c.id = ANY($1) AND {NoLiveSignIn.Replace("$busy_since", "$2", StringComparison.Ordinal)}
             """, connection, transaction);
-        delete.Parameters.Add(new NpgsqlParameter { Value = now.AddHours(-1), NpgsqlDbType = NpgsqlDbType.TimestampTz });
-        delete.Parameters.Add(new NpgsqlParameter { Value = now - busyWindow, NpgsqlDbType = NpgsqlDbType.TimestampTz });
-        return await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
+        delete.Parameters.Add(new NpgsqlParameter { Value = ids, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid });
+        delete.Parameters.Add(new NpgsqlParameter { Value = busySince, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+        return await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static OAuthClient Read(NpgsqlDataReader reader) =>

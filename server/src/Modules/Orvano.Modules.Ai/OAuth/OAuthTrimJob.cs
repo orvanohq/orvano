@@ -35,9 +35,10 @@ internal sealed partial class OAuthTrimJob(
     private const string CodesSql = "DELETE FROM ai.oauth_codes WHERE expires_at < $1";
 
     private static readonly string ClientsSql = $"""
-        DELETE FROM ai.oauth_clients c
+        SELECT c.id FROM ai.oauth_clients c
         WHERE ((c.last_used_at IS NULL AND c.created_at < $1) OR coalesce(c.last_used_at, c.created_at) < $2)
           AND {OAuthClients.NoLiveSignIn.Replace("$busy_since", "$3", StringComparison.Ordinal)}
+        FOR UPDATE SKIP LOCKED
         """;
 
     public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
@@ -57,9 +58,35 @@ internal sealed partial class OAuthTrimJob(
         }
 
         var requests = await RunAsync(connection, null, RequestsSql, cancellationToken, ended).ConfigureAwait(false);
-        var clients = await RunAsync(connection, null, ClientsSql, cancellationToken,
-            now - settings.UnusedClientLifetime, now - settings.KeepIdleClients, now - (settings.RequestLifetime + settings.CodeLifetime)).ConfigureAwait(false);
+        var clients = await TrimClientsAsync(connection, now - settings.UnusedClientLifetime, now - settings.KeepIdleClients,
+            now - (settings.RequestLifetime + settings.CodeLifetime), cancellationToken).ConfigureAwait(false);
         LogTrimmed(logger, requests, codes, clients);
+    }
+
+    // Locks the clients first and looks for a sign in again before the delete, as the cap does. One a sign in holds right
+    // now waits for the next run.
+    private static async Task<int> TrimClientsAsync(NpgsqlConnection connection, DateTimeOffset unusedBefore, DateTimeOffset idleBefore, DateTimeOffset busySince,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var ids = new List<Guid>();
+        await using (var ended = new NpgsqlCommand(ClientsSql, connection, transaction))
+        {
+            foreach (var value in (DateTimeOffset[])[unusedBefore, idleBefore, busySince])
+            {
+                ended.Parameters.Add(new NpgsqlParameter { Value = value, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            }
+
+            await using var reader = await ended.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                ids.Add(reader.GetGuid(0));
+            }
+        }
+
+        var deleted = ids.Count == 0 ? 0 : await OAuthClients.DeleteLockedAsync(connection, transaction, [.. ids], busySince, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return deleted;
     }
 
     private static async Task<int> RunAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, string sql, CancellationToken cancellationToken,
