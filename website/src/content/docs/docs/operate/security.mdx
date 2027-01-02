@@ -33,6 +33,7 @@ Each line is one trust boundary of the threat model.
 - **Email.** Email links are signed, and an opt out belongs to the user alone.
 - **Logs and telemetry.** Credentials are scrubbed from logs, and exported traces and metrics carry only allowlisted fields.
 - **Secrets.** Stored secrets are encrypted under your master key, and Orvano reaches Postgres as a login row level security applies to.
+- **The CLI on your computer.** A project folder somebody else wrote cannot make a deploy upload files from outside it, and text from your functions and sites reaches your terminal as text only.
 
 ## What stays your job
 

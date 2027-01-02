@@ -31,7 +31,7 @@ Before strangers run Orvano on their own servers, this spec writes down what Orv
 
 **Chosen option**: Option 1: STRIDE per trust boundary, with an asset register, and a review that checks every stated invariant of the root `AGENTS.md` in code.
 
-The threat model is a living document in `docs/security/threat-model.md`, organised by the twenty trust boundaries below; each threat row points to the control and the test that proves it. The review is run per boundary group, one milestone each, and every high finding is fixed with a test that fails first.
+The threat model is a living document in `docs/security/threat-model.md`, organised by the trust boundaries below (twenty, and from 2027-01-01 B21); each threat row points to the control and the test that proves it. The review is run per boundary group, one milestone each, and every high finding is fixed with a test that fails first.
 
 ## Threat model design
 
@@ -85,6 +85,7 @@ The threat model is a living document in `docs/security/threat-model.md`, organi
 | B18 | Email and anonymous signed links | topic consent, `UnsubscribeToken`, `RecipientRedaction`, header and template encoding, `SendDispatch` |
 | B19 | Logs, telemetry and metrics | `TenantLogEntry`, `CredentialPatterns`, `SpanScrubber`, `LogScrubber`, `MetricViews`, the Prometheus port |
 | B20 | Secrets, keys and the database connection | `ISecretProtector`, `IKeyedHash`, master key rotation, the `orvano` login and the per project roles |
+| B21 | The CLI on a person's computer (added 2027-01-01) | `ConfigFile`, `SkillInstaller`, private modes on what it writes, no control character on a terminal |
 
 ### Severity
 
@@ -140,7 +141,7 @@ What the model leaves to you, written on the public page: keep the master key an
 | review | a finding's severity | *Severity* above, applied by the reviewer and checked by the author before it is recorded |
 | findings | a finding's ID | `SR-NN`, the next free number in *Findings*, in the order confirmed |
 | findings | a finding's evidence | the regression test (fixed), or the weak invariant and the file (not fixed); any reproduction stays out of the repo (AC-4, AC-10) |
-| public page | what Orvano defends | the B1 to B20 table, rewritten in plain words |
+| public page | what Orvano defends | the B1 to B21 table, rewritten in plain words |
 | public page, `SECURITY.md` | how to report | GitHub private vulnerability reporting, as `SECURITY.md` already says |
 
 ### Key invariants
@@ -205,6 +206,22 @@ Filled in by `/develop`, one row per confirmed finding. A finding not yet fixed 
 | SR-37 | Medium | B7 | The invariant: an agent without `admin` never makes code live that runs with the project's secrets. A promote, a rollback and an upload now decide on the site's framework and the deployment's own kind, both read from the locked rows (added 2026-12-31) | `Deployments/DeploymentEndpoints.cs`, `Sites/SiteEndpoints.cs` | fixed | `SiteAgentTests.An_agent_without_admin_never_moves_production_to_a_nextjs_deployment_whatever_the_sites_framework_is`, `SiteAgentTests.An_agents_upload_that_ends_after_the_site_became_nextjs_is_refused`, red before fix |
 | SR-38 | Medium | B4 | The invariant: the size of an answer stays in proportion to the limit on what is stored. Now a number in stored JSON has at most 1,000 digits, its exponent written out, and a whole row write, a json default or file metadata takes at most four times its own limit with every number written out; a function's log keeps such numbers as strings (added 2027-01-01) | `Json/JsonText.cs`, `Rows/RowBody.cs`, `Rows/RowValues.cs`, `Schema/ColumnTypes.cs`, `Files/MetadataRules.cs`, `Calls/RunLogShaper.cs` | fixed | `NumberSizeTests.A_longer_number_is_a_validation_failure_in_every_row_write_and_json_default`, `NumberSizeTests.A_longer_number_is_a_validation_failure_in_every_metadata_write`, `NumberSizeTests.Numbers_that_make_a_body_a_default_or_metadata_over_four_times_its_limit_are_a_validation_failure`, `FunctionCallTests.A_runs_log_reads_back_at_most_four_times_its_limit_with_its_long_numbers_as_strings`, red before fix |
 | SR-39 | High | B4 | The invariant: a call through an SDK or the CLI reaches the operation its caller named, and no other. Now every SDK and the CLI refuse an argument that is no part of a path before anything is sent (added 2027-01-01) | `create-transport.ts`, `http_transport.dart`, `HttpTransport.cs`, `ApiClient.cs` | fixed | `TransportTests.An_id_that_is_no_part_of_a_path_is_refused_and_sends_nothing`, `OperationRuntimeTests.An_argument_that_is_no_part_of_a_path_is_refused_and_sends_nothing`, and the same test in `transport.test.ts` and `transport_test.dart`, red before fix |
+| SR-40 | Medium | B9 | The invariant: a connection joins only after the place its events start from is known, so no event reaches it unjudged. Now a dispatcher that first takes its place at the head closes who joined before it and keeps no rules from that time (added 2027-01-01) | `Dispatch/RealtimeDispatcher.cs` | fixed | `RealtimeResilienceTests.A_dispatcher_that_takes_its_place_at_the_head_closes_who_joined_before_it_and_keeps_no_rules`, red before fix |
+| SR-41 | Medium | B19 | The invariant: a project's daily share of the log stream holds for the whole day. Now a quiet time no longer starts it again (added 2027-01-01) | `Writing/ProjectLogLimits.cs` | fixed | `TenantLogUnitTests.The_day_and_process_caps_drop_and_idle_projects_are_forgotten`, red before fix |
+| SR-42 | Medium | B5 | The invariant: an SDK call is only ever sent as the user who started it. Now a retry, and every part of a large upload, checks who is signed in before it is sent (added 2027-01-01) | `create-transport.ts`, `resumable.ts`, `browser-client.ts`, `http_transport.dart`, `resumable.dart` | fixed | `resumable.test.ts` "an upload stays with the user who started it", `browser-client.test.ts` "a call is not sent again as another user (AC-13)", `session_test.dart` "a change is not sent again once another user signed in meanwhile", `resumable_test.dart` "an upload stays with the user who started it", red before fix |
+| SR-43 | Medium | B5 | The invariant: once a sign out or a clear ends, the SDK holds and sends no token of that session. Now a refresh or a sign in still being stored cannot bring it back (added 2027-01-01) | `session.ts`, `session.dart` | fixed | `session.test.ts` "clear() while a refresh or a sign in is being stored leaves no session", `session_test.dart` "signOut that refreshed first signs out locally, whatever the answer", red before fix |
+| SR-44 | Medium | B4 | The invariant: a value an app passes to the C# SDK or the CLI never adds to a request's headers. Now a header value with anything but printable ASCII is refused before anything is sent (added 2027-01-01) | `HttpTransport.cs`, `Validation.cs`, `ApiClient.cs` | fixed | `TransportTests.A_header_value_that_is_not_printable_ascii_is_refused_and_sends_nothing`, `OperationRuntimeTests.A_project_that_is_not_printable_ascii_is_refused_and_sends_nothing`, red before fix |
+| SR-45 | Medium | B21 | The invariant: `orvano apply` uploads only files inside the project. Now a source is checked by the place it really names, every link on the way followed (spec 0075) (added 2027-01-01) | `Config/ConfigFile.cs` | fixed | `ConfigFileTests.A_source_under_a_linked_folder_is_taken_only_when_it_stays_in_the_root`, red before fix |
+| SR-46 | Medium | B21 | The invariant: installing skills changes only the files it names. Now each write goes through a new file with a name of its own (spec 0078) (added 2027-01-01) | `Skills/SkillInstaller.cs` | fixed | `SkillInstallTests.A_write_touches_no_file_beside_the_one_it_writes`, red before fix |
+| SR-47 | Low | B21 | The invariant: a private file stays private while the CLI packs or replaces it. Now the packed source is its owner's only, and a replacement starts no wider than the file (added 2027-01-01) | `Functions/SourceZip.cs`, `Mcp/FilePlan.cs` | fixed | `FunctionTests.The_packed_source_is_readable_by_its_owner_only`, `FilePlanTests.The_temporary_file_of_a_replace_starts_no_wider_than_the_file`, red before fix |
+| SR-48 | Low | B21 | The invariant: text a tenant's code wrote reaches a terminal as text only. Now a control character in a log, build or run line is shown, not sent (added 2027-01-01) | `Logs/LogsCommand.cs`, `Functions/FunctionCommands.cs`, `Functions/FunctionCallCommands.cs`, `Sites/SiteCommands.cs` | fixed | `LogsTests.A_message_reaches_the_terminal_with_no_control_character`, `FunctionTests.A_build_line_reaches_the_terminal_with_no_control_character`, `SiteTests.A_site_build_line_reaches_the_terminal_with_no_control_character`, `InvokeTests.A_run_line_reaches_the_terminal_with_no_control_character`, red before fix |
+| SR-49 | Low | B16 | The invariant: setting up backups never changes who may read or write the server's own files. Now the backup folder has to be a folder of its own (spec 0092) (added 2027-01-01) | `Server/BackupFolder.cs`, `Server/ServerBackups.cs`, `Server/ServerInit.cs` | fixed | `ServerBackupCommandTests.A_backup_path_that_holds_the_servers_own_files_is_refused_before_anything_runs`, `ServerInitCommandTests.A_rerun_refuses_a_backup_path_that_holds_the_servers_own_files`, red before fix |
+| SR-50 | Low | B7 | The invariant: the token `orvano mcp` issues for itself ends with it. Now a stop while the token is being issued still revokes it, or says that it could not (spec 0072) (added 2027-01-01) | `Mcp/SessionToken.cs` | fixed | `McpCommandTests.A_stop_while_the_token_is_being_issued_still_revokes_it`, `McpCommandTests.A_stop_gives_up_on_an_unanswered_issue_and_says_so`, red before fix |
+| SR-51 | Low | B19 | The invariant: an exported span carries nothing a caller sent beyond what the scrubber keeps. Now a child span drops a caller's trace state too (spec 0093) (added 2027-01-01) | `Telemetry/SpanScrubber.cs` | fixed | `TelemetryUnitTests.A_child_span_carries_no_trace_state_of_a_parent_still_open`, red before fix |
+| SR-52 | Low | B7 | The invariant: text an agent reads hides every secret it knows, however short. Now a short address with a password is hidden too (added 2027-01-01) | `Mcp/McpRedaction.cs` | fixed | `McpResourcePromptUnitTests.The_scrub_hides_secret_values_and_keeps_switches_and_names`, red before fix |
+| SR-53 | Low | B14 | The invariant: a request to an address a tenant chose reaches no special purpose range. Now a range is refused whole, but for its blocks that are public (added 2027-01-01) | `Network/SpecialAddresses.cs` | fixed | `WebhookUnitTests.A_private_loopback_link_local_or_reserved_address_is_refused`, red before fix |
+| SR-54 | Medium | B18 | The invariant: an email with a sign in link or code never crosses the internet unencrypted. Now a project's own mail server takes only STARTTLS or TLS, unless an operator allowed a local one; settings saved before keep working until their next change (spec 0054) (added 2027-01-01) | `Smtp/ProjectSmtpSettingsEndpoints.cs` | fixed | `ProjectSmtpSettingsTests.A_projects_own_server_needs_encryption_and_settings_saved_without_it_stay_until_they_change`, red before fix |
+| SR-55 | Low | B18 | The invariant: a topic a user may not see looks like one that does not exist. Now an opt out answers so too, while a user who was put on it can still leave it (spec 0054) (added 2027-01-01) | `Topics/SubscriptionEndpoints.cs` | fixed | `TopicSubscriptionTests.A_user_manages_their_own_subscriptions_and_an_opt_out_sticks`, red before fix |
 
 ## Build plan
 
@@ -268,6 +285,22 @@ Tracer Bullet: the model first (it is the yardstick), then one review and fix pa
 - [x] SR-37: an agent without `admin` never makes code live that runs with the project's secrets.
 - [x] SR-38: an answer stays in proportion to the limit on what is stored.
 - [x] SR-39: a call through an SDK or the CLI reaches only the operation its caller named.
+- [x] SR-40: a live subscription starts from a known place in the log.
+- [x] SR-41: the day limit of the log stream holds for the day.
+- [x] SR-42: an SDK call stays with the user who started it.
+- [x] SR-43: a sign out in an SDK is final.
+- [x] SR-44: a header value is only ever one value.
+- [x] SR-45: a deploy takes only files of the project.
+- [x] SR-46: installing skills writes only its own files.
+- [x] SR-47: a private file stays private while the CLI handles it.
+- [x] SR-48: a log line cannot drive the terminal.
+- [x] SR-49: the server's own files stay out of the backup folder.
+- [x] SR-50: a session token of `orvano mcp` ends with its session.
+- [x] SR-51: a caller's trace state leaves with no span.
+- [x] SR-52: a short secret is hidden from an agent too.
+- [x] SR-53: a special purpose range is refused whole.
+- [x] SR-54: a project's own mail server is encrypted.
+- [x] SR-55: a hidden topic stays hidden.
 
 ## Rationale
 
