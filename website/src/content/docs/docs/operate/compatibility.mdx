@@ -68,6 +68,66 @@ What a beta broke, and what you change, newest first. A version that is not on t
 
 **What to change:** move that code into the project, or deploy it with `orvano functions deploy <name> --dir <folder>`.
 
+**A project's own SMTP server needs STARTTLS or TLS.** Saving a project's SMTP settings with security `none` now answers `400` `request.validation_failed` on `security`. The instance's settings still take `none`, for a relay on your own machine or network. Project settings saved with `none` before the upgrade keep sending, but without encryption, and their next change has to turn it on.
+
+**What to change:** open each project's **Email** page, **SMTP** tab, and choose STARTTLS (port 587) or TLS (port 465). To test against a local mail catcher, set `Email:Smtp:AllowPrivateHosts` to `true`.
+
+**The backup folder must be a folder of its own.** Up to `0.3.0-beta.3`, `ORVANO_BACKUP_PATH` could name the server folder itself (`/opt/orvano`), a folder above it, or its `previous` or `.upgrade` folder. From `0.3.0-beta.4` on, every `orvano server` command except `status` refuses such a path with `cli.input_invalid` and changes nothing.
+
+**What to change:** nothing if you kept the default, `/opt/orvano/backups`. Otherwise set `ORVANO_BACKUP_PATH` in `.env` to a folder that holds only backups, move the `bkp_...` folders into it, give the server folder back to root with `sudo chown root:root /opt/orvano`, and run `sudo docker compose up -d` in it.
+
+**The metrics port and `Kestrel__Endpoints__*` no longer start together.** Those settings replace every other address, so up to `0.3.0-beta.3` a server with both never opened its metrics port. From `0.3.0-beta.4` on it refuses to start and names the setting. The Compose files set no such thing, so this only concerns a server you configured that way yourself.
+
+**What to change:** set the main address with `ASPNETCORE_URLS` or `ASPNETCORE_HTTP_PORTS` instead, or leave `ORVANO_METRICS_ENABLED` off.
+
+**A time in a request body must be written as ISO 8601 with a zone.** A field such as `send_at` or `expires_at` takes `2027-01-31T09:00:00Z`, or an offset such as `+01:00` in place of `Z`. Up to `0.3.0-beta.3`, Orvano also guessed at a few other forms, such as `August 1 2027 10:00 Z`; these now answer `400`.
+
+**What to change:** nothing if you pass a date object to an SDK. Where you write the time yourself, use the ISO 8601 form.
+
+**Opting out of a topic the user cannot see answers `404`.** `DELETE /v1/email/subscriptions/{topic}` used to answer `204` for a topic that is not self service and that the user was never on. It now answers `404` `email.topic_not_found`, as for a topic that does not exist. A user you put on a topic can still leave it, and the unsubscribe link in an email works as before.
+
+**What to change:** nothing, unless your app opts users out of topics they are not on: treat that `404` as done.
+
+**A log search refuses a time before 1970.** `GET /v1/logs` with a `since` or `until` before `1970-01-01T00:00:00Z` now answers `400` `request.validation_failed`.
+
+**What to change:** nothing for a normal search, since no log entry is that old.
+
+**An MCP tool call refuses `null` for `dry_run` and `idempotency_key`.** It was read as not sent, so a call meant as a dry run could run for real.
+
+**What to change:** leave the input out instead of sending `null`.
+
+**In the TypeScript and Dart SDKs, a call is only ever sent as the user who started it.** When another user signs in, or the user signs out, while a call waits for a retry, the call throws the failure it already had instead of being sent again. A call that was not sent yet, such as the next piece of a large upload, throws an error with the code `sdk.user_changed`: an `OrvanoError` in TypeScript, an `OrvanoUserChangedException` in Dart. That exception is new in the sealed `OrvanoException`.
+
+**What to change:** usually nothing. If your app lets people switch accounts, treat such an error as a call to start again for the user now signed in, if it still matters. In Dart, a `switch` that lists every `OrvanoException` with no default case needs a case for the new one, else it does not compile.
+
+**A realtime `send()` may answer `false` in a busy room.** Up to `0.3.0-beta.3`, a broadcast room took every message while it was subscribed, however many were waiting. From `0.3.0-beta.4` on, `send()` answers `false` and sends nothing once a whole window of messages (90 by default) waits, and a presence room sends only the newest of the states that wait. A channel filter with `NaN` or an infinite number now throws: a `TypeError` in TypeScript, an `ArgumentError` in Dart.
+
+**What to change:** send fewer messages, such as a cursor position 5 times a second instead of 60, and treat `false` as "not sent". Most apps never reach the limit.
+
+**The C# SDK no longer closes the stream you upload.** Up to `0.3.0-beta.3`, `Orvano.Sdk` closed the stream given to `OrvanoUpload.FromStream` once the upload was done, though its docs said it never does. From `0.3.0-beta.4` on, the stream stays open.
+
+**What to change:** close the stream yourself after the call, for example with `await using`.
+
+**`orvano plan` and `orvano apply` are stricter in two places.** Two `webhooks` entries that name one URL through different environment variables stop with `cli.orvano_json_invalid`. `orvano apply` exits `1` with `cli.deploy_not_active` when a function's new code was built but is not the active deployment, as `orvano functions deploy` does.
+
+**What to change:** keep one `webhooks` entry for each URL. If a function holds the most deployments it may, delete an old one and apply again.
+
+**`orvano db pull` keeps a `null` inside a `json` default.** Before, it left the `null` out, so the file held a different default than your project.
+
+**What to change:** if a migration file you pulled adds a `json` column with a default that has a `null` in it, delete that file and run `orvano db pull` again.
+
+**`orvano dev stop` and `orvano dev reset` fail when Docker keeps something.** A container, volume or network that Docker could not remove used to be passed over, and the command said it was done. From `0.3.0-beta.4` on, it exits `1` with `cli.dev_start_failed` and names what is left.
+
+**What to change:** nothing, unless a script runs them: then run the command again once nothing uses what it named.
+
+**`orvano storage cp` refuses `--metadata` when it replaces a file.** With a file's ID as the target (`avatars:fil_…`), the command used to replace the bytes and drop the metadata without a word. From `0.3.0-beta.4` on, it exits `2` with `cli.usage` and sends nothing.
+
+**What to change:** leave out `--metadata` there. A replace keeps the metadata the file has.
+
+**`orvano functions invoke` and `orvano context --json` print a little less.** `functions invoke` prints the body as the function sent it, and adds a line break at its end only in a terminal. `context --json` leaves out each column's `default`, which is a value and not structure.
+
+**What to change:** nothing, unless a script counts on that line break or those defaults: read defaults from `GET /v1/db/{database}/schema`.
+
 ### From 0.3.0-beta.1 to 0.3.0-beta.2
 
 **`orvano db migrate up` and `orvano apply` no longer run without a yes.** In `0.3.0-beta.1`, a run with no terminal (a script, a CI job, a coding agent) applied its changes without asking, unless they deleted data. From `0.3.0-beta.2` on, such a run without `--yes` applies nothing: it prints what would change and exits `8` with `cli.confirmation_required`, and its hint is the exact command to run. A change that deletes data needs its `--confirm <name>` as well, and `--confirm` alone is not a yes.

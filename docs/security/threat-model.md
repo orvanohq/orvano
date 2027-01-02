@@ -61,6 +61,7 @@ A high finding (Critical or High) is fixed before the change that finds it merge
 | Operating it (backups, upgrades, release) | B1, B2, B16, B17 |
 | Email and anonymous signed links | B18 |
 | Logs, telemetry and secrets | B19, B20 |
+| The CLI on a person's computer | B21 |
 
 ## Trust boundaries
 
@@ -122,6 +123,7 @@ What crosses: every `/v1` request on `client`, `server` and `management`, with t
 | I | One caller sees another's stored idempotent answer | answers keyed by actor and project, an anonymous one by its whole request, withheld when secret (specs 0006, 0101) (SR-14, fixed) | `ApiPipelineTests`, `ApiDatabaseTests` |
 | D | An answer, event or frame far larger than the JSON that was stored | a number in a stored `json` value, a `json` default or file metadata has at most 1,000 digits, its exponent written out, and a whole row write, a default or metadata takes at most four times its own limit with every number written out; a function's log, which is never refused, keeps its long numbers as strings (`JsonText.NumbersFit`, `JsonText.WrittenFits`, specs 0028, 0032, 0041, 0062) (SR-38, fixed) | `NumberSizeTests`, `RowsHardeningTests`, `FunctionCallTests` |
 | T | A value an app passes on from its own users makes an SDK or CLI call reach another operation | each SDK's transport and the CLI's client refuse an empty, `.` or `..` part of a path before sending (SR-39, fixed) | `TransportTests`, `OperationRuntimeTests` |
+| T | A value an app passes on from its own users adds to a request's headers | the C# SDK and the CLI refuse a header value that is not printable ASCII before sending (SR-44, fixed) | `TransportTests`, `OperationRuntimeTests` |
 
 ### B5. End users and guests
 
@@ -135,6 +137,8 @@ What crosses: a project's users signing in (password, magic link, passcode, OAut
 | S | A stolen refresh token used after rotation | rotation with reuse detection ends the family (spec 0016) | `RefreshTests` |
 | I | Sign in answers tell whether an email has an account | the same answer for unknown and wrong (spec 0018) | `AuthLimitLeakTests`, `PasswordLeakTests`, `PasswordlessLeakTests` |
 | E | A user reads or writes rows or files the rules deny | `PermissionRules` and RLS (B10), `StorageAccess` (B15) | `PermissionIsolationTests`, `StoragePermissionsTests` |
+| S | A call one user started is sent as the next user of the same app | the TypeScript and Dart SDKs bind a call, its retries and every part of a large upload to the user who started it (specs 0019, 0020, 0045) (SR-42, fixed) | `session.test.ts`, `resumable.test.ts`, `session_test.dart`, `resumable_test.dart` |
+| S | A session goes on after the app signed out | a sign out or a clear in an SDK outlives every refresh and sign in still being stored (SR-43, fixed) | `session.test.ts`, `session_test.dart` |
 
 ### B6. API keys
 
@@ -168,6 +172,8 @@ What crosses: agent tokens (`ora_`) on `/v1` and `/mcp`, the agent OAuth flow, a
 | S | The hop from the API host to the consent page on the console host leads elsewhere, or loses the binding to the browser | the target is the console address from the settings with the query as sent; the request is stored and its `__Host-` handle cookie set only on the console host; the issuer stays the API address (spec 0105) | `ConsoleAddressTests` |
 | S | A code replayed | single use, a second exchange revokes the token (spec 0063) | `AgentOAuthTokenTests`, `AgentOAuthLifecycleTests` |
 | E | Consent given by a CLI login | `.RefusesCliLogin()` on consent (spec 0063) | `AgentOAuthConsentTests` |
+| S | A session token of `orvano mcp` outlives it | revoked at exit, and when the stop comes while it is being issued (spec 0072) (SR-50, fixed) | `McpCommandTests` |
+| I | An agent reads a secret inside other text | `McpRedaction` hides known shapes and every address with a password, however short (spec 0069) (SR-52, fixed) | `McpResourcePromptUnitTests` |
 
 ### B8. `/fn`, function calls and function keys
 
@@ -194,6 +200,7 @@ What crosses: WebSocket connections, row and file events, presence, broadcast an
 | E | Joining or sending to a room the rules deny | room rules, longest prefix (spec 0044) | `RealtimeRoomsTests`, `RoomRuleEndpointTests` |
 | I | The inspector reached by an agent or viewer | `management` only, developer and up, no agent mark, audit row per open (spec 0050) | `RealtimeInspectorAccessTests` |
 | I | A channel tells a subscriber more than its REST twin would | each row checked with `PermissionRules.CanRead` (spec 0042); a table closed to the caller answers like a missing one (spec 0101) (SR-17, fixed) | `RealtimeIsolationTests`, `RealtimeProtocolTests` |
+| I | An event from before a connection was judged reaches it | a dispatcher that takes its place at the head of the log closes who joined before it and keeps no rules from that time (spec 0042) (SR-40, fixed) | `RealtimeResilienceTests` |
 
 ### B10. Tenant SQL, RLS, migrations and the SQL console
 
@@ -265,6 +272,7 @@ What crosses: requests Orvano makes to addresses a tenant chose: webhooks, OAuth
 | E | A tenant URL reaches the server itself | `GuardedConnector` and `OutboundAddressRule` (spec 0057), with every address of this server from `OwnAddresses` (spec 0101) (SR-05, fixed), the last known ones kept when a read fails (SR-31, fixed), the console host's included (spec 0105) | `WebhookUnitTests`, `OwnAddressesTests`, `WebhookDeliveryTests` |
 | E | A project's SMTP host reaches a private address | `SmtpSender` connects through `GuardedConnector` (spec 0101) (SR-19, fixed) | `SmtpSettingsTests`, `WebhookDeliveryTests` |
 | E | A connection to an address a tenant, a caller or a DNS record chose leads to another one the guard never saw | `OutboundTls`: the server's certificate is checked with only what the server sent, in every such client (SR-34, high, fixed) | `OutboundCertificateTests`, `OutboundTlsAllowListTests` |
+| E | A special purpose range counts as public in part | `SpecialAddresses` refuses each range whole, but for its blocks that are public (SR-53, fixed) | `WebhookUnitTests`, `EgressRuleTests` |
 
 ### B15. Storage, uploads, signed links and transforms
 
@@ -291,6 +299,7 @@ What crosses: backup archives to disk or S3, and restores and upgrades run by th
 | T | A tampered backup restored | authenticated encryption, `verify` before restore | `BackupRestoreTests` |
 | E | A project restore by an agent or a non admin | admin people only (spec 0092) | `DbBackupTests`, `BackupEndpointTests` |
 | T | An upgrade on a database a version does not know | `MigrationPath` refuses (spec 0095) | `UpgradeRuleUnitTests` |
+| T | The backup folder takes over the server's own files | `BackupFolder`: every `orvano server` command refuses a path that holds them, before anything runs (spec 0092) (SR-49, fixed) | `ServerBackupCommandTests`, `ServerInitCommandTests` |
 
 ### B17. The release and the supply chain
 
@@ -318,6 +327,8 @@ What crosses: emails Orvano sends for a project (auth emails, topic sends, app t
 | E | A send outlives its creator's right to send | `SendDispatch` asks `IActorStanding` again at fan out (spec 0056) | `ScheduledSendTests` |
 | I | A recipient's address in a stored SMTP error | `RecipientRedaction` (spec 0056) | `EmailSendLeakTests` |
 | E | A project's own SMTP host points into the host network | `SmtpSender` connects through `GuardedConnector`; private hosts are refused unless `Email:Smtp:AllowPrivateHosts` (spec 0101) | `ProjectSmtpSettingsTests` |
+| I | A sign in link or code read on its way to a project's own mail server | only STARTTLS or TLS, unless `Email:Smtp:AllowPrivateHosts` allows a local one; settings saved before keep working until their next change (spec 0054) (SR-54, fixed) | `ProjectSmtpSettingsTests` |
+| I | A user learns of a topic hidden from them | subscribing and opting out answer like an unknown topic, unless the user has a row on it (spec 0054) (SR-55, fixed) | `TopicSubscriptionTests` |
 
 ### B19. Logs, telemetry and metrics
 
@@ -327,8 +338,8 @@ What crosses: the tenant log stream a project's members read, and the spans, met
 |---|---|---|---|
 | I | A credential in a log entry a member reads | entries only through `TenantLogEntry` builders, every field through `CredentialPatterns` (spec 0065), which hides a credential's whole value (SR-30, fixed) | `CredentialPatternsCasesTests`, `TenantLogUnitTests`, `FunctionCallUnitTests`, `LogStreamTests` |
 | I | One project's entries in another's search | `logs.entries` behind the project wall, the project only from `TenantLogProject` (spec 0065) | `LogSearchTests`, `TenantLogProjectAllowListTests` |
-| I | A span, metric or exported log carries a secret, a tenant URL or a request ID | `SpanScrubber`, `MetricViews`, `LogScrubber` before every exporter (spec 0093) | `TelemetrySpanLeakTests`, `TelemetryMetricLeakTests`, `TelemetryLogLeakTests` |
-| D | One project floods the log stream | per project minute and day shares, drops with a notice (spec 0065) | `TenantLogUnitTests` |
+| I | A span, metric or exported log carries a secret, a tenant URL or a request ID | `SpanScrubber`, `MetricViews`, `LogScrubber` before every exporter (spec 0093), a caller's trace state dropped from every span (SR-51, fixed) | `TelemetrySpanLeakTests`, `TelemetryMetricLeakTests`, `TelemetryLogLeakTests`, `TelemetryUnitTests` |
+| D | One project floods the log stream | per project minute and day shares, drops with a notice (spec 0065), the day's share kept through a quiet time (SR-41, fixed) | `TenantLogUnitTests` |
 
 ### B20. Secrets, keys and the database connection
 
@@ -341,6 +352,17 @@ What crosses: every secret Orvano stores, the keys it derives, and the logins it
 | T | A rotation leaves data under an old key | `secrets.rewrap`, the startup key check (spec 0009) | `MasterKeyRotationTests`, `DataKeyTests` |
 | E | The app login bypasses RLS | `orvano` runs as the `<owner>_app` login; only the files in `OwnerDataSourceAllowListTests` use the owner (spec 0005) | `OwnerDataSourceAllowListTests`, `ProjectWallTests` |
 | R | The audit trail edited or truncated | triggers refuse update, truncate and delete for every role (spec 0014) | `AuditImmutabilityTests` |
+
+### B21. The CLI on a person's computer
+
+What crosses: a project folder somebody else may have written, text a tenant's code wrote, and files other users of the same computer could read.
+
+| | Threat | Control | Proof |
+|---|---|---|---|
+| I | A cloned project makes a deploy upload files from outside it | a source is checked by the place it really names, every link on the way followed (spec 0075) (SR-45, fixed) | `ConfigFileTests` |
+| T | A cloned project makes `skills install` or `init` write over another file | each write goes through a new file with a name of its own (spec 0078) (SR-46, fixed). A link at `AGENTS.md` or a skill itself is followed on purpose | `SkillInstallTests` |
+| I | Another user of the computer reads a packed source or a private settings file | both are written for their owner only from the first byte (SR-47, fixed) | `FunctionTests`, `FilePlanTests` |
+| T | A log line drives the terminal it is printed on | a control character is shown as text in every log, build and run line (SR-48, fixed) | `LogsTests`, `FunctionTests`, `SiteTests`, `InvokeTests` |
 
 ## Operator duties
 
